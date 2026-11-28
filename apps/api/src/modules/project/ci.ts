@@ -655,18 +655,23 @@ export async function expireCiPasses(app: FastifyInstance, now: Date): Promise<n
     .from(gradeDispatches)
     .where(and(OPEN, lt(sql`coalesce(${gradeDispatches.dispatchedAt}, ${gradeDispatches.createdAt})`, new Date(now.getTime() - RESULT_WAIT_MS))));
   let settled = 0;
+  const closeAlone = async (id: string) =>
+    (await app.db.update(gradeDispatches).set({ closedAt: now }).where(and(eq(gradeDispatches.id, id), OPEN)).returning({ id: gradeDispatches.id }))
+      .length > 0;
   for (const { id } of due) {
     try {
       const loaded = await loadPass(app.db, id);
-      if (loaded) {
-        if (await settle(app, loaded, { reason: "no_result" })) settled += 1;
+      if (!loaded) {
+        // Its project left `criteria` (or its checkpoint is gone): nothing to write, the pass closes.
+        await closeAlone(id);
         continue;
       }
-      // Its project left `criteria` (or its checkpoint is gone): nothing to write, the pass closes.
+      if (await settle(app, loaded, { reason: "no_result" })) settled += 1;
     } catch (err) {
-      app.log.error({ err, pass: id }, "ci: the 24 h could not settle the pass; closed without its rows");
+      // A settlement rolled back leaves the pass open: closed here. One that committed (its hint or review job failed) is not.
+      const closed = await closeAlone(id);
+      app.log.error({ err, pass: id }, closed ? "ci: the 24 h could not settle the pass; closed without its rows" : "ci: the 24 h settled the pass; its follow-up failed");
     }
-    await app.db.update(gradeDispatches).set({ closedAt: now }).where(and(eq(gradeDispatches.id, id), OPEN));
   }
   return settled;
 }
