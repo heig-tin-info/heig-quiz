@@ -139,6 +139,7 @@ export * from "./reposOpening.js";
 export * from "./deadlineReminder.js";
 export * from "./criteria.js";
 export * from "./checkResults.js";
+export * from "./storableText.js";
 export * from "./commitGraph.js";
 export * from "./evidence.js";
 export * from "./criteriaTable.js";

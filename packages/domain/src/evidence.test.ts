@@ -45,6 +45,11 @@ describe("parseJunit", () => {
     ]);
   });
 
+  it("decodes a reference PostgreSQL cannot store, or past Unicode, as U+FFFD", () => {
+    const xml = `<testcase name="a&#0;b&#xD800;c&#x110000;d&#99999999999999999999;" />`;
+    expect(parseJunit(xml).cases[0]!.name).toBe("a\uFFFDb\uFFFDc\uFFFDd\uFFFD");
+  });
+
   it("yields no case from text that is not a report", () => {
     expect(parseJunit("not xml at all")).toEqual({ cases: [], passed: 0, total: 0 });
     expect(parseJunit("")).toEqual({ cases: [], passed: 0, total: 0 });

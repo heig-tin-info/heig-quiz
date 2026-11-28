@@ -46,7 +46,7 @@ import { join } from "node:path";
 import { inspect } from "node:util";
 
 import { zipSync } from "fflate";
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import type { Octokit } from "octokit";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -732,6 +732,55 @@ describe("the intake", () => {
     expect(String((err as Error).message)).not.toContain(SIG);
     expect(String((err as Error).message)).not.toContain(BLOB_HOST);
     expect((await passRow(pass.id)).closedAt).toBeNull();
+  });
+
+  it("settles a log a program printed a NUL into: stored as U+FFFD, the rows written, the review queued", async () => {
+    const { repo, target, pass, ctx } = await dispatchedPass(l, "lab-nul");
+    const run = gradedRun(pass.nonce!, target);
+    // JSON.stringify writes them as the escapes PostgreSQL's jsonb refuses: `\u0000`, a lone `\ud800`.
+    upload(run.workflowRunId, { criteria: { "code.format": { score: "1/1", log: "out\u0000put\ud800" }, "code.tests": { score: "3/10" } } });
+    const sent: { name: string; data: object }[] = [];
+    const app = server.app as { boss?: JobQueue };
+    app.boss = { createQueue: async () => {}, send: async (name, data) => void sent.push({ name, data }), work: async () => {}, stop: async () => {} };
+    try {
+      expect(await intakeGradedRun(server.app, await octokitOf(l), ctx, run)).toBe("accepted");
+    } finally {
+      delete app.boss;
+    }
+    const [stored] = await server.app.db.select().from(projectCiResults).where(eq(projectCiResults.passId, pass.id));
+    expect(stored!.results.criteria["code.format"]).toEqual({ score: "1/1", log: "out�put�" });
+    expect(await rowsOf(repo.id)).toEqual({
+      "code.format": [1, null, "1/1"],
+      "code.tests": [3, null, "3/10"],
+      "code.crash": [0, "no_result", null],
+      "bonus.extra": [0, "no_result", null],
+    });
+    expect((await passRow(pass.id)).closedAt).toEqual(new Date(NOW));
+    expect(sent).toEqual([{ name: "project.review", data: { repoId: repo.id, passId: pass.id, checkpointId: undefined } }]);
+  });
+
+  it("settles in one transaction: a write refused leaves the pass open, no result nor row, and the run read again settles it", async () => {
+    const { repo, target, pass, ctx } = await dispatchedPass(l, "lab-atomic");
+    const run = gradedRun(pass.nonce!, target);
+    upload(run.workflowRunId, { criteria: { "code.format": { score: "1/1", log: "ok" } } });
+    // The writer's insert refused by the database, as PostgreSQL refused a NUL: the last write of the settlement.
+    const db = server.app.db;
+    await db.execute(sql.raw(`CREATE FUNCTION refuse_grades() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$`));
+    await db.execute(sql.raw(`CREATE TRIGGER refuse_grades BEFORE INSERT ON project_criterion_grades FOR EACH ROW WHEN (NEW.repo_id = '${repo.id}') EXECUTE FUNCTION refuse_grades()`));
+    try {
+      await expect(intakeGradedRun(server.app, await octokitOf(l), ctx, run)).rejects.toThrow();
+    } finally {
+      await db.execute(sql.raw(`DROP TRIGGER refuse_grades ON project_criterion_grades`));
+      await db.execute(sql.raw(`DROP FUNCTION refuse_grades()`));
+    }
+    expect((await passRow(pass.id)).closedAt).toBeNull();
+    expect(await db.select().from(projectCiResults).where(eq(projectCiResults.passId, pass.id))).toEqual([]);
+    expect(await rowsOf(repo.id)).toEqual({});
+
+    // Still open: the redelivery (or the reconciliation) settles it.
+    expect(await intakeGradedRun(server.app, await octokitOf(l), ctx, run)).toBe("accepted");
+    expect((await rowsOf(repo.id))["code.format"]).toEqual([1, null, "1/1"]);
+    expect((await passRow(pass.id)).closedAt).toEqual(new Date(NOW));
   });
 
   it("logs and keeps no blob URL when the webhook's intake fails", async () => {

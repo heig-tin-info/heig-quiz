@@ -332,6 +332,23 @@ describe("the evidence of a repository", () => {
     expect((await pointsOf(repo.id))["rendu.all-tests-passed"]).toEqual([0, 10, "runner_unavailable"]);
   });
 
+  it("stores a NUL the program printed, or a report's &#0;, as U+FFFD", async () => {
+    const repo = await studentRepo(l, "lab-nul");
+    await receipt(repo, world.commit(repo.fullName, "main", { "src/n.py": "1\n" }), before(5));
+    const report = REPORT.replace('name="test_other"', 'name="test_&#0;other"');
+    answer = () =>
+      Promise.resolve({
+        build: { ...RESULT.build!, stdout: "bui\u0000lt" },
+        test: { ...RESULT.test, stderr: "\u0000" },
+        files: [{ path: "report.xml", content: report, truncated: false, size: report.length }],
+      });
+    expect(await runEvidence(server.app, config, repo.id)).toMatchObject({ status: "ok" });
+    answer = () => Promise.resolve(RESULT);
+    const [evidence] = await evidenceOf(repo.id);
+    expect([evidence!.build!.stdout, evidence!.test!.stderr]).toEqual(["bui�lt", "�"]);
+    expect(evidence!.cases!.map((c) => c.name)).toContain("test_�other");
+  });
+
   it("never lets the codeload URL's token into a row, a runner request or an error", async () => {
     const repo = await studentRepo(l, "lab-hal");
     await receipt(repo, world.commit(repo.fullName, "main", { "src/c.py": "1\n" }), before(5));

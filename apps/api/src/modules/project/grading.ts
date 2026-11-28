@@ -33,6 +33,7 @@ import {
   receivedLate,
   runKind,
   selectScoreRun,
+  storableText,
   type ScoreParse,
 } from "@quiz/domain";
 
@@ -48,10 +49,9 @@ const TESTS_ANNOTATION_TITLE = "TESTS";
 /** How much of a malformed annotation is kept as the reason (F-PROJ-10). */
 const PARSE_DETAIL_MAX = 500;
 
-/** The raw GRADE message a run keeps: a malformed one's reason, a clamped one's negative score. */
+/** The raw GRADE message a run keeps: a malformed one's reason, a clamped one's negative score; the student's CI wrote it (`storableText`). */
 function parseDetailOf(score: ScoreParse | null): string | null {
-  if (score?.status === "malformed") return score.message.slice(0, PARSE_DETAIL_MAX);
-  if (score?.status === "ok" && score.clamped) return score.message.slice(0, PARSE_DETAIL_MAX);
+  if (score?.status === "malformed" || (score?.status === "ok" && score.clamped)) return storableText(score.message.slice(0, PARSE_DETAIL_MAX));
   return null;
 }
 

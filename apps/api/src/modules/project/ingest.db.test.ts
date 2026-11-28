@@ -876,11 +876,13 @@ describe("a completed run (F-PROJ-10, ADR-011)", () => {
     const cases = [
       { annotations: [{ title: "GRADE", message: "6/6" }, { title: "GRADE", message: "6/6" }], expected: { parseStatus: "multiple", parseDetail: null } },
       { annotations: [{ title: "GRADE", message: "seven out of six" }], expected: { parseStatus: "malformed", parseDetail: "seven out of six" } },
+      // What the student's CI printed may hold a NUL: kept as U+FFFD, which the database stores.
+      { annotations: [{ title: "GRADE", message: "seven\u0000of six" }], expected: { parseStatus: "malformed", parseDetail: "seven�of six" } },
       { annotations: [], expected: { parseStatus: "no_annotation", parseDetail: null } },
     ];
     for (const c of cases) {
       server.clock.advance(MINUTE);
-      const { after } = await push(f, { "a.c": c.expected.parseStatus });
+      const { after } = await push(f, { "a.c": JSON.stringify(c.annotations) });
       ci.set(after, { suite: 77, annotations: c.annotations, conclusions: ["success"] });
       const payload = runPayload(f, after);
       await handled("workflow_run", payload);

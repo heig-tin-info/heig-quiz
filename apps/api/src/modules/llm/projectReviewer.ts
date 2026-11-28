@@ -9,6 +9,8 @@
  */
 import { z } from "zod";
 
+import { storableText } from "@quiz/domain";
+
 import type { LlmGateway } from "./gateway.js";
 
 /** A rationale long enough to say why, short enough for a table cell. */
@@ -71,8 +73,8 @@ export function projectReplySchema(ids: readonly string[]) {
   return z.object(Object.fromEntries(ids.map((id) => [id, grade]))) as unknown as z.ZodType<Record<string, z.infer<typeof grade>>>;
 }
 
-/** The trimmed rationale, plain text. */
-const rationaleOf = (text: string) => text.trim().slice(0, RATIONALE_MAX);
+/** The trimmed rationale, plain text: the repository's content may lead a model to write a NUL (`storableText`). */
+const rationaleOf = (text: string) => storableText(text.trim().slice(0, RATIONALE_MAX));
 
 export async function reviewThroughGateway(gateway: LlmGateway, req: ProjectReviewRequest, billedTo: string | null): Promise<ProjectReviewOutcome> {
   const { value, model } = await gateway.complete({

@@ -242,19 +242,19 @@ const fraction = (score: string) => score.replace(/\s+/g, "");
  * one the file does not answer), its rationale the fraction — a Regrade's
  * results over a validated row too, its failures over no machine row
  * (ADR-132 §5, the writer's rule, which records such a failure on the
- * pass). The results are stored first, the logs staff-only. False when
+ * pass). The results are stored first, the logs staff-only.
+ *
+ * All of it in ONE transaction: a write that fails — a statement the
+ * database refuses — leaves the pass open, for the run's redelivery, the
+ * reconciliation or the 24 h to settle again; never a closed pass without
+ * its rows. Its locks in a release's and a deadline's order (the project's
+ * row shared, the repository's, then the pass's), as the writer takes them.
+ * The staff's hint and the review's job follow the commit. False when
  * another settled it.
  */
 async function settle(app: FastifyInstance, loaded: LoadedPass, settlement: Settlement): Promise<boolean> {
-  const db = app.db;
   const now = app.clock.now();
   const { pass, scope } = loaded;
-  const [won] = await db
-    .update(gradeDispatches)
-    .set({ closedAt: now })
-    .where(and(eq(gradeDispatches.id, pass.id), OPEN))
-    .returning({ id: gradeDispatches.id });
-  if (!won) return false;
   const leaves = automaticLeaves(loaded);
   const row = (leaf: CriteriaLeaf, more: Pick<CriterionGradeInput, "points" | "rationale" | "reason">): CriterionGradeInput => ({
     criterionId: leaf.id,
@@ -265,22 +265,34 @@ async function settle(app: FastifyInstance, loaded: LoadedPass, settlement: Sett
     ...more,
     ...scope.lock(now),
   });
-  let inputs: CriterionGradeInput[];
-  if ("reason" in settlement) {
-    inputs = leaves.map((leaf) => row(leaf, { points: 0, reason: settlement.reason }));
-  } else {
-    const { results, workflowRunId } = settlement;
-    await db.insert(projectCiResults).values({ passId: pass.id, workflowRunId, results, createdAt: now }).onConflictDoNothing();
-    const byId = new Map(leaves.map((leaf) => [leaf.id, leaf]));
-    inputs = checkOutcomes(leaves, results).map((outcome) =>
-      "reason" in outcome
-        ? row(byId.get(outcome.id)!, { points: 0, reason: outcome.reason })
-        : row(byId.get(outcome.id)!, { points: outcome.points, rationale: fraction(results.criteria[outcome.id]!.score), reason: null }),
-    );
-  }
-  // The writer leaves a held criterion alone (`holdsCriterion`), under its lock; a settle runs once (`won`).
-  await writeCriterionGrades(db, pass.repoId, inputs, now);
-  await hintProjectStaff(db, [loaded.project.id]);
+  const byId = new Map(leaves.map((leaf) => [leaf.id, leaf]));
+  const inputs =
+    "reason" in settlement
+      ? leaves.map((leaf) => row(leaf, { points: 0, reason: settlement.reason }))
+      : checkOutcomes(leaves, settlement.results).map((outcome) =>
+          "reason" in outcome
+            ? row(byId.get(outcome.id)!, { points: 0, reason: outcome.reason })
+            : row(byId.get(outcome.id)!, { points: outcome.points, rationale: fraction(settlement.results.criteria[outcome.id]!.score), reason: null }),
+        );
+  const won = await app.db.transaction(async (tx) => {
+    await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, loaded.project.id)).for("share");
+    await tx.select({ id: projectRepos.id }).from(projectRepos).where(eq(projectRepos.id, pass.repoId)).for("update");
+    const [closed] = await tx
+      .update(gradeDispatches)
+      .set({ closedAt: now })
+      .where(and(eq(gradeDispatches.id, pass.id), OPEN))
+      .returning({ id: gradeDispatches.id });
+    if (!closed) return false;
+    if ("results" in settlement) {
+      const { results, workflowRunId } = settlement;
+      await tx.insert(projectCiResults).values({ passId: pass.id, workflowRunId, results, createdAt: now }).onConflictDoNothing();
+    }
+    // The writer leaves a held criterion alone (`holdsCriterion`), under its lock; a settle runs once (`closed`).
+    await writeCriterionGrades(tx, pass.repoId, inputs, now);
+    return true;
+  });
+  if (!won) return false;
+  await hintProjectStaff(app.db, [loaded.project.id]);
   // The pass's LLM review follows (ADR-119 §7), on its results' logs or, without any, the sources alone.
   // A queue's job: without `app.boss` the review is not run, as the dispatch is not sent (`sendCiPasses`).
   const review: ReviewJob = { repoId: pass.repoId, passId: pass.id, checkpointId: pass.checkpointId ?? undefined };

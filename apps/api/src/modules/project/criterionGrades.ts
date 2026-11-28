@@ -223,9 +223,11 @@ export interface CriterionGradeInput {
  * for (`403 owner_required`: the route's loader chose the role from the
  * project as it read it). `after` runs in the same transaction once the
  * rows are written: what a contestation's answer records beside them.
+ * Given a caller's transaction (a CI pass's settlement), its own is a
+ * savepoint inside it: the caller's commit makes the rows.
  */
 export async function writeCriterionGrades(
-  db: Db,
+  db: Db | Tx,
   repoId: string,
   all: readonly CriterionGradeInput[],
   now: Date,

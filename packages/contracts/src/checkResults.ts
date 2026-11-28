@@ -22,6 +22,7 @@ import {
   PLAIN_SOURCE_PATTERN,
   RESULT_LOG_MAX_BYTES,
   RESULTS_SCHEMA_ID,
+  storableText,
   tailUtf8,
   type CheckResults,
 } from "@quiz/domain";
@@ -63,7 +64,9 @@ const ResultsShape = z.looseObject({ criteria: z.record(z.string(), z.unknown())
  * no `criteria` object — no result at all. An entry whose id is not a
  * criterion id, or that is not a {@link CheckResult}, is dropped alone (its
  * criterion gets `no_result` from `checkOutcomes`). `$schema` and any
- * other key are never read; each log keeps its tail. The text comes
+ * other key are never read; each log keeps its tail, made storable first
+ * (`storableText`: a program may print a NUL, which PostgreSQL refuses
+ * even as JSON's `\u0000`; the score's pattern admits none). The text comes
  * decoded and within `RESULTS_FILE_MAX_BYTES` (the artifact's inflation
  * budget). Here rather than beside `checkOutcomes`: `@quiz/domain` holds
  * no schema.
@@ -82,7 +85,7 @@ export function readResults(text: string): CheckResults | null {
     const entry = CheckResult.safeParse(raw);
     if (!CriterionId.safeParse(id).success || !entry.success) continue;
     const { score, log } = entry.data;
-    criteria[id] = log === undefined ? { score } : { score, log: tailUtf8(log, RESULT_LOG_MAX_BYTES) };
+    criteria[id] = log === undefined ? { score } : { score, log: tailUtf8(storableText(log), RESULT_LOG_MAX_BYTES) };
   }
   return { criteria };
 }
