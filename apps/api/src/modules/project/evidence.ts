@@ -27,7 +27,6 @@ import {
   RunnerBusy,
   RunnerUnavailable,
   type ProjectRunRefusal,
-  type ProjectStep,
   type ProjectRunResult,
 } from "@quiz/core/server";
 import { decodeUtf8, readTar, writeTar, type CleanEntry } from "@quiz/core/tar";
@@ -42,7 +41,6 @@ import {
   sourcePaths,
   proratedByTests,
   REPORT_FILE,
-  storableText,
   stripTarballRoot,
   type CriteriaLeaf,
   type CriterionSettings,
@@ -262,9 +260,6 @@ async function protectedFiles(octokit: Octokit, project: ProjectRow, sha: string
   return files;
 }
 
-/** A step's output as stored: what the student's program printed may hold a NUL (`storableText`). */
-const storedStep = (step: ProjectStep): ProjectStep => ({ ...step, stdout: storableText(step.stdout), stderr: storableText(step.stderr) });
-
 /** The runner's answer as the row's values. */
 function fromRun(outcome: ProjectRunResult | ProjectRunRefusal): EvidenceValues {
   if ("refused" in outcome) {
@@ -274,7 +269,7 @@ function fromRun(outcome: ProjectRunResult | ProjectRunRefusal): EvidenceValues 
   const files: Record<string, { content: string; truncated: boolean }> = {};
   for (const file of outcome.files) if ("content" in file) files[file.path] = { content: file.content, truncated: file.truncated };
   const report = files[REPORT_FILE];
-  return { status: "ok", build: outcome.build && storedStep(outcome.build), test: storedStep(outcome.test), cases: report ? parseJunit(report.content).cases : [], files };
+  return { status: "ok", build: outcome.build, test: outcome.test, cases: report ? parseJunit(report.content).cases : [], files };
 }
 
 /** The archive run on the `lab-c` image with the project's commands, or why it was not. */

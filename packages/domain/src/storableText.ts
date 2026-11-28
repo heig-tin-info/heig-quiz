@@ -11,6 +11,10 @@ const UNSTORABLE = /\0|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\
  * reader sees where something was not text; anything else unchanged. For
  * what a program, a CI run or a model wrote, before any write: one such
  * character would refuse the whole statement.
+ *
+ * Not the journal's rule: `cleanSource` of `packages/docrender/src/render.ts`
+ * deletes a NUL from a page's markdown, on purpose, and is versioned with the
+ * renderer; the two are not to be merged.
  */
 export function storableText(text: string): string {
   return text.replace(UNSTORABLE, "�");

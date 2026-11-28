@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto";
 
 import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 
-import { criteriaScore, currentCriterionRows, holdsCriterion, regradePower, repoValidation, type ParsedCriteria, type RepoValidation } from "@quiz/domain";
+import { criteriaScore, currentCriterionRows, holdsCriterion, regradePower, repoValidation, storableText, type ParsedCriteria, type RepoValidation } from "@quiz/domain";
 
 import type { Db, Tx } from "../../db/client.js";
 import { gradeDispatches, projectCriteria, projectCriterionGrades, projectRepos, projects } from "../../db/schema.js";
@@ -267,7 +267,7 @@ async function assertReleasedOwner(tx: Tx, repoIds: readonly string[], staff: Pi
 }
 
 /** The repositories' rows locked, in a stable order (two writers never wait on each other crosswise). */
-async function lockRepos(tx: Tx, repoIds: readonly string[]) {
+export async function lockRepos(tx: Tx, repoIds: readonly string[]) {
   return tx
     .select({ id: projectRepos.id, frozenAt: projectRepos.frozenAt })
     .from(projectRepos)
@@ -329,6 +329,8 @@ async function writeLocked(tx: Tx, repoId: string, all: readonly CriterionGradeI
         const lost = previous.get(input.criterionId);
         return {
           ...input,
+          // A teacher's, a model's or a token's text: a NUL would refuse the whole write (`storableText`).
+          ...(input.rationale ? { rationale: storableText(input.rationale) } : {}),
           id: randomUUID(),
           repoId,
           supersedesId: lost?.id ?? null,

@@ -305,9 +305,10 @@ describe("a teacher's points (PUT …/criteria/:criterionId)", () => {
     const entry = ProjectGradingRepo.parse(res.json());
     // A teacher's edit is not a validation; none given, the rationale it replaces stays.
     expect(entry.table.find((r) => r.criterionId === "rapport.style")).toMatchObject({ points: 2.5, state: "proposed", source: "manual", rationale: XSS });
-    expect((await call("PUT", criterionUrl(w, repo, "rapport.crash"), teacher.headers, { points: -2, rationale: "It crashes." })).statusCode).toBe(200);
+    expect((await call("PUT", criterionUrl(w, repo, "rapport.crash"), teacher.headers, { points: -2, rationale: "It crashes.\u0000" })).statusCode).toBe(200);
     const rows = await standing(repo);
-    expect(rows.find((r) => r.criterionId === "rapport.crash")).toMatchObject({ points: -2, source: "manual", state: "proposed", rationale: "It crashes.", createdBy: teacher.id });
+    // The one writer stores a rationale's NUL (a teacher's, a model's, a token's) as U+FFFD, which the database accepts.
+    expect(rows.find((r) => r.criterionId === "rapport.crash")).toMatchObject({ points: -2, source: "manual", state: "proposed", rationale: "It crashes.\uFFFD", createdBy: teacher.id });
     expect((await auditOf(repo, "project_repo.criterion_graded")).map((e) => e.payload)).toEqual([
       { projectId: w.projectId, criterionId: "rapport.style", points: 2.5, before: 3 },
       { projectId: w.projectId, criterionId: "rapport.crash", points: -2, before: 0 },

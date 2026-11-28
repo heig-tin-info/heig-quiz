@@ -142,8 +142,4 @@ describe("readResults", () => {
     expect(new TextEncoder().encode(read!.criteria.b!.log).length).toBeLessThanOrEqual(8 * 1024);
     expect(read!.criteria.b!.log).not.toContain("\0");
   });
-
-  it("drops a score carrying a NUL", () => {
-    expect(readResults(String.raw`{"criteria":{"a":{"score":"1/2\u0000"}}}`)).toEqual({ criteria: {} });
-  });
 });

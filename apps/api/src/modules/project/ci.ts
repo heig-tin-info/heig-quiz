@@ -104,7 +104,7 @@ import { PROJECT_CI_QUEUE, PROJECT_REVIEW_QUEUE } from "../../jobs.js";
 import { ciGraded } from "./criteria.js";
 import { ProjectError, requireReleasedOwner } from "./errors.js";
 import type { GradeWriter } from "./grades.js";
-import { writeCriterionGrades, type CriterionGradeInput } from "./criterionGrades.js";
+import { lockRepos, writeCriterionGrades, type CriterionGradeInput } from "./criterionGrades.js";
 import { projectClient } from "./evidence.js";
 import { ingestCompletedRun, type CompletedRun } from "./grading.js";
 import { CI_SNAPSHOT, ciNonce, passScope, type PassScope } from "./milestone.js";
@@ -184,6 +184,8 @@ export async function claimRegrades(
     if (afterRelease && !acknowledged) {
       throw new ProjectError("regrade_released", "The project is released: a regrade replaces validated rows, confirm it");
     }
+    // The repositories before their passes, as a settlement takes them (`settle`): neither waits on the other crosswise.
+    await lockRepos(tx, repoIds);
     const now = clock.now();
     await tx
       .update(gradeDispatches)
@@ -276,7 +278,7 @@ async function settle(app: FastifyInstance, loaded: LoadedPass, settlement: Sett
         );
   const won = await app.db.transaction(async (tx) => {
     await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, loaded.project.id)).for("share");
-    await tx.select({ id: projectRepos.id }).from(projectRepos).where(eq(projectRepos.id, pass.repoId)).for("update");
+    await lockRepos(tx, [pass.repoId]);
     const [closed] = await tx
       .update(gradeDispatches)
       .set({ closedAt: now })
@@ -642,7 +644,10 @@ async function tamperedPaths(octokit: Octokit, { pass, repo, project }: LoadedPa
 /**
  * The ticker's sweep (the server's clock): every pass still open
  * {@link RESULT_WAIT_MS} after its dispatch (its claim, never dispatched)
- * settled `no_result`. No HTTP. The passes settled.
+ * settled `no_result`. No HTTP. Nothing comes after the 24 h: a pass whose
+ * settlement fails is logged and closed alone, without its rows (the
+ * teacher grades), so that it is never due again and stops neither the
+ * other passes nor the rest of the tick. The passes settled.
  */
 export async function expireCiPasses(app: FastifyInstance, now: Date): Promise<number> {
   const due = await app.db
@@ -651,13 +656,17 @@ export async function expireCiPasses(app: FastifyInstance, now: Date): Promise<n
     .where(and(OPEN, lt(sql`coalesce(${gradeDispatches.dispatchedAt}, ${gradeDispatches.createdAt})`, new Date(now.getTime() - RESULT_WAIT_MS))));
   let settled = 0;
   for (const { id } of due) {
-    const loaded = await loadPass(app.db, id);
-    if (loaded) {
-      if (await settle(app, loaded, { reason: "no_result" })) settled += 1;
-    } else {
+    try {
+      const loaded = await loadPass(app.db, id);
+      if (loaded) {
+        if (await settle(app, loaded, { reason: "no_result" })) settled += 1;
+        continue;
+      }
       // Its project left `criteria` (or its checkpoint is gone): nothing to write, the pass closes.
-      await app.db.update(gradeDispatches).set({ closedAt: now }).where(and(eq(gradeDispatches.id, id), OPEN));
+    } catch (err) {
+      app.log.error({ err, pass: id }, "ci: the 24 h could not settle the pass; closed without its rows");
     }
+    await app.db.update(gradeDispatches).set({ closedAt: now }).where(and(eq(gradeDispatches.id, id), OPEN));
   }
   return settled;
 }
