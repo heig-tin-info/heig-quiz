@@ -136,6 +136,9 @@ describe("HttpRunner", () => {
     server.post("/control/run", async (_req, reply) =>
       reply.send({ ...OUTCOME, cases: [{ ...OUTCOME.cases[0]!, stdout: "\x01".repeat(256 << 10) }] }),
     );
+    server.post("/nul/run", async (_req, reply) =>
+      reply.send({ compile: { ...OUTCOME.compile, stderr: "w\u0000" }, cases: [{ ...OUTCOME.cases[0]!, stdout: "6\u0000\n", stderr: "\u0000" }] }),
+    );
     server.post("/busy/run", async (_req, reply) =>
       reply.code(429).header("retry-after", "2").send({ error: "busy" }),
     );
@@ -235,6 +238,11 @@ describe("HttpRunner", () => {
   it("reads a full output of control bytes, however the JSON escapes it", async () => {
     const outcome = await runnerAt("/control").run(REQUEST);
     expect(outcome.cases[0]!.stdout).toBe("\x01".repeat(256 << 10));
+  });
+
+  it("hands back each NUL a program printed as U+FFFD, which the database stores", async () => {
+    const outcome = await runnerAt("/nul").run(REQUEST);
+    expect([outcome.compile.stderr, outcome.cases[0]!.stdout, outcome.cases[0]!.stderr]).toEqual(["w\uFFFD", "6\uFFFD\n", "\uFFFD"]);
   });
 
   it("stops reading a body past its cap", async () => {
@@ -369,6 +377,8 @@ describe("HttpRunner.project (ADR-106 §3)", () => {
       reply.code(429).header("retry-after", "30").send({ error: "queue_full" }),
     );
     server.post("/garbage/project", answer(200, { build: "?" }));
+    server.post("/nul/project", answer(200, { ...RESULT, build: { ...RESULT.build!, stdout: "a\u0000" }, test: { ...RESULT.test, stderr: "\u0000b" } }));
+    server.post("/nobuild/project", answer(200, { ...RESULT, build: null }));
     await server.listen({ host: "127.0.0.1", port: 0 });
     const address = server.server.address();
     if (address === null || typeof address === "string") throw new Error("no address");
@@ -383,6 +393,11 @@ describe("HttpRunner.project (ADR-106 §3)", () => {
 
   it("returns the parsed result on 200", async () => {
     expect(await at().project(PROJECT)).toEqual(RESULT);
+  });
+
+  it("hands back each NUL a step printed as U+FFFD, a missing build as none", async () => {
+    expect(await at("/nul").project(PROJECT)).toEqual({ ...RESULT, build: { ...RESULT.build!, stdout: "a\uFFFD" }, test: { ...RESULT.test, stderr: "\uFFFDb" } });
+    expect(await at("/nobuild").project(PROJECT)).toEqual({ ...RESULT, build: null });
   });
 
   it("answers image_unavailable as a refusal, never retried", async () => {

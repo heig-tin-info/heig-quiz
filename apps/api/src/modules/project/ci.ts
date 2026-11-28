@@ -104,7 +104,7 @@ import { PROJECT_CI_QUEUE, PROJECT_REVIEW_QUEUE } from "../../jobs.js";
 import { ciGraded } from "./criteria.js";
 import { ProjectError, requireReleasedOwner } from "./errors.js";
 import type { GradeWriter } from "./grades.js";
-import { writeCriterionGrades, type CriterionGradeInput } from "./criterionGrades.js";
+import { lockRepos, writeCriterionGrades, type CriterionGradeInput } from "./criterionGrades.js";
 import { projectClient } from "./evidence.js";
 import { ingestCompletedRun, type CompletedRun } from "./grading.js";
 import { CI_SNAPSHOT, ciNonce, passScope, type PassScope } from "./milestone.js";
@@ -184,6 +184,8 @@ export async function claimRegrades(
     if (afterRelease && !acknowledged) {
       throw new ProjectError("regrade_released", "The project is released: a regrade replaces validated rows, confirm it");
     }
+    // The repositories before their passes, as a settlement takes them (`settle`): neither waits on the other crosswise.
+    await lockRepos(tx, repoIds);
     const now = clock.now();
     await tx
       .update(gradeDispatches)
@@ -242,19 +244,19 @@ const fraction = (score: string) => score.replace(/\s+/g, "");
  * one the file does not answer), its rationale the fraction — a Regrade's
  * results over a validated row too, its failures over no machine row
  * (ADR-132 §5, the writer's rule, which records such a failure on the
- * pass). The results are stored first, the logs staff-only. False when
+ * pass). The results are stored first, the logs staff-only.
+ *
+ * All of it in ONE transaction: a write that fails — a statement the
+ * database refuses — leaves the pass open, for the run's redelivery, the
+ * reconciliation or the 24 h to settle again; never a closed pass without
+ * its rows. Its locks in a release's and a deadline's order (the project's
+ * row shared, the repository's, then the pass's), as the writer takes them.
+ * The staff's hint and the review's job follow the commit. False when
  * another settled it.
  */
 async function settle(app: FastifyInstance, loaded: LoadedPass, settlement: Settlement): Promise<boolean> {
-  const db = app.db;
   const now = app.clock.now();
   const { pass, scope } = loaded;
-  const [won] = await db
-    .update(gradeDispatches)
-    .set({ closedAt: now })
-    .where(and(eq(gradeDispatches.id, pass.id), OPEN))
-    .returning({ id: gradeDispatches.id });
-  if (!won) return false;
   const leaves = automaticLeaves(loaded);
   const row = (leaf: CriteriaLeaf, more: Pick<CriterionGradeInput, "points" | "rationale" | "reason">): CriterionGradeInput => ({
     criterionId: leaf.id,
@@ -265,22 +267,34 @@ async function settle(app: FastifyInstance, loaded: LoadedPass, settlement: Sett
     ...more,
     ...scope.lock(now),
   });
-  let inputs: CriterionGradeInput[];
-  if ("reason" in settlement) {
-    inputs = leaves.map((leaf) => row(leaf, { points: 0, reason: settlement.reason }));
-  } else {
-    const { results, workflowRunId } = settlement;
-    await db.insert(projectCiResults).values({ passId: pass.id, workflowRunId, results, createdAt: now }).onConflictDoNothing();
-    const byId = new Map(leaves.map((leaf) => [leaf.id, leaf]));
-    inputs = checkOutcomes(leaves, results).map((outcome) =>
-      "reason" in outcome
-        ? row(byId.get(outcome.id)!, { points: 0, reason: outcome.reason })
-        : row(byId.get(outcome.id)!, { points: outcome.points, rationale: fraction(results.criteria[outcome.id]!.score), reason: null }),
-    );
-  }
-  // The writer leaves a held criterion alone (`holdsCriterion`), under its lock; a settle runs once (`won`).
-  await writeCriterionGrades(db, pass.repoId, inputs, now);
-  await hintProjectStaff(db, [loaded.project.id]);
+  const byId = new Map(leaves.map((leaf) => [leaf.id, leaf]));
+  const inputs =
+    "reason" in settlement
+      ? leaves.map((leaf) => row(leaf, { points: 0, reason: settlement.reason }))
+      : checkOutcomes(leaves, settlement.results).map((outcome) =>
+          "reason" in outcome
+            ? row(byId.get(outcome.id)!, { points: 0, reason: outcome.reason })
+            : row(byId.get(outcome.id)!, { points: outcome.points, rationale: fraction(settlement.results.criteria[outcome.id]!.score), reason: null }),
+        );
+  const won = await app.db.transaction(async (tx) => {
+    await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, loaded.project.id)).for("share");
+    await lockRepos(tx, [pass.repoId]);
+    const [closed] = await tx
+      .update(gradeDispatches)
+      .set({ closedAt: now })
+      .where(and(eq(gradeDispatches.id, pass.id), OPEN))
+      .returning({ id: gradeDispatches.id });
+    if (!closed) return false;
+    if ("results" in settlement) {
+      const { results, workflowRunId } = settlement;
+      await tx.insert(projectCiResults).values({ passId: pass.id, workflowRunId, results, createdAt: now }).onConflictDoNothing();
+    }
+    // The writer leaves a held criterion alone (`holdsCriterion`), under its lock; a settle runs once (`closed`).
+    await writeCriterionGrades(tx, pass.repoId, inputs, now);
+    return true;
+  });
+  if (!won) return false;
+  await hintProjectStaff(app.db, [loaded.project.id]);
   // The pass's LLM review follows (ADR-119 §7), on its results' logs or, without any, the sources alone.
   // A queue's job: without `app.boss` the review is not run, as the dispatch is not sent (`sendCiPasses`).
   const review: ReviewJob = { repoId: pass.repoId, passId: pass.id, checkpointId: pass.checkpointId ?? undefined };
@@ -630,7 +644,10 @@ async function tamperedPaths(octokit: Octokit, { pass, repo, project }: LoadedPa
 /**
  * The ticker's sweep (the server's clock): every pass still open
  * {@link RESULT_WAIT_MS} after its dispatch (its claim, never dispatched)
- * settled `no_result`. No HTTP. The passes settled.
+ * settled `no_result`. No HTTP. Nothing comes after the 24 h: a pass whose
+ * settlement fails is logged and closed alone, without its rows (the
+ * teacher grades), so that it is never due again and stops neither the
+ * other passes nor the rest of the tick. The passes settled.
  */
 export async function expireCiPasses(app: FastifyInstance, now: Date): Promise<number> {
   const due = await app.db
@@ -638,13 +655,22 @@ export async function expireCiPasses(app: FastifyInstance, now: Date): Promise<n
     .from(gradeDispatches)
     .where(and(OPEN, lt(sql`coalesce(${gradeDispatches.dispatchedAt}, ${gradeDispatches.createdAt})`, new Date(now.getTime() - RESULT_WAIT_MS))));
   let settled = 0;
+  const closeAlone = async (id: string) =>
+    (await app.db.update(gradeDispatches).set({ closedAt: now }).where(and(eq(gradeDispatches.id, id), OPEN)).returning({ id: gradeDispatches.id }))
+      .length > 0;
   for (const { id } of due) {
-    const loaded = await loadPass(app.db, id);
-    if (loaded) {
+    try {
+      const loaded = await loadPass(app.db, id);
+      if (!loaded) {
+        // Its project left `criteria` (or its checkpoint is gone): nothing to write, the pass closes.
+        await closeAlone(id);
+        continue;
+      }
       if (await settle(app, loaded, { reason: "no_result" })) settled += 1;
-    } else {
-      // Its project left `criteria` (or its checkpoint is gone): nothing to write, the pass closes.
-      await app.db.update(gradeDispatches).set({ closedAt: now }).where(and(eq(gradeDispatches.id, id), OPEN));
+    } catch (err) {
+      // A settlement rolled back leaves the pass open: closed here. One that committed (its hint or review job failed) is not.
+      const closed = await closeAlone(id);
+      app.log.error({ err, pass: id }, closed ? "ci: the 24 h could not settle the pass; closed without its rows" : "ci: the 24 h settled the pass; its follow-up failed");
     }
   }
   return settled;

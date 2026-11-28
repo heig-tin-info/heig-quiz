@@ -8,6 +8,7 @@
  * module fetches, runs and stores.
  */
 import type { CriteriaLeaf } from "./criteria.js";
+import { storableText } from "./storableText.js";
 
 /**
  * What an evidence run came to (ADR-106 §3): `ok` — the runner answered
@@ -51,11 +52,14 @@ export interface JunitReport {
 
 const ENTITIES: Readonly<Record<string, string>> = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
 
+/** A numeric reference's character: U+FFFD past Unicode's last code point, and for one PostgreSQL cannot store (`storableText`). */
+const codePoint = (value: number) => storableText(value > 0x10ffff ? "\uFFFD" : String.fromCodePoint(value));
+
 /** An attribute value with its XML entities decoded (named and numeric). */
 function decodeXml(text: string): string {
   return text.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-z]+);/g, (whole, ref: string) => {
-    if (ref.startsWith("#x")) return String.fromCodePoint(Number.parseInt(ref.slice(2), 16));
-    if (ref.startsWith("#")) return String.fromCodePoint(Number.parseInt(ref.slice(1), 10));
+    if (ref.startsWith("#x")) return codePoint(Number.parseInt(ref.slice(2), 16));
+    if (ref.startsWith("#")) return codePoint(Number.parseInt(ref.slice(1), 10));
     return ENTITIES[ref] ?? whole;
   });
 }

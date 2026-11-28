@@ -38,8 +38,21 @@ import {
   type RunnerRequest,
   type RunnerService,
 } from "@quiz/core/server";
+import { storableText } from "@quiz/domain";
 
 import { readCapped } from "../../cappedBody.js";
+
+/**
+ * A step's or a case's output as the platform keeps it, cleaned once here at
+ * the runner's answer: what a program printed may hold a NUL, which a grading
+ * or an evidence row would refuse (`storableText`). An output file needs none:
+ * the runner returns a file holding a NUL as binary.
+ */
+const storable = <T extends { stdout: string; stderr: string }>(output: T): T => ({
+  ...output,
+  stdout: storableText(output.stdout),
+  stderr: storableText(output.stderr),
+});
 
 /** The `fetch` surface used here; injectable so a test can point it at a local server. */
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -188,7 +201,8 @@ export class HttpRunner implements RunnerService, ProjectRunnerService {
       if (res.ok) {
         const parsed = ProjectRunResult.safeParse(await this.json(res));
         if (!parsed.success) throw new RunnerUnavailable("bad_response");
-        return parsed.data;
+        const { build, test, files } = parsed.data;
+        return { build: build && storable(build), test: storable(test), files };
       }
       const body = (await res.json().catch(() => null)) as { error?: unknown; entries?: unknown } | null;
       const refusal = ProjectRunRefusal.safeParse({ refused: body?.error, entries: body?.entries });
@@ -253,6 +267,6 @@ export class HttpRunner implements RunnerService, ProjectRunnerService {
     // A runner answering 200 with something else is as useless as a dead one,
     // and far more confusing downstream: same error, explicit reason.
     if (!parsed.success) throw new RunnerUnavailable("bad_response");
-    return parsed.data;
+    return { compile: storable(parsed.data.compile), cases: parsed.data.cases.map(storable) };
   }
 }

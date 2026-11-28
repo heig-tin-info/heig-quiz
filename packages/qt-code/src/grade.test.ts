@@ -253,6 +253,13 @@ describe("finalizeRunnerCode", () => {
     expect(result.details.sourceSha256).toHaveLength(64);
   });
 
+  it("cuts a long output to 4000 units, never between the halves of a surrogate pair", () => {
+    const cut = "a".repeat(3999) + "\u{1F600}" + "b";
+    const result = finalizeRunnerCode(config, answer, FINALIZE_CTX, outcome([{ stdout: cut, stderr: "c".repeat(4001) }]));
+    expect(result.details.cases[0]!.actual).toBe(`${"a".repeat(3999)}…`);
+    expect(result.details.cases[0]!.stderr).toBe(`${"c".repeat(4000)}…`);
+  });
+
   it("gives the whole item when every case passes", () => {
     const result = finalizeRunnerCode(
       config,

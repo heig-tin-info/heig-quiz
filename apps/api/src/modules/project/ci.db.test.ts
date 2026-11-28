@@ -46,7 +46,7 @@ import { join } from "node:path";
 import { inspect } from "node:util";
 
 import { zipSync } from "fflate";
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import type { Octokit } from "octokit";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -258,6 +258,19 @@ const rowsOf = async (repoId: string) =>
     ).map((r) => [r.criterionId, [r.points, r.reason, r.rationale]]),
   );
 const octokitOf = async (l: Lab): Promise<Octokit> => (await installationClient(config, l.installationId)).octokit;
+
+/** `body` run while the database refuses every criterion row of the repository, as PostgreSQL refused a NUL. */
+async function refusingGrades(repoId: string, body: () => Promise<unknown>) {
+  const db = server.app.db;
+  await db.execute(sql.raw(`CREATE FUNCTION refuse_grades() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$`));
+  await db.execute(sql.raw(`CREATE TRIGGER refuse_grades BEFORE INSERT ON project_criterion_grades FOR EACH ROW WHEN (NEW.repo_id = '${repoId}') EXECUTE FUNCTION refuse_grades()`));
+  try {
+    await body();
+  } finally {
+    await db.execute(sql.raw(`DROP TRIGGER refuse_grades ON project_criterion_grades`));
+    await db.execute(sql.raw(`DROP FUNCTION refuse_grades()`));
+  }
+}
 
 /** The graded run GitHub reports for a pass: the App's dispatch of grading.yml, its first attempt, the nonce in its name. */
 function gradedRun(nonce: string, headSha: string, more: Partial<CompletedRun> = {}): CompletedRun {
@@ -734,6 +747,49 @@ describe("the intake", () => {
     expect((await passRow(pass.id)).closedAt).toBeNull();
   });
 
+  it("settles a log a program printed a NUL into: stored as U+FFFD, the rows written, the review queued", async () => {
+    const { repo, target, pass, ctx } = await dispatchedPass(l, "lab-nul");
+    const run = gradedRun(pass.nonce!, target);
+    // JSON.stringify writes them as the escapes PostgreSQL's jsonb refuses: `\u0000`, a lone `\ud800`.
+    upload(run.workflowRunId, { criteria: { "code.format": { score: "1/1", log: "out\u0000put\ud800" }, "code.tests": { score: "3/10" } } });
+    const sent: { name: string; data: object }[] = [];
+    const app = server.app as { boss?: JobQueue };
+    app.boss = { createQueue: async () => {}, send: async (name, data) => void sent.push({ name, data }), work: async () => {}, stop: async () => {} };
+    try {
+      expect(await intakeGradedRun(server.app, await octokitOf(l), ctx, run)).toBe("accepted");
+    } finally {
+      delete app.boss;
+    }
+    const [stored] = await server.app.db.select().from(projectCiResults).where(eq(projectCiResults.passId, pass.id));
+    expect(stored!.results.criteria["code.format"]).toEqual({ score: "1/1", log: "out�put�" });
+    expect(await rowsOf(repo.id)).toEqual({
+      "code.format": [1, null, "1/1"],
+      "code.tests": [3, null, "3/10"],
+      "code.crash": [0, "no_result", null],
+      "bonus.extra": [0, "no_result", null],
+    });
+    expect((await passRow(pass.id)).closedAt).toEqual(new Date(NOW));
+    expect(sent).toEqual([{ name: "project.review", data: { repoId: repo.id, passId: pass.id, checkpointId: undefined } }]);
+  });
+
+  it("settles in one transaction: a write refused leaves the pass open, no result nor row, and the run read again settles it", async () => {
+    const { repo, target, pass, ctx } = await dispatchedPass(l, "lab-atomic");
+    const octokit = await octokitOf(l);
+    const run = gradedRun(pass.nonce!, target);
+    upload(run.workflowRunId, { criteria: { "code.format": { score: "1/1", log: "ok" } } });
+    // The writer's insert refused by the database, as PostgreSQL refused a NUL: the last write of the settlement.
+    const db = server.app.db;
+    await refusingGrades(repo.id, () => expect(intakeGradedRun(server.app, octokit, ctx, run)).rejects.toThrow());
+    expect((await passRow(pass.id)).closedAt).toBeNull();
+    expect(await db.select().from(projectCiResults).where(eq(projectCiResults.passId, pass.id))).toEqual([]);
+    expect(await rowsOf(repo.id)).toEqual({});
+
+    // Still open: the redelivery (or the reconciliation) settles it.
+    expect(await intakeGradedRun(server.app, octokit, ctx, run)).toBe("accepted");
+    expect((await rowsOf(repo.id))["code.format"]).toEqual([1, null, "1/1"]);
+    expect((await passRow(pass.id)).closedAt).toEqual(new Date(NOW));
+  });
+
   it("logs and keeps no blob URL when the webhook's intake fails", async () => {
     const { repo, pass, target } = await dispatchedPass(l, "lab-ines");
     const runId = 7_000_001;
@@ -807,6 +863,26 @@ describe("the 24 h and a Regrade", () => {
     expect(Object.values(await rowsOf(repo.id)).map((r) => r[1])).toEqual(["no_result", "no_result", "no_result", "no_result"]);
     expect((await passRow(pass.id)).closedAt).not.toBeNull();
     server.clock.set(NOW);
+  });
+
+  it("closes alone, logged, a pass whose settlement fails at the 24 h; the other due passes still settle, nothing thrown", async () => {
+    const bad = await dispatchedPass(l, "lab-stuck");
+    const good = await dispatchedPass(l, "lab-fine");
+    const logged: unknown[] = [];
+    const errors = vi.spyOn(server.app.log, "error").mockImplementation((payload: unknown) => void logged.push(payload));
+    server.clock.set(new Date(new Date(NOW).getTime() + RESULT_WAIT_MS + 1000));
+    try {
+      await refusingGrades(bad.repo.id, async () => expect(await expireCiPasses(server.app, server.clock.now())).toBeGreaterThanOrEqual(1));
+    } finally {
+      errors.mockRestore();
+      server.clock.set(NOW);
+    }
+    expect(logged).toContainEqual(expect.objectContaining({ pass: bad.pass.id }));
+    // Never due again: closed, without its rows (the teacher grades).
+    expect((await passRow(bad.pass.id)).closedAt).not.toBeNull();
+    expect(await rowsOf(bad.repo.id)).toEqual({});
+    expect((await passRow(good.pass.id)).closedAt).not.toBeNull();
+    expect(Object.values(await rowsOf(good.repo.id)).map((r) => r[1])).toEqual(["no_result", "no_result", "no_result", "no_result"]);
   });
 
   it("always dispatches a Regrade anew with a new nonce, retiring the old one", async () => {

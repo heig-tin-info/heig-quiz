@@ -36,8 +36,12 @@ import { accidentOf, caseVerdict } from "./verdict.js";
 /** Runner output kept in `gradings.details` is capped: a 64 KB stdout is not a grade. */
 const DETAIL_CHARS = 4000;
 
-const truncate = (s: string, max = DETAIL_CHARS): string =>
-  s.length <= max ? s : `${s.slice(0, max)}…`;
+/** Never half a surrogate pair: jsonb refuses a lone one, and with it the whole grading. */
+const truncate = (s: string, max = DETAIL_CHARS): string => {
+  if (s.length <= max) return s;
+  const last = s.charCodeAt(max - 1);
+  return `${s.slice(0, last >= 0xd800 && last <= 0xdbff ? max - 1 : max)}…`;
+};
 
 export function sha256(input: string): string {
   return createHash("sha256").update(input, "utf8").digest("hex");

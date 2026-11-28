@@ -134,4 +134,12 @@ describe("readResults", () => {
     const read = readResults(json({ criteria: { a: { score: "1/1", log: "x".repeat(9000) } } }));
     expect(read!.criteria.a!.log!.length).toBeLessThanOrEqual(8 * 1024);
   });
+
+  it("stores no NUL nor lone surrogate of a log, each U+FFFD, within the tail's bytes", () => {
+    const nuls = "\\u0000".repeat(9000);
+    const read = readResults(String.raw`{"criteria":{"a":{"score":"1/2","log":"out\u0000put\ud800"},"b":{"score":"1/1","log":"${nuls}"}}}`);
+    expect(read!.criteria.a).toEqual({ score: "1/2", log: "out�put�" });
+    expect(new TextEncoder().encode(read!.criteria.b!.log).length).toBeLessThanOrEqual(8 * 1024);
+    expect(read!.criteria.b!.log).not.toContain("\0");
+  });
 });
