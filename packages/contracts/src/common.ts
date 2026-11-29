@@ -38,6 +38,15 @@ export const IdParam = z.object({ id: z.uuid() });
 export type IdParam = z.infer<typeof IdParam>;
 
 /**
+ * The page of an assistant's read (`?offset=`): the offset of its first row,
+ * the `next` of the previous page; 0 by default. The open contestations
+ * (ADR-139 §14) and the class insights' rows (ADR-151) page alike
+ * (`assistantPage` of `@quiz/domain`).
+ */
+export const PageOffset = z.strictObject({ offset: z.coerce.number().int().min(0).max(100_000).default(0) });
+export type PageOffset = z.infer<typeof PageOffset>;
+
+/**
  * An item of an evaluation as the staff sees it: the grading queue, the
  * results, the dashboard and the inspector all name it this way.
  */

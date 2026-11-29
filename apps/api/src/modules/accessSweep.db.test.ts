@@ -50,6 +50,7 @@ import {
   enrollments,
   evaluations,
   gradebookComponents,
+  insightsUnlocks,
   journalPageRevisions,
   paperSheets,
   poolMembers,
@@ -60,6 +61,7 @@ import {
   projects,
   questionReports,
 } from "../db/schema.js";
+import { createApiToken } from "../auth/tokens.js";
 import { json, orgsRoute, type FakeOrg, type Route } from "../github/testing.js";
 import { fakeShort } from "../test/fakeType.js";
 import { routesOf, testServer, type Method, type TestServer } from "../test/http.js";
@@ -343,6 +345,19 @@ async function world(server: TestServer, owner: Who, enrolled: Who): Promise<Wor
   const group = await server.app.inject({ method: "POST", url: `/app/api/group-sets/${setId}/groups`, headers: owner.headers, payload: {} });
   expect(group.statusCode, group.body).toBeLessThan(300);
   const gid = GroupSetDetail.parse(group.json()).groups[0]!.id;
+  // The owner's unlock of the classroom's student rows for one of their tokens (ADR-151): the `:unlockId`.
+  const unlockToken = await createApiToken(db, owner.id, { name: "Swept", expiresInDays: null, scope: "quiz" });
+  const unlockId = randomUUID();
+  const at = server.clock.now();
+  await db.insert(insightsUnlocks).values({
+    id: unlockId,
+    classroomId: seed.classroomId,
+    tokenId: unlockToken.id,
+    level: "handle",
+    grantedBy: owner.id,
+    createdAt: at,
+    expiresAt: new Date(at.getTime() + 86_400_000),
+  });
   return {
     ids: {
       courses: seed.courseId,
@@ -369,6 +384,7 @@ async function world(server: TestServer, owner: Who, enrolled: Who): Promise<Wor
       reportId,
       gid,
       documentId,
+      unlockId,
     },
   };
 }

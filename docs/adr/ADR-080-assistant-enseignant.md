@@ -372,6 +372,11 @@ N-DATA-07 (docs/spec/03), and ADR-022's consequence.
 
 Deferred: the results reader over MCP, opaque handles instead of uuids in
 the context, per-attempt detail (an answer, a paper), and streaming.
+*Amended 2026-11-29 by [ADR-151](ADR-151-indicateurs-de-la-classe-par-mcp.md):
+the results reader stays the assistant's alone, but an MCP connection may
+now read a classroom's per-student grades and effort under the class
+insights' opaque handle (ADR-150 §11), once the course owner unlocked that
+classroom for it; this assistant's allowlist does not gain that tool.*
 
 ### 9. P3 — writes
 

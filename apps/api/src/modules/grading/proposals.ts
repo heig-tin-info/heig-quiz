@@ -30,7 +30,7 @@ import {
   CONTESTATION_EXPORT_PAGE,
   itemListLock,
   maskNames,
-  contestationPage,
+  assistantPage,
   proposalStale,
   type ProposedAcceptance,
 } from "@quiz/domain";
@@ -301,7 +301,7 @@ const maskedProposal = (proposal: ContestationProposalView | null, mask: (text: 
  * `GET /evaluations/:id/contestations/open` (ADR-139 §14): the class's OPEN
  * contestations — on an official attempt, not a staff seat's walk, as the
  * open figures count them — oldest first, one page from `offset`
- * (`contestationPage`). Each with an opaque id, never a name, an address nor an
+ * (`assistantPage`). Each with an opaque id, never a name, an address nor an
  * attempt: the reason, the answer and the grading's comment masked with the
  * roster's and the sitters' names and addresses (`maskNames`, ADR-063 §4),
  * then capped (`clipText`); the questions they contest as the staff read
@@ -378,7 +378,7 @@ export async function assistantContestations(db: Db, evaluation: EvaluationRecor
       proposal: maskedProposal(proposals.get(contestation.id) ?? null, mask),
     };
   });
-  const { take, next } = contestationPage(entries.map((e) => (e === null ? null : JSON.stringify(e).length)), offset, total);
+  const { take, next } = assistantPage(entries.map((e) => (e === null ? null : JSON.stringify(e).length)), offset, total, CONTESTATION_EXPORT_PAGE);
   const page = entries.slice(0, take).filter((e) => e !== null);
   const shown = new Set(page.map((e) => e.itemId));
   return {

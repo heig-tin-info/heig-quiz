@@ -149,6 +149,7 @@ so this index does not duplicate their status or maintain a second dependency gr
 - [ADR-126 — Canvas question types on paper: a closed drawing model, inline SVG, a ruled free frame](ADR-126-types-a-canevas-sur-papier.md)
 - [ADR-148 — Paper variants: one stored draw of the whole paper, parameterized questions printed](ADR-148-variantes-papier.md)
 - [ADR-150 — Class insights: a staff read of how a class evolves and what goes with its grades, computed at read time](ADR-150-indicateurs-de-la-classe.md)
+- [ADR-151 — Class insights over MCP: aggregates, and student rows under the owner's unlock](ADR-151-indicateurs-de-la-classe-par-mcp.md)
 
 ### Question analytics
 

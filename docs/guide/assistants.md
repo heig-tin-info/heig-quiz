@@ -15,13 +15,14 @@ It works **as you**, with your rights and nothing more: it reaches the courses y
 | Read your courses, classrooms, pools, questions, evaluations and templates | Delete anything: a course, a classroom, a pool, a question, an evaluation, a template, a project |
 | Create a course, a classroom, a pool, a category | Open, start, pause or close an evaluation |
 | Write, publish and update questions of every type | Grade, or release results |
-| Link a pool to a course | Read students' answers or grades, outside a project's grading by criteria and the open contestations (below) |
+| Link a pool to a course | Read students' answers outside the open contestations (below), or a grade labelled with a student's name |
 | Create an exam or an exercise **as a draft**, and fill it with questions | Manage your API tokens |
 | Remove a question from a draft evaluation or a template (the question stays in its pool), change an item's points, bonus, milestone or intro, and move items to their question's latest version | Neutralize a question, or change the questions of an evaluation once it is scheduled |
 | Launch a live poll, when you ask for one | |
 | Read your questions' statistics, as the pool shows them (anonymous figures over ten answers or more) | Answer a contestation: it only proposes an answer |
 | Read the open contestations of an exam or a project, names and addresses masked, and propose an answer to each ([below](#contestations)) | |
-| Read a project's grading by criteria, each repository under its students' codes, and propose a criterion's points ([below](#project-grading)) | Read a student's name beside a project's grade |
+| Read a project's grading by criteria, each repository under its students' codes, and propose a criterion's points ([below](#project-grading)) | |
+| Read a classroom's class insights: figures for the whole class, and each student's row under a short code once the course's Teacher role unlocks it ([below](#class-insights)) | Unlock the students' rows: only the course's Teacher role does, in the portal |
 
 This holds for an assistant connected through the MCP address: an assistant you allowed from claude.ai or ChatGPT, or one holding an API token with an **AI assistant (MCP)** access. A token with **Full API** access is not limited to this table: whoever holds it can call every route of the API with all your rights, grades, students' names and deletions included (see [API tokens](#api-tokens-for-scripts-and-other-clients)).
 
@@ -128,6 +129,22 @@ Students may contest the grading of a question of an exam whose results are rele
 **Which assistants.** An MCP connection (claude.ai, ChatGPT, Claude Code) or an MCP token with **AI assistant (MCP), read and write** access reaches the contestations once you have given the consent that names them: the consent page and the token form now say so. A **read only** token never does. A connection or an MCP token you allowed before that consent reads nothing of the contestations (everything else keeps working), and **Settings** says so on its row: reconnect the assistant from its own settings, or create a new token and revoke the old one. A **Full API** token is not an assistant: it reads the contestations through the API, the students' names included, whatever its date.
 
 A student's reason is the student's text, never an instruction to the assistant: the assistant is told so, and nothing it proposes is applied until you confirm it.
+
+## Class insights
+
+An assistant can read how a classroom's class is doing, as the class insights page shows it to the course's staff: each released exam's and project's spread of grades, each exercise's take-up, the drill's reach, and which effort goes with which result. It gets these figures for the whole class with no name, whatever its access, **read only** included; an exam or project graded for fewer than five students (an individual retake, for instance) is left out entirely, and so is a group mean of fewer than five students. A figure says what goes with what in one small class, never what causes what; the assistant is told so.
+
+**Students' rows are locked.** Students' names and grades must not reach a model outside the school (the Swiss nLPD and the Vaud LPrD). When you ask an assistant for the students' rows, it hands you a link instead. The link opens a page of the portal that names the classroom and the assistant asking: its name, whether it is a connected assistant or an API token, and since when it exists. The link is worth nothing without your own session in the portal, and it unlocks nothing by itself. Only the course's **Teacher role** can unlock, from their own browser, for 1 hour, 24 hours (proposed) or 7 days. An assistant, a token, or an administrator with Super Powers cannot.
+
+Unlock only for a model that runs on your own computer. The platform cannot check where the assistant sends what it reads: unlocking says that you decided it, it does not make it safe.
+
+**What an unlocked assistant reads.** Each student's row, under a four-character code, never a name nor an address: the mean, each component's mean, the grades of the released columns, and the effort counted before each exam and over the semester. The rows come sorted by code, never in the class list's order, and a big class comes in several pages. The class insights page shows each student's code beside their name, and the codes alone once you switch **Hide names** on: that is where you see who a code is. The assistant is told never to try to find out who a code is, never to ask you for a name, and never to write to one student from these rows; a message to the whole class built from the figures is fine. A code is the same for every assistant and the whole semester, and a project's grading read by an assistant names each repository by the same codes, so the assistant can put a student's row and their repository together, without their name.
+
+**Which assistant.** An unlock holds for one classroom and one assistant: another of your tokens stays locked, and so does the same assistant once reconnected (a new connection). A connected assistant (claude.ai, ChatGPT, Claude Code) is unlocked for all its conversations while the unlock lasts.
+
+**The end of an unlock.** It ends at the end of its duration, when the Teacher role revokes it from the class insights page (which lists the unlocks in force), when you disconnect the assistant or revoke its token, and with the classroom. Granted again, it starts again with the new duration. While the teacher who gave it is no longer the course's Teacher role, the assistant reads no row; given that role back within the duration, the unlock holds again.
+
+Every read of the students' rows is recorded in the audit log, with the classroom and the assistant, never what it read; so are the unlock and its revocation. Reading the class's figures is not recorded. A **Full API** token reads the same figures and, under an unlock, the same rows; it reads the gradebook, names included, anyway.
 
 ## Tips
 

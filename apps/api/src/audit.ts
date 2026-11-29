@@ -406,6 +406,19 @@ export type AuditAction =
   /** That session ended: signed out, or expired (`payload.reason`). */
   | "impersonation.ended"
   /**
+   * ADR-151: a classroom's student rows over MCP. Subject the classroom;
+   * `payload.unlockId`, `payload.connection` (`kind`: `oauth`, a grant's
+   * id; `token`, a personal token's id) and `payload.level`. `unlock`: its
+   * course owner unlocked them for that connection, from their own portal
+   * session (`payload.duration`, `payload.expiresAt`); `unlock_revoke`: an
+   * owner revoked it; `unlocked_read`: the connection READ them, one entry
+   * per read (`payload.offset`, the page), the actor its token (`api_key`).
+   * Never a row, a handle nor a figure; an aggregate-only read is not traced.
+   */
+  | "insights.unlock"
+  | "insights.unlock_revoke"
+  | "insights.unlocked_read"
+  /**
    * The journal's staff writes (M4-03, M4-08, 04-journal §4.1, D27, ADR-057):
    * subject the classroom, `payload.mode` on every write of a mode. `create`
    * — a Quiz-mode journal, or a new repository — and `use` (one of the

@@ -21,7 +21,7 @@
  * student, a teacher off the staff, an impersonation, a `seb` or `kiosk`
  * session get the 404 of a missing entity. A classroom's projects, its
  * sources and the creation also take a personal or OAuth token
- * (`projectsAuthoringClassroom`), so the MCP server creates a draft through
+ * (`assistantClassroom`), so the MCP server creates a draft through
  * them (ADR-022, addendum of 2026-10-13); the grading screen, a
  * repository's criteria table and a teacher's points for one criterion too
  * (`gradingProject`, `gradingProjectRepo`, addendum of 2026-11-10). The
@@ -98,7 +98,7 @@ import {
   gradingProject,
   gradingProjectRepo,
   isCourseOwner,
-  projectsAuthoringClassroom,
+  assistantClassroom,
   portalClassroom,
   seatOf,
   studentProject,
@@ -126,7 +126,7 @@ export async function projectPlugin(app: FastifyInstance, opts: { config: AppCon
   const teacher = teacherRoute(app);
   const student = studentRoute(app);
   const session = { preHandler: (req: FastifyRequest, reply: FastifyReply) => app.requireSession(req, reply) };
-  const onClassroom = { params: IdParam, load: projectsAuthoringClassroom.bind(null, app) };
+  const onClassroom = { params: IdParam, load: assistantClassroom.bind(null, app) };
   const onProject = { params: IdParam, load: accessibleProject.bind(null, app) };
   // What reaches the students — the release — is the course owner's call
   // (ADR-068): an assistant gets `403 owner_required`.

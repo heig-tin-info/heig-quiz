@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   ASSOCIATION_MIN_PAIRS,
   INSIGHT_SIGNALS,
+  INSIGHTS_UNLOCK_DEFAULT,
+  INSIGHTS_UNLOCK_DURATIONS,
   averageRanks,
   columnFigures,
   compareGroups,
@@ -10,8 +12,13 @@ import {
   exerciseSignals,
   insightAssociations,
   insightOutcomes,
+  byHandle,
   insightPairs,
+  SMALL_FIGURE_MIN,
   spearman,
+  unlockExpiry,
+  assistantView,
+  type InsightOutcome,
   type EffortAttempt,
   type InsightSignals,
   type InsightStudent,
@@ -216,4 +223,60 @@ describe("columnFigures", () => {
       passShare: null,
     });
   });
+});
+
+describe("over MCP (ADR-151)", () => {
+  it("ends an unlock after its duration, from the closed list", () => {
+    const now = new Date("2026-11-29T10:00:00.000Z");
+    expect(INSIGHTS_UNLOCK_DURATIONS).toEqual(["1h", "24h", "7d"]);
+    expect(INSIGHTS_UNLOCK_DEFAULT).toBe("24h");
+    expect(unlockExpiry("1h", now).toISOString()).toBe("2026-11-29T11:00:00.000Z");
+    expect(unlockExpiry("24h", now).toISOString()).toBe("2026-11-30T10:00:00.000Z");
+    expect(unlockExpiry("7d", now).toISOString()).toBe("2026-12-06T10:00:00.000Z");
+  });
+
+  it("sorts the rows by handle, not by roster", () => {
+    const rows = [{ handle: "ZZ22", mean: 4 }, { handle: "AB34", mean: 5 }, { handle: "M9QR", mean: null }];
+    expect(byHandle(rows).map((r) => r.handle)).toEqual(["AB34", "M9QR", "ZZ22"]);
+    expect(rows[0]!.handle).toBe("ZZ22");
+  });
+
+  it("hides a column of fewer than five grades from an assistant, its associations and its keys with it", () => {
+    const column = (activityId: string, n: number, absent: number, title = activityId) => ({ activityId, title, n, absent, excused: 0, classMean: 4 });
+    const exam = (activityId: string) => ({ kind: "exam" as const, activityId });
+    const association = (outcome: InsightOutcome, below = SMALL_FIGURE_MIN, above = SMALL_FIGURE_MIN) => ({
+      signal: "retakes",
+      outcome,
+      groups: { threshold: 1, atOrBelow: { n: below, mean: 4.2 }, above: { n: above, mean: 4.8 } },
+    });
+    const keyed = { big: 1, retake: 2, absent: 3 };
+    const row = (componentMean: number | null) => ({ handle: "AB34", cells: keyed, signalsBefore: keyed, componentMeans: { comp: componentMean }, mean: 4 });
+    const aggregates = {
+      students: 6,
+      passing: 4,
+      // Six sat `big`; `retake`, an individual retake named after its one student; `absent`, nobody sat it (n === absent).
+      columns: [column("big", 6, 1), column("retake", 1, 0, "Individual retake Zuberbuehler"), column("absent", 6, 6)],
+      associations: [association({ kind: "mean" }, SMALL_FIGURE_MIN, SMALL_FIGURE_MIN - 1), association(exam("big")), association(exam("retake")), association(exam("absent"))],
+      components: [{ id: "comp", name: "Cours", classMean: 4.4 }, { id: "few", name: "Labo", classMean: 5 }],
+    };
+    const rows = [row(4), row(4.5), row(5), row(3.5), row(null), { ...row(4), componentMeans: { comp: 4, few: 5 } }];
+    const view = assistantView(aggregates, rows);
+    expect(view.class.columns.map((c) => c.activityId)).toEqual(["big"]);
+    expect(JSON.stringify(view)).not.toContain("Zuberbuehler");
+    expect(view.class.associations.map((a) => a.outcome)).toEqual([{ kind: "mean" }, exam("big")]);
+    expect(view.class.associations[0]!.groups).toEqual({ threshold: 1, atOrBelow: { n: SMALL_FIGURE_MIN, mean: 4.2 }, above: { n: SMALL_FIGURE_MIN - 1, mean: null } });
+    // Five students hold a mean of `comp`, one of `few`.
+    expect(view.class.components).toEqual([{ id: "comp", name: "Cours", classMean: 4.4 }, { id: "few", name: "Labo", classMean: null }]);
+    for (const r of view.rows) {
+      expect(Object.keys(r.cells)).toEqual(["big"]);
+      expect(Object.keys(r.signalsBefore)).toEqual(["big"]);
+      expect(r.mean).toBe(4);
+    }
+    expect(view.rows[5]!.componentMeans).toEqual({ comp: 4, few: 5 });
+    // Six students hold a mean: the passing count stands; four would not.
+    expect(view.class.passing).toBe(4);
+    expect(assistantView(aggregates, rows.slice(0, SMALL_FIGURE_MIN - 1)).class.passing).toBeNull();
+    expect(aggregates.columns).toHaveLength(3);
+  });
+
 });

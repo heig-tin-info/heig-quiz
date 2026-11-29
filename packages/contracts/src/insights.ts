@@ -20,9 +20,11 @@
  */
 import { z } from "zod";
 
-import { EXCLUSION_REASONS, INSIGHT_SIGNALS } from "@quiz/domain";
+import { EXCLUSION_REASONS, INSIGHT_SIGNALS, INSIGHTS_UNLOCK_DURATIONS, INSIGHTS_UNLOCK_LEVELS } from "@quiz/domain";
 
+import { IdParam, PageOffset, PersonRef } from "./common.js";
 import { GradebookColumn, GradebookColumnKind, GradebookStaffCell, GradebookStaffComponent, GradebookStaffRow } from "./gradebook.js";
+import { ConnectionKind } from "./tokens.js";
 
 export const InsightSignal = z.enum(INSIGHT_SIGNALS);
 export type InsightSignal = z.infer<typeof InsightSignal>;
@@ -142,3 +144,99 @@ export const ClassroomInsights = z.object({
   students: z.array(InsightsStudent),
 });
 export type ClassroomInsights = z.infer<typeof ClassroomInsights>;
+
+// --- Over MCP (ADR-151) --------------------------------------------------
+//
+// A second, token-facing route, `GET /app/api/classrooms/:id/insights/assistant`:
+// the class's aggregates for any assistant token, and the student rows only
+// under the course owner's unlock of THAT classroom for THAT connection,
+// under their handle — never a name nor a seat.
+
+export const InsightsUnlockDuration = z.enum(INSIGHTS_UNLOCK_DURATIONS);
+export type InsightsUnlockDuration = z.infer<typeof InsightsUnlockDuration>;
+export const InsightsUnlockLevel = z.enum(INSIGHTS_UNLOCK_LEVELS);
+
+/**
+ * A connection as the unlock link names it (ADR-151 §6): `o.<grant id>` for
+ * a connected assistant, `t.<token id>` for a personal token. Ids only:
+ * worth nothing without its owner's own session.
+ */
+export const InsightsConnectionRef = z.string().regex(/^[ot]\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+
+/** `GET …/insights/assistant`: the rows only when asked for, from `offset` (the `next` of the previous page). */
+export const AssistantInsightsQuery = PageOffset.extend({ students: z.enum(["0", "1"]).optional() });
+export type AssistantInsightsQuery = z.infer<typeof AssistantInsightsQuery>;
+
+/** A student row as an assistant reads it under an unlock: THE allowlist — its handle, never its seat nor a name. */
+export const AssistantInsightsStudent = InsightsStudent.omit({ enrollmentId: true, nom: true, prenom: true });
+export type AssistantInsightsStudent = z.infer<typeof AssistantInsightsStudent>;
+
+/** The class part as an assistant reads it: `passing` is null when fewer than `SMALL_FIGURE_MIN` students hold a mean. */
+export const AssistantInsightsClass = InsightsClass.extend({ passing: InsightsClass.shape.passing.nullable() });
+export type AssistantInsightsClass = z.infer<typeof AssistantInsightsClass>;
+
+/** The student rows asked for: locked, with the page the teacher opens; or one page of them, sorted by handle. */
+export const AssistantInsightsStudents = z.discriminatedUnion("state", [
+  z.object({
+    state: z.literal("locked"),
+    /** The web app's page where the course owner unlocks the rows for this connection. */
+    unlockUrl: z.url(),
+  }),
+  z.object({
+    state: z.literal("unlocked"),
+    /** When the unlock ends. */
+    expiresAt: z.iso.datetime(),
+    /** Every student row of the classroom. */
+    total: z.number().int().nonnegative(),
+    offset: z.number().int().nonnegative(),
+    /** The `offset` of the next page; null on the last. */
+    next: z.number().int().positive().nullable(),
+    rows: z.array(AssistantInsightsStudent),
+  }),
+]);
+export type AssistantInsightsStudents = z.infer<typeof AssistantInsightsStudents>;
+
+/**
+ * `GET /app/api/classrooms/:id/insights/assistant`: `class` on the first
+ * page only (`offset` 0); `students` when asked for. Both as an assistant
+ * reads them (`assistantView`, ADR-151 §10): a column of fewer than five
+ * grades is in neither.
+ */
+export const AssistantClassroomInsights = ClassroomInsights.pick({ asOf: true }).extend({
+  class: AssistantInsightsClass.optional(),
+  students: AssistantInsightsStudents.optional(),
+});
+export type AssistantClassroomInsights = z.infer<typeof AssistantClassroomInsights>;
+
+const NamedRef = z.object({ id: z.uuid(), name: z.string() });
+
+/** `GET /app/api/classrooms/:id/insights/unlock-request?connection=…`: what the unlock page shows before the owner decides. */
+export const InsightsUnlockRequestQuery = z.strictObject({ connection: InsightsConnectionRef });
+export const InsightsUnlockRequestView = z.object({
+  classroom: NamedRef,
+  course: NamedRef,
+  /** The connection that asked: its kind, the name its client gave or the token's, and when it was made. */
+  connection: z.object({ kind: ConnectionKind, name: z.string(), createdAt: z.iso.datetime() }),
+});
+export type InsightsUnlockRequestView = z.infer<typeof InsightsUnlockRequestView>;
+
+/** `POST /app/api/classrooms/:id/insights/unlocks`: the owner's unlock of the connection the page named. */
+export const InsightsUnlockGrant = z.strictObject({ connection: InsightsConnectionRef, duration: InsightsUnlockDuration });
+export type InsightsUnlockGrant = z.infer<typeof InsightsUnlockGrant>;
+
+/** A standing unlock of the classroom, as its page lists it (and as the grant answers it). */
+export const InsightsUnlock = z.object({
+  id: z.uuid(),
+  connection: z.object({ kind: ConnectionKind, name: z.string() }),
+  level: InsightsUnlockLevel,
+  grantedBy: PersonRef.pick({ userId: true, givenName: true, familyName: true }),
+  createdAt: z.iso.datetime(),
+  expiresAt: z.iso.datetime(),
+});
+export type InsightsUnlock = z.infer<typeof InsightsUnlock>;
+
+/** `GET /app/api/classrooms/:id/insights/unlocks`: the standing ones, the latest first. */
+export const InsightsUnlocks = z.array(InsightsUnlock);
+
+/** `DELETE /app/api/classrooms/:id/insights/unlocks/:unlockId`. */
+export const InsightsUnlockParams = IdParam.extend({ unlockId: z.uuid() });

@@ -97,6 +97,7 @@ describe("the transport", () => {
     expect(result.instructions).toContain("create_project");
     expect(result.instructions).toContain("DRAFT the teacher publishes");
     expect(result.instructions).toContain("`$…$` inline or `$$…$$`");
+    expect(result.instructions).toContain("get_classroom_insights");
 
     const unknown = await rpc("initialize", { protocolVersion: "1999-01-01" });
     expect(unknown.result.protocolVersion).toBe("2025-06-18");
@@ -138,6 +139,7 @@ describe("the transport", () => {
         "get_evaluation",
         "get_journal",
         "get_journal_page",
+        "get_classroom_insights",
         "create_course",
         "create_classroom",
         "create_pool",
@@ -187,6 +189,7 @@ describe("the transport", () => {
         "get_evaluation",
         "get_journal",
         "get_journal_page",
+        "get_classroom_insights",
         "describe_question_types",
         "list_templates",
         "get_template",

@@ -26,6 +26,8 @@ import {
   type AnswerShape,
 } from "@quiz/domain";
 
+import { PageOffset } from "./common.js";
+
 export { CONTESTATION_TEXT_MAX };
 
 export const ContestationState = z.enum(CONTESTATION_STATES);
@@ -161,7 +163,7 @@ export const ContestationProposed = z.object({ id: z.uuid(), evaluationId: z.uui
 export type ContestationProposed = z.infer<typeof ContestationProposed>;
 
 /** The page of a read for an assistant: the offset of the first contestation (`GET …/contestations/open?offset=`). */
-export const OpenContestationsQuery = z.strictObject({ offset: z.coerce.number().int().min(0).max(100_000).default(0) });
+export const OpenContestationsQuery = PageOffset;
 export type OpenContestationsQuery = z.infer<typeof OpenContestationsQuery>;
 
 /**

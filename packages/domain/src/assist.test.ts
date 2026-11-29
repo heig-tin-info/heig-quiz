@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   ASSIST_REFUSAL,
-  ASSIST_TOOL_RESULT_CHARS,
+  ASSISTANT_PAGE_CHARS,
+  assistantPage,
   ASSIST_TRUNCATED,
   assistResults,
   capToolResult,
@@ -222,9 +223,9 @@ describe("readGuide", () => {
   });
 
   it("cuts a page longer than the limit", () => {
-    const long = buildCorpus([{ id: "guide/long", locale: "en", text: `# L\n\n${"word ".repeat(ASSIST_TOOL_RESULT_CHARS)}` }]);
+    const long = buildCorpus([{ id: "guide/long", locale: "en", text: `# L\n\n${"word ".repeat(ASSISTANT_PAGE_CHARS)}` }]);
     const read = readGuide(long, "teacher", "en", { page: "guide/long" });
-    expect(read.length).toBeLessThan(ASSIST_TOOL_RESULT_CHARS + 120);
+    expect(read.length).toBeLessThan(ASSISTANT_PAGE_CHARS + 120);
     expect(read.endsWith(`${ASSIST_TRUNCATED}: read one of the page's sections.]`)).toBe(true);
   });
 });
@@ -232,7 +233,7 @@ describe("readGuide", () => {
 describe("capToolResult (ADR-080 P2, item 7)", () => {
   it("keeps a short result whole and cuts a long one with the narrow-your-request marker", () => {
     expect(capToolResult("short")).toBe("short");
-    const exact = "x".repeat(ASSIST_TOOL_RESULT_CHARS);
+    const exact = "x".repeat(ASSISTANT_PAGE_CHARS);
     expect(capToolResult(exact)).toBe(exact);
     const cut = capToolResult(`${exact}TAIL`);
     expect(cut.startsWith(exact)).toBe(true);
@@ -372,5 +373,24 @@ describe("stubAnswer", () => {
   it("never names the administrators' page to a teacher", () => {
     const answer = stubAnswer(corpus, "teacher", "teacher grants role", { route: "/", helpTopic: null, locale: "en" });
     expect(answer).not.toContain("guide/admin");
+  });
+});
+
+describe("one page of an assistant's read (ADR-139 §14, ADR-151)", () => {
+  it("takes at most a page within the characters, always one row, and says where the next page starts", () => {
+    expect(assistantPage([], 0, 0)).toEqual({ take: 0, next: null });
+    expect(assistantPage(Array(30).fill(10), 0, 30, 10)).toEqual({ take: 10, next: 10 });
+    expect(assistantPage(Array(30).fill(10), 0, 30)).toEqual({ take: 30, next: null });
+    const half = ASSISTANT_PAGE_CHARS / 2;
+    expect(assistantPage([half, half, 1], 5, 8)).toEqual({ take: 2, next: 7 });
+    expect(assistantPage([half, half + 1, 1], 0, 3)).toEqual({ take: 1, next: 1 });
+    expect(assistantPage([ASSISTANT_PAGE_CHARS * 3, 1], 0, 2)).toEqual({ take: 1, next: 1 });
+    expect(assistantPage([1, 1], 8, 10)).toEqual({ take: 2, next: null });
+    expect(assistantPage([], 5, 1)).toEqual({ take: 0, next: null });
+  });
+
+  it("consumes a row it leaves out, so the next page never repeats one", () => {
+    expect(assistantPage([null, 10, null], 0, 3)).toEqual({ take: 3, next: null });
+    expect(assistantPage([null, ASSISTANT_PAGE_CHARS, null, 5], 0, 6)).toEqual({ take: 3, next: 3 });
   });
 });

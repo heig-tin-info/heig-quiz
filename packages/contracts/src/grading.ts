@@ -491,7 +491,7 @@ export type AssistantExamContestation = z.infer<typeof AssistantExamContestation
 /**
  * `GET /evaluations/:id/contestations/open?offset=` (ADR-139 §14), the read
  * the MCP tool `list_contestations` forwards to: the class's OPEN
- * contestations, oldest first, one page (`contestationPage`: at most ten, within
+ * contestations, oldest first, one page (`assistantPage`: at most ten, within
  * the characters) from `offset`, the questions they contest, `total` and
  * the `next` page's offset (null on the last).
  */
