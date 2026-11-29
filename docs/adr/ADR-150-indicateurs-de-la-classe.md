@@ -6,6 +6,9 @@ Proposed (2026-11-29). Decisions 1 to 3 and 12 are the product owner's
 (2026-11-29); decisions 4 to 11 are defaults taken by the orchestrator
 within them, which the product owner may revisit. Decision 13 lists what
 the product owner decided for a later change, which will amend this record.
+**Amended 2026-11-29 by [ADR-151](ADR-151-indicateurs-de-la-classe-par-mcp.md),
+scope: §13**, which it carries out: the class's aggregates over MCP, the rows
+under their handle after the course owner's unlock, on a second route.
 
 Scope: a read-only page of a classroom for its course's staff, reached from
 the Grades tab, and its one route, `GET /app/api/classrooms/:id/insights`
@@ -156,6 +159,12 @@ And a page projected in class names its students unless it hides them.
     - under the unlock, the rows under their handle only, no named level in
       its first version;
     - on a second, token-facing route; this route stays portal-only (§12).
+
+    *Carried out by [ADR-151](ADR-151-indicateurs-de-la-classe-par-mcp.md)
+    (2026-11-29): `GET /classrooms/:id/insights/assistant` and the tool
+    `get_classroom_insights`; the course owner's unlock binds a classroom to
+    an OAuth grant or a personal token, from a link naming that connection
+    which the route hands the assistant.*
 
 ## Consequences
 

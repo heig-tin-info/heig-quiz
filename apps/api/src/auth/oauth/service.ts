@@ -21,7 +21,7 @@ import type { Db } from "../../db/client.js";
 import { apiTokens, oauthClients, oauthGrants, oauthRequests } from "../../db/schema.js";
 import { first } from "../../db/query.js";
 import { hashToken, newToken } from "../session.js";
-import { OAUTH_ACCESS_PREFIX } from "../tokens.js";
+import { liveGrant, OAUTH_ACCESS_PREFIX } from "../tokens.js";
 import { isLoopback, type OAuthClient } from "./clients.js";
 
 const REQUEST_TTL_MS = 10 * 60_000;
@@ -321,7 +321,7 @@ export async function listConnections(db: Db, userId: string, now: Date): Promis
     .select({ grant: oauthGrants, client: oauthClients })
     .from(oauthGrants)
     .innerJoin(oauthClients, eq(oauthGrants.clientId, oauthClients.id))
-    .where(and(eq(oauthGrants.userId, userId), isNull(oauthGrants.revokedAt), gt(oauthGrants.expiresAt, now)))
+    .where(and(eq(oauthGrants.userId, userId), liveGrant(now)))
     .orderBy(desc(oauthGrants.createdAt));
   return rows.map(({ grant, client }) => ({
     id: grant.id,

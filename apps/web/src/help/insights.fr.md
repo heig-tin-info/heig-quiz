@@ -62,3 +62,18 @@ l'arrivée ou le départ d'un étudiant peut en déplacer un. Le code figure
 aussi à côté de chaque nom, pour relire un compte rendu écrit avec les
 codes. La page s'ouvre dans le navigateur seulement : un jeton d'API n'y
 accède pas.
+
+## Assistants et déblocage
+
+Un assistant IA connecté lit les chiffres de cette page pour toute la
+classe, sans aucun nom. Quand il demande la ligne de chaque étudiant, il
+vous donne un lien vers **Débloquer les lignes des étudiants** : la page
+nomme l'assistant (le nom qu'il s'est donné, ou celui de votre jeton), la
+classe, ce qu'il lirait et ce dont vous répondez. Seul le rôle Enseignant du
+cours débloque, pour 1 heure, 24 heures ou 7 jours ; l'assistant lit alors chaque
+ligne sous son code, jamais un nom. Les lignes quittent Quiz pour cet
+assistant, et Quiz ne peut pas vérifier où il les envoie : débloquez
+uniquement pour une IA que vous faites tourner vous-même, sur votre propre
+machine. Les déblocages en cours sont listés à la fin de cette page, chacun
+avec **Révoquer** pour le rôle Enseignant du cours.
+

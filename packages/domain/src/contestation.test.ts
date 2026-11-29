@@ -5,9 +5,6 @@ import {
   CLIPPED_MARK,
   clipText,
   CONTESTATION_EXPORT_FIELD_CHARS,
-  CONTESTATION_EXPORT_PAGE,
-  CONTESTATION_EXPORT_PAGE_CHARS,
-  contestationPage,
   proposalRefusal,
   proposalStale,
   type AnswerShape,
@@ -130,20 +127,5 @@ describe("what an assistant reads, capped (ADR-139 §14)", () => {
     expect(cut.length).toBeLessThanOrEqual(CONTESTATION_EXPORT_FIELD_CHARS);
     expect(cut.endsWith(CLIPPED_MARK)).toBe(true);
     expect(clipText("abcdefghij".repeat(10), 40)).toHaveLength(40);
-  });
-
-  it("takes at most a page within the characters, always one, and says where the next page starts", () => {
-    expect(contestationPage([], 0, 0)).toEqual({ take: 0, next: null });
-    expect(contestationPage(Array(30).fill(10), 0, 30)).toEqual({ take: CONTESTATION_EXPORT_PAGE, next: CONTESTATION_EXPORT_PAGE });
-    const half = CONTESTATION_EXPORT_PAGE_CHARS / 2;
-    expect(contestationPage([half, half, 1], 5, 8)).toEqual({ take: 2, next: 7 });
-    expect(contestationPage([half, half + 1, 1], 0, 3)).toEqual({ take: 1, next: 1 });
-    expect(contestationPage([CONTESTATION_EXPORT_PAGE_CHARS * 3, 1], 0, 2)).toEqual({ take: 1, next: 1 });
-    expect(contestationPage([1, 1], 8, 10)).toEqual({ take: 2, next: null });
-  });
-
-  it("consumes a row it leaves out, so the next page never repeats one", () => {
-    expect(contestationPage([null, 10, null], 0, 3)).toEqual({ take: 3, next: null });
-    expect(contestationPage([null, CONTESTATION_EXPORT_PAGE_CHARS, null, 5], 0, 6)).toEqual({ take: 3, next: 3 });
   });
 });

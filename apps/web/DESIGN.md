@@ -2720,6 +2720,44 @@ while the tiles, the exercises and the students stand.
   shown, the handle sits beside the name as a 11 px mono chip on
   `surface-3`, so a report written with handles can be read back.
 
+### The unlock of the rows (ADR-151)
+
+`/classrooms/:id/grades/insights/unlock?connection=…`
+(`insights/InsightsUnlockPage.tsx`): the link an AI assistant hands the
+teacher when it asks for the students' rows. Unlike the Statistics page it
+HAS one primary action, **Unlock**, at the foot of one reading column
+(`max-w-180`), Cancel (secondary, back to the Statistics page) at its left.
+One hairline card, its blocks divided by hairlines: who asks (a 36 px
+`surface-2` disc with `Bot` for a connected assistant or `KeyRound` for an
+API token, the name in 16 px semibold with its kind as a `zinc` badge (one
+`ConnectionName`, the list's too), the day it was connected or the token
+created, and a faint line saying the name is the assistant's own claim or
+the token's), the classroom and course; what it will read
+(rows under codes, no name, no address; the codes those of the Statistics
+page); the reminder, a `warning` `Alert` whose sentences are one key each
+(their wording is owed to the data protection officer, and replaced key by
+key); the duration, a `Segmented` of 1 hour, 24 hours, 7 days,
+`INSIGHTS_UNLOCK_DEFAULT` preselected. Granted, a `success` `Alert` above
+the card says until when, to ask the assistant again, and links to the
+Statistics page; the buttons go. A staff member who is not the course's
+Teacher role (`useClassroomOwner`, the one role mechanism of the page and
+the list) reads the request and one muted sentence in place of the
+buttons, which wait while the role is unknown; Super Powers without a seat
+read owner in the course list, so the server's `owner_required` is worded
+in place. A link that names no connection of the caller's, a disconnected
+one, a course off the caller's staff (all `404`), or a missing or malformed
+connection (refused without a request), is one `EmptyState` with the way
+back. No accent but Unlock.
+
+The Statistics page closes on **Unlocked assistants** (`UnlocksSection`),
+absent while there is none: one hairline row per standing unlock, the kind's
+icon, the name, its kind badge, "Unlocked by … until …", and **Revoke**, a
+`secondary` `sm` button, for a teacher of the course only. Revoke asks
+nothing first: rule 3 of the quiz-ui skill keeps `useConfirm` for what
+destroys or cannot be undone, and a revocation destroys no work, only
+narrows what an assistant reads, and the same link unlocks again. A toast
+says the assistant no longer reads the rows.
+
 ## Correction projection (the graded evaluation on a beamer)
 
 `/evaluations/:id/correction` (`results/CorrectionProjection.tsx`, ADR-033):

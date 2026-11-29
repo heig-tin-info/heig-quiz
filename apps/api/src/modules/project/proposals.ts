@@ -20,7 +20,7 @@ import type {
   ContestationProposalView,
   ProjectContestationResolveBody,
 } from "@quiz/contracts";
-import { clipText, CONTESTATION_EXPORT_PAGE, contestationPage, currentCriterionRows, proposalStale } from "@quiz/domain";
+import { clipText, CONTESTATION_EXPORT_PAGE, assistantPage, currentCriterionRows, proposalStale } from "@quiz/domain";
 
 import { iso } from "../../clock.js";
 import type { Db } from "../../db/client.js";
@@ -131,7 +131,7 @@ const maskedProposal = (proposal: ContestationProposalView | null, text: (value:
 /**
  * `GET /app/api/projects/:id/contestations/open` (ADR-139 §14): the OPEN
  * contestations on the project's live repositories, oldest first, one page
- * from `offset` (`contestationPage`), each with an opaque id — never the
+ * from `offset` (`assistantPage`), each with an opaque id — never the
  * repository, a name, an address or a login: the reason, the rationale and
  * the reason of the criterion's row masked by the repository's mask
  * (ADR-106 §4, ADR-119 §7), then capped — the criterion as the snapshot
@@ -185,6 +185,6 @@ export async function assistantProjectContestations(db: Db, project: ProjectRow,
       proposal: maskedProposal(projectProposalViewOf(contestation, current?.id ?? null), text),
     });
   }
-  const { take, next } = contestationPage(entries.map((e) => JSON.stringify(e).length), offset, total);
+  const { take, next } = assistantPage(entries.map((e) => JSON.stringify(e).length), offset, total, CONTESTATION_EXPORT_PAGE);
   return { projectId: project.id, name: project.name, total, offset, next, contestations: entries.slice(0, take) };
 }

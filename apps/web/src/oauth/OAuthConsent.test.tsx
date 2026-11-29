@@ -40,6 +40,13 @@ describe("OAuthConsent", () => {
     ).toBeVisible();
     expect(screen.getByText("Prepare answers to contestations for the course's Teacher role to confirm")).toBeVisible();
     expect(screen.getByText("Send an answer to a contestation")).toBeVisible();
+    // ADR-151: the class figures without names, the rows under a code only once unlocked; no grade beside a name.
+    expect(
+      screen.getByText(
+        "Read your classrooms' statistics without names, and each student's row under a code once the course's Teacher role unlocks the classroom for this assistant",
+      ),
+    ).toBeVisible();
+    expect(screen.getByText("Read students' answers outside contestations, or a grade beside a student's name")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Allow" }));
     await waitFor(() =>
       expect(calls.find((c) => c.method === "POST")?.body).toEqual({ approve: true, consentRevision: MCP_CONSENT_REVISION }),

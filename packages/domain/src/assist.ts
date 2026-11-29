@@ -39,10 +39,41 @@ export const ASSIST_HISTORY_EXCHANGES = 10;
 /** The output budget of one provider request. */
 export const ASSIST_MAX_TOKENS = 4000;
 /**
- * The most any tool returns to the model, in characters: about 8k tokens
- * (ADR-080 P2 amendment, item 7). Past it, the result is cut and says so.
+ * The most one tool call hands a model, in characters: about 8k tokens. One
+ * budget for every reader of the platform's data by a model: the help
+ * assistant's tool results, cut past it (ADR-080 P2 amendment, item 7), and
+ * the pages an MCP client reads, its contestations (ADR-139 §14) and the
+ * class insights' rows (ADR-151), split by {@link assistantPage}.
  */
-export const ASSIST_TOOL_RESULT_CHARS = 24_000;
+export const ASSISTANT_PAGE_CHARS = 24_000;
+
+/**
+ * One page of an assistant's read: of the rows from `offset` (their
+ * serialized `sizes`, null for a row the read leaves out), at most `maxRows`,
+ * how many it consumes (`take`) within {@link ASSISTANT_PAGE_CHARS} — always
+ * at least one shown row, so a read moves on whatever a row weighs — and the
+ * offset of the page after it, null on the last. A row left out is consumed,
+ * never repeated on the next page.
+ */
+export function assistantPage(
+  sizes: readonly (number | null)[],
+  offset: number,
+  total: number,
+  maxRows: number = Infinity,
+): { take: number; next: number | null } {
+  let used = 0;
+  let shown = 0;
+  let take = 0;
+  for (const size of sizes.slice(0, maxRows)) {
+    if (size !== null && shown > 0 && used + size > ASSISTANT_PAGE_CHARS) break;
+    take += 1;
+    if (size === null) continue;
+    used += size;
+    shown += 1;
+  }
+  const next = offset + take;
+  return { take, next: next < total ? next : null };
+}
 
 /**
  * The kinds of entity the screen context may name by id (ADR-080 P2
@@ -56,12 +87,12 @@ export type AssistEntityKind = (typeof ASSIST_ENTITY_KINDS)[number];
 export const ASSIST_TRUNCATED = "[Truncated: the result is too long. Narrow your request";
 
 /**
- * A tool's result, at most {@link ASSIST_TOOL_RESULT_CHARS} characters; a
+ * A tool's result, at most {@link ASSISTANT_PAGE_CHARS} characters; a
  * longer one is cut and ends with the marker and `hint` (how to ask for less).
  */
 export function capToolResult(text: string, hint = "a narrower one: one entity, a filter, a page."): string {
-  return text.length > ASSIST_TOOL_RESULT_CHARS
-    ? `${text.slice(0, ASSIST_TOOL_RESULT_CHARS)}\n\n${ASSIST_TRUNCATED}: ${hint}]`
+  return text.length > ASSISTANT_PAGE_CHARS
+    ? `${text.slice(0, ASSISTANT_PAGE_CHARS)}\n\n${ASSIST_TRUNCATED}: ${hint}]`
     : text;
 }
 

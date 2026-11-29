@@ -97,6 +97,13 @@ on two token-facing routes that also mask the names in its free texts; the
 staff's grading reads serve the portal and a token of scope `api` only —
 see the addendum at the end of §C.
 
+**Amended 2026-11-29 by [ADR-151](ADR-151-indicateurs-de-la-classe-par-mcp.md)
+(product owner), scope: §C and the Consequences.** The reading tool
+`get_classroom_insights` joins the closed list: a classroom's class
+aggregates for any assistant token, and its student rows, under a handle,
+only once the course owner unlocked them in the web app for that one
+connection; no consent revision.
+
 ## Context
 
 A teacher wants to ask an assistant — Claude Desktop, Claude Code, ChatGPT,
@@ -171,7 +178,8 @@ Reading: `list_courses`, `get_course`, `list_pools`, `get_pool`,
 `get_question`, `list_evaluations`, `get_evaluation`,
 `describe_question_types`, `list_templates`, `get_template`, `get_journal`,
 `get_journal_page`, `list_projects`, `list_project_sources`,
-`get_project_grading`, `list_contestations` (of scope `quiz`, ADR-139 §14).
+`get_project_grading`, `list_contestations` (of scope `quiz`, ADR-139 §14),
+`get_classroom_insights` (ADR-151).
 
 Writing: `create_course`, `create_classroom`, `create_pool`,
 `link_pool_to_course`, `create_category`, `create_question`,
@@ -324,7 +332,7 @@ it had to fall back on the web form.
 - **The narrowed M3-02 rule.** Every project route served the caller's own
   portal session only, and a Bearer token got the 404 of a missing entity.
   Those three routes now take a personal or OAuth token too (loader
-  `projectsAuthoringClassroom`, `authVia: "token"`); every other project
+  `projectsAuthoringClassroom`, since renamed `assistantClassroom` by ADR-151, `authVia: "token"`); every other project
   route — the project page, its patch, publication, archive, deletion, a
   source's detail, the grading — stays portal-only, and the help assistant's
   token (ADR-080 §8) reaches none of them.
@@ -543,6 +551,14 @@ grade, sent to any MCP client's model.
   2026-11-29 (addendum of 2026-11-29 to §C): the project grading tools
   return each repository's points and grade under its students' handles,
   never their names; the open contestations come masked (ADR-139 §14).*
+  *Amended 2026-11-29 by ADR-151: the tools also read a classroom's class
+  insights — its aggregates, with no name, for any assistant token; and
+  each student's row (grades, means and effort) under the same handle,
+  never a name, only once the course owner unlocked that classroom for that
+  one connection in the web app (for 1 hour, 24 hours or 7 days). So no
+  tool labels a grade with a student's name; a name typed in a free text is
+  masked as the class list writes it. The results reader stays the
+  in-app assistant's alone.*
 
 ## Rejected alternatives
 

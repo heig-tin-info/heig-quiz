@@ -51,6 +51,7 @@ const ID_KIND: Partial<Record<Route["view"], AssistEntityKind>> = {
   classroomJournal: "classroom",
   classroomGrades: "classroom",
   classroomInsights: "classroom",
+  classroomInsightsUnlock: "classroom",
   classroomGroups: "classroom",
   pool: "pool",
   poolCategories: "pool",

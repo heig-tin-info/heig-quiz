@@ -256,6 +256,9 @@ export async function seatOf(db: Db, courseId: string, userId: string) {
  * The role half of the course motif, the twin of {@link requirePoolRole}.
  * The caller has already been let in by `staffAccess`, so a role they do
  * not hold is `403 owner_required`, NOT 404: they know the course exists.
+ * `ownSeat`: the caller's own seat alone counts, Super Powers never stand in
+ * for it — for an act that must outlive them, such as the class insights'
+ * unlock a token reads afterwards (ADR-151 §7).
  */
 export async function requireCourseRole(
   app: FastifyInstance,
@@ -263,8 +266,10 @@ export async function requireCourseRole(
   reply: FastifyReply,
   courseId: string,
   needed: CourseRole,
+  { ownSeat = false }: { ownSeat?: boolean } = {},
 ): Promise<CourseRole | null> {
-  const role = await courseRoleOf(app.db, courseId, callerOf(req));
+  const caller = callerOf(req);
+  const role = await courseRoleOf(app.db, courseId, ownSeat ? { ...caller, reach: "seats" } : caller);
   if (courseRoleAllows(role, needed)) return role;
   await reply
     .code(403)
@@ -330,20 +335,21 @@ export function withRoleStep<P, S>(
  * {@link withRoleStep} with {@link requireCourseRole}'s 403 (owner or
  * assistant, ADR-068). `needed` may depend on the loaded entity: a grading
  * write is the owner's once the evaluation is released (§3, amended
- * 2026-10-10).
+ * 2026-10-10). `ownSeat`: see {@link requireCourseRole}.
  */
 export function withCourseRole<P, S>(
   app: FastifyInstance,
   load: (req: FastifyRequest, reply: FastifyReply, params: P) => Promise<S | null>,
   courseIdOf: (scope: S) => string,
   needed: CourseRole | ((scope: S) => CourseRole) | undefined,
+  opts: { ownSeat?: boolean } = {},
 ) {
   return withRoleStep(
     load,
     needed &&
       (async (req, reply, scope) => {
         const role = typeof needed === "function" ? needed(scope) : needed;
-        return (await requireCourseRole(app, req, reply, courseIdOf(scope), role)) !== null;
+        return (await requireCourseRole(app, req, reply, courseIdOf(scope), role, opts)) !== null;
       }),
   );
 }
@@ -660,7 +666,7 @@ export const accessibleClassroom = routeLoader(classroomOfRequest);
 // token and anyone off the staff get the 404 of a missing project — except
 // that the three authoring routes of a classroom (its projects, its sources,
 // the creation) also take a personal or OAuth token
-// (`projectsAuthoringClassroom`, ADR-022 addendum of 2026-10-13), and so do
+// (`assistantClassroom`, ADR-022 addendum of 2026-10-13), and so do
 // the three grading routes by criteria (`gradingProject`,
 // `gradingProjectRepo`, ADR-022 addendum of 2026-11-10).
 // ---------------------------------------------------------------------------
@@ -728,13 +734,15 @@ export const gradingProjectRepo = routeLoader(
 export const portalClassroom = routeLoader(classroomOfRequest, { admit: "portal" });
 
 /**
- * {@link portalClassroom} for the three routes an MCP client creates a
- * draft project through (ADR-022, addendum of 2026-10-13): a classroom's
- * projects, its sources and the creation. A token's owner on the course's
- * staff reaches them as in their own portal session; every other project
- * route stays portal-only.
+ * {@link portalClassroom} for the classroom routes an MCP client reaches:
+ * the three it creates a draft project through (ADR-022, addendum of
+ * 2026-10-13) — a classroom's projects, its sources and the creation — and
+ * the class insights' token-facing read (ADR-151). A token's owner on the
+ * course's staff reaches them as in their own portal session; never the
+ * help assistant's token (ADR-080 §8); every other project route, and the
+ * insights page's own read, stay portal-only.
  */
-export const projectsAuthoringClassroom = routeLoader(classroomOfRequest, { admit: "portalOrToken" });
+export const assistantClassroom = routeLoader(classroomOfRequest, { admit: "portalOrToken" });
 
 // ---------------------------------------------------------------------------
 // Group sets (ADR-070, merge task M3-15a): the staff's routes, portal

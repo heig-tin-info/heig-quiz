@@ -38,6 +38,7 @@ const INSTRUCTIONS = [
   "To make a new quiz (exam or exercise), create a TEMPLATE of the course with create_template, which keeps it for next year, and instantiate_template it into a classroom when the teacher wants it there; call create_evaluation only when the teacher explicitly asks for an evaluation in a classroom.",
   "Look before writing a question: call find_similar_questions with its statement and reuse a close published question (link its pool if needed) rather than duplicating it, so its exam statistics keep growing.",
   "To write about what a classroom covered, read its journal (the course documentation) with get_journal and get_journal_page.",
+  "get_classroom_insights reads how a classroom's class is doing: aggregates only, saying what goes with what, never what causes what; its student rows are pseudonymous handles, only after the course owner unlocks them in the web app from the `unlockUrl` you hand the teacher. Never try to re-identify a student or ask for a name.",
   "Before writing a question, call describe_question_types with its type and follow the schema and rules exactly.",
   "Every Markdown field renders KaTeX: write formulas, symbols and units in math mode, `$…$` inline or `$$…$$` for a display equation, never bare LaTeX nor Unicode approximations.",
   "An image in a question is only `![alt](asset:<id>)`: draw it as an SVG, store it with upload_asset and use the `markdown` it returns; any other image is refused. The student can read the SVG's source, so never put the answer, a hint or the correct choice in it.",

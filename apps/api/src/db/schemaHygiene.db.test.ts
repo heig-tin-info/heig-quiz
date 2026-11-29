@@ -59,6 +59,7 @@ const UNINDEXED_FOREIGN_KEYS: readonly { reason: string; keys: readonly ForeignK
       "gradebook_settings(updated_by) -> users",
       "gradings(graded_by) -> users",
       "group_sets(created_by) -> users",
+      "insights_unlocks(granted_by) -> users",
       "journal_page_revisions(author_id) -> users",
       "kiosk_pairings(approved_by) -> users",
       "kiosk_pairings(user_id) -> users",

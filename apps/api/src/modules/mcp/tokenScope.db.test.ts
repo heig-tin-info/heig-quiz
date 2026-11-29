@@ -140,6 +140,7 @@ describe("a quiz:read token over MCP (ADR-113 §4)", () => {
       get_evaluation: { evaluationId: randomUUID() },
       get_journal: { classroomId: room.id },
       get_journal_page: { classroomId: room.id, path: "010-intro/README.md" },
+      get_classroom_insights: { classroomId: room.id, students: true },
       list_templates: { courseId: course.id },
       get_template: { templateId: randomUUID() },
       list_projects: { classroomId: room.id },

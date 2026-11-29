@@ -39,7 +39,7 @@ import { oauthRoutes } from "./oauth/routes.js";
 import { sebRoutes } from "./seb.js";
 import { trustRefused } from "./trust.js";
 import { apiTokenRoutes } from "./tokenRoutes.js";
-import { ASSIST_AUDIENCE, findTokenUser, isApiToken } from "./tokens.js";
+import { ASSIST_AUDIENCE, findTokenUser, isApiToken, type TokenConnection } from "./tokens.js";
 import {
   PORTAL,
   SESSION_COOKIE,
@@ -88,6 +88,13 @@ declare module "fastify" {
      * session, the help assistant's token, or when anonymous.
      */
     tokenScope: TokenScope | null;
+    /**
+     * The connection the bearer token acts for (ADR-151 §3): its OAuth
+     * grant, or the personal token itself — what the class insights' unlock
+     * is bound to. Null for a session, the help assistant's token, or when
+     * anonymous.
+     */
+    tokenConnection: TokenConnection | null;
     /**
      * The assistant's tool a write of `authVia: "assistant"` runs
      * (`ASSIST_TOOL_HEADER`), for its audit entry; null otherwise.
@@ -225,6 +232,7 @@ async function authPluginImpl(app: FastifyInstance, opts: { config: AppConfig })
   app.decorateRequest("authVia", null);
   app.decorateRequest("endlessToken", false);
   app.decorateRequest("tokenScope", null);
+  app.decorateRequest("tokenConnection", null);
   app.decorateRequest("assistTool", null);
   app.decorateRequest("auth", null);
   app.decorateRequest("caller", null);
@@ -279,6 +287,7 @@ async function authPluginImpl(app: FastifyInstance, opts: { config: AppConfig })
       }
       req.user = found.user;
       req.tokenScope = found.scope;
+      req.tokenConnection = found.connection;
       req.endlessToken = found.expiresAt === null;
       if (found.audience === ASSIST_AUDIENCE) {
         req.authVia = "assistant";

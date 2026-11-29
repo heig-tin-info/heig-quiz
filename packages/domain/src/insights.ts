@@ -317,3 +317,83 @@ export function columnFigures(cells: readonly InsightCell[]): ColumnFigures {
     passShare: round2(sorted.filter(isPassing).length / sorted.length),
   };
 }
+
+// --- Over MCP (ADR-151) --------------------------------------------------
+
+/** How long a course owner's unlock of the student rows lasts (ADR-151 §3): a closed list. */
+export const INSIGHTS_UNLOCK_DURATIONS = ["1h", "24h", "7d"] as const;
+export type InsightsUnlockDuration = (typeof INSIGHTS_UNLOCK_DURATIONS)[number];
+/** The duration the unlock page preselects. */
+export const INSIGHTS_UNLOCK_DEFAULT: InsightsUnlockDuration = "24h";
+
+const HOUR_MS = 3_600_000;
+const DURATION_MS: Record<InsightsUnlockDuration, number> = { "1h": HOUR_MS, "24h": 24 * HOUR_MS, "7d": 7 * 24 * HOUR_MS };
+
+/** When an unlock granted at `now` for `duration` ends. */
+export function unlockExpiry(duration: InsightsUnlockDuration, now: Date): Date {
+  return new Date(now.getTime() + DURATION_MS[duration]);
+}
+
+/**
+ * What an unlock shows (ADR-151 §4): the rows under their handle. One level
+ * in this version; the column keeps its CHECK so that a later one needs no
+ * new table.
+ */
+export const INSIGHTS_UNLOCK_LEVELS = ["handle"] as const;
+export type InsightsUnlockLevel = (typeof INSIGHTS_UNLOCK_LEVELS)[number];
+
+/** The rows sorted by handle (ADR-151 §9): never in the roster's order, which is the names' alphabetical one. */
+export function byHandle<R extends { handle: string }>(rows: readonly R[]): R[] {
+  return [...rows].sort((a, b) => (a.handle < b.handle ? -1 : 1));
+}
+
+/**
+ * Under this many, a figure of the class reads one student (ADR-151 §10):
+ * an individual retake graded for one student is a column whose every
+ * figure is that student's grade, under a title that may name them.
+ */
+export const SMALL_FIGURE_MIN = 5;
+
+/**
+ * The class insights as the token-facing read sends them (ADR-151 §10),
+ * locked or unlocked, every page:
+ * - a column with fewer than {@link SMALL_FIGURE_MIN} grades, its absences
+ *   left out, does not exist: gone from the columns, every association whose
+ *   outcome is that exam gone, its key gone from every row's cells and
+ *   signals before;
+ * - a side of an association's groups with fewer students has no mean;
+ * - a component held by fewer students (a mean of theirs) has no class mean,
+ *   and the class mean and the count of passing students are null when fewer
+ *   hold a mean: a class of one would give that student's mean away.
+ * The students' own means and component means are left as they are: they
+ * still weigh every column. The page's own figures are left whole.
+ */
+export function assistantView<
+  Cls extends {
+    passing: number;
+    classMean: number | null;
+    columns: { activityId: string; n: number; absent: number }[];
+    associations: { outcome: InsightOutcome; groups: GroupComparison | null }[];
+    components: { id: string; classMean: number | null }[];
+  },
+  Row extends { mean: number | null; cells: Record<string, unknown>; signalsBefore: Record<string, unknown>; componentMeans: Record<string, number | null> },
+>(aggregates: Cls, rows: readonly Row[]): { class: Omit<Cls, "passing"> & { passing: number | null }; rows: Row[] } {
+  const hidden = new Set(aggregates.columns.filter((c) => c.n - c.absent < SMALL_FIGURE_MIN).map((c) => c.activityId));
+  const shown = (record: Record<string, unknown>) => Object.fromEntries(Object.entries(record).filter(([id]) => !hidden.has(id)));
+  const side = (s: GroupSide): GroupSide => (s.n < SMALL_FIGURE_MIN ? { ...s, mean: null } : s);
+  const holders = (componentId: string) => rows.filter((row) => (row.componentMeans[componentId] ?? null) !== null).length;
+  const few = rows.filter((row) => row.mean !== null).length < SMALL_FIGURE_MIN;
+  return {
+    class: {
+      ...aggregates,
+      classMean: few ? null : aggregates.classMean,
+      passing: few ? null : aggregates.passing,
+      columns: aggregates.columns.filter((c) => !hidden.has(c.activityId)),
+      associations: aggregates.associations
+        .filter((a) => a.outcome.kind !== "exam" || !hidden.has(a.outcome.activityId))
+        .map((a) => (a.groups === null ? a : { ...a, groups: { ...a.groups, atOrBelow: side(a.groups.atOrBelow), above: side(a.groups.above) } })),
+      components: aggregates.components.map((c) => (holders(c.id) < SMALL_FIGURE_MIN ? { ...c, classMean: null } : c)),
+    },
+    rows: rows.map((row) => ({ ...row, cells: shown(row.cells), signalsBefore: shown(row.signalsBefore) })),
+  };
+}

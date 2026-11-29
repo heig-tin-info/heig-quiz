@@ -41,6 +41,14 @@ export { CONTESTATIONS_CONSENT, MCP_CONSENT_REVISION };
 export const ConsentRevision = z.number().int().positive();
 
 /**
+ * What a bearer token acts for, as one connection (ADR-151 §3): an OAuth
+ * grant — a connected assistant, whose hourly access tokens all count as it —
+ * or a personal token itself.
+ */
+export const ConnectionKind = z.enum(["oauth", "token"]);
+export type ConnectionKind = z.infer<typeof ConnectionKind>;
+
+/**
  * A token that may not be endless (`token_expiry_required`): an
  * administrator's, which must expire to reach the administration routes
  * (audit L6), and one with the whole API (ADR-113 §1).

@@ -10,13 +10,14 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, or, type SQL } from "drizzle-orm";
 
-import { API_TOKEN_PREFIX, type ApiToken, type ApiTokenCreated, type TokenScope } from "@quiz/contracts";
+import { API_TOKEN_PREFIX, type ApiToken, type ApiTokenCreated, type ConnectionKind, type TokenScope } from "@quiz/contracts";
 import { consentRecorded, scopeOfGrant } from "@quiz/domain";
 
 import type { Db } from "../db/client.js";
-import { apiTokens, oauthGrants, users } from "../db/schema.js";
+import { apiTokens, oauthClients, oauthGrants, users } from "../db/schema.js";
+import { first } from "../db/query.js";
 import { hashToken, newToken } from "./session.js";
 
 /** Characters of the plaintext kept for display: the prefix and a few more. */
@@ -26,6 +27,32 @@ const DISPLAY_LENGTH = API_TOKEN_PREFIX.length + 6;
 const LAST_USED_RESOLUTION_MS = 60_000;
 
 type TokenRow = typeof apiTokens.$inferSelect;
+
+/** A personal token: neither an OAuth grant's access token nor the help assistant's (both carry an audience). */
+const personal = () => and(isNull(apiTokens.grantId), isNull(apiTokens.audience));
+
+/** One connection a teacher made (ADR-151 §3): an OAuth grant's id, or a personal token's. */
+export interface TokenConnection {
+  kind: ConnectionKind;
+  id: string;
+}
+
+/** The connection of a row that names one of a grant and a token: the grant when there is one. */
+export const connectionOf = (ids: { grantId: string | null; tokenId: string | null }): TokenConnection =>
+  ids.grantId !== null ? { kind: "oauth", id: ids.grantId } : { kind: "token", id: ids.tokenId! };
+
+/** The two columns a row naming a connection stores it in: exactly one is set. */
+export const connectionIds = (connection: TokenConnection) => ({
+  grantId: connection.kind === "oauth" ? connection.id : null,
+  tokenId: connection.kind === "token" ? connection.id : null,
+});
+
+/** An OAuth grant that still authenticates: not revoked, not expired (the connected assistants' list too). */
+export const liveGrant = (now: Date): SQL => and(isNull(oauthGrants.revokedAt), gt(oauthGrants.expiresAt, now))!;
+
+/** A PERSONAL token that still authenticates: not revoked, not expired. */
+export const livePersonalToken = (now: Date): SQL =>
+  and(personal(), isNull(apiTokens.revokedAt), or(isNull(apiTokens.expiresAt), gt(apiTokens.expiresAt, now)))!;
 
 function toApiToken(row: TokenRow): ApiToken {
   return {
@@ -95,8 +122,6 @@ export async function createApiToken(
   return { ...toApiToken(row!), token };
 }
 
-/** A personal token: neither an OAuth grant's access token nor the help assistant's (both carry an audience). */
-const personal = () => and(isNull(apiTokens.grantId), isNull(apiTokens.audience));
 
 /**
  * The caller's own PERSONAL tokens, newest first, revoked ones included. The
@@ -189,12 +214,18 @@ export async function purgeAssistTokens(db: Db, now: Date): Promise<number> {
  * `consent` is the revision of the consent it acts under (ADR-139 §14): a
  * personal token's own, an OAuth access token's grant's — which a refresh
  * never moves.
+ *
+ * `connection` is what it acts for (ADR-151 §3): an OAuth access token's
+ * grant, so that every hourly token of one connected assistant counts as
+ * that assistant; a personal token itself; null for the help assistant's,
+ * which is no connection anybody made.
  */
 export async function findTokenUser(db: Db, token: string, now: Date = new Date()) {
   const [row] = await db
     .select({
       user: users,
       tokenId: apiTokens.id,
+      grantId: apiTokens.grantId,
       expiresAt: apiTokens.expiresAt,
       revokedAt: apiTokens.revokedAt,
       audience: apiTokens.audience,
@@ -224,5 +255,29 @@ export async function findTokenUser(db: Db, token: string, now: Date = new Date(
     );
   const scope: TokenScope | null = row.ownScope ?? (row.grantScope === null ? null : scopeOfGrant(row.grantScope));
   const consent = row.grantConsent ?? row.ownConsent;
-  return { user: row.user, tokenId: row.tokenId, audience: row.audience, expiresAt: row.expiresAt, scope, consent };
+  const connection = row.audience === ASSIST_AUDIENCE ? null : connectionOf(row);
+  return { user: row.user, tokenId: row.tokenId, audience: row.audience, expiresAt: row.expiresAt, scope, consent, connection };
+}
+
+/**
+ * `userId`'s own connection, live, with what the unlock page names it by
+ * (ADR-151 §7): a grant's client name, or a personal token's name, and its
+ * creation; null when it is someone else's, revoked, expired or gone.
+ */
+export async function ownLiveConnection(db: Db, connection: TokenConnection, userId: string, now: Date) {
+  if (connection.kind === "oauth") {
+    return first(
+      db
+        .select({ name: oauthClients.name, createdAt: oauthGrants.createdAt })
+        .from(oauthGrants)
+        .innerJoin(oauthClients, eq(oauthClients.id, oauthGrants.clientId))
+        .where(and(eq(oauthGrants.id, connection.id), eq(oauthGrants.userId, userId), liveGrant(now))),
+    );
+  }
+  return first(
+    db
+      .select({ name: apiTokens.name, createdAt: apiTokens.createdAt })
+      .from(apiTokens)
+      .where(and(eq(apiTokens.id, connection.id), eq(apiTokens.userId, userId), livePersonalToken(now))),
+  );
 }

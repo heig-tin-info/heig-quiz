@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { ASSIST_TOOL_RESULT_CHARS, ASSIST_TRUNCATED } from "@quiz/domain";
+import { ASSISTANT_PAGE_CHARS, ASSIST_TRUNCATED } from "@quiz/domain";
 
 import { ApiError, type Api } from "../mcp/service.js";
 import { assistDataTools, readOnly, withoutDelete } from "./tools.js";
@@ -59,7 +59,7 @@ describe("assistDataTools", () => {
   it("cuts a long result with the narrow-your-request marker", async () => {
     const many = Array.from({ length: 4_000 }, (_, i) => ({ id, name: `Pool number ${i}`, questionCount: i }));
     const out = await tool(fakeApi(() => many), "list_pools").run({});
-    expect(out.length).toBeLessThan(ASSIST_TOOL_RESULT_CHARS + 120);
+    expect(out.length).toBeLessThan(ASSISTANT_PAGE_CHARS + 120);
     expect(out).toContain(ASSIST_TRUNCATED);
     expect(out).toContain("Narrow your request");
   });

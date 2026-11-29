@@ -68,6 +68,14 @@ describe("routeToPath / parsePath", () => {
     expect(ROUTES.classroomInsights.bottomSlot).toEqual({ teacher: "classrooms" });
   });
 
+  it("serves the course owner's unlock under the statistics' address, its connection in the query (ADR-151)", () => {
+    expect(routeToPath({ view: "classroomInsightsUnlock", id: "c-1", connection: "o.abc" })).toBe("/classrooms/c-1/grades/insights/unlock?connection=o.abc");
+    expect(parsePath("/classrooms/c-1/grades/insights/unlock")).toEqual({ view: "classroomInsightsUnlock", id: "c-1" });
+    expect(parsePath("/classrooms/c-1/grades/insights/other")).toEqual({ view: "classroom", id: "c-1" });
+    expect(ROUTES.classroomInsightsUnlock.studentSafe).toBe(false);
+    expect(ROUTES.classroomInsightsUnlock.bottomSlot).toEqual({ teacher: "classrooms" });
+  });
+
   it("serves the classroom's Groups and a group set (M3-16a, ADR-070)", () => {
     // The way back to a project travels in the query, which `parsePath` never reads.
     expect(routeToPath({ view: "groupSet", classroomId: "c-1", id: "s-1", fromProject: "p-1" })).toBe(
@@ -214,6 +222,7 @@ describe("ROUTES", () => {
     classroomJournal: { view: "classroomJournal", id: "c-1", path: "10-semaine-1/10-pointeurs.md" },
     classroomGrades: { view: "classroomGrades", id: "c-1" },
     classroomInsights: { view: "classroomInsights", id: "c-1" },
+    classroomInsightsUnlock: { view: "classroomInsightsUnlock", id: "c-1" },
     project: { view: "project", id: "p-1" },
     projectGrading: { view: "projectGrading", id: "p-1" },
     projectRepo: { view: "projectRepo", id: "p-1", rowId: "r-1" },
@@ -336,6 +345,7 @@ describe("ROUTES", () => {
         "classroom",
         "classroomGrades",
         "classroomInsights",
+        "classroomInsightsUnlock",
         // The phone's "right now" page (#449): the desktop has the sidebar list.
         "classrooms",
         "classroomGroups",
@@ -409,6 +419,7 @@ describe("the classroom merge's routes", () => {
       ],
       [{ view: "classroomGrades", id: "c-1" }, "/classrooms/c-1/grades"],
       [{ view: "classroomInsights", id: "c-1" }, "/classrooms/c-1/grades/insights"],
+      [{ view: "classroomInsightsUnlock", id: "c-1" }, "/classrooms/c-1/grades/insights/unlock"],
       [{ view: "project", id: "p-1" }, "/projects/p-1"],
       [{ view: "projectGrading", id: "p-1" }, "/projects/p-1/grading"],
       [{ view: "projectRepo", id: "p-1", rowId: "r-1" }, "/projects/p-1/repos/r-1"],
