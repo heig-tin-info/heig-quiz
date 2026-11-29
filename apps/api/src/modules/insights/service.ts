@@ -17,6 +17,11 @@
  * A bounded number of queries whatever the roster: the gradebook's (per
  * column), one for the evaluations' due dates and starts, one for the
  * exercises' attempts, two for the drill.
+ *
+ * The handles (ADR-150 §11) are `seatHandles` over the gradebook's student
+ * rows; {@link classroomHandles} gives the same codes to the project
+ * module, which names a repository by them over MCP (ADR-022 §C, addendum
+ * of 2026-11-29).
  */
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 
@@ -44,8 +49,21 @@ import { iso, isoOrNull } from "../../clock.js";
 import type { Db } from "../../db/client.js";
 import { attempts, enrollments, evaluations, officialAttempt, practiceAttempt, type classrooms } from "../../db/schema.js";
 import * as drill from "../drill/service.js";
-import { staffGradebook } from "../gradebook/service.js";
-import { seatHandles } from "./handle.js";
+import { claimedSeats, staffGradebook } from "../gradebook/service.js";
+import { handleKey, seatHandles } from "./handle.js";
+
+/**
+ * The handle of each student seat of a classroom, by enrollment id (ADR-150
+ * §11), for a module that has no gradebook rows at hand: the class insights
+ * page's codes — the same seats (the gradebook's claimed student seats,
+ * `claimedSeats`), the same key (derived here from `secret`, the server's
+ * `COOKIE_SECRET`), the same walk. The project module labels a repository
+ * by them over MCP (ADR-022 §C, addendum of 2026-11-29).
+ */
+export async function classroomHandles(db: Db, classroomId: string, secret: string): Promise<Map<string, string>> {
+  const seats = await claimedSeats(db, classroomId);
+  return seatHandles(handleKey(secret), seats.map((seat) => seat.enrollmentId));
+}
 
 /** The finished official and practice attempts of the student seats on `exerciseIds` (ADR-150 §1). */
 async function effortAttempts(db: Db, exerciseIds: readonly string[]): Promise<EffortAttempt[]> {

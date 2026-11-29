@@ -37,33 +37,27 @@ import {
   ciLogs,
   clampAwarded,
   llmLeaves,
-  maskNames,
-  projectMaskTerms,
   renderCiMaterial,
   renderMaterial,
   type CriteriaLeaf,
   type CriterionReason,
   type ParsedCriteria,
-  type ProjectPerson,
 } from "@quiz/domain";
 
 import type { AppConfig } from "../../config.js";
 import type { Db } from "../../db/client.js";
 import {
-  enrollments,
-  githubAccounts,
   gradeDispatches,
   projectCiResults,
   projectCriteria,
   projectEvidence,
-  projectRepoAccess,
   projectRepos,
   projects,
-  users,
 } from "../../db/schema.js";
 import { PROJECT_REVIEW_QUEUE } from "../../jobs.js";
 import { llmFailure, type ProjectReviewCriterion } from "../llm/service.js";
 import { heldCriteria, writeCriterionGrades, type CriterionGradeInput } from "./criterionGrades.js";
+import { masker } from "./mask.js";
 import { fetchSourceFiles, projectOctokit, runEvidence, TarballUnavailable, type EvidenceJob } from "./evidence.js";
 import { passScope, type PassScope } from "./milestone.js";
 import { hintProjectStaff, repoWithProject, type RepoRow } from "./repos.js";
@@ -83,42 +77,6 @@ export interface ReviewJob {
 
 /** Review jobs a process runs at once, as `grading.llm`. */
 export const REVIEW_CONCURRENCY = 2;
-
-/**
- * The masking of one repository's material (ADR-106 §4): the classroom's
- * roster, as written on it and as its accounts say (names, e-mail, GitHub
- * login), the repository's own student (a staff seat's test repository
- * included), the accounts ever let into it, and the repository's owner and
- * name — its organization's login and its own (ADR-119 §7). An assistant's
- * read of a contestation masks with it too (ADR-139 §14).
- */
-export async function masker(db: Db, repo: RepoRow, project: ProjectRow): Promise<(text: string) => string> {
-  const roster = await db
-    .select({
-      prenom: enrollments.prenom,
-      nom: enrollments.nom,
-      email: enrollments.email,
-      account: { givenName: users.givenName, familyName: users.familyName, email: users.email },
-      login: githubAccounts.login,
-    })
-    .from(enrollments)
-    .leftJoin(users, eq(users.id, enrollments.userId))
-    .leftJoin(githubAccounts, eq(githubAccounts.userId, enrollments.userId))
-    .where(eq(enrollments.classroomId, project.classroomId));
-  const [owner] = await db
-    .select({ givenName: users.givenName, familyName: users.familyName, email: users.email, login: githubAccounts.login })
-    .from(users)
-    .leftJoin(githubAccounts, eq(githubAccounts.userId, users.id))
-    .where(eq(users.id, repo.userId));
-  const granted = await db.select({ login: projectRepoAccess.githubLogin }).from(projectRepoAccess).where(eq(projectRepoAccess.repoId, repo.id));
-  const people: ProjectPerson[] = [
-    ...roster.flatMap((r) => [{ givenName: r.prenom, familyName: r.nom, email: r.email, login: r.login }, ...(r.account ? [r.account] : [])]),
-    ...(owner ? [owner] : []),
-    ...granted.map((g) => ({ givenName: "", familyName: "", email: "", login: g.login })),
-  ];
-  const terms = projectMaskTerms(people, repo.fullName?.split("/") ?? []);
-  return (text) => maskNames(text, terms.people, terms.handles);
-}
 
 /** A criterion's llm proposal. */
 const proposal = (leaf: CriteriaLeaf, passId: string, points: number, more: Pick<CriterionGradeInput, "rationale" | "reason">): CriterionGradeInput => ({

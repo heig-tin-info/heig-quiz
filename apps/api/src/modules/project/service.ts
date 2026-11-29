@@ -67,6 +67,8 @@ export { createCheckpoint, deleteCheckpoint, listCheckpoints } from "./checkpoin
 export { requestDistributionAccess } from "./distributionAccess.js";
 export { criteriaForSwitch, criteriaView, refreshCriteria, reloadCriteria } from "./criteria.js";
 export {
+  assistantGradingRepo,
+  assistantGradingView,
   criterionCiLog,
   gradeCriterion,
   gradingRepo,

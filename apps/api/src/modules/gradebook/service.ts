@@ -23,5 +23,6 @@
  */
 export { columnSettings, staffGradebook, studentGradebook } from "./table.js";
 export { clearMark, copyColumnSettings, patchColumn, patchSettings, setMark } from "./writes.js";
+export { claimedSeats } from "./columns.js";
 export type { CourseWriteContext, RoomScope, WriteContext } from "./columns.js";
 export { createComponent, deleteComponent, listComponents, updateComponent } from "./components.js";

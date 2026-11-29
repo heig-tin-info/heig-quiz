@@ -34,19 +34,25 @@ import {
   ProjectGradingView,
   ProjectValidated,
 } from "@quiz/contracts";
+import { commitIdentityRationale } from "@quiz/domain";
 import { parseCriteria } from "@quiz/domain/criteriaParse";
 
 import {
   auditLog,
   courseStaff,
   enrollments,
+  githubAccounts,
   gradeDispatches,
   projectCiResults,
   projectCriteria,
   projectCriterionGrades,
+  projectEvidence,
   projectGradeRuns,
+  projectGroupMembers,
+  projectGroups,
   projectRepos,
   projects,
+  users,
 } from "../../db/schema.js";
 import { mintAssistToken } from "../../auth/tokens.js";
 import { ApiError, injectedApi } from "../mcp/service.js";
@@ -521,5 +527,166 @@ describe("grading through the MCP server (ADR-022, addendum of 2026-11-10)", () 
       expect((error as ApiError).status).toBe(404);
     }
     expect((await standing(repo)).map((r) => r.criterionId).sort()).toEqual([...MACHINE].sort());
+  });
+
+  describe("under the students' handles (ADR-022 §C, addendum of 2026-11-29)", () => {
+    /** A git author the student set, spelled nowhere on the roster nor on GitHub. */
+    const NICKNAME = { name: "Zeph Q", email: "zq-dev@example.test" };
+
+    /**
+     * Four seats with names of their own, each with a GitHub login: the
+     * first two share a group's repository with the fourth, who is leaving
+     * it; the third holds one alone, its GitHub name carrying its login, its
+     * identity criterion naming its commit author (the third) and a
+     * teacher's rationale naming the first; an outsider (no seat) holds a
+     * fourth repository.
+     */
+    async function namedWorld() {
+      const w = await world(4);
+      const db = server.app.db;
+      const seats = await db.select().from(enrollments).where(eq(enrollments.classroomId, w.classroomId));
+      const people = w.students.map((student, i) => ({
+        userId: student.id,
+        enrollmentId: seats.find((s) => s.userId === student.id)!.id,
+        given: ["Zephyrine", "Ombeline", "Clothilde", "Eudoxie"][i]!,
+        family: ["Quaglietti", "Vercingetti", "Brossardel", "Montfaucher"][i]!,
+        email: `zq${i}-${w.projectId.slice(0, 6)}@ecole.test`,
+        account: `zq${i}acct-${w.projectId.slice(0, 6)}@ecole.test`,
+        login: `octo-quag${i}-${w.projectId.slice(0, 6)}`,
+      }));
+      for (const [i, p] of people.entries()) {
+        await db.update(users).set({ givenName: p.given, familyName: p.family, email: p.account }).where(eq(users.id, p.userId));
+        await db.update(enrollments).set({ prenom: p.given, nom: p.family, email: p.email }).where(eq(enrollments.id, p.enrollmentId));
+        await db.insert(githubAccounts).values({ userId: p.userId, githubUserId: 900_000_000 + Math.floor(Math.random() * 1e8) + i, login: p.login });
+      }
+      const groupId = randomUUID();
+      await db.insert(projectGroups).values({ id: groupId, projectId: w.projectId, name: "Les Quagliettis", slug: `g-${groupId.slice(0, 6)}`, position: 0 });
+      for (const p of [people[0]!, people[1]!, people[3]!]) {
+        await db.insert(projectGroupMembers).values({
+          id: randomUUID(),
+          projectId: w.projectId,
+          groupId,
+          enrollmentId: p.enrollmentId,
+          departingAt: p === people[3] ? new Date() : null,
+        });
+      }
+      const group = await repoOf(w, people[0]!.userId, { groupId, fullName: `corg/lab-${people[0]!.login}-${people[1]!.login}` });
+      const alone = await repoOf(w, people[2]!.userId, { fullName: `corg/lab-${people[2]!.login}` });
+      const outsider = await server.signIn("student");
+      const away = await repoOf(w, outsider.id);
+      for (const repo of [group, alone, away]) await proposals(repo);
+      // The identity criterion's commits: the roster's spelling, and an author the student set in git, on no roster.
+      const third = people[2]!;
+      const commits = [
+        { sha: "c".repeat(40), name: `${third.given} ${third.family}`, email: third.email, subject: "Add the parser and its tests" },
+        { sha: "d".repeat(40), name: NICKNAME.name, email: NICKNAME.email, subject: "Fix the lexer on empty input" },
+      ];
+      await db.insert(projectEvidence).values({ id: randomUUID(), repoId: alone, targetSha: "c".repeat(40), status: "ok", commits, createdAt: at(FROZEN_AT) });
+      await writeCriterionGrades(
+        db,
+        alone,
+        [
+          {
+            criterionId: "git.commits",
+            points: 2,
+            max: 2,
+            source: "auto",
+            state: "proposed",
+            passId: randomUUID(),
+            rationale: commitIdentityRationale(commits),
+          },
+        ],
+        at(FROZEN_AT),
+      );
+      const named = await call("PUT", criterionUrl(w, alone, "rapport.style"), teacher.headers, {
+        points: 3,
+        rationale: `Bien écrit, mieux que ${people[0]!.given} ${people[0]!.family}.`,
+      });
+      expect(named.statusCode, named.body).toBe(200);
+      return { w, people, group, alone, away, outsider };
+    }
+
+    /** What the class insights page shows for each seat: its handle, by enrollment id. */
+    async function insightsHandles(classroomId: string): Promise<Map<string, string>> {
+      const res = await call("GET", `/app/api/classrooms/${classroomId}/insights`);
+      expect(res.statusCode, res.body).toBe(200);
+      return new Map((res.json() as { students: { enrollmentId: string; handle: string }[] }).students.map((s) => [s.enrollmentId, s.handle]));
+    }
+
+    /** Every identity a payload must not carry: the seats', the repositories' GitHub names, the group's name, the outsider's id. */
+    async function identities(w: World, people: Awaited<ReturnType<typeof namedWorld>>["people"], outsiderId: string): Promise<string[]> {
+      const lines = await server.app.db.select({ fullName: projectRepos.fullName }).from(projectRepos).where(eq(projectRepos.projectId, w.projectId));
+      return [
+        ...people.flatMap((p) => [p.given, p.family, p.email, p.account, p.login, p.userId, p.enrollmentId]),
+        ...lines.flatMap((l) => (l.fullName ? [l.fullName, l.fullName.split("/")[1]!] : [])),
+        "Les Quagliettis",
+        NICKNAME.name,
+        NICKNAME.email,
+        outsiderId,
+        "github.com",
+      ];
+    }
+
+    it("names each repository by its students' handles, the insights page's, and no name, address, login nor GitHub name leaves", async () => {
+      const { w, people, group, alone, away, outsider } = await namedWorld();
+      const handles = await insightsHandles(w.classroomId);
+      const code = (i: number) => handles.get(people[i]!.enrollmentId)!;
+      const reader = await tokenFor("quiz:read");
+
+      const read = await tool(reader, "get_project_grading", { projectId: w.projectId });
+      expect(read.isError, JSON.stringify(read.data)).toBe(false);
+      const labels = Object.fromEntries(read.data.repos.map((r: { id: string; label: string }) => [r.id, r.label]));
+      // The leaving member is in no label.
+      expect(labels).toEqual({
+        [group]: [code(0), code(1)].sort().join(", "),
+        [alone]: code(2),
+        [away]: "[student]",
+      });
+      const order = read.data.repos.map((r: { label: string }) => r.label);
+      expect(order).toEqual([...order].sort((a: string, b: string) => a.localeCompare(b, "fr")));
+      const own = read.data.repos.find((r: { id: string }) => r.id === alone);
+      expect(own).toMatchObject({ group: false, url: expect.stringContaining(`/projects/${w.projectId}/repos/${alone}`) });
+      // The identity criterion and the teacher's rationale keep their facts, the names masked.
+      const rationale = (id: string) => own.table.find((r: { criterionId: string }) => r.criterionId === id).rationale as string;
+      expect(rationale("git.commits")).toMatch(/^2 commits · (\[student\] ?)+ <\*\*\*@ecole\.test>, \[student\] <\*\*\*@example\.test> · messages: 2 descriptive/);
+      expect(rationale("rapport.style")).toMatch(/^Bien écrit, mieux que (\[student\] ?)+\.$/);
+      const one = await tool(reader, "get_project_grading", { projectId: w.projectId, repoId: alone });
+      expect(one.data).toMatchObject({ id: alone, group: false, label: code(2) });
+      expect(one.data.table.find((r: { criterionId: string }) => r.criterionId === "git.commits").rationale).toBe(rationale("git.commits"));
+
+      const forbidden = await identities(w, people, outsider.id);
+      for (const text of [JSON.stringify(read.data), JSON.stringify(one.data)]) {
+        for (const value of forbidden) expect(text, value).not.toContain(value);
+      }
+    });
+
+    it("leaves the staff's reads named, for the portal and an api token, and refuses them to an MCP token", async () => {
+      const { w, people, alone } = await namedWorld();
+      const staff = await grading(w);
+      expect(staff.repos.map((r) => r.label)).toEqual(expect.arrayContaining(["Les Quagliettis", `${people[2]!.family} ${people[2]!.given}`]));
+      const api = { authorization: `Bearer ${await tokenFor("api")}` };
+      expect((await call("GET", gradingUrl(w), api)).json().repos.map((r: { label: string }) => r.label)).toContain("Les Quagliettis");
+      const helper = injectedApi(server.app, `Bearer ${await tokenFor("quiz")}`, "http://web.test");
+      for (const path of [`/projects/${w.projectId}/grading`, `/projects/${w.projectId}/repos/${alone}/criteria`]) {
+        const error = await helper.get(path).then(() => null, (e: unknown) => e);
+        expect([(error as ApiError).status, ((error as ApiError).body as { error: string }).error], path).toEqual([403, "insufficient_scope"]);
+      }
+    });
+
+    it("proposes a criterion's points on a repository taken from the masked list, and answers it masked", async () => {
+      const { w, people, group, outsider } = await namedWorld();
+      const token = await tokenFor("quiz");
+      const listed = await tool(token, "get_project_grading", { projectId: w.projectId });
+      const target = listed.data.repos.find((r: { group: boolean }) => r.group).id;
+      expect(target).toBe(group);
+
+      const graded = await tool(token, "grade_criterion", { projectId: w.projectId, repoId: target, criterionId: "git.commits", points: 2 });
+      expect(graded.isError, JSON.stringify(graded.data)).toBe(false);
+      expect(graded.data).toMatchObject({ id: group, label: listed.data.repos.find((r: { id: string }) => r.id === group).label });
+      expect(graded.data.validation).toMatchObject({ missing: [] });
+      expect((await standing(group)).find((r) => r.criterionId === "git.commits")).toMatchObject({ points: 2, source: "manual" });
+      const text = JSON.stringify(graded.data);
+      for (const value of await identities(w, people, outsider.id)) expect(text, value).not.toContain(value);
+    });
   });
 });

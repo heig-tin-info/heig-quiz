@@ -1200,6 +1200,16 @@ export const assistantEvaluation = routeLoader(findStaffEvaluation, { admit: "po
 export const ASSISTANT_REACH = { tokenScope: "quiz", tokenConsent: CONTESTATIONS_CONSENT } as const;
 
 /**
+ * What a staff read that names students beside their grades declares when
+ * it also takes a token (ADR-022 §C, addendum of 2026-11-29): a token of
+ * scope `api` only, so a `quiz` or `quiz:read` token — an MCP tool's
+ * in-process call included — gets `403 insufficient_scope`. The project's
+ * grading screen and a repository's criteria; an MCP client reads them
+ * under the students' handles on routes of their own.
+ */
+export const NAMED_GRADES_REACH = { tokenScope: "api" } as const;
+
+/**
  * An evaluation TEMPLATE (ADR-031) and its course, for a member of that
  * course's staff; null otherwise. A template is a row of `evaluations` whose
  * `course_id` is set, so the inner join on `courses` through that column is

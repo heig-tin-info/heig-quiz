@@ -2115,6 +2115,55 @@ export const ProjectGradingView = z.object({
 });
 export type ProjectGradingView = z.infer<typeof ProjectGradingView>;
 
+/**
+ * One repository of the grading screen as an MCP client reads it (ADR-022
+ * §C, addendum of 2026-11-29): `GET …/grading/handles/:rid`, and each entry
+ * of {@link AssistantProjectGrading}. Its TOP LEVEL is an allowlist,
+ * picked field by field from the staff's {@link ProjectGradingRepo}, so a
+ * field the staff's entry gains later is stripped here; the nested shapes
+ * (`table`, `evidence`, `pass`, `validation`) are the staff's own, whole,
+ * their free text masked by the service (a criterion's rationale, the
+ * evidence's reason, the adjustment's comment). `label` is its members'
+ * handles (ADR-150 §11) in handle order, `[student]` for a member without
+ * a claimed student seat — never a name, an address, a GitHub login, the
+ * repository's GitHub name nor its URL; the adjustment without who made it.
+ */
+export const AssistantGradingRepo = ProjectGradingRepo.pick({
+  id: true,
+  group: true,
+  frozen: true,
+  validation: true,
+  table: true,
+  evidence: true,
+  total: true,
+  grade: true,
+  pass: true,
+}).extend({
+  label: z.string(),
+  adjustment: ProjectGradeAdjustment.pick({ kind: true, value: true, comment: true, at: true, base: true, moved: true }).nullable(),
+});
+export type AssistantGradingRepo = z.infer<typeof AssistantGradingRepo>;
+
+/**
+ * `GET /app/api/projects/:id/grading/handles` (ADR-022 §C, addendum of
+ * 2026-11-29), the read `get_project_grading` forwards to: the grading
+ * screen's project and its repositories under their handles, in label
+ * order. The staff's `GET …/grading` serves the portal and a token of
+ * scope `api` only.
+ */
+export const AssistantProjectGrading = z.object({
+  project: ProjectGradingView.shape.project.pick({
+    id: true,
+    classroomId: true,
+    name: true,
+    deadlineAt: true,
+    schemaVersion: true,
+    released: true,
+  }),
+  repos: z.array(AssistantGradingRepo),
+});
+export type AssistantProjectGrading = z.infer<typeof AssistantProjectGrading>;
+
 // ---------------------------------------------------------- contestations (ADR-139 §13)
 
 /**
