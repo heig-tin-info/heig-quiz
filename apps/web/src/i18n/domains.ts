@@ -41,7 +41,7 @@ export const DOMAINS = {
   question: ["question", "issue", "param", "preview", "mcq"],
   qt: ["qt"],
   grading: ["grading", "results", "correction", "contest", "figures", "counting"],
-  gradebook: ["gbook", "sgrades", "staffRows", "grade"],
+  gradebook: ["gbook", "sgrades", "staffRows", "grade", "insights"],
   drill: ["drill", "revise"],
   project: ["project", "sproj", "github"],
   journal: [

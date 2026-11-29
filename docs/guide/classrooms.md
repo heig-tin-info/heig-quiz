@@ -65,6 +65,21 @@ The **Activities** tab opens on an **Evaluations** section, which lists the eval
 
 Students may also revise one concept of the course on purpose before a test, in rounds of their own questions (targeted revision): practice that feeds neither their schedule nor the mastery above. The **Targeted** column of the table counts each student's rounds, and the section **Targeted revision**, between the hours and the mastery, lists for each concept how many students revised it, in how many rounds, and when last. A student's sheet adds their rounds, how many questions they got right at the first try, the last day and the concepts. You never see a question or an answer of a round. A student who left the drill has no targeted revision.
 
+### Class statistics
+
+On the **Grades** tab, **Explore statistics** opens a reading of the whole classroom (ADR-150). Only released grades count, and only the students who hold a seat; your staff seat is in no figure. Nothing is stored: every figure is computed when you open the page, from the same means as the gradebook.
+
+- **The tiles**: the class mean (with each component's when the course has some), how many students have a mean of 4 or more, the exercises handed in over every exercise and student, and, where the classroom has the drill, how many students practised in the last 30 days.
+- **Evolution**: one column per released exam or project, in date order. The box goes from the first to the third quartile with the median across it, the line from the lowest to the highest grade, and the dot is the class mean; an absence counts 1.0, as in the gradebook. A column takes its component's colour and is drawn faint when it counts in no mean. Click a column to open its results or its project. Under it, each exercise: how many students handed it in, retook it, and practised after its due date.
+- **Students**: one row per student in the roster's order, sortable, without any rank. Click a row to follow that student: their grades draw over the evolution (an absence or an excuse is marked, never drawn as a grade) and their dot is ringed in the scatter. The address keeps the choice, so Back and a reload keep it too.
+- **Associations**: for each effort (exercises handed in, retakes, attempts after the due date, practice days and reviews) and each result (the mean, each component, each released exam), Spearman's coefficient, given from 15 students on. Click a cell for its scatter, the class split in two at the median of the effort with each half's average, the coefficient with its number of students, and who was left out and why. For an exam, the effort is counted up to its start.
+
+A coefficient says that an effort goes with a result in this class, not that it causes it, and a class is a small sample: read the scatter, not the figure alone.
+
+Names are shown. Before projecting the page, turn on **Hide names**: each student then appears as a four-character code, the same at every visit, which the page also shows beside each name when names are shown, so a note written with the codes can be read back. In a small class, a figure shown without names can still point to a student.
+
+The page is read in the browser only, with your own sign-in: an API token does not reach it, although a token of scope `api` reads the gradebook it is computed from.
+
 ## Importing the roster
 
 On the **Roster** tab, click **Add students**. The drawer offers three ways in, and you can mix them:

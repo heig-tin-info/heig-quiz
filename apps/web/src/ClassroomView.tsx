@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  BarChart3,
   BookOpen,
   ClipboardList,
   Dumbbell,
@@ -36,7 +37,7 @@ import { useErrorToast } from "./notify";
 import { RosterImport } from "./RosterImport";
 import { useJoinClassroom } from "./student/joinClassroom";
 import { RosterTable } from "./RosterTable";
-import { useSearchParam, type Navigate, type Route } from "./router";
+import { routeToPath, useSearchParam, type Navigate, type Route } from "./router";
 import { useScreenCommands } from "./screenCommands";
 import { useTrainingStatus } from "./training/api";
 import { TrainingCard, trainingAccent } from "./training/TrainingCard";
@@ -47,6 +48,7 @@ import {
   EmptyState,
   FormDialog,
   GithubIcon,
+  isPlainClick,
   LinkButton,
   PageHeader,
   QueryError,
@@ -213,6 +215,8 @@ export function ClassroomView({
   const noJournal = journal.data?.mode === null || githubAbsent(journal.error);
 
   const crumbs = useClassroomCrumbs(id);
+  /** ADR-150: where the Grades tab's "Explore statistics" leads. */
+  const insights: Route = { view: "classroomInsights", id };
   const room = useClassroom(id);
   // ADR-105: the card is this classroom's only when the status names it;
   // every other classroom reads the same cached status and shows nothing.
@@ -348,10 +352,23 @@ export function ClassroomView({
                 <UsersRound /> {t("groups.new")}
               </Button>
             ) : tab === "grades" ? (
-              // A plain link: the CSV is a GET the browser does on its own (F-GBOOK-04).
-              <LinkButton variant="primary" href={gradebookCsvPath(id)} download>
-                <Download /> {t("gbook.export")}
-              </LinkButton>
+              <>
+                {/* ADR-150: the class insights, a reading beside the table; secondary, left of the primary. */}
+                <LinkButton
+                  href={routeToPath(insights)}
+                  onClick={(e) => {
+                    if (!isPlainClick(e)) return;
+                    e.preventDefault();
+                    navigate(insights);
+                  }}
+                >
+                  <BarChart3 /> {t("insights.explore")}
+                </LinkButton>
+                {/* A plain link: the CSV is a GET the browser does on its own (F-GBOOK-04). */}
+                <LinkButton variant="primary" href={gradebookCsvPath(id)} download>
+                  <Download /> {t("gbook.export")}
+                </LinkButton>
+              </>
             ) : null}
           </>
         }

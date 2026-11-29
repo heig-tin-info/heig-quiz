@@ -12,8 +12,8 @@ import { CLASS_HOURS, SCHOOL_TIME_ZONE } from "@quiz/domain";
 import { useT } from "../i18n";
 import { cx } from "./layers";
 
-/** The five steps of the ramp (`--heat-1..5`), and their ink. */
-const STEPS = [
+/** The five steps of the ramp (`--heat-1..5`), and their ink: a cell of any figure tinted by its step (`heatStep`) wears one. */
+export const HEAT_STEPS = [
   "bg-heat-1 text-fg",
   "bg-heat-2 text-fg",
   "bg-heat-3 text-fg",
@@ -161,7 +161,7 @@ export function HeatTable({
                     className={cx(
                       "rounded-[3px] p-0 text-center align-middle",
                       compact ? "h-5" : "h-7",
-                      step === 0 ? "bg-surface-2 text-fg-faint" : STEPS[step - 1],
+                      step === 0 ? "bg-surface-2 text-fg-faint" : HEAT_STEPS[step - 1],
                       off && OFF_HOURS,
                     )}
                   >
@@ -259,7 +259,7 @@ export function HeatLegend({ offHours = true }: { offHours?: boolean }) {
       <span className="inline-flex items-center gap-1.5">
         {t("heatmap.legend.fewer")}
         <span aria-hidden className="inline-flex gap-0.5">
-          {STEPS.map((step) => (
+          {HEAT_STEPS.map((step) => (
             <span key={step} className={cx(swatch, step)} />
           ))}
         </span>

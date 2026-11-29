@@ -127,6 +127,7 @@ function classroomInView(route: Route): string | null {
     case "classroomJournal":
     case "classroomGroups":
     case "classroomGrades":
+    case "classroomInsights":
       return route.id;
     case "groupSet":
     case "projectNew":

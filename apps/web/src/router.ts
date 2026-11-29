@@ -76,6 +76,12 @@ export type Route =
   /** The classroom's Grades tab: the teacher's export, the student's table (§5.2). */
   | { view: "classroomGrades"; id: string }
   /**
+   * The class insights of a classroom (ADR-150), a page of its Grades tab:
+   * the staff's only — a student, or a teacher in the student view, gets the
+   * home. The student it follows rides in `?student=`, which the page reads.
+   */
+  | { view: "classroomInsights"; id: string }
+  /**
    * The classroom's Groups tab (ADR-070, M3-16a): its group sets, the staff's
    * only — a student, or a teacher in the student view, gets the home.
    */
@@ -507,10 +513,19 @@ export const ROUTES: { readonly [V in Route["view"]]: RouteSpec<V> } = {
     studentSafe: true,
     bottomSlot: { student: "courses", teacher: "classrooms" },
   },
+  // ADR-150: the class insights, under the Grades tab's address; the tab
+  // itself takes no other tail.
+  classroomInsights: {
+    path: (r) => `/classrooms/${r.id}/grades/insights`,
+    match: ([head, id, tail, leaf]) =>
+      head === "classrooms" && id && tail === "grades" && leaf === "insights" ? { view: "classroomInsights", id } : null,
+    studentSafe: false,
+    bottomSlot: { teacher: "classrooms" },
+  },
   classroomGrades: {
     path: (r) => `/classrooms/${r.id}/grades`,
-    match: ([head, id, tail]) =>
-      head === "classrooms" && id && tail === "grades" ? { view: "classroomGrades", id } : null,
+    match: ([head, id, tail, leaf]) =>
+      head === "classrooms" && id && tail === "grades" && leaf === undefined ? { view: "classroomGrades", id } : null,
     studentSafe: true,
     bottomSlot: { student: "courses", teacher: "classrooms" },
   },

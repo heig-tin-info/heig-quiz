@@ -829,6 +829,26 @@ const scenes = [
     },
   },
   { name: "classroom-grades-empty", role: "teacher", path: "/classrooms/r2/grades" },
+  // ADR-150: the class insights, a page of the Grades tab, in its states.
+  { name: "classroom-insights", role: "teacher", path: "/classrooms/r1/grades/insights" },
+  { name: "classroom-insights-components", role: "teacher", path: "/classrooms/r1/grades/insights?components=1" },
+  {
+    name: "classroom-insights-student",
+    role: "teacher",
+    path: "/classrooms/r1/grades/insights?components=1",
+    act: (p) => p.getByRole("row", { name: /Emma Ducret/ }).first().click(),
+  },
+  {
+    name: "classroom-insights-cell",
+    role: "teacher",
+    path: "/classrooms/r1/grades/insights",
+    act: (p) => p.getByRole("button", { name: /^(retakes and mean|nouvelles tentatives et moyenne)/i }).click(),
+  },
+  { name: "classroom-insights-hidden", role: "teacher", path: "/classrooms/r1/grades/insights", ls: { "quiz-insights-names": "hidden" } },
+  { name: "classroom-insights-partial", role: "teacher", path: "/classrooms/r3/grades/insights" },
+  { name: "classroom-insights-empty", role: "teacher", path: "/classrooms/r1/grades/insights?empty=1" },
+  { name: "classroom-insights-failed", role: "teacher", path: "/classrooms/r1/grades/insights?fail=1" },
+  { name: "classroom-insights-many", role: "teacher", path: "/classrooms/r1/grades/insights?many=1" },
   { name: "classroom-grades-student", role: "student", path: "/classrooms/r1/grades" },
   // ADR-131: the same tab on a course with components of the mean
   // (`?components=1`): each head names its component, a counted column in

@@ -149,6 +149,7 @@ import "./groups";
 import "./gradebook";
 import { arriveProjectActivity } from "./project";
 import "./drill";
+import "./insights";
 import "./github";
 import "./projectNew";
 import "./codespace";

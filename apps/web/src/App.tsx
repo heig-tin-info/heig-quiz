@@ -68,6 +68,9 @@ const TemplateEditor = lazyPage(() =>
 const ClassroomView = lazyPage(() =>
   import("./ClassroomView").then((m) => ({ default: m.ClassroomView })),
 );
+const ClassroomInsights = lazyPage(() =>
+  import("./insights/ClassroomInsights").then((m) => ({ default: m.ClassroomInsights })),
+);
 const ClassroomsPage = lazyPage(() =>
   import("./course/ClassroomsPage").then((m) => ({ default: m.ClassroomsPage })),
 );
@@ -380,6 +383,8 @@ const PAGES: { readonly [V in Route["view"]]: Page<V> } = {
     ) : (
       <StudentClassroom id={r.id} tab="grades" navigate={c.navigate} />
     ),
+  // ADR-150: the class insights, a page of the Grades tab (staff only).
+  classroomInsights: (r, c) => <ClassroomInsights id={r.id} navigate={c.navigate} />,
   // ADR-070 (M3-16a): the classroom's Groups tab, a route of its own, and one
   // group set's page. F-PROJ-22 (M3-17): one address, the student's Groups tab
   // for a student, a teacher in the student view, an impersonation.
