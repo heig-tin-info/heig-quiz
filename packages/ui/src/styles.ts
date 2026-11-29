@@ -283,3 +283,11 @@ export const canvasStyles = {
   selectedHalo: "fill-accent-soft stroke-accent stroke-[1] [stroke-dasharray:3_3]",
   marquee: "fill-accent-soft stroke-accent stroke-[1] [stroke-dasharray:4_3]",
 } as const;
+
+/**
+ * The categorical palette in the order the product hands it out (DESIGN.md ›
+ * The cloze labels, › Class insights): the `--chart-*` slots, the most distinct
+ * first, never the verdict's green and red (`chart-6`, `chart-8`). A cloze's
+ * label groups and a course's components of the mean take it in this order.
+ */
+export const CATEGORICAL_HUES = ["--chart-1", "--chart-2", "--chart-7", "--chart-5", "--chart-4", "--chart-3"] as const;

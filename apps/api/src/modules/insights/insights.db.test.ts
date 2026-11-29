@@ -28,6 +28,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { ClassroomInsights, MCP_CONSENT_REVISION, type ApiTokenCreated } from "@quiz/contracts";
+import { isPassing } from "@quiz/domain";
 import { registerForTests } from "@quiz/registry/server";
 
 import { mintAssistToken } from "../../auth/tokens.js";
@@ -299,6 +300,8 @@ describe("the population and the columns", () => {
       expect(e2(insights).classMean).toBe(book.columns.find((c) => c.activityId === col["E2"])!.classMean);
       expect(e2(insights).classMean).not.toBe(e2(beforeMark).classMean);
       expect(insights.class.classMean).toBe(book.classMean);
+      // Who passes on the mean: the gradebook's means, read by the one rule.
+      expect(insights.class.passing).toBe(insights.students.filter((s) => s.mean !== null && isPassing(s.mean)).length);
       expect(rowOf(insights, 3).mean).not.toBe(rowOf(beforeMark, 3).mean);
     } finally {
       await server.app.inject({ method: "DELETE", url: mark, headers: teacher.headers });
@@ -393,7 +396,7 @@ describe("a classroom without the drill nor an exercise", () => {
     const res = await server.app.inject({ method: "GET", url: `/app/api/classrooms/${other.classroomId}/insights`, headers: teacher.headers });
     expect(res.statusCode, res.body).toBe(200);
     const insights = ClassroomInsights.parse(res.json());
-    expect(insights.class).toMatchObject({ students: 2, columns: [], exercises: [], drill: { active: false, activeLast30: 0, optedOut: 0 } });
+    expect(insights.class).toMatchObject({ students: 2, passing: 0, columns: [], exercises: [], drill: { active: false, activeLast30: 0, optedOut: 0 } });
     expect(new Set(insights.class.associations.map((a) => a.signal))).toEqual(new Set(["exercisesHandedIn", "retakes", "practiceAttempts"]));
     for (const student of insights.students) expect(student.signals).toMatchObject({ drillDays: null, drillReviews30: null, retakes: 0 });
   });

@@ -28,7 +28,6 @@
 import { BarChart3, Users } from "lucide-react";
 
 import type { ClassroomInsights as Insights, InsightsStudent } from "@quiz/contracts";
-import { isPassing } from "@quiz/domain";
 
 import { GradeOrDash } from "../gradebook/cells";
 import { useT } from "../i18n";
@@ -49,10 +48,7 @@ export function ClassroomInsights({ id, navigate }: { id: string; navigate: (r: 
   const [names, setNames] = usePersistentChoice("quiz-insights-names", NAMES, "shown");
   const hideNames = names === "hidden";
   const [followed, setFollowed] = useSearchParam("student", "");
-  // The classroom's crumb leads back to its Grades tab, where the page was opened from.
-  const crumbs = useClassroomCrumbs(id).map((crumb) =>
-    crumb.route?.view === "classroom" ? { ...crumb, route: { view: "classroomGrades", id } satisfies Route } : crumb,
-  );
+  const crumbs = useClassroomCrumbs(id);
 
   if (insights.isLoading) return <PageSkeleton body="summary-and-block" />;
   if (insights.isError || !insights.data) return <PageError title={t("insights.loadFailed")} query={insights} />;
@@ -62,7 +58,13 @@ export function ClassroomInsights({ id, navigate }: { id: string; navigate: (r: 
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow={<Trail navigate={navigate} items={[...crumbs, { label: t("insights.title") }]} />}
+        eyebrow={
+          <Trail
+            navigate={navigate}
+            // The classroom, then its Grades tab, where the page was opened from.
+            items={[...crumbs, { label: t("gbook.tab"), route: { view: "classroomGrades", id } }, { label: t("insights.title") }]}
+          />
+        }
         title={t("insights.title")}
         help="insights"
         actions={
@@ -93,8 +95,9 @@ export function ClassroomInsights({ id, navigate }: { id: string; navigate: (r: 
           ) : null}
           <Tiles data={data} />
           <Evolution data={data} student={student} hideNames={hideNames} navigate={navigate} />
-          <StudentsTable data={data} selected={student?.enrollmentId ?? null} onSelect={(next) => setFollowed(next ?? "")} hideNames={hideNames} />
           <Associations data={data} student={student} hideNames={hideNames} />
+          {/* Last: a roster of a hundred would push the associations out of reach. */}
+          <StudentsTable data={data} selected={student?.enrollmentId ?? null} onSelect={(next) => setFollowed(next ?? "")} hideNames={hideNames} />
         </>
       )}
     </div>
@@ -120,9 +123,8 @@ function FollowedStrip({ student, hideNames, onClear }: { student: InsightsStude
 /** The summary: the class mean, who passes on it, the exercises handed in, the drill's reach (only where it is active). */
 function Tiles({ data }: { data: Insights }) {
   const t = useT();
-  const { students, exercises, drill, components, classMean } = data.class;
-  const means = data.students.flatMap((s) => (s.mean === null ? [] : [s.mean]));
-  const passing = means.filter(isPassing).length;
+  const { students, exercises, drill, components, classMean, passing } = data.class;
+  const withMean = data.students.filter((s) => s.mean !== null).length;
   const possible = students * exercises.length;
   const handedIn = exercises.reduce((sum, e) => sum + e.handedIn, 0);
   const ring = (value: number, total: number, sentence: string) => (
@@ -146,25 +148,33 @@ function Tiles({ data }: { data: Insights }) {
       />
       <Stat
         label={t("insights.tile.passing")}
-        value={means.length > 0 ? `${passing} / ${means.length}` : "—"}
-        visual={means.length > 0 ? ring(passing, means.length, t("insights.tile.passing.sentence", { passing, total: means.length })) : undefined}
-        hint={means.length < students ? t("insights.tile.passing.hint", { n: students - means.length }) : undefined}
+        value={withMean > 0 ? `${passing} / ${withMean}` : "—"}
+        visual={
+          withMean > 0
+            ? ring(passing, withMean, t(withMean === 1 ? "insights.tile.passing.sentence.one" : "insights.tile.passing.sentence", { passing, total: withMean }))
+            : undefined
+        }
+        hint={withMean < students ? t("insights.tile.passing.hint", { n: students - withMean }) : undefined}
       />
       <Stat
-        label={t("insights.tile.exercises")}
+        label={t("insights.signal.exercisesHandedIn")}
         value={possible > 0 ? `${handedIn} / ${possible}` : "—"}
         visual={possible > 0 ? ring(handedIn, possible, t("insights.tile.exercises.sentence", { done: handedIn, total: possible })) : undefined}
         hint={
           exercises.length === 0
             ? t("insights.tile.exercises.none")
-            : t(exercises.length === 1 ? "insights.tile.exercises.hint.one" : "insights.tile.exercises.hint", { n: exercises.length, students })
+            : t(exercises.length === 1 ? "insights.tile.exercises.hint.one" : "insights.tile.exercises.hint", { n: exercises.length })
         }
       />
       {drill.active ? (
         <Stat
           label={t("insights.tile.drill")}
           value={`${drill.activeLast30} / ${students}`}
-          visual={ring(drill.activeLast30, students, t("insights.tile.drill.sentence", { active: drill.activeLast30, total: students }))}
+          visual={ring(
+            drill.activeLast30,
+            students,
+            t(students === 1 ? "insights.tile.drill.sentence.one" : "insights.tile.drill.sentence", { active: drill.activeLast30, total: students }),
+          )}
           hint={
             drill.optedOut > 0
               ? t(drill.optedOut === 1 ? "insights.tile.drill.optedOut.one" : "insights.tile.drill.optedOut", { n: drill.optedOut })

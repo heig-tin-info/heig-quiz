@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-import { cx, Tip } from "../ui";
-import { AxisLabels, GridLines, HiddenTable, share, topOf } from "./plot";
+import { ChartTable, cx, Tip } from "../ui";
+import { AxisLabels, GridLines, share, topOf, type PlotAxis } from "./plot";
 
 /**
  * A scatter of pairs (DESIGN.md › Class insights): a count on the
@@ -12,8 +12,8 @@ import { AxisLabels, GridLines, HiddenTable, share, topOf } from "./plot";
  * (bubble on hover and on focus, accessible name) and may mark one
  * (`highlighted`: ringed in the ink, drawn on top).
  *
- * `split` draws a dashed vertical line between two groups of the pairs and
- * `levels` a horizontal segment each (a group's mean over its part of the
+ * `split` draws a dashed vertical line between the two halves of the pairs and
+ * `levels` a horizontal segment each (a half's mean over its part of the
  * axis). The horizontal grid and its dashed reference are the
  * `SpreadChart`'s. Positioned in percent: it holds at every width. The
  * figures are a hidden table (`caption`, `headers`, `rows`).
@@ -41,7 +41,7 @@ export interface ScatterLevel {
 /** A dot's diameter, px: its AREA grows with its pairs, 9 px for one, at most 22. */
 const diameter = (count: number) => Math.min(22, Math.round(9 * Math.sqrt(count)));
 
-/** The ticks of a count axis from 0: every integer up to 10, then a step of 2, 5, 10, … that keeps about eight. */
+/** The ticks of a count axis from 0: every integer up to 8, then a round step (2, 5, 10, …) that keeps eight at most. */
 export function countTicks(max: number): number[] {
   const top = Math.max(1, Math.ceil(max));
   const steps = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
@@ -55,10 +55,7 @@ export function countTicks(max: number): number[] {
 export function Scatter({
   dots,
   xTicks,
-  domain,
-  ticks,
-  reference,
-  formatTick,
+  axis,
   xLabel,
   yLabel,
   split,
@@ -66,15 +63,12 @@ export function Scatter({
   caption,
   headers,
   rows,
-  className = "h-72",
 }: {
   dots: readonly ScatterDot[];
   /** The horizontal axis, from its first tick to its last (`countTicks`). */
   xTicks: readonly number[];
-  domain: readonly [number, number];
-  ticks: readonly number[];
-  reference?: number;
-  formatTick: (tick: number) => string;
+  /** The vertical one. */
+  axis: PlotAxis;
   xLabel: string;
   yLabel: string;
   split?: number | null | undefined;
@@ -82,7 +76,6 @@ export function Scatter({
   caption: string;
   headers: readonly string[];
   rows: readonly (readonly [key: string, label: string, values: readonly ReactNode[]])[];
-  className?: string;
 }) {
   const xDomain = [xTicks[0] ?? 0, xTicks.at(-1) ?? 1] as const;
   // A margin on both sides, so a dot at the first or last tick is whole.
@@ -93,10 +86,10 @@ export function Scatter({
       <p aria-hidden className="mb-1 pl-8 text-[11px] font-medium text-fg-muted">
         {yLabel}
       </p>
-      <div className={cx("grid grid-cols-[2rem_minmax(0,1fr)] pt-2", className)}>
-        <AxisLabels ticks={ticks} domain={domain} reference={reference} format={formatTick} />
+      <div className="grid h-72 grid-cols-[2rem_minmax(0,1fr)] pt-2">
+        <AxisLabels axis={axis} />
         <div className="relative border-b border-l border-line">
-          <GridLines ticks={ticks} domain={domain} reference={reference} />
+          <GridLines axis={axis} />
           {split == null ? null : (
             <span
               aria-hidden
@@ -109,7 +102,7 @@ export function Scatter({
               key={level.key}
               aria-hidden
               className="pointer-events-none absolute h-0.5 -translate-y-1/2 bg-fg"
-              style={{ top: topOf(level.y, domain), left: leftOf(level.from), width: `calc(${leftOf(level.to)} - ${leftOf(level.from)})` }}
+              style={{ top: topOf(level.y, axis.domain), left: leftOf(level.from), width: `calc(${leftOf(level.to)} - ${leftOf(level.from)})` }}
             >
               <span className={cx("absolute -top-4.5 rounded-sm bg-surface px-0.5 text-[11px] font-semibold tabular-nums text-fg", level.labelAt === "start" ? "left-1" : "right-1")}>{level.label}</span>
             </span>
@@ -120,7 +113,7 @@ export function Scatter({
               <span
                 key={dot.key}
                 className={cx("absolute -translate-x-1/2 -translate-y-1/2", dot.highlighted && "z-10")}
-                style={{ left: leftOf(dot.x), top: topOf(dot.y, domain) }}
+                style={{ left: leftOf(dot.x), top: topOf(dot.y, axis.domain) }}
               >
                 <Tip label={dot.sentence} className="flex">
                   <span
@@ -154,7 +147,7 @@ export function Scatter({
       <p aria-hidden className="mt-1 pl-8 text-center text-[11px] font-medium text-fg-muted">
         {xLabel}
       </p>
-      <HiddenTable caption={caption} headers={headers} rows={rows} />
+      <ChartTable caption={caption} headers={headers} rows={rows} />
     </div>
   );
 }

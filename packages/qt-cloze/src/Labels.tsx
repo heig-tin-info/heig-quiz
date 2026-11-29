@@ -41,7 +41,7 @@ import {
 } from "@dnd-kit/core";
 import { fmt } from "@quiz/core/client";
 import { CLOZE_MAX_LABEL_GROUPS, CLOZE_SENTINEL_PATTERN, clozeLabelGroups } from "@quiz/domain/cloze";
-import { cx } from "@quiz/ui";
+import { CATEGORICAL_HUES, cx } from "@quiz/ui";
 
 import type { ClozeStudent } from "./schema.js";
 import type { clozePlayerStrings } from "./strings.js";
@@ -53,12 +53,8 @@ type SelectBlank = Extract<ClozeStudent["blanks"][number], { kind: "select" }>;
 /** A table of one entry per group: its length is checked against the cap. */
 type PerGroup<T> = readonly T[] & { length: typeof CLOZE_MAX_LABEL_GROUPS };
 
-/**
- * The hue of each group, in order of first appearance (DESIGN.md, "The cloze
- * labels"): the categorical `--chart-*` slots, never the verdict's green and
- * red (`chart-6`, `chart-8`), the most distinct first.
- */
-const GROUP_HUES = ["--chart-1", "--chart-2", "--chart-7", "--chart-5", "--chart-4", "--chart-3"] as const satisfies PerGroup<string>;
+/** The hue of each group, in order of first appearance: the product's categorical order (DESIGN.md, "The cloze labels"). */
+const GROUP_HUES = CATEGORICAL_HUES satisfies PerGroup<string>;
 
 /** The shape of each group, beside its hue: colour is never the only cue. */
 const GROUP_SHAPES = [

@@ -4,36 +4,47 @@ import { useState } from "react";
 import type { ClassroomInsights, InsightAssociation, InsightsStudent } from "@quiz/contracts";
 import { ASSOCIATION_MIN_PAIRS, EXCLUSION_REASONS, formatGrade, insightPairs } from "@quiz/domain";
 
-import { countTicks, Scatter, type ScatterDot, type ScatterLevel } from "../charts/Scatter";
+import { Scatter } from "../charts/Scatter";
 import { useT, type TFunction } from "../i18n";
-import { Card, cx, HEAT_STEPS, heatStep, SectionHeading, T, Tip } from "../ui";
+import { Card, cx, heatCell, heatStep, SectionHeading, T, Tip } from "../ui";
 import {
   EXCLUSION_LABEL,
-  formatCount,
   formatRho,
-  GRADE_DOMAIN,
-  GRADE_TICKS,
-  gradeTick,
+  GRADE_AXIS,
   outcomeKey,
   outcomeLabel,
-  PASS_MARK,
   SIGNAL_LABEL,
-  SIGNAL_UNIT,
   studentName,
+  studentOrder,
+  unitOf,
 } from "./labels";
+import { scatterModel } from "./scatterModel";
 
 const cellKey = (a: Pick<InsightAssociation, "signal" | "outcome">) => `${a.signal}|${outcomeKey(a.outcome)}`;
+
+/**
+ * A coefficient's cell: a positive one on the heat ramp of its strength, a
+ * negative one on the neutral surfaces (`surface-2`, `surface-3` from 0.4),
+ * so the two never share a tint; the sign is written too (`formatRho`). No
+ * coefficient: a dashed hairline and a faint dash.
+ */
+function cellClass(rho: number | null): string {
+  if (rho === null) return "border border-dashed border-line-strong text-fg-faint";
+  const step = heatStep(Math.abs(rho), 1);
+  if (rho > 0) return heatCell(step);
+  if (rho < 0) return step >= 3 ? "bg-surface-3 text-fg" : "bg-surface-2 text-fg";
+  return "bg-surface-2 text-fg-muted";
+}
 
 /**
  * What goes with the results (ADR-150 §2, §5): a matrix of the associations
  * as the server sent them, an effort per row and a result per column, each
  * cell its Spearman coefficient (a dash under 15 pairs or without
- * variance), tinted by its strength on the heat ramp, its sign read from the
- * figure. A cell selects its scatter: one dot per pair, drawn from the
- * students with `insightPairs` (the server's rule), the two groups' split and
- * means, the followed student ringed; under it, the sentences the
+ * variance). A cell selects its scatter: one dot per pair, drawn from the
+ * students with `insightPairs` (the server's rule), the two halves' split
+ * and means, the followed student ringed; beside it, the sentences the
  * association makes. Nothing here is computed again: the coefficient, the
- * groups and who was left out are the server's.
+ * halves and who was left out are the server's.
  */
 export function Associations({
   data,
@@ -61,7 +72,7 @@ export function Associations({
         </Card>
       ) : (
         <>
-          {/* `relative`: the caption is `sr-only`, absolute, and would otherwise lay out past the scroller. */}
+          {/* `relative` (`T.container`): the caption is `sr-only`, absolute, and would otherwise lay out past the scroller. */}
           <div className={cx(T.container, "overflow-x-auto rounded-card border border-line bg-surface")}>
             <table className={cx(T.table, "w-full")}>
               <caption className="sr-only">{t("insights.links.caption")}</caption>
@@ -82,7 +93,7 @@ export function Associations({
               <tbody>
                 {signals.map((signal) => (
                   <tr key={signal} className={T.row}>
-                    <th scope="row" className={cx(T.td, "sticky left-0 z-10 bg-surface text-left font-medium whitespace-nowrap")}>
+                    <th scope="row" className={cx(T.td, "sticky left-0 z-10 whitespace-nowrap bg-surface text-left font-medium")}>
                       {t(SIGNAL_LABEL[signal])}
                     </th>
                     {outcomes.map((outcome) => {
@@ -120,7 +131,7 @@ function cellName(association: InsightAssociation, data: ClassroomInsights, t: T
   return t(association.n < ASSOCIATION_MIN_PAIRS ? "insights.links.cell.few" : "insights.links.cell.flat", words);
 }
 
-/** One coefficient of the matrix: a button on the heat ramp of its strength, ringed in the ink when selected. */
+/** One coefficient of the matrix: a button tinted by its sign and strength (`cellClass`), ringed in the ink when selected. */
 function MatrixCell({
   association,
   name,
@@ -132,7 +143,6 @@ function MatrixCell({
   pressed: boolean;
   onPress: () => void;
 }) {
-  const step = association.rho === null ? 0 : heatStep(Math.abs(association.rho), 1);
   return (
     <Tip label={name} className="flex">
       <button
@@ -142,7 +152,7 @@ function MatrixCell({
         onClick={onPress}
         className={cx(
           "h-8 w-full min-w-14 rounded-[3px] text-[13px] font-semibold tabular-nums transition-[box-shadow]",
-          step === 0 ? "bg-surface-2 text-fg-faint" : HEAT_STEPS[step - 1],
+          cellClass(association.rho),
           pressed ? "ring-2 ring-fg ring-offset-2 ring-offset-surface" : "hover:ring-1 hover:ring-line-strong",
         )}
       >
@@ -166,93 +176,74 @@ function AssociationCard({
 }) {
   const t = useT();
   const { signal, outcome, groups } = association;
-  const unit = t(SIGNAL_UNIT[signal]);
   const signalLabel = t(SIGNAL_LABEL[signal]);
   const result = outcomeLabel(outcome, data, t);
+  const order = studentOrder(hideNames);
   const { pairs } = insightPairs(data.students, signal, outcome);
-  // Pairs on the same count and the same quarter of a grade are one dot (a dot is wider than a
-  // tenth of a grade); its sentence names each student with their own grade, as the hidden table does.
-  const bins = new Map<string, { x: number; y: number; pairs: typeof pairs }>();
-  for (const pair of pairs) {
-    const y = Math.round(pair.outcome * 4) / 4;
-    const key = `${pair.signal}|${y}`;
-    const bin = bins.get(key) ?? { x: pair.signal, y, pairs: [] };
-    bin.pairs.push(pair);
-    bins.set(key, bin);
-  }
-  const dots: ScatterDot[] = [...bins].map(([key, bin]) => ({
-    key,
-    x: bin.x,
-    y: bin.y,
-    count: bin.pairs.length,
-    highlighted: bin.pairs.some((p) => p.student === student),
-    sentence: t("insights.scatter.dot", {
-      x: bin.x,
-      unit,
-      names: bin.pairs.map((p) => `${studentName(p.student, hideNames)} ${formatGrade(p.outcome)}`).join(", "),
-    }),
-  }));
-  const xTicks = countTicks(Math.max(0, ...pairs.map((p) => p.signal)));
-  // Between the two groups: a count is an integer, so the line passes half-way to the next one.
-  const split = groups ? (Number.isInteger(groups.threshold) ? groups.threshold + 0.5 : groups.threshold) : null;
-  const levels: ScatterLevel[] =
-    groups && split !== null
-      ? [
-          ...(groups.atOrBelow.mean === null ? [] : [{ key: "below", from: xTicks[0]!, to: split, y: groups.atOrBelow.mean, label: formatGrade(groups.atOrBelow.mean), labelAt: "end" as const }]),
-          ...(groups.above.mean === null ? [] : [{ key: "above", from: split, to: xTicks.at(-1)!, y: groups.above.mean, label: formatGrade(groups.above.mean), labelAt: "start" as const }]),
-        ]
-      : [];
+  const model = scatterModel(pairs, groups, order);
+  const listed = [...pairs].sort((a, b) => order(a.student, b.student));
   return (
     <Card className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
       <Scatter
-        dots={dots}
-        xTicks={xTicks}
-        domain={GRADE_DOMAIN}
-        ticks={GRADE_TICKS}
-        reference={PASS_MARK}
-        formatTick={gradeTick}
+        dots={model.bins.map((bin) => ({
+          key: bin.key,
+          x: bin.x,
+          y: bin.y,
+          count: bin.pairs.length,
+          highlighted: bin.pairs.some((p) => p.student === student),
+          sentence: t("insights.scatter.dot", {
+            x: bin.x,
+            unit: unitOf(t, signal, bin.x),
+            names: bin.pairs.map((p) => `${studentName(p.student, hideNames)} ${formatGrade(p.outcome)}`).join(", "),
+          }),
+        }))}
+        xTicks={model.xTicks}
+        axis={GRADE_AXIS}
         xLabel={signalLabel}
         yLabel={result}
-        split={split}
-        levels={levels}
+        split={model.split}
+        levels={model.levels.map((level) => ({ ...level, label: formatGrade(level.y) }))}
         caption={t("insights.scatter.caption", { signal: signalLabel, outcome: result })}
         headers={[t("insights.scatter.student"), signalLabel, result]}
-        rows={pairs.map((p) => [p.student.enrollmentId, studentName(p.student, hideNames), [p.signal, formatGrade(p.outcome)]] as const)}
+        rows={listed.map((p) => [p.student.enrollmentId, studentName(p.student, hideNames), [p.signal, formatGrade(p.outcome)]] as const)}
       />
       <div className="space-y-2 text-sm text-fg-muted">
         <p className="text-sm font-semibold text-fg">
           {signalLabel} · {result}
         </p>
-        <Sentences association={association} unit={unit} />
+        <Sentences association={association} cut={model.cut} />
         {outcome.kind === "exam" ? <p className="text-[13px]">{t("insights.examNote")}</p> : null}
       </div>
     </Card>
   );
 }
 
-/** The association in words: the two groups, the coefficient with its `n`, who was left out and why. */
-function Sentences({ association, unit }: { association: InsightAssociation; unit: string }) {
+type Half = NonNullable<InsightAssociation["groups"]>["above"];
+
+/** The association in words: the two halves, the coefficient with its `n`, who was left out and why. */
+function Sentences({ association, cut }: { association: InsightAssociation; cut: number | null }) {
   const t = useT();
-  const { groups, rho, n, excluded } = association;
-  const side = (key: "above" | "below", part: NonNullable<InsightAssociation["groups"]>["above"]) =>
+  const { signal, groups, rho, n, excluded } = association;
+  // "no retakes", "more than 1 retake", "2 retakes or fewer".
+  const unit = unitOf(t, signal, cut === null || cut === 0 ? 2 : cut);
+  const half = (key: "above" | "below" | "zero", part: Half) =>
     part.mean === null
       ? null
-      : t(part.n === 1 ? `insights.groups.${key}.one` : `insights.groups.${key}`, {
-          threshold: formatCount(groups!.threshold),
-          unit,
-          n: part.n,
-          mean: formatGrade(part.mean),
-        });
-  const left = EXCLUSION_REASONS.filter((reason) => excluded[reason] > 0).map((reason) => t(EXCLUSION_LABEL[reason], { n: excluded[reason] }));
+      : t(part.n === 1 ? `insights.halves.${key}.one` : `insights.halves.${key}`, { cut: cut ?? 0, unit, n: part.n, mean: formatGrade(part.mean) });
+  const left = EXCLUSION_REASONS.filter((reason) => excluded[reason] > 0).map((reason) => {
+    const count = excluded[reason];
+    const key = EXCLUSION_LABEL[reason];
+    return count === 1 && key.one ? t(key.one) : t(key.many, { n: count });
+  });
   return (
     <>
       {groups ? (
         <>
-          <p className="text-fg">{side("above", groups.above)}</p>
-          <p className="text-fg">{side("below", groups.atOrBelow)}</p>
+          <p className="text-fg">{half("above", groups.above)}</p>
+          <p className="text-fg">{half(cut === 0 ? "zero" : "below", groups.atOrBelow)}</p>
         </>
       ) : n > 0 ? (
-        <p>{t("insights.groups.none")}</p>
+        <p>{t("insights.halves.none")}</p>
       ) : null}
       <p>{rho !== null ? t("insights.rho", { rho: formatRho(rho), n }) : n < ASSOCIATION_MIN_PAIRS ? t("insights.rho.few", { n }) : t("insights.rho.flat")}</p>
       {left.length > 0 ? <p>{t("insights.excluded", { list: left.join(", ") })}</p> : null}

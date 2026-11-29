@@ -1,13 +1,30 @@
 import { TrendingUp } from "lucide-react";
 
 import type { ClassroomInsights, InsightColumn, InsightsStudent } from "@quiz/contracts";
+import { formatGrade } from "@quiz/domain";
 
-import { Legend, LegendItem, seriesColour } from "../charts/plot";
 import { SpreadChart, type OverlayPoint, type SpreadColumn } from "../charts/SpreadChart";
-import { useT, type TFunction } from "../i18n";
+import { ABSENT_MARK, EXCUSED_MARK } from "../gradebook/cells";
+import { useT, type Dict, type TFunction } from "../i18n";
 import type { Route } from "../router";
 import { Card, cx, Dash, isoDateParts, SectionHeading, SegmentedBar, T, TableHead, type Column } from "../ui";
-import { componentColour, GRADE_DOMAIN, GRADE_TICKS, gradeOrDash, gradeTick, PASS_MARK, shortTitle, studentName } from "./labels";
+import { componentColour, GRADE_AXIS, gradeOrDash, shortTitle, studentName } from "./labels";
+
+type Components = ClassroomInsights["class"]["components"];
+
+/** The hidden table of the evolution, after the activity's title: each header and the figure under it, once. */
+const FIGURES: readonly (readonly [keyof Dict, (column: InsightColumn) => string | number])[] = [
+  ["insights.fig.date", (c) => isoDateParts(c.date).date],
+  ["gbook.col.mean", (c) => gradeOrDash(c.classMean)],
+  ["insights.fig.median", (c) => gradeOrDash(c.median)],
+  ["insights.fig.q1", (c) => gradeOrDash(c.p25)],
+  ["insights.fig.q3", (c) => gradeOrDash(c.p75)],
+  ["insights.fig.min", (c) => gradeOrDash(c.min)],
+  ["insights.fig.max", (c) => gradeOrDash(c.max)],
+  ["insights.fig.grades", (c) => c.n],
+  ["insights.mark.absent", (c) => c.absent],
+  ["insights.mark.excused", (c) => c.excused],
+];
 
 /**
  * How the class evolves (ADR-150 §4): the released exams and projects in
@@ -28,7 +45,6 @@ export function Evolution({
 }) {
   const t = useT();
   const { columns, components } = data.class;
-  const outOfMean = columns.some((c) => !c.countsInMean);
   const open = (key: string) => {
     const column = columns.find((c) => c.activityId === key);
     if (column) navigate(column.mode === "project" ? { view: "project", id: key } : { view: "results", evaluationId: key });
@@ -36,52 +52,26 @@ export function Evolution({
   return (
     <section className="space-y-3">
       <SectionHeading icon={TrendingUp} title={t("insights.evolution.title")} description={columns.length > 0 ? t("insights.evolution.desc") : undefined} />
-      <Card className="space-y-4 p-4 sm:p-5">
+      <Card className="p-4 sm:p-5">
         {columns.length === 0 ? (
           <p className="text-sm text-fg-muted">{t("insights.evolution.none")}</p>
         ) : (
-          <>
-            <SpreadChart
-              columns={columns.map((column) => spreadColumn(column, components, t))}
-              overlay={student ? { label: studentName(student, hideNames), points: overlayOf(student, columns, t) } : null}
-              domain={GRADE_DOMAIN}
-              ticks={GRADE_TICKS}
-              reference={PASS_MARK}
-              formatTick={gradeTick}
-              caption={t("insights.evolution.caption")}
-              headers={[
-                t("insights.fig.activity"),
-                t("insights.fig.date"),
-                t("insights.fig.mean"),
-                t("insights.fig.median"),
-                t("insights.fig.q1"),
-                t("insights.fig.q3"),
-                t("insights.fig.min"),
-                t("insights.fig.max"),
-                t("insights.fig.grades"),
-                t("insights.fig.absent"),
-                t("insights.fig.excused"),
-              ]}
-              onSelect={open}
-            />
-            <Legend>
-              {components.map((component) => (
-                <LegendItem key={component.id} swatch={<Box colour={componentColour(component.id, components)} />}>
-                  {component.name}
-                </LegendItem>
-              ))}
-              <LegendItem swatch={<Box />}>{t("insights.legend.box")}</LegendItem>
-              <LegendItem swatch={<span className="h-3 w-0.5 bg-fg-muted" />}>{t("insights.legend.whisker")}</LegendItem>
-              <LegendItem swatch={<span className="size-2.5 rounded-full bg-fg-muted" />}>{t("insights.tile.mean")}</LegendItem>
-              <LegendItem swatch={<span className="w-3 border-t border-dashed border-fg-faint" />}>{t("insights.legend.pass")}</LegendItem>
-              {outOfMean ? <LegendItem swatch={<Box muted />}>{t("insights.legend.outOfMean")}</LegendItem> : null}
-              {student ? (
-                <LegendItem swatch={<span className="size-3 rounded-full border-[3px] border-fg bg-surface" />}>
-                  {studentName(student, hideNames)}
-                </LegendItem>
-              ) : null}
-            </Legend>
-          </>
+          <SpreadChart
+            columns={columns.map((column) => spreadColumn(column, components, t))}
+            overlay={student ? { label: studentName(student, hideNames), points: overlayOf(student, columns, t) } : null}
+            axis={GRADE_AXIS}
+            legend={{
+              series: components.map((component) => ({ label: component.name, colour: componentColour(component.id, components) })),
+              box: t("insights.legend.box"),
+              whisker: t("insights.legend.whisker"),
+              mean: t("insights.tile.mean"),
+              reference: t("insights.legend.pass"),
+              muted: columns.some((c) => !c.countsInMean) ? t("insights.legend.outOfMean") : undefined,
+            }}
+            caption={t("insights.evolution.caption")}
+            headers={[t("insights.fig.activity"), ...FIGURES.map(([key]) => t(key))]}
+            onSelect={open}
+          />
         )}
       </Card>
       <ExerciseTable data={data} />
@@ -89,24 +79,14 @@ export function Evolution({
   );
 }
 
-/** A legend's box: the column's, in its component's colour or the neutral ink. */
-function Box({ colour, muted = false }: { colour?: string | undefined; muted?: boolean }) {
-  return (
-    <span
-      className={cx("size-3 rounded-[3px] border-2 border-(--c) bg-[color-mix(in_srgb,var(--c)_16%,var(--surface))]", muted && "opacity-35")}
-      style={seriesColour(colour)}
-    />
-  );
-}
-
-function spreadColumn(column: InsightColumn, components: ClassroomInsights["class"]["components"], t: TFunction): SpreadColumn {
+function spreadColumn(column: InsightColumn, components: Components, t: TFunction): SpreadColumn {
   const date = isoDateParts(column.date).date;
   const { median, p25, p75, min, max } = column;
   const spread = median !== null && p25 !== null && p75 !== null && min !== null && max !== null ? { median, p25, p75, min, max } : null;
   const head =
     spread === null || column.classMean === null
       ? t("insights.column.empty", { title: column.title, date })
-      : t("insights.column.sentence", {
+      : t(column.n === 1 ? "insights.column.sentence.one" : "insights.column.sentence", {
           title: column.title,
           date,
           mean: gradeOrDash(column.classMean),
@@ -115,10 +95,12 @@ function spreadColumn(column: InsightColumn, components: ClassroomInsights["clas
           max: gradeOrDash(max),
           n: column.n,
         });
+  const count = (n: number, one: keyof Dict, many: keyof Dict) => (n === 0 ? null : n === 1 ? t(one) : t(many, { n }));
   const sentence = [
     head,
-    column.absent > 0 ? t("insights.column.absent", { n: column.absent }) : null,
-    column.excused > 0 ? t("insights.column.excused", { n: column.excused }) : null,
+    components.find((c) => c.id === column.componentId)?.name ?? null,
+    count(column.absent, "insights.excluded.absent.one", "insights.excluded.absent"),
+    count(column.excused, "insights.excluded.excused.one", "insights.excluded.excused"),
     column.countsInMean ? null : t("insights.column.outOfMean"),
   ]
     .filter(Boolean)
@@ -133,7 +115,7 @@ function spreadColumn(column: InsightColumn, components: ClassroomInsights["clas
     muted: !column.countsInMean,
     spread,
     mean: column.classMean,
-    figures: [date, gradeOrDash(column.classMean), gradeOrDash(median), gradeOrDash(p25), gradeOrDash(p75), gradeOrDash(min), gradeOrDash(max), column.n, column.absent, column.excused],
+    figures: FIGURES.map(([, figure]) => figure(column)),
   };
 }
 
@@ -142,9 +124,9 @@ function overlayOf(student: InsightsStudent, columns: readonly InsightColumn[], 
   return Object.fromEntries(
     columns.map((column): [string, OverlayPoint] => {
       const cell = student.cells[column.activityId];
-      if (cell?.kind === "absent") return [column.activityId, { mark: "a1.0", label: t("insights.mark.absent") }];
-      if (cell?.kind === "excused") return [column.activityId, { mark: "-", label: t("insights.mark.excused") }];
-      return [column.activityId, cell?.kind === "grade" && cell.grade !== null ? { value: cell.grade } : null];
+      if (cell?.kind === "absent") return [column.activityId, { mark: ABSENT_MARK, label: t("insights.mark.absent") }];
+      if (cell?.kind === "excused") return [column.activityId, { mark: EXCUSED_MARK, label: t("insights.mark.excused") }];
+      return [column.activityId, cell?.kind === "grade" && cell.grade !== null ? { value: cell.grade, label: formatGrade(cell.grade) } : null];
     }),
   );
 }

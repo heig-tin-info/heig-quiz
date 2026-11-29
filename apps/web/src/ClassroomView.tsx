@@ -18,6 +18,7 @@ import { ClassroomPatch, type ClassroomDetail } from "@quiz/contracts";
 import type { ClassroomQueryTab } from "@quiz/domain";
 
 import { NewActivity, newProjectAction } from "./activities/NewActivity";
+import { AppLink } from "./AppLink";
 import { api, useMe } from "./api";
 import { ClassroomActivities } from "./ClassroomActivities";
 import { PeriodFields, periodBody, periodInvalid, type PeriodDraft } from "./ClassroomPeriod";
@@ -37,7 +38,7 @@ import { useErrorToast } from "./notify";
 import { RosterImport } from "./RosterImport";
 import { useJoinClassroom } from "./student/joinClassroom";
 import { RosterTable } from "./RosterTable";
-import { routeToPath, useSearchParam, type Navigate, type Route } from "./router";
+import { useSearchParam, type Navigate, type Route } from "./router";
 import { useScreenCommands } from "./screenCommands";
 import { useTrainingStatus } from "./training/api";
 import { TrainingCard, trainingAccent } from "./training/TrainingCard";
@@ -47,8 +48,8 @@ import {
   Card,
   EmptyState,
   FormDialog,
+  buttonClass,
   GithubIcon,
-  isPlainClick,
   LinkButton,
   PageHeader,
   QueryError,
@@ -215,8 +216,6 @@ export function ClassroomView({
   const noJournal = journal.data?.mode === null || githubAbsent(journal.error);
 
   const crumbs = useClassroomCrumbs(id);
-  /** ADR-150: where the Grades tab's "Explore statistics" leads. */
-  const insights: Route = { view: "classroomInsights", id };
   const room = useClassroom(id);
   // ADR-105: the card is this classroom's only when the status names it;
   // every other classroom reads the same cached status and shows nothing.
@@ -354,16 +353,9 @@ export function ClassroomView({
             ) : tab === "grades" ? (
               <>
                 {/* ADR-150: the class insights, a reading beside the table; secondary, left of the primary. */}
-                <LinkButton
-                  href={routeToPath(insights)}
-                  onClick={(e) => {
-                    if (!isPlainClick(e)) return;
-                    e.preventDefault();
-                    navigate(insights);
-                  }}
-                >
+                <AppLink route={{ view: "classroomInsights", id }} navigate={navigate} className={buttonClass("secondary", "md")}>
                   <BarChart3 /> {t("insights.explore")}
-                </LinkButton>
+                </AppLink>
                 {/* A plain link: the CSV is a GET the browser does on its own (F-GBOOK-04). */}
                 <LinkButton variant="primary" href={gradebookCsvPath(id)} download>
                   <Download /> {t("gbook.export")}

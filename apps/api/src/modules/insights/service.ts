@@ -32,10 +32,11 @@ import {
   exerciseFigures,
   exerciseSignals,
   insightAssociations,
+  insightOutcomes,
+  isPassing,
   type DrillSignal,
   type EffortAttempt,
   type ExerciseSignals,
-  type InsightOutcome,
   type InsightSignals,
 } from "@quiz/domain";
 
@@ -148,17 +149,12 @@ export async function classroomInsights(db: Db, room: typeof classrooms.$inferSe
     };
   });
 
-  const outcomes: InsightOutcome[] = [
-    { kind: "mean" },
-    ...book.components.map((component) => ({ kind: "component" as const, componentId: component.id })),
-    ...exams.map((exam) => ({ kind: "exam" as const, activityId: exam.activityId })),
-  ];
-
   return {
     asOf: iso(now),
     class: {
       students: rows.length,
       classMean: book.classMean,
+      passing: rows.filter((row) => row.mean !== null && isPassing(row.mean)).length,
       components: book.components,
       columns: graded.map((column) => ({
         activityId: column.activityId,
@@ -182,7 +178,7 @@ export async function classroomInsights(db: Db, room: typeof classrooms.$inferSe
         activeLast30: students.filter((student) => (student.signals.drillReviews30 ?? 0) > 0).length,
         optedOut: rows.filter((row) => drilled.get(row.enrollmentId)?.optedOut).length,
       },
-      associations: insightAssociations(students, drillActive ? INSIGHT_SIGNALS : EXERCISE_SIGNALS, outcomes),
+      associations: insightAssociations(students, drillActive ? INSIGHT_SIGNALS : EXERCISE_SIGNALS, insightOutcomes(book.components, exams)),
     },
     students,
   };

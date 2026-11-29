@@ -1,11 +1,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ClassroomInsights as Insights, type InsightsStudent } from "@quiz/contracts";
-import { EXERCISE_SIGNALS, INSIGHT_SIGNALS, insightAssociations, type InsightOutcome } from "@quiz/domain";
+import { EXERCISE_SIGNALS, INSIGHT_SIGNALS, insightAssociations, isPassing, type InsightOutcome } from "@quiz/domain";
 
-import { countTicks } from "../charts/Scatter";
 import { fail, makeQueryClient, mockFetch, ok, renderWithProviders } from "../test/render";
 import { ClassroomInsights } from "./ClassroomInsights";
 import { shortTitle } from "./labels";
@@ -25,6 +24,8 @@ const URL = `/app/api/classrooms/${ROOM}/insights`;
 const seat = (i: number) => `0190d3c4-0000-7000-8000-${String(i).padStart(12, "0")}`;
 
 const NAMES = ["Alice Dupont", "Bob Favre", "Chloé Girard", "David Huber", "Eva Imhof", "Félix Jaquet"];
+/** Their handles, in roster order: sorted, they are not. */
+const HANDLES = ["MQ7T", "B2KX", "WZ4C", "D9RN", "HT3P", "A8VE"];
 
 /** Six students: the third absent on the exam, the last one out of the drill. */
 function students(): InsightsStudent[] {
@@ -41,7 +42,7 @@ function students(): InsightsStudent[] {
     };
     return {
       enrollmentId: seat(i + 1),
-      handle: `H${i}K${i}`,
+      handle: HANDLES[i]!,
       nom,
       prenom,
       mean: grade,
@@ -65,6 +66,7 @@ function payload(over: { columns?: boolean; students?: InsightsStudent[]; drill?
     class: {
       students: rows.length,
       classMean: rows.length ? 4.2 : null,
+      passing: rows.filter((s) => s.mean !== null && isPassing(s.mean)).length,
       components: [],
       columns:
         over.columns === false
@@ -95,6 +97,8 @@ async function studentRow(name: string): Promise<HTMLElement> {
 }
 
 describe("ClassroomInsights", () => {
+  afterEach(() => localStorage.removeItem("quiz-insights-names"));
+
   it("draws the tiles, the evolution, the exercises, and the students in roster order with no rank", async () => {
     renderPage(ok(payload()));
     expect(await screen.findByRole("heading", { level: 1, name: "Statistics" })).toBeVisible();
@@ -132,14 +136,22 @@ describe("ClassroomInsights", () => {
     expect(new URLSearchParams(window.location.search).get("student")).toBeNull();
   });
 
-  it("puts the handle wherever a name stands once names are hidden", async () => {
+  it("puts the handle wherever a name stands once names are hidden, attributes included, and lists by handle", async () => {
     renderPage(ok(payload()), `/classrooms/r/grades/insights?student=${seat(1)}`);
     expect(await studentRow("Alice Dupont")).toBeVisible();
+    // A cell with pairs, so the scatter's dots (and their names) are drawn.
+    await userEvent.click(screen.getByRole("button", { name: /^Retakes and Mean: / }));
     await userEvent.click(screen.getByRole("switch", { name: "Hide names" }));
     await waitFor(() => expect(screen.queryByText("Alice Dupont")).toBeNull());
-    expect(document.body.textContent).not.toContain("Dupont");
-    expect(screen.getAllByText("H0K0").length).toBeGreaterThan(0);
-    localStorage.removeItem("quiz-insights-names");
+    for (const name of NAMES) {
+      for (const part of name.split(" ")) expect(document.body.innerHTML).not.toContain(part);
+    }
+    expect(screen.getAllByText("MQ7T").length).toBeGreaterThan(0);
+    // The rows by handle, not in the roster's (alphabetical) order.
+    const table = screen.getAllByRole("table").find((t) => within(t).queryByRole("columnheader", { name: /Practice days/ }))!;
+    const codes = within(table).getAllByRole("row").slice(1).map((row) => row.textContent!.slice(0, 4));
+    expect(codes).toEqual([...HANDLES].sort());
+    expect(codes).not.toEqual(HANDLES);
   });
 
   it("renders the matrix as sent and the selected association's sentences", async () => {
@@ -165,7 +177,7 @@ describe("ClassroomInsights", () => {
     expect(screen.queryByRole("columnheader", { name: /Practice days/ })).toBeNull();
   });
 
-  it("says so when the classroom has no student, and when the read fails", async () => {
+  it("says so when the classroom has no student", async () => {
     renderPage(ok(payload({ students: [], columns: false })));
     expect(await screen.findByText("No students in this classroom")).toBeVisible();
   });
@@ -182,11 +194,5 @@ describe("the insights' labels", () => {
     expect(shortTitle("Test 2 — Pointeurs")).toBe("Test 2");
     expect(shortTitle("Examen 1 : numération")).toBe("Examen 1");
     expect(shortTitle("Labo 1")).toBe("Labo 1");
-  });
-
-  it("ticks a count axis by integers, then by a round step", () => {
-    expect(countTicks(0)).toEqual([0, 1]);
-    expect(countTicks(4)).toEqual([0, 1, 2, 3, 4]);
-    expect(countTicks(23)).toEqual([0, 5, 10, 15, 20, 25]);
   });
 });

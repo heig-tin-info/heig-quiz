@@ -9,6 +9,7 @@ import {
   exerciseFigures,
   exerciseSignals,
   insightAssociations,
+  insightOutcomes,
   insightPairs,
   spearman,
   type EffortAttempt,
@@ -139,6 +140,18 @@ describe("insightAssociations", () => {
     expect(list[0]!.groups).toMatchObject({ threshold: 7, atOrBelow: { n: 8 }, above: { n: 7 } });
     // Nobody retook: no variance, no coefficient, no second group.
     expect(list[1]).toMatchObject({ signal: "retakes", n: 15, rho: null, groups: null });
+  });
+});
+
+describe("insightOutcomes", () => {
+  it("lists the mean, then each component, then each exam, in the order given", () => {
+    expect(insightOutcomes([{ id: "c1" }, { id: "c2" }], [{ activityId: "e1" }])).toEqual([
+      { kind: "mean" },
+      { kind: "component", componentId: "c1" },
+      { kind: "component", componentId: "c2" },
+      { kind: "exam", activityId: "e1" },
+    ]);
+    expect(insightOutcomes([], [])).toEqual([{ kind: "mean" }]);
   });
 });
 

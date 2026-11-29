@@ -12,14 +12,17 @@ import { CLASS_HOURS, SCHOOL_TIME_ZONE } from "@quiz/domain";
 import { useT } from "../i18n";
 import { cx } from "./layers";
 
-/** The five steps of the ramp (`--heat-1..5`), and their ink: a cell of any figure tinted by its step (`heatStep`) wears one. */
-export const HEAT_STEPS = [
+/** The five steps of the ramp (`--heat-1..5`), and their ink. */
+const HEAT_STEPS = [
   "bg-heat-1 text-fg",
   "bg-heat-2 text-fg",
   "bg-heat-3 text-fg",
   "bg-heat-4 text-heat-ink-4",
   "bg-heat-5 text-on-fill",
 ] as const;
+
+/** The fill and ink of a cell at `step` (`heatStep`): `surface-2` and faint ink for 0, else the ramp. */
+export const heatCell = (step: number): string => (step === 0 ? "bg-surface-2 text-fg-faint" : HEAT_STEPS[Math.min(5, step) - 1]!);
 
 /** The step of `value` on a scale that ends at `top`: 0 for nothing, else 1–5. */
 export function heatStep(value: number, top: number): number {
@@ -161,7 +164,7 @@ export function HeatTable({
                     className={cx(
                       "rounded-[3px] p-0 text-center align-middle",
                       compact ? "h-5" : "h-7",
-                      step === 0 ? "bg-surface-2 text-fg-faint" : HEAT_STEPS[step - 1],
+                      heatCell(step),
                       off && OFF_HOURS,
                     )}
                   >

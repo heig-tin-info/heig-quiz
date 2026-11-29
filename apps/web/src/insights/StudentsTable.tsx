@@ -1,11 +1,13 @@
 import { Users } from "lucide-react";
+import { useMemo } from "react";
 
 import type { ClassroomInsights, InsightsStudent } from "@quiz/contracts";
+import { DRILL_SIGNALS } from "@quiz/domain";
 
 import { GradeOrDash } from "../gradebook/cells";
 import { useT, type Dict } from "../i18n";
 import { caseInsensitiveCompare, cx, Dash, pressable, SectionHeading, T, TableHead, Tip, useSortableTable, type Column } from "../ui";
-import { studentName } from "./labels";
+import { studentName, studentOrder } from "./labels";
 
 type Key = "name" | "mean" | "exercises" | "retakes" | "practised" | "drillDays" | "drillReviews";
 
@@ -28,7 +30,9 @@ const LABEL: Record<keyof typeof FIGURE, keyof Dict> = {
 
 /**
  * One row per student, in roster order until a head is pressed (ADR-150
- * §8: no rank, no percentile, nothing that orders the class by itself).
+ * §8: no rank, no percentile, nothing that orders the class by itself) —
+ * by handle while names are hidden, so the order of the codes does not
+ * spell the roster out (§11).
  * At most seven columns, the drill's two only where the classroom has the
  * drill; an opted-out student's drill cells are a dash that says why.
  * Pressing a row follows that student in the charts, pressing it again lets
@@ -48,14 +52,17 @@ export function StudentsTable({
   const t = useT();
   const drill = data.class.drill.active;
   const exercises = data.class.exercises.length;
+  const rows = useMemo(() => [...data.students].sort(studentOrder(hideNames)), [data.students, hideNames]);
   const table = useSortableTable<InsightsStudent, Key>(
-    data.students,
+    rows,
     (row, key) =>
       key === "name" ? (hideNames ? row.handle : `${row.nom} ${row.prenom}`) : key === "mean" ? row.mean : row.signals[FIGURE[key]],
     null,
     caseInsensitiveCompare,
   );
-  const figures = (Object.keys(FIGURE) as (keyof typeof FIGURE)[]).filter((key) => drill || !key.startsWith("drill"));
+  const figures = (Object.keys(FIGURE) as (keyof typeof FIGURE)[]).filter(
+    (key) => drill || !(DRILL_SIGNALS as readonly string[]).includes(FIGURE[key]),
+  );
   const columns: Column<Key>[] = [
     { key: "name", label: t("gbook.col.student"), stack: "main" },
     { key: "mean", label: t("gbook.col.mean"), right: true, stack: "sub" },

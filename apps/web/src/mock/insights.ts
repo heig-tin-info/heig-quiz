@@ -14,12 +14,15 @@
  *   and before each exam, in a classroom whose drill is on; two students
  *   left it, their drill signals missing.
  *
- * Every rule is `@quiz/domain`'s, the server's (`exerciseSignals`,
- * `exerciseFigures`, `columnFigures`, `insightAssociations`), so the mock
- * and the server agree by construction. A student, or a classroom the
- * teacher does not reach, is the 404 of the gradebook; `?empty=1` is a
- * classroom with no student seat, `?many=1` the 120 students of PRG1,
- * `?components=1` the components of the mean.
+ * A fixture, not a second server: it is built with the domain's rules where
+ * they exist (`exerciseSignals`, `exerciseFigures`, `columnFigures`,
+ * `insightOutcomes`, `insightAssociations`, `isPassing`), and follows the
+ * server's order (exercises and columns by their gradebook date) and its
+ * drill rule (on, or a review ever counted); what it reads (attempts, the
+ * drill) is made up. A student, or a classroom the teacher does not reach,
+ * is the 404 of the gradebook; `?empty=1` is a classroom with no student
+ * seat, `?many=1` the 120 students of PRG1, `?components=1` the components
+ * of the mean.
  */
 import type { ClassroomInsights, InsightsStudent } from "@quiz/contracts";
 import {
@@ -31,8 +34,10 @@ import {
   exerciseSignals,
   INSIGHT_SIGNALS,
   insightAssociations,
+  insightOutcomes,
+  isPassing,
+  NO_EXERCISE_SIGNALS,
   type EffortAttempt,
-  type InsightOutcome,
   type InsightSignals,
 } from "@quiz/domain";
 
@@ -80,10 +85,13 @@ function insightsOf(roomId: string): ClassroomInsights {
   const byDate = <C extends { date: string }>(columns: C[]) => [...columns].sort((a, b) => a.date.localeCompare(b.date));
   const graded = byDate(book.columns.filter((c) => c.released && c.mode !== "exercise"));
   const exams = graded.filter((c) => c.mode === "exam");
+  // By their gradebook date (their opening), as the server orders them; due a week later.
   const exercises = [
-    ...book.columns.filter((c) => c.mode === "exercise").map((c) => ({ id: c.activityId, title: c.title, due: new Date(c.date).getTime() + 7 * D })),
-    ...MORE_EXERCISES.map((e) => ({ id: exerciseId(e.n), title: e.title, due: now - e.dueDaysAgo * D })),
-  ].sort((a, b) => a.due - b.due);
+    ...book.columns.filter((c) => c.mode === "exercise").map((c) => ({ id: c.activityId, title: c.title, date: new Date(c.date).getTime() })),
+    ...MORE_EXERCISES.map((e) => ({ id: exerciseId(e.n), title: e.title, date: now - (e.dueDaysAgo + 7) * D })),
+  ]
+    .sort((a, b) => a.date - b.date)
+    .map((e) => ({ ...e, due: e.date + 7 * D }));
 
   // How much a student works: their mean, a little noise; a student with no mean, little.
   const zeal = rows.map((row, i) => Math.min(1, Math.max(0, ((row.mean ?? 1.5) - 1) / 5 + (noise(i, 3) - 0.5) * 0.5)));
@@ -107,10 +115,15 @@ function insightsOf(roomId: string): ClassroomInsights {
     }),
   );
 
-  const drillActive = (room.drillEnabledAt ?? null) !== null;
+  const drillOn = (room.drillEnabledAt ?? null) !== null;
+  /** A seat's reviews, made up: only in a classroom whose drill is on (the mock keeps no history of a drill turned off). */
+  const reviewed = (i: number) => drillOn && zeal[i]! > 0;
+  // The server's rule: the drill is on, or a review was ever counted.
+  const drillActive = drillOn || rows.some((_, i) => reviewed(i));
+  const optedOut = (i: number) => drillOn && OPTED_OUT.has(i);
   /** A student's drill up to `end` (epoch ms): days with a review and reviews, and the same over the 30 days before it. */
   const drillOf = (i: number, end: number): Pick<InsightSignals, (typeof DRILL_SIGNALS)[number]> | null => {
-    if (!drillActive || OPTED_OUT.has(i)) return null;
+    if (!drillActive || optedOut(i)) return null;
     const z = zeal[i]!;
     const start = now - 60 * D;
     const days = (from: number) => Math.round((Math.max(0, end - Math.max(start, from)) / D) * 0.6 * z * (0.5 + noise(i, 51)));
@@ -120,9 +133,8 @@ function insightsOf(roomId: string): ClassroomInsights {
     return { drillDays: all, drillReviews: all * perDay, drillDays30: recent, drillReviews30: recent * perDay };
   };
   const missing = Object.fromEntries(DRILL_SIGNALS.map((s) => [s, null])) as Pick<InsightSignals, (typeof DRILL_SIGNALS)[number]>;
-  const noEffort = Object.fromEntries(EXERCISE_SIGNALS.map((s) => [s, 0])) as Pick<InsightSignals, (typeof EXERCISE_SIGNALS)[number]>;
   const signalsAt = (i: number, end: number, effort: ReturnType<typeof exerciseSignals>): InsightSignals => ({
-    ...noEffort,
+    ...NO_EXERCISE_SIGNALS,
     ...effort.get(rows[i]!.enrollmentId),
     ...(drillOf(i, end) ?? missing),
   });
@@ -147,16 +159,12 @@ function insightsOf(roomId: string): ClassroomInsights {
     signals: signalsAt(i, now, effortNow),
     signalsBefore: Object.fromEntries(exams.map((exam) => [exam.activityId, signalsAt(i, starts.get(exam.activityId)!, effortBefore.get(exam.activityId)!)])),
   }));
-  const outcomes: InsightOutcome[] = [
-    { kind: "mean" },
-    ...book.components.map((c) => ({ kind: "component" as const, componentId: c.id })),
-    ...exams.map((exam) => ({ kind: "exam" as const, activityId: exam.activityId })),
-  ];
   return {
     asOf: iso(0),
     class: {
       students: rows.length,
       classMean: book.classMean,
+      passing: rows.filter((row) => row.mean !== null && isPassing(row.mean)).length,
       components: book.components,
       columns: graded.map((column) => ({
         activityId: column.activityId,
@@ -177,9 +185,9 @@ function insightsOf(roomId: string): ClassroomInsights {
       drill: {
         active: drillActive,
         activeLast30: students.filter((s) => (s.signals.drillReviews30 ?? 0) > 0).length,
-        optedOut: drillActive ? rows.filter((_, i) => OPTED_OUT.has(i)).length : 0,
+        optedOut: rows.filter((_, i) => optedOut(i)).length,
       },
-      associations: insightAssociations(students, drillActive ? INSIGHT_SIGNALS : EXERCISE_SIGNALS, outcomes),
+      associations: insightAssociations(students, drillActive ? INSIGHT_SIGNALS : EXERCISE_SIGNALS, insightOutcomes(book.components, exams)),
     },
     students,
   };
@@ -188,7 +196,7 @@ function insightsOf(roomId: string): ClassroomInsights {
 /** `?empty=1`: a classroom with no student seat (the page's empty state). */
 const EMPTY: ClassroomInsights = {
   asOf: iso(0),
-  class: { students: 0, classMean: null, components: [], columns: [], exercises: [], drill: { active: false, activeLast30: 0, optedOut: 0 }, associations: [] },
+  class: { students: 0, classMean: null, passing: 0, components: [], columns: [], exercises: [], drill: { active: false, activeLast30: 0, optedOut: 0 }, associations: [] },
   students: [],
 };
 

@@ -34,9 +34,12 @@ export function gradeFromPoints(points: number, total: number, scale: Scale): nu
  */
 const tenths = (grade: number) => Math.round(grade * 10);
 
-/** True when the grade, as written, is a pass (4.0 in the Swiss system). */
+/** The pass mark of the Swiss scale: a grade of at least this, as written, passes. */
+export const PASS_GRADE = 4;
+
+/** True when the grade, as written, is a pass ({@link PASS_GRADE} in the Swiss system). */
 export function isPassing(grade: number): boolean {
-  return tenths(grade) >= 40;
+  return tenths(grade) >= PASS_GRADE * 10;
 }
 
 /**

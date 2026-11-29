@@ -102,6 +102,8 @@ export const InsightsClass = z.object({
   students: z.number().int().nonnegative(),
   /** The gradebook's class mean, and each component's (ADR-131). */
   classMean: z.number().nullable(),
+  /** The students whose mean passes (`isPassing`); those without a mean are in neither this nor its complement. */
+  passing: z.number().int().nonnegative(),
   components: z.array(GradebookStaffComponent),
   /** In date order. */
   columns: z.array(InsightColumn),
