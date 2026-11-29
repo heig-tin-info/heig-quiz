@@ -166,12 +166,11 @@ And a page projected in class names its students unless it hides them.
   `officialAttempt` (ADR-122 §4).
 - The per-student effort is new staff-visible data about each student,
   though every part of it was already visible to the same staff (the
-  attempts of each evaluation, the drill per student). The page ships (the
-  web change) with one sentence in `apps/web/src/privacy/privacy.md`
-  (N-DATA-07) telling students that the course's staff read their work —
-  exercises, retakes, practice, drill — beside their grades; proposed to the
-  product owner on 2026-11-29, to confirm at that change's review. This
-  record's change leaves the page untouched.
+  attempts of each evaluation, the drill per student). The "Data and
+  privacy" page already tells students that the course's staff see
+  everything they do in the course, grades and drill activity included
+  (`apps/web/src/privacy/privacy.md`, N-DATA-07): the product owner judged
+  that enough on 2026-11-29, and the page gains no sentence for this read.
 - With fewer than 15 pairs, the coefficient is absent and only the scatter
   and the groups speak; a class of 20 with absences often stays below.
 
