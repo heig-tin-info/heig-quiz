@@ -53,6 +53,12 @@ export const EXCLUSION_LABEL: Record<ExclusionReason, { many: keyof Dict; one?: 
   signalMissing: { many: "insights.excluded.signalMissing", one: "insights.excluded.signalMissing.one" },
 };
 
+/** A count of students left out for `reason` ("2 absent", "1 absent"), its singular where the language has one. */
+export const countLabel = (t: TFunction, reason: ExclusionReason, n: number) => {
+  const label = EXCLUSION_LABEL[reason];
+  return n === 1 && label.one ? t(label.one) : t(label.many, { n });
+};
+
 /**
  * A column's short name under the chart's axis: what comes before the first
  * " — ", " : " or ": " of its title ("Test 2 — Pointeurs" is "Test 2"), the

@@ -151,7 +151,7 @@ function Tiles({ data }: { data: Insights }) {
         value={withMean > 0 ? `${passing} / ${withMean}` : "—"}
         visual={
           withMean > 0
-            ? ring(passing, withMean, t(withMean === 1 ? "insights.tile.passing.sentence.one" : "insights.tile.passing.sentence", { passing, total: withMean }))
+            ? ring(passing, withMean, t("insights.tile.passing.sentence", { passing, total: withMean }))
             : undefined
         }
         hint={withMean < students ? t("insights.tile.passing.hint", { n: students - withMean }) : undefined}
@@ -173,7 +173,7 @@ function Tiles({ data }: { data: Insights }) {
           visual={ring(
             drill.activeLast30,
             students,
-            t(students === 1 ? "insights.tile.drill.sentence.one" : "insights.tile.drill.sentence", { active: drill.activeLast30, total: students }),
+            t("insights.tile.drill.sentence", { active: drill.activeLast30, total: students }),
           )}
           hint={
             drill.optedOut > 0

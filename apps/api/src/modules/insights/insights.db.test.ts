@@ -28,7 +28,6 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { ClassroomInsights, MCP_CONSENT_REVISION, type ApiTokenCreated } from "@quiz/contracts";
-import { isPassing } from "@quiz/domain";
 import { registerForTests } from "@quiz/registry/server";
 
 import { mintAssistToken } from "../../auth/tokens.js";
@@ -279,6 +278,8 @@ describe("the population and the columns", () => {
     expect(e1).toMatchObject({ mode: "exam", n: 3, absent: 1, excused: 1, classMean: 3.2, min: 1, max: 5, passShare: 0.33, countsInMean: true });
     const e2 = insights.class.columns.find((c) => c.activityId === col["E2"])!;
     expect(e2).toMatchObject({ n: 4, classMean: 4.4, median: 4.25, passShare: 0.75 });
+    // The means of E1 and E2: s0 4.5 and s1 4.75 pass, s2 2.75 (its absence a 1.0) and s3 3.0 (E2 alone, E1 excused) do not.
+    expect(insights.class.passing).toBe(2);
     expect(insights.class.exercises).toEqual([
       { activityId: col["X1"], title: "X1", dueAt: null, handedIn: 2, retook: 1, practised: 2, retakes: 1, practiceAttempts: 2 },
     ]);
@@ -300,8 +301,8 @@ describe("the population and the columns", () => {
       expect(e2(insights).classMean).toBe(book.columns.find((c) => c.activityId === col["E2"])!.classMean);
       expect(e2(insights).classMean).not.toBe(e2(beforeMark).classMean);
       expect(insights.class.classMean).toBe(book.classMean);
-      // Who passes on the mean: the gradebook's means, read by the one rule.
-      expect(insights.class.passing).toBe(insights.students.filter((s) => s.mean !== null && isPassing(s.mean)).length);
+      // s3's mean is now E2's 6.0 alone (E1 excused): a third student passes.
+      expect(insights.class.passing).toBe(3);
       expect(rowOf(insights, 3).mean).not.toBe(rowOf(beforeMark, 3).mean);
     } finally {
       await server.app.inject({ method: "DELETE", url: mark, headers: teacher.headers });

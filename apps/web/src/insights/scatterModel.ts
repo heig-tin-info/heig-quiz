@@ -18,6 +18,8 @@ export interface ScatterBin<S> {
 }
 
 export interface ScatterModel<S> {
+  /** Every pair, in the order given (`order`, stable): the hidden table's rows. */
+  pairs: InsightPair<S>[];
   bins: ScatterBin<S>[];
   xTicks: number[];
   /**
@@ -39,15 +41,15 @@ export function scatterModel<S>(
   groups: GroupComparison | null,
   order: (a: S, b: S) => number,
 ): ScatterModel<S> {
+  const sorted = [...pairs].sort((a, b) => order(a.student, b.student));
   const bins = new Map<string, ScatterBin<S>>();
-  for (const pair of pairs) {
+  for (const pair of sorted) {
     const y = quarter(pair.outcome);
     const key = `${pair.signal}|${y}`;
     const bin = bins.get(key) ?? { key, x: pair.signal, y, pairs: [] };
     bin.pairs.push(pair);
     bins.set(key, bin);
   }
-  for (const bin of bins.values()) bin.pairs.sort((a, b) => order(a.student, b.student));
   const xTicks = countTicks(Math.max(0, ...pairs.map((p) => p.signal)));
   const cut = groups ? Math.floor(groups.threshold) : null;
   const split = cut === null ? null : cut + 0.5;
@@ -58,5 +60,5 @@ export function scatterModel<S>(
           ...(groups.above.mean === null ? [] : [{ key: "above" as const, from: split, to: xTicks.at(-1)!, y: groups.above.mean, labelAt: "start" as const }]),
         ]
       : [];
-  return { bins: [...bins.values()], xTicks, cut, split, levels };
+  return { pairs: sorted, bins: [...bins.values()], xTicks, cut, split, levels };
 }

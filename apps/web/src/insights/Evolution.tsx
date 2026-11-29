@@ -8,7 +8,7 @@ import { ABSENT_MARK, EXCUSED_MARK } from "../gradebook/cells";
 import { useT, type Dict, type TFunction } from "../i18n";
 import type { Route } from "../router";
 import { Card, cx, Dash, isoDateParts, SectionHeading, SegmentedBar, T, TableHead, type Column } from "../ui";
-import { componentColour, GRADE_AXIS, gradeOrDash, shortTitle, studentName } from "./labels";
+import { componentColour, countLabel, GRADE_AXIS, gradeOrDash, shortTitle, studentName } from "./labels";
 
 type Components = ClassroomInsights["class"]["components"];
 
@@ -95,12 +95,11 @@ function spreadColumn(column: InsightColumn, components: Components, t: TFunctio
           max: gradeOrDash(max),
           n: column.n,
         });
-  const count = (n: number, one: keyof Dict, many: keyof Dict) => (n === 0 ? null : n === 1 ? t(one) : t(many, { n }));
   const sentence = [
     head,
     components.find((c) => c.id === column.componentId)?.name ?? null,
-    count(column.absent, "insights.excluded.absent.one", "insights.excluded.absent"),
-    count(column.excused, "insights.excluded.excused.one", "insights.excluded.excused"),
+    column.absent > 0 ? countLabel(t, "absent", column.absent) : null,
+    column.excused > 0 ? countLabel(t, "excused", column.excused) : null,
     column.countsInMean ? null : t("insights.column.outOfMean"),
   ]
     .filter(Boolean)

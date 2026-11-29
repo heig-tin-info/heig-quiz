@@ -41,7 +41,7 @@ export interface ScatterLevel {
 /** A dot's diameter, px: its AREA grows with its pairs, 9 px for one, at most 22. */
 const diameter = (count: number) => Math.min(22, Math.round(9 * Math.sqrt(count)));
 
-/** The ticks of a count axis from 0: every integer up to 8, then a round step (2, 5, 10, …) that keeps eight at most. */
+/** The ticks of a count axis from 0: every integer up to 8, then a round step (2, 5, 10, …) that keeps eight intervals at most. */
 export function countTicks(max: number): number[] {
   const top = Math.max(1, Math.ceil(max));
   const steps = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];

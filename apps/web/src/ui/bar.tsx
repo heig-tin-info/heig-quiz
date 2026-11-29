@@ -420,8 +420,9 @@ export function StackedBars({
 export function ChartLegend({ items }: { items: readonly { label: string; swatch: ReactNode }[] }) {
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-muted" aria-hidden>
-      {items.map((item) => (
-        <li key={item.label} className="inline-flex items-center gap-1.5">
+      {items.map((item, index) => (
+        // By position: two entries may share a word (two components of the same name).
+        <li key={index} className="inline-flex items-center gap-1.5">
           <span className="inline-flex size-3 items-center justify-center">{item.swatch}</span>
           {item.label}
         </li>

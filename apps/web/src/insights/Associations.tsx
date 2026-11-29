@@ -8,7 +8,7 @@ import { Scatter } from "../charts/Scatter";
 import { useT, type TFunction } from "../i18n";
 import { Card, cx, heatCell, heatStep, SectionHeading, T, Tip } from "../ui";
 import {
-  EXCLUSION_LABEL,
+  countLabel,
   formatRho,
   GRADE_AXIS,
   outcomeKey,
@@ -97,7 +97,7 @@ export function Associations({
                       {t(SIGNAL_LABEL[signal])}
                     </th>
                     {outcomes.map((outcome) => {
-                      const association = byCell.get(`${signal}|${outcomeKey(outcome)}`);
+                      const association = byCell.get(cellKey({ signal, outcome }));
                       return (
                         <td key={outcomeKey(outcome)} className="px-1 py-1">
                           {association ? (
@@ -181,7 +181,6 @@ function AssociationCard({
   const order = studentOrder(hideNames);
   const { pairs } = insightPairs(data.students, signal, outcome);
   const model = scatterModel(pairs, groups, order);
-  const listed = [...pairs].sort((a, b) => order(a.student, b.student));
   return (
     <Card className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
       <Scatter
@@ -205,7 +204,7 @@ function AssociationCard({
         levels={model.levels.map((level) => ({ ...level, label: formatGrade(level.y) }))}
         caption={t("insights.scatter.caption", { signal: signalLabel, outcome: result })}
         headers={[t("insights.scatter.student"), signalLabel, result]}
-        rows={listed.map((p) => [p.student.enrollmentId, studentName(p.student, hideNames), [p.signal, formatGrade(p.outcome)]] as const)}
+        rows={model.pairs.map((p) => [p.student.enrollmentId, studentName(p.student, hideNames), [p.signal, formatGrade(p.outcome)]] as const)}
       />
       <div className="space-y-2 text-sm text-fg-muted">
         <p className="text-sm font-semibold text-fg">
@@ -230,11 +229,7 @@ function Sentences({ association, cut }: { association: InsightAssociation; cut:
     part.mean === null
       ? null
       : t(part.n === 1 ? `insights.halves.${key}.one` : `insights.halves.${key}`, { cut: cut ?? 0, unit, n: part.n, mean: formatGrade(part.mean) });
-  const left = EXCLUSION_REASONS.filter((reason) => excluded[reason] > 0).map((reason) => {
-    const count = excluded[reason];
-    const key = EXCLUSION_LABEL[reason];
-    return count === 1 && key.one ? t(key.one) : t(key.many, { n: count });
-  });
+  const left = EXCLUSION_REASONS.filter((reason) => excluded[reason] > 0).map((reason) => countLabel(t, reason, excluded[reason]));
   return (
     <>
       {groups ? (

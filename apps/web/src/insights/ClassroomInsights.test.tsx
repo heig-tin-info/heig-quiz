@@ -7,7 +7,7 @@ import { EXERCISE_SIGNALS, INSIGHT_SIGNALS, insightAssociations, isPassing, type
 
 import { fail, makeQueryClient, mockFetch, ok, renderWithProviders } from "../test/render";
 import { ClassroomInsights } from "./ClassroomInsights";
-import { shortTitle } from "./labels";
+import { formatRho, shortTitle } from "./labels";
 
 /*
  * The class insights (ADR-150): the page draws what the server sent — the
@@ -83,10 +83,10 @@ function payload(over: { columns?: boolean; students?: InsightsStudent[]; drill?
   });
 }
 
-function renderPage(reply: ReturnType<typeof ok> | ReturnType<typeof fail>, route = "/classrooms/r/grades/insights") {
+function renderPage(reply: ReturnType<typeof ok> | ReturnType<typeof fail>, route = "/classrooms/r/grades/insights", locale: "en" | "fr" = "en") {
   mockFetch({ [`GET ${URL}`]: reply });
   const navigate = vi.fn();
-  renderWithProviders(<ClassroomInsights id={ROOM} navigate={navigate} />, { queryClient: makeQueryClient(), route });
+  renderWithProviders(<ClassroomInsights id={ROOM} navigate={navigate} />, { queryClient: makeQueryClient(), route, locale });
   return navigate;
 }
 
@@ -103,7 +103,7 @@ describe("ClassroomInsights", () => {
     renderPage(ok(payload()));
     expect(await screen.findByRole("heading", { level: 1, name: "Statistics" })).toBeVisible();
     // The students who have a mean of 4 or more: 4.0, 4.5, 5.0, 5.5.
-    expect(screen.getByRole("img", { name: "4 of 6 students have a mean of 4 or more" })).toBeVisible();
+    expect(screen.getByRole("img", { name: "Mean of 4 or more: 4 of 6" })).toBeVisible();
     // The column's bubble and name: its title, date and figures, its absence.
     expect(screen.getByRole("button", { name: /^Test 1 — Pointeurs, .*: mean 3\.9, median 4\.0, from 1\.0 to 5\.5, 6 grades · 1 absent$/ })).toBeVisible();
     expect(screen.getByRole("button", { name: /^Labo 1, .* · out of the mean$/ })).toBeVisible();
@@ -169,6 +169,38 @@ describe("ClassroomInsights", () => {
     expect(screen.getByText("For an exam, the effort is counted up to its start.")).toBeVisible();
   });
 
+  it("writes a negative coefficient with its minus on a neutral surface, and a half of one student at zero", async () => {
+    const data = payload();
+    // The first cell, as a server could send it: a negative link, one student who handed nothing in.
+    data.class.associations[0] = {
+      ...data.class.associations[0]!,
+      n: 20,
+      rho: -0.42,
+      groups: { threshold: 0, atOrBelow: { n: 1, mean: 3.5 }, above: { n: 19, mean: 4.4 } },
+      excluded: { noOutcome: 0, absent: 1, excused: 0, signalMissing: 0 },
+    };
+    renderPage(ok(data));
+    const cell = await screen.findByRole("button", { name: /^Exercises handed in and Mean: / });
+    expect(cell).toHaveTextContent("\u22120.42");
+    expect(cell.className).toContain("bg-surface-3");
+    expect(cell.className).not.toMatch(/bg-heat/);
+    expect(screen.getByText("19 students with more than 0 exercises handed in average 4.4.")).toBeVisible();
+    expect(screen.getByText("1 student with no exercises handed in: 3.5.")).toBeVisible();
+    expect(screen.getByText("Spearman \u22120.42 over 20 students.")).toBeVisible();
+    expect(screen.getByText("Left out: 1 absent.")).toBeVisible();
+  });
+
+  it("words the tiles' rings so that a count of one agrees, in French too", async () => {
+    // One student, a mean of 4.5, who handed in the one exercise and practised.
+    const data = payload({ students: students().slice(3, 4), columns: false });
+    data.class.exercises[0]!.handedIn = 1;
+    data.class.drill = { active: true, activeLast30: 1, optedOut: 0 };
+    renderPage(ok(data), undefined, "fr");
+    expect(await screen.findByRole("img", { name: "Moyenne de 4 ou plus\u202f: 1 sur 1" })).toBeVisible();
+    expect(screen.getByRole("img", { name: "Exercices rendus\u202f: 1 sur 1" })).toBeVisible();
+    expect(screen.getByRole("img", { name: "Entraînement ces 30 derniers jours\u202f: 1 sur 1" })).toBeVisible();
+  });
+
   it("keeps the exercises and the students without a released column, one line for each chart", async () => {
     renderPage(ok(payload({ columns: false, drill: false })));
     expect(await screen.findByText("No exam or project released yet.")).toBeVisible();
@@ -190,6 +222,12 @@ describe("ClassroomInsights", () => {
 });
 
 describe("the insights' labels", () => {
+  it("writes a coefficient's sign, the minus typographic", () => {
+    expect(formatRho(-0.42)).toBe("\u22120.42");
+    expect(formatRho(0.3)).toBe("+0.30");
+    expect(formatRho(0)).toBe("0.00");
+  });
+
   it("cuts a column's title at its first separator", () => {
     expect(shortTitle("Test 2 — Pointeurs")).toBe("Test 2");
     expect(shortTitle("Examen 1 : numération")).toBe("Examen 1");
