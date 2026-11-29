@@ -1135,8 +1135,8 @@ export const TOOLS: Tool[] = [
       "the CI, `llm`, `manual`), `rationale` and `reason`; the last evidence (target sha, tests) and the " +
       "repository's validation (`missing`: the criteria nobody graded yet). A repository is never named: its " +
       "`label` is its student's HANDLE, a four-character code, or a group's members' handles (`[student]` for a " +
-      "member who holds no student seat in the classroom); the teacher maps a handle to a person on the class " +
-      "insights page of the web app, and each repository's `url` opens its page in Quiz, which shows whose it is: " +
+      "member who holds no student seat in the classroom); the teacher maps a handle to a person on the classroom's " +
+      "Statistics page of the web app (Grades tab), and each repository's `url` opens its page in Quiz, which shows whose it is: " +
       "hand the teacher that link. Names in a rationale or a comment come masked as `[student]`. Never ask for, " +
       "guess nor write a student's name. Pass `repoId` for one " +
       "repository only. `409 not_criteria` for a project not graded by criteria. Needs a seat on the course's " +
