@@ -288,6 +288,21 @@ describe("the review job", () => {
     expect(style.rationale).toBe("<script>alert(1)</script>");
   });
 
+  it("masks the material by the roster alone: a git author named like a word of the sources keeps that word (ADR-022 §C, addendum of 2026-11-29)", async () => {
+    useGateway();
+    const repo = await studentRepo(l, "rv-author");
+    // The student's git name is a word of their own report; the assistants' exports mask it, the model's material never does.
+    const evidenceId = await evidence(repo.id, {
+      files: { "build/rapport.md": { content: "Le parser lit chaque ligne. Zoé Bernasconi.", truncated: false } },
+      commits: [{ sha: "e".repeat(40), name: "parser", email: "parser@example.test", subject: "Write the parser" }],
+    });
+    seen.length = 0;
+    next = reply({ "rapport.style": { points: 3, rationale: "ok" }, "rapport.crash": { points: 0, rationale: "ok" }, "rapport.extra": { points: 0, rationale: "ok" } });
+    await review(repo.id, evidenceId);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.prompt).toContain("Le parser lit chaque ligne. [student] [student].");
+  });
+
   it("grades the identity criterion by its check and never asks the model about it, nor sends a commit's author", async () => {
     useGateway();
     const withPrompt = await lab(CRITERIA.replace("{description: Who committed the work,", '{description: Who committed the work, prompt: "Who committed?",'));

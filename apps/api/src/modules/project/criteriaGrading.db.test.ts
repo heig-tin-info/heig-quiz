@@ -46,6 +46,7 @@ import {
   projectCiResults,
   projectCriteria,
   projectCriterionGrades,
+  projectEvidence,
   projectGradeRuns,
   projectGroupMembers,
   projectGroups,
@@ -529,6 +530,9 @@ describe("grading through the MCP server (ADR-022, addendum of 2026-11-10)", () 
   });
 
   describe("under the students' handles (ADR-022 §C, addendum of 2026-11-29)", () => {
+    /** A git author the student set, spelled nowhere on the roster nor on GitHub. */
+    const NICKNAME = { name: "Zeph Q", email: "zq-dev@example.test" };
+
     /**
      * Four seats with names of their own, each with a GitHub login: the
      * first two share a group's repository with the fourth, who is leaving
@@ -571,7 +575,13 @@ describe("grading through the MCP server (ADR-022, addendum of 2026-11-10)", () 
       const outsider = await server.signIn("student");
       const away = await repoOf(w, outsider.id);
       for (const repo of [group, alone, away]) await proposals(repo);
+      // The identity criterion's commits: the roster's spelling, and an author the student set in git, on no roster.
       const third = people[2]!;
+      const commits = [
+        { sha: "c".repeat(40), name: `${third.given} ${third.family}`, email: third.email, subject: "Add the parser and its tests" },
+        { sha: "d".repeat(40), name: NICKNAME.name, email: NICKNAME.email, subject: "Fix the lexer on empty input" },
+      ];
+      await db.insert(projectEvidence).values({ id: randomUUID(), repoId: alone, targetSha: "c".repeat(40), status: "ok", commits, createdAt: at(FROZEN_AT) });
       await writeCriterionGrades(
         db,
         alone,
@@ -583,7 +593,7 @@ describe("grading through the MCP server (ADR-022, addendum of 2026-11-10)", () 
             source: "auto",
             state: "proposed",
             passId: randomUUID(),
-            rationale: commitIdentityRationale([{ name: `${third.given} ${third.family}`, email: third.email, subject: "Add the parser and its tests" }]),
+            rationale: commitIdentityRationale(commits),
           },
         ],
         at(FROZEN_AT),
@@ -610,6 +620,8 @@ describe("grading through the MCP server (ADR-022, addendum of 2026-11-10)", () 
         ...people.flatMap((p) => [p.given, p.family, p.email, p.account, p.login, p.userId, p.enrollmentId]),
         ...lines.flatMap((l) => (l.fullName ? [l.fullName, l.fullName.split("/")[1]!] : [])),
         "Les Quagliettis",
+        NICKNAME.name,
+        NICKNAME.email,
         outsiderId,
         "github.com",
       ];
@@ -636,10 +648,11 @@ describe("grading through the MCP server (ADR-022, addendum of 2026-11-10)", () 
       expect(own).toMatchObject({ group: false, url: expect.stringContaining(`/projects/${w.projectId}/repos/${alone}`) });
       // The identity criterion and the teacher's rationale keep their facts, the names masked.
       const rationale = (id: string) => own.table.find((r: { criterionId: string }) => r.criterionId === id).rationale as string;
-      expect(rationale("git.commits")).toMatch(/^1 commit · (\[student\] ?)+ <\*\*\*@ecole\.test> · messages: 1 descriptive/);
+      expect(rationale("git.commits")).toMatch(/^2 commits · (\[student\] ?)+ <\*\*\*@ecole\.test>, \[student\] <\*\*\*@example\.test> · messages: 2 descriptive/);
       expect(rationale("rapport.style")).toMatch(/^Bien écrit, mieux que (\[student\] ?)+\.$/);
       const one = await tool(reader, "get_project_grading", { projectId: w.projectId, repoId: alone });
       expect(one.data).toMatchObject({ id: alone, group: false, label: code(2) });
+      expect(one.data.table.find((r: { criterionId: string }) => r.criterionId === "git.commits").rationale).toBe(rationale("git.commits"));
 
       const forbidden = await identities(w, people, outsider.id);
       for (const text of [JSON.stringify(read.data), JSON.stringify(one.data)]) {

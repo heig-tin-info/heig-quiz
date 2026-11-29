@@ -21,8 +21,9 @@
  * that left an earlier row standing.
  *
  * An MCP client reads the screen and a repository's entry under the
- * members' handles (`assistantGradingView`, `assistantGradingRepo`: ADR-022
- * §C, addendum of 2026-11-29), never under their names.
+ * members' handles, their free texts masked (`assistantGradingView`,
+ * `assistantGradingRepo`: ADR-022 §C, addendum of 2026-11-29), never under
+ * their names; its routes parse them through the allowlist.
  *
  * Grading starts at a repository's definitive freeze (`409 not_frozen`).
  * STAFF ONLY (N-SEC-20): the routes load the project (and repository)
@@ -34,8 +35,6 @@
 import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 
 import {
-  AssistantGradingRepo,
-  type AssistantProjectGrading,
   type CriteriaTableRow as TableRowContract,
   type CriterionCiLog,
   type CriterionGradeWrite,
@@ -69,7 +68,7 @@ import {
   writeCriterionGrades,
 } from "./criterionGrades.js";
 import { isLive } from "./deadline.js";
-import { repoMasks } from "./mask.js";
+import { assistantMasks } from "./mask.js";
 import { repoScores } from "./detail.js";
 import { ProjectError } from "./errors.js";
 import type { GradeWriter } from "./grades.js";
@@ -343,34 +342,35 @@ export async function gradingView(db: Db, project: ProjectRow): Promise<ProjectG
 }
 
 /**
- * The ONE projection of the grading screen towards an MCP client (ADR-022
- * §C, addendum of 2026-11-29): each of `repos`' entries under its members'
+ * The grading screen's entries as an MCP client reads them (ADR-022 §C,
+ * addendum of 2026-11-29): each of `repos`' entries under its members'
  * handles ({@link handleLabels}), its free texts — each criterion's
  * rationale, the evidence's reason, the adjustment's comment — masked as
- * the repository's contestations are (`repoMasks`), then parsed through
- * `AssistantGradingRepo`, whose top level is an allowlist.
+ * the repository's contestations are (`assistantMasks`). Still the staff's
+ * shape: the route parses it through `AssistantGradingRepo`, whose top
+ * level is an allowlist.
  */
 async function underHandles(
   db: Db,
   project: ProjectRow,
   repos: readonly RepoRow[],
   handles: ReadonlyMap<string, string>,
-): Promise<AssistantGradingRepo[]> {
-  const [entries, maskOf] = await Promise.all([gradingRepos(db, project, repos, handleLabels(handles)), repoMasks(db, project, repos)]);
+): Promise<ProjectGradingRepo[]> {
+  const [entries, maskOf] = await Promise.all([gradingRepos(db, project, repos, handleLabels(handles)), assistantMasks(db, project, repos)]);
   const repoOf = new Map(repos.map((r) => [r.id, r]));
   return entries.map((entry) => {
     const mask = maskOf(repoOf.get(entry.id)!);
-    return AssistantGradingRepo.parse({
+    return {
       ...entry,
       table: entry.table.map((row) => (row.rationale === undefined ? row : { ...row, rationale: mask(row.rationale) })),
       evidence: entry.evidence && { ...entry.evidence, reason: entry.evidence.reason && mask(entry.evidence.reason) },
       adjustment: entry.adjustment && { ...entry.adjustment, comment: mask(entry.adjustment.comment) },
-    });
+    };
   });
 }
 
 /** `GET /app/api/projects/:id/grading/handles`: {@link gradingView} under the handles. */
-export async function assistantGradingView(db: Db, project: ProjectRow, handles: ReadonlyMap<string, string>): Promise<AssistantProjectGrading> {
+export async function assistantGradingView(db: Db, project: ProjectRow, handles: ReadonlyMap<string, string>): Promise<ProjectGradingView> {
   const head = await screenProject(db, project);
   return { project: head, repos: await underHandles(db, project, await gradedRepos(db, project), handles) };
 }
@@ -381,7 +381,7 @@ export async function assistantGradingRepo(
   project: ProjectRow,
   repo: RepoRow,
   handles: ReadonlyMap<string, string>,
-): Promise<AssistantGradingRepo> {
+): Promise<ProjectGradingRepo> {
   await snapshotOf(db, project);
   const [entry] = await underHandles(db, project, [repo], handles);
   return entry!;

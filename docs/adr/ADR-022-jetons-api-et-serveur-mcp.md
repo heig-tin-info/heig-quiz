@@ -446,8 +446,8 @@ grade, sent to any MCP client's model.
   /projects/:id/grading/handles` and `GET
   /projects/:id/grading/handles/:rid`, the motif of ADR-139 §14: the
   projection is built in the service (`underHandles`, `project` module) and
-  parsed through `AssistantProjectGrading` / `AssistantGradingRepo` of
-  `@quiz/contracts`. Their top level is picked field by field from the
+  parsed, once, by the route through `AssistantProjectGrading` /
+  `AssistantGradingRepo` of `@quiz/contracts`. Their top level is picked field by field from the
   staff's entry, so a field the staff's entry gains later is stripped; the
   nested shapes (`table`, `evidence`, `pass`, `validation`) are the
   staff's own, taken whole. Kept: the repository's id (what
@@ -467,9 +467,16 @@ grade, sent to any MCP client's model.
   `project/mask.ts`: the classroom's roster as written and as its accounts
   say, the GitHub logins, the repository's owner, the accounts let into
   it, the organization's and the repository's names, replaced by
-  `[student]`). The identity criterion's automatic rationale names the
-  commits' authors, so this is not optional. The roster is read once per
-  project, for the contestation export too. A criterion's `reason` is a
+  `[student]`). The identity criterion's automatic rationale quotes each
+  commit's git author name as the student set it, so the two
+  assistant-facing exports — this projection and the contestation export,
+  whose contested row can carry the same rationale — also mask, as whole
+  terms, every author name and address the repository's stored evidence
+  holds (`project_evidence.commits`; `assistantMasks`): a nickname or a
+  pseudonym set in git goes too. The roster, the owners, the grants and
+  the evidence's commits are read once per project. The model's material
+  of ADR-106 §4 is masked as before, by the roster's terms alone: the
+  grading model's input does not change. A criterion's `reason` is a
   closed enumeration, not a text.
 - **The handle is the insights module's.** The routes take the
   classroom's handles from `classroomHandles` of `insights/service.ts`:
@@ -490,11 +497,15 @@ grade, sent to any MCP client's model.
   entry, in process, to a `quiz` token; the tool discards that answer and
   returns the handles' read of the repository. The scope rule above does
   not cover this write: the tool's code is what keeps its answer out.
-- **What it does not hide.** The mask catches what the roster and GitHub
-  spell (ADR-063 §4); it misses a name spelled otherwise, a nickname a
-  teacher typed in a rationale or a comment, a file path a student chose
-  quoted in a refused evidence's reason, and a name inside a GitHub error
-  message. A handle is stable while the roster is, so a model that keeps it
+- **What it does not hide.** The mask catches what the roster, GitHub and
+  the stored commits spell (ADR-063 §4); it misses a name spelled
+  otherwise, a nickname a teacher typed in a rationale or a comment, a file
+  path a student chose quoted in a refused evidence's reason, a name inside
+  a GitHub error message, and an identity rationale kept after its
+  evidence's commits were purged (six months after the release,
+  N-DATA-03), then masked by the roster alone. An author name that is a
+  common word ("dev") is masked wherever it occurs in a rationale, a
+  reason or a comment of that repository. A handle is stable while the roster is, so a model that keeps it
   can follow one student across the classroom's projects, still without a
   name. The help assistant (ADR-080) reaches neither the grading tool nor
   these routes: its final results reader names the students, as ADR-080

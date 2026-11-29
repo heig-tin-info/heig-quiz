@@ -39,7 +39,7 @@ import { criteriaStandings } from "./criterionGrades.js";
 import { LIVE } from "./deadline.js";
 import { ProjectError } from "./errors.js";
 import type { RepoRow } from "./repos.js";
-import { repoMasks } from "./mask.js";
+import { assistantMasks } from "./mask.js";
 import type { ProjectRow } from "./views.js";
 
 const noProposal = () => new ProjectError("no_proposal", "No proposal stands on this contestation");
@@ -158,7 +158,7 @@ export async function assistantProjectContestations(db: Db, project: ProjectRow,
     snapshotLeaves(db, project.id),
   ]);
   const total = counted?.n ?? 0;
-  const [standings, maskOf] = await Promise.all([criteriaStandings(db, rows.map((r) => r.repo)), repoMasks(db, project, rows.map((r) => r.repo))]);
+  const [standings, maskOf] = await Promise.all([criteriaStandings(db, rows.map((r) => r.repo)), assistantMasks(db, project, rows.map((r) => r.repo))]);
   const entries: AssistantProjectContestation[] = [];
   for (const { contestation, repo } of rows) {
     const mask = maskOf(repo);
