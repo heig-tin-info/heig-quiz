@@ -69,6 +69,7 @@ describe("queryKeys — each factory is the literal it replaced", () => {
     ["gradebookRootKey", keys.gradebookRootKey, ["gradebook"]],
     ["classroomGradebookKey", keys.classroomGradebookKey("r1"), ["gradebook", "staff", "r1"]],
     ["studentGradebookKey", keys.studentGradebookKey("r1"), ["gradebook", "student", "r1"]],
+    ["classroomInsightsKey", keys.classroomInsightsKey("r1"), ["gradebook", "insights", "r1"]],
     ["courseComponentsKey", keys.courseComponentsKey("c1"), ["gradebook", "components", "c1"]],
     [
       "columnSettingsKey",
