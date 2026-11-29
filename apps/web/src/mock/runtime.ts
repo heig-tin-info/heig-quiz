@@ -154,6 +154,8 @@ export const FLAG_NAMES = [
   "lastminutes",
   "degraded",
   "assistant",
+  // ADR-151: PRG1-2026's rows stand unlocked for one connected assistant.
+  "unlocked",
   "calculator",
   "stdcalc",
   "notepad",

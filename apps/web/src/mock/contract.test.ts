@@ -29,6 +29,8 @@ import {
   AdminConceptList,
   ChangelogList,
   ClassroomInsights,
+  InsightsUnlockRequestView,
+  InsightsUnlocks,
   ActivitySummary,
   AdminActivity,
   AdminScheduledTask,
@@ -160,6 +162,7 @@ const {
   STUDENT_RETAKE_ATTEMPT,
   STUDENT_PROJECT_IDS,
 } = await import("./student");
+const { MOCK_ASSISTANT, MOCK_TOKEN } = await import("./insights");
 
 const issuesOfEach = (schema: Schema, value: unknown): string[] => {
   if (!Array.isArray(value)) return ["<root>: expected an array"];
@@ -617,6 +620,13 @@ const CHECKED: Case[] = [
   ...courses
     .flatMap((c) => c.classrooms)
     .map((r) => one("/app/api/student/classrooms/:id/gradebook", `/app/api/student/classrooms/${r.id}/gradebook`, GradebookStudent)),
+  // ADR-151: every classroom's standing unlocks, and what an unlock link names (the mock's assistant and token).
+  ...[...courses.flatMap((c) => c.classrooms).map((r) => r.id), ARCHIVED_ROOM].map((room) =>
+    one("/app/api/classrooms/:id/insights/unlocks", `/app/api/classrooms/${room}/insights/unlocks`, InsightsUnlocks),
+  ),
+  ...[MOCK_ASSISTANT, MOCK_TOKEN].map((ref) =>
+    one("/app/api/classrooms/:id/insights/unlock-request", `/app/api/classrooms/r1/insights/unlock-request?connection=${ref}`, InsightsUnlockRequestView),
+  ),
   // The class insights (ADR-150): every classroom's, the archived one's too.
   ...[...courses.flatMap((c) => c.classrooms).map((r) => r.id), ARCHIVED_ROOM].map((room) =>
     one("/app/api/classrooms/:id/insights", `/app/api/classrooms/${room}/insights`, ClassroomInsights),

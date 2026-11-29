@@ -29,6 +29,8 @@ export const ASSIST_SCREEN_LABELS: { readonly [V in Route["view"]]: keyof Dict |
   classroomGroups: "assist.screen.classroomGroups",
   classroomGrades: "assist.screen.classroomGrades",
   classroomInsights: "assist.screen.classroomInsights",
+  // ADR-151 §1: the unlock is the owner's act out of band, never opened on a model's word.
+  classroomInsightsUnlock: null,
   classroom: "assist.screen.classroom",
   project: null,
   projectGrading: null,

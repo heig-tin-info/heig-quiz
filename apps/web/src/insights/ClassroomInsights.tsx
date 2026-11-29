@@ -39,6 +39,7 @@ import { Associations } from "./Associations";
 import { Evolution } from "./Evolution";
 import { gradeOrDash, studentName } from "./labels";
 import { Handle, StudentsTable } from "./StudentsTable";
+import { UnlocksSection } from "./UnlocksSection";
 
 const NAMES = ["shown", "hidden"] as const;
 
@@ -98,6 +99,8 @@ export function ClassroomInsights({ id, navigate }: { id: string; navigate: (r: 
           <Associations data={data} student={student} hideNames={hideNames} />
           {/* Last: a roster of a hundred would push the associations out of reach. */}
           <StudentsTable data={data} selected={student?.enrollmentId ?? null} onSelect={(next) => setFollowed(next ?? "")} hideNames={hideNames} />
+          {/* ADR-151: the assistants that read the students' rows under their codes, last; absent while none does. */}
+          <UnlocksSection classroomId={id} />
         </>
       )}
     </div>

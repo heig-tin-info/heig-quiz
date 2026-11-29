@@ -202,6 +202,11 @@ export const classroomGradebookKey = (classroomId: string) => [...gradebookRootK
 export const studentGradebookKey = (classroomId: string) => [...gradebookRootKey, "student", classroomId] as const;
 /** A classroom's class insights (ADR-150): computed from its gradebook, so under the same root and refreshed by the same hint. */
 export const classroomInsightsKey = (classroomId: string) => [...gradebookRootKey, "insights", classroomId] as const;
+/** The standing unlocks of a classroom's rows (ADR-151 §8): under its insights, so a grant or a revocation refreshes them. */
+export const insightsUnlocksKey = (classroomId: string) => [...classroomInsightsKey(classroomId), "unlocks"] as const;
+/** What an unlock link names: one connection, asking for one classroom. */
+export const insightsUnlockRequestKey = (classroomId: string, connection: string) =>
+  [...classroomInsightsKey(classroomId), "unlock-request", connection] as const;
 /** A course's components of the mean (ADR-131): under the same root, so a component's `gradebook` hint refreshes the list too. */
 export const courseComponentsKey = (courseId: string) => [...gradebookRootKey, "components", courseId] as const;
 /** One column's settings as a settings screen reads them: an activity's, a draft's included (ADR-131 §13), or a template's (§15). */

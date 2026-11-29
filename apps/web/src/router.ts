@@ -82,6 +82,13 @@ export type Route =
    */
   | { view: "classroomInsights"; id: string }
   /**
+   * The course owner's unlock of a classroom's student rows for one
+   * connected assistant (ADR-151 §6, §7), the link an assistant hands the
+   * teacher. `connection` (`o.<grant>` or `t.<token>`) rides in
+   * `?connection=`; `parsePath` never reads it, the page does. Staff only.
+   */
+  | { view: "classroomInsightsUnlock"; id: string; connection?: string }
+  /**
    * The classroom's Groups tab (ADR-070, M3-16a): its group sets, the staff's
    * only — a student, or a teacher in the student view, gets the home.
    */
@@ -513,12 +520,21 @@ export const ROUTES: { readonly [V in Route["view"]]: RouteSpec<V> } = {
     studentSafe: true,
     bottomSlot: { student: "courses", teacher: "classrooms" },
   },
-  // ADR-150: the class insights, under the Grades tab's address; the tab
-  // itself takes no other tail.
+  // ADR-150: the class insights, under the Grades tab's address, and
+  // ADR-151's unlock under theirs; the tab itself takes no other tail.
+  classroomInsightsUnlock: {
+    path: (r) => `/classrooms/${r.id}/grades/insights/unlock${r.connection ? `?connection=${encodeURIComponent(r.connection)}` : ""}`,
+    match: ([head, id, tail, leaf, end]) =>
+      head === "classrooms" && id && tail === "grades" && leaf === "insights" && end === "unlock"
+        ? { view: "classroomInsightsUnlock", id }
+        : null,
+    studentSafe: false,
+    bottomSlot: { teacher: "classrooms" },
+  },
   classroomInsights: {
     path: (r) => `/classrooms/${r.id}/grades/insights`,
-    match: ([head, id, tail, leaf]) =>
-      head === "classrooms" && id && tail === "grades" && leaf === "insights" ? { view: "classroomInsights", id } : null,
+    match: ([head, id, tail, leaf, end]) =>
+      head === "classrooms" && id && tail === "grades" && leaf === "insights" && end === undefined ? { view: "classroomInsights", id } : null,
     studentSafe: false,
     bottomSlot: { teacher: "classrooms" },
   },

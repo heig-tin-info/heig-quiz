@@ -618,14 +618,14 @@ export const TOOLS: Tool[] = [
       "reviews) against an outcome (the mean, a component's mean, one exam) with its `n`, the students left out, " +
       "two groups split at the median and Spearman's `rho` from 15 pairs on. An association says what goes with " +
       "what in one small class, NEVER what causes what: word it so. No student row unless `students: true`. The " +
-      "rows are PSEUDONYMOUS, under a four-character `handle` the teacher maps to a name on the insights page: never " +
+      "rows are PSEUDONYMOUS, under a four-character `handle` the teacher maps to a name on the classroom's Statistics page (Grades tab): never " +
       "try to re-identify a student, never ask for a name, never draft a message to one student from them; a message " +
       "to the whole class built from the aggregates is fine. Rows need the course owner's unlock of this classroom " +
       "for THIS connection, given in the web app: while there is none, `students.state` is `locked` with an " +
       "`unlockUrl` — give it to the teacher, say only the course owner can unlock, and wait for them before asking " +
       "again. Unlocked, the rows come one page at a time, sorted by handle: pass `offset: next` for the following " +
       "page, which carries the rows only (`class` comes with the first page). Needs a seat on the course's staff: " +
-      "404 otherwise. Give the teacher the returned `url` (the insights page).",
+      "404 otherwise. Give the teacher the returned `url` (the classroom's Statistics page, under its Grades tab).",
     input: z.object({
       classroomId: Id,
       students: z.boolean().optional().describe("true asks for the pseudonymous student rows, which need the owner's unlock."),

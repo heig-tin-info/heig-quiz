@@ -82,6 +82,8 @@ const liveAllOn = (evaluationId) => ({
   ss: { [`quiz-live-toggles-exam:${evaluationId}`]: JSON.stringify({ answers: true, results: true }) },
 });
 
+/** The mock's connected assistant, as an unlock link names it (ADR-151, `MOCK_ASSISTANT` of `mock/insights.ts`). */
+const UNLOCK_REF = "o.0a000000-0000-4000-8000-000000000151";
 /** The mock's running exam that prints (ADR-125, `mock/paper.ts`): the paper copy's scenes. */
 const PAPER_EXAM = "eeeeeeee-0000-4000-8000-000000000125";
 /** ADR-139 §14: the categorize question of the released exam, where a proposal accepts an answer for everyone. */
@@ -857,6 +859,20 @@ const scenes = [
   { name: "classroom-insights-empty", role: "teacher", path: "/classrooms/r1/grades/insights?empty=1", act: calm },
   { name: "classroom-insights-failed", role: "teacher", path: "/classrooms/r1/grades/insights?fail=1", act: calm },
   { name: "classroom-insights-many", role: "teacher", path: "/classrooms/r1/grades/insights?many=1", act: calm },
+  // ADR-151: the course owner's unlock of the rows for one assistant (the mock's `MOCK_ASSISTANT`), and the standing unlocks.
+  { name: "classroom-insights-unlock", role: "teacher", path: `/classrooms/r1/grades/insights/unlock?connection=${UNLOCK_REF}`, act: calm },
+  {
+    name: "classroom-insights-unlock-granted",
+    role: "teacher",
+    path: `/classrooms/r1/grades/insights/unlock?connection=${UNLOCK_REF}`,
+    act: async (p) => {
+      await calm(p);
+      await p.getByRole("button", { name: /^(unlock|débloquer)$/i }).click();
+    },
+  },
+  { name: "classroom-insights-unlock-notfound", role: "teacher", path: "/classrooms/r1/grades/insights/unlock?connection=o.00000000-0000-4000-8000-000000000404", act: calm },
+  { name: "classroom-insights-unlock-notowner", role: "teacher", path: `/classrooms/r1/grades/insights/unlock?connection=${UNLOCK_REF}&assistant=1`, act: calm },
+  { name: "classroom-insights-unlocked", role: "teacher", path: "/classrooms/r1/grades/insights?unlocked=1", act: calm },
   { name: "classroom-grades-student", role: "student", path: "/classrooms/r1/grades" },
   // ADR-131: the same tab on a course with components of the mean
   // (`?components=1`): each head names its component, a counted column in

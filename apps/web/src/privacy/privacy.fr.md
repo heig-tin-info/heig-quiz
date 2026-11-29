@@ -98,6 +98,8 @@ Quiz envoie certains contenus à un modèle d'IA d'Anthropic, une entreprise des
 
 Le masquage remplace les noms que Quiz connaît. Un nom écrit autrement, ou le nom de quelqu'un d'autre dans votre réponse ou votre code, part tel qu'il est écrit.
 
+Un assistant IA que votre enseignant choisit et connecte à Quiz peut lire les chiffres de votre classe sans aucun nom et, avec l'autorisation d'un enseignant du cours, pour 7 jours au plus à chaque fois, vos notes et votre travail sous un code, jamais votre nom ; cet assistant peut être exploité hors de Suisse.
+
 ## Autres services
 
 - **Switch edu-ID** (Suisse) : la connexion.

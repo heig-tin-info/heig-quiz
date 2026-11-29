@@ -98,6 +98,8 @@ Quiz sends some content to an AI model of Anthropic, a company of the United Sta
 
 Masking replaces the names Quiz knows. A name written differently, or someone else's name in your answer or your code, is sent as written.
 
+An AI assistant that your teacher chooses and connects to Quiz may read your class's figures without any name and, once a teacher of the course has authorized it, for at most 7 days at a time, your grades and your work under a code, never your name; that assistant may be operated outside Switzerland.
+
 ## Other services
 
 - **Switch edu-ID** (Switzerland): signing in.
