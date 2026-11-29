@@ -214,6 +214,9 @@ export interface EffortAttempt {
 
 export type ExerciseSignals = Record<ExerciseSignal, number>;
 
+/** A student with no attempt: zero everywhere. */
+export const NO_EXERCISE_SIGNALS: ExerciseSignals = { exercisesHandedIn: 0, retakes: 0, practiceAttempts: 0 };
+
 /**
  * Each student's exercise signals from the attempts that ended before
  * `before` (epoch milliseconds; `Infinity` for the whole period), by
@@ -224,7 +227,7 @@ export function exerciseSignals(attempts: readonly EffortAttempt[], before: numb
   const out = new Map<string, ExerciseSignals>();
   for (const attempt of attempts) {
     if (attempt.endedAt >= before) continue;
-    if (!out.has(attempt.enrollmentId)) out.set(attempt.enrollmentId, { exercisesHandedIn: 0, retakes: 0, practiceAttempts: 0 });
+    if (!out.has(attempt.enrollmentId)) out.set(attempt.enrollmentId, { ...NO_EXERCISE_SIGNALS });
     const signals = out.get(attempt.enrollmentId)!;
     if (attempt.practice) {
       signals.practiceAttempts += 1;

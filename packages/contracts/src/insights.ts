@@ -22,7 +22,7 @@ import { z } from "zod";
 
 import { EXCLUSION_REASONS, INSIGHT_SIGNALS } from "@quiz/domain";
 
-import { GradebookColumn, GradebookStaffCell, GradebookStaffComponent, GradebookStaffRow } from "./gradebook.js";
+import { GradebookColumn, GradebookColumnKind, GradebookStaffCell, GradebookStaffComponent, GradebookStaffRow } from "./gradebook.js";
 
 export const InsightSignal = z.enum(INSIGHT_SIGNALS);
 export type InsightSignal = z.infer<typeof InsightSignal>;
@@ -61,7 +61,7 @@ export type InsightAssociation = z.infer<typeof InsightAssociation>;
 
 /** A released exam's or project's column, as the gradebook lists it, with the spread of its grades. */
 export const InsightColumn = GradebookColumn.pick({ activityId: true, title: true, date: true, componentId: true, classMean: true }).extend({
-  mode: z.enum(["exam", "project"]),
+  mode: GradebookColumnKind.exclude(["exercise"]),
   /** Whether the column counts toward a mean (`countsInMean`, ADR-131 §4). */
   countsInMean: z.boolean(),
   /** The grades, an absence counted 1.0 (as `classMean` counts it) and counted in `absent` too. */

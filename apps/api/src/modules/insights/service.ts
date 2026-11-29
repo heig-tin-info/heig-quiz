@@ -26,6 +26,7 @@ import {
   EXERCISE_SIGNALS,
   FINISHED_ATTEMPT_STATES,
   INSIGHT_SIGNALS,
+  NO_EXERCISE_SIGNALS,
   columnFigures,
   countsInMean,
   exerciseFigures,
@@ -75,7 +76,6 @@ async function effortAttempts(db: Db, exerciseIds: readonly string[]): Promise<E
 
 /** An opted-out student, or a classroom without the drill: every drill signal missing (ADR-150 §6). */
 const NO_DRILL = Object.fromEntries(DRILL_SIGNALS.map((signal) => [signal, null])) as Record<DrillSignal, null>;
-const NO_EXERCISE: ExerciseSignals = { exercisesHandedIn: 0, retakes: 0, practiceAttempts: 0 };
 
 /** A released exam's or project's column: an exercise's score is never an outcome (ADR-124 §1), its column is read for its effort only. */
 const isGraded = (column: GradebookColumn): column is GradebookColumn & { mode: "exam" | "project" } =>
@@ -86,7 +86,7 @@ function signalsOf(exercise: ExerciseSignals | undefined, window: drill.DrillWin
   const drillPart = window
     ? { drillDays: window.days, drillReviews: window.reviews, drillDays30: window.days30, drillReviews30: window.reviews30 }
     : NO_DRILL;
-  return { ...NO_EXERCISE, ...exercise, ...drillPart };
+  return { ...NO_EXERCISE_SIGNALS, ...exercise, ...drillPart };
 }
 
 /** `GET /app/api/classrooms/:id/insights` (F-STAT-07): the classroom loaded through `staffAccess`. */
