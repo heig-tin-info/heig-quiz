@@ -35,6 +35,7 @@ export * from "./project.js";
 export * from "./checkResults.js";
 export * from "./group.js";
 export * from "./gradebook.js";
+export * from "./insights.js";
 export * from "./llm.js";
 export * from "./assist.js";
 export * from "./codespace.js";

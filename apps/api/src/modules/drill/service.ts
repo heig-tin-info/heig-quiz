@@ -17,7 +17,8 @@
  *   - `studentMastery.ts`: the student's own level per course concept (ADR-098);
  *   - `teacher.ts`: the teacher's reads of a classroom — each student's
  *     activity, the weekly progression, the mastery per concept, the confidence
- *     per question (aggregated only), who revised which concept.
+ *     per question (aggregated only), who revised which concept, and each
+ *     seat's drill before given ends (the class insights, ADR-150).
  *
  * The module owns `drill_cards`, `drill_reviews`, `drill_new_unlocks`,
  * `drill_revision_rounds` and `drill_revision_answers`. The switches it reads
@@ -72,10 +73,12 @@ export {
 export { DrillError } from "./serving.js";
 export {
   classroomActivity,
+  classroomActivityBefore,
   classroomConfidence,
   classroomHours,
   classroomMastery,
   classroomProgress,
   classroomRevision,
 } from "./teacher.js";
+export type { DrillWindow } from "./teacher.js";
 export { studentConceptMastery } from "./studentMastery.js";

@@ -117,13 +117,12 @@ export interface Spread {
 export function spread(values: Iterable<number>): Spread {
   const sorted = [...values].filter(Number.isFinite).sort((a, b) => a - b);
   const n = sorted.length;
-  return {
-    n,
-    mean: n === 0 ? 0 : sorted.reduce((s, v) => s + v, 0) / n,
-    median: quantile(sorted, 0.5),
-    p25: quantile(sorted, 0.25),
-    p75: quantile(sorted, 0.75),
-  };
+  return { n, mean: n === 0 ? 0 : sorted.reduce((s, v) => s + v, 0) / n, ...quartiles(sorted) };
+}
+
+/** The median and the middle half of an ascending series, by {@link quantile}; 0 for an empty one. */
+export function quartiles(sorted: readonly number[]): Pick<Spread, "median" | "p25" | "p75"> {
+  return { median: quantile(sorted, 0.5), p25: quantile(sorted, 0.25), p75: quantile(sorted, 0.75) };
 }
 
 /** The time as it may be shown: `null` below `QUESTION_TIME_MIN_N` timed answers. */

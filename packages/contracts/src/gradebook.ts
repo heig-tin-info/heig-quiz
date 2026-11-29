@@ -29,6 +29,7 @@ import { z } from "zod";
 import {
   COMPONENT_NAME_MAX,
   FINAL_SCORE_SOURCES,
+  GRADEBOOK_CELL_KINDS,
   GRADEBOOK_COLUMN_KINDS,
   GRADEBOOK_MARK_KINDS,
   WEIGHT_DEFAULT,
@@ -251,7 +252,7 @@ export type GradebookSource = z.infer<typeof GradebookSource>;
  * `override: true`).
  */
 export const GradebookStaffCell = z.object({
-  kind: z.enum(["grade", "absent", "excused", "empty"]),
+  kind: z.enum(GRADEBOOK_CELL_KINDS),
   grade: z.number().nullable(),
   points: z.number().nullable(),
   /** What the points are out of. */

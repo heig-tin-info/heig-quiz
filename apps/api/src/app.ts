@@ -46,6 +46,7 @@ import { githubPlugin } from "./modules/github/routes.js";
 import { gradingPlugin } from "./modules/grading/routes.js";
 import { registerGradingJobs } from "./modules/grading/jobs.js";
 import { gradebookPlugin } from "./modules/gradebook/routes.js";
+import { insightsPlugin } from "./modules/insights/routes.js";
 import { groupPlugin } from "./modules/group/routes.js";
 import { registerJournalJobs } from "./modules/journal/jobs.js";
 import { journalPlugin } from "./modules/journal/routes.js";
@@ -268,6 +269,7 @@ export async function buildApp({ config, clock }: AppDeps): Promise<FastifyInsta
   await app.register(groupPlugin, { config });
   // A classroom's gradebook (F-GBOOK, ADR-074): reads the activities, needs no GitHub.
   await app.register(gradebookPlugin);
+  await app.register(insightsPlugin, { config });
   await app.register(poolPlugin, { config });
   await app.register(pollPlugin, { config });
   if (app.kioskAttestor) await app.register(kioskPlugin, { config });

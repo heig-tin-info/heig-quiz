@@ -720,13 +720,15 @@ export const gradingProjectRepo = routeLoader(
 );
 
 /**
- * {@link accessibleClassroom} for the projects' and the group sets' (ADR-070)
- * classroom routes: the caller's own portal session only.
+ * The staff's classroom loader ({@link accessibleClassroom}: `staffAccess`)
+ * admitting the caller's own portal session only: no token of any kind, no
+ * impersonation, no confined session gets past it (the 404 of a missing
+ * classroom).
  */
-export const projectsClassroom = routeLoader(classroomOfRequest, { admit: "portal" });
+export const portalClassroom = routeLoader(classroomOfRequest, { admit: "portal" });
 
 /**
- * {@link projectsClassroom} for the three routes an MCP client creates a
+ * {@link portalClassroom} for the three routes an MCP client creates a
  * draft project through (ADR-022, addendum of 2026-10-13): a classroom's
  * projects, its sources and the creation. A token's owner on the course's
  * staff reaches them as in their own portal session; every other project
