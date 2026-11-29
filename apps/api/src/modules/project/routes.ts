@@ -91,6 +91,7 @@ import { PROJECT_CONFINED } from "../../auth/session.js";
 import type { AppConfig } from "../../config.js";
 import {
   ASSISTANT_REACH,
+  NAMED_GRADES_REACH,
   accessibleProject,
   accessibleProjectRepo,
   callerOf,
@@ -165,14 +166,10 @@ export async function projectPlugin(app: FastifyInstance, opts: { config: AppCon
     now,
     owner: await isCourseOwner(app.db, courseId, callerOf(req)),
   });
-  // The staff's grading reads name the students beside their points: the
-  // portal, or a token of scope `api`; an MCP tool's token gets `403
-  // insufficient_scope` and reads them under the handles (ADR-022 §C,
-  // addendum of 2026-11-29).
-  const namedGrading = { ...session, config: { tokenScope: "api" } } as const;
-  const key = insights.handleKey(config.COOKIE_SECRET);
+  // The staff's grading reads name the students beside their points (ADR-022 §C, addendum of 2026-11-29).
+  const namedGrading = { ...session, config: NAMED_GRADES_REACH };
   /** The classroom's handles by roster line (ADR-150 §11): the insights module's, never derived here. */
-  const handlesOf = (project: { classroomId: string }) => insights.classroomHandles(app.db, project.classroomId, key);
+  const handlesOf = (project: { classroomId: string }) => insights.classroomHandles(app.db, project.classroomId, config.COOKIE_SECRET);
 
   // ------------------------------------------------------------ a classroom's projects
 

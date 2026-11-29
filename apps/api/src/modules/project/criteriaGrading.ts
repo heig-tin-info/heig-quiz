@@ -69,6 +69,7 @@ import {
   writeCriterionGrades,
 } from "./criterionGrades.js";
 import { isLive } from "./deadline.js";
+import { repoMasks } from "./mask.js";
 import { repoScores } from "./detail.js";
 import { ProjectError } from "./errors.js";
 import type { GradeWriter } from "./grades.js";
@@ -193,17 +194,19 @@ async function loggedCriteria(db: Db, standings: ReadonlyMap<string, CriteriaSta
   return logged;
 }
 
-/** The screen's entry of each of `repos` (of a project graded by criteria), named, in the order of their names. */
-async function gradingRepos(db: Db, project: ProjectRow, repos: readonly RepoRow[]): Promise<ProjectGradingRepo[]> {
-  if (repos.length === 0) return [];
-  const groupIds = repos.flatMap((r) => (r.groupId === null ? [] : [r.groupId]));
-  const userIds = repos.filter((r) => r.groupId === null).map((r) => r.userId);
-  const [facts, names, evidence, passes, groups, people] = await Promise.all([
-    scoreFacts(db, repos),
-    // The writers of the grade adjustments, named for the staff (ADR-135).
-    adjusterNames(db, repos),
-    evidenceSummaries(db, repos.map((r) => r.id)),
-    passTraces(db, repos.map((r) => r.id)),
+/** Who each of `repos` is, by repository id: the staff's names ({@link staffLabels}) or, over MCP, the handles ({@link handleLabels}). */
+type Labeller = (db: Db, project: ProjectRow, repos: readonly RepoRow[]) => Promise<Map<string, string>>;
+
+/** A group's repositories' groups, and the accepting students of the others. */
+const subjects = (repos: readonly RepoRow[]) => ({
+  groupIds: repos.flatMap((r) => (r.groupId === null ? [] : [r.groupId])),
+  userIds: repos.filter((r) => r.groupId === null).map((r) => r.userId),
+});
+
+/** The staff's labels: the student's name (family, given), or the group's; else the repository's GitHub name, else its id. */
+const staffLabels: Labeller = async (db, _project, repos) => {
+  const { groupIds, userIds } = subjects(repos);
+  const [groups, people] = await Promise.all([
     groupIds.length === 0
       ? []
       : db.select({ id: projectGroups.id, name: projectGroups.name }).from(projectGroups).where(inArray(projectGroups.id, groupIds)),
@@ -211,10 +214,76 @@ async function gradingRepos(db: Db, project: ProjectRow, repos: readonly RepoRow
       ? []
       : db.select({ id: users.id, given: users.givenName, family: users.familyName }).from(users).where(inArray(users.id, userIds)),
   ]);
-  const standings = facts.criteria;
-  const logged = await loggedCriteria(db, standings);
   const groupName = new Map(groups.map((g) => [g.id, g.name]));
   const personName = new Map(people.map((p) => [p.id, `${p.family} ${p.given}`.trim()]));
+  return new Map(
+    repos.map((repo) => [
+      repo.id,
+      (repo.groupId === null ? personName.get(repo.userId) : groupName.get(repo.groupId)) || (repo.fullName ?? repo.id),
+    ]),
+  );
+};
+
+/** What a label says for a member without a handle: no claimed student seat in the classroom. */
+const NO_HANDLE = "[student]";
+
+/**
+ * The labels over MCP (ADR-022 §C, addendum of 2026-11-29): a repository's
+ * members' handles (`handles`, by enrollment id: the insights module's
+ * `classroomHandles`) in handle order — its group's members, a departing
+ * one out, else the seat of the student who accepted it —
+ * {@link NO_HANDLE} for a member without one, and for a repository without
+ * a member.
+ */
+const handleLabels =
+  (handles: ReadonlyMap<string, string>): Labeller =>
+  async (db, project, repos) => {
+    const { groupIds, userIds } = subjects(repos);
+    const [members, seats] = await Promise.all([
+      groupIds.length === 0
+        ? []
+        : db
+            .select({ groupId: projectGroupMembers.groupId, enrollmentId: projectGroupMembers.enrollmentId })
+            .from(projectGroupMembers)
+            .where(and(inArray(projectGroupMembers.groupId, groupIds), isNull(projectGroupMembers.departingAt))),
+      userIds.length === 0
+        ? []
+        : db
+            .select({ userId: enrollments.userId, enrollmentId: enrollments.id })
+            .from(enrollments)
+            .where(and(eq(enrollments.classroomId, project.classroomId), inArray(enrollments.userId, userIds))),
+    ]);
+    const seatOf = new Map(seats.map((s) => [s.userId, s.enrollmentId]));
+    const seatsOf = (repo: RepoRow) =>
+      repo.groupId === null ? [seatOf.get(repo.userId)] : members.filter((m) => m.groupId === repo.groupId).map((m) => m.enrollmentId);
+    return new Map(
+      repos.map((repo) => [
+        repo.id,
+        seatsOf(repo)
+          .map((seat) => (seat === undefined ? undefined : handles.get(seat)) ?? NO_HANDLE)
+          .sort()
+          .join(", ") || NO_HANDLE,
+      ]),
+    );
+  };
+
+/**
+ * The screen's entry of each of `repos` (of a project graded by criteria),
+ * labelled by `label`, in label order (ties by the repository's id, so that
+ * equal labels keep no other order).
+ */
+async function gradingRepos(db: Db, project: ProjectRow, repos: readonly RepoRow[], label: Labeller): Promise<ProjectGradingRepo[]> {
+  if (repos.length === 0) return [];
+  const [facts, names, evidence, passes, labels] = await Promise.all([
+    scoreFacts(db, repos),
+    // The writers of the grade adjustments, named for the staff (ADR-135).
+    adjusterNames(db, repos),
+    evidenceSummaries(db, repos.map((r) => r.id)),
+    passTraces(db, repos.map((r) => r.id)),
+    label(db, project, repos),
+  ]);
+  const standings = facts.criteria;
+  const logged = await loggedCriteria(db, standings);
   const released = project.releasedAt !== null;
   return repos
     .flatMap((repo) => {
@@ -227,7 +296,7 @@ async function gradingRepos(db: Db, project: ProjectRow, repos: readonly RepoRow
       return [
         {
           id: repo.id,
-          label: (repo.groupId === null ? personName.get(repo.userId) : groupName.get(repo.groupId)) || (repo.fullName ?? repo.id),
+          label: labels.get(repo.id)!,
           group: repo.groupId !== null,
           frozen: repo.frozenAt !== null,
           validation: standing.validation,
@@ -240,7 +309,7 @@ async function gradingRepos(db: Db, project: ProjectRow, repos: readonly RepoRow
         },
       ];
     })
-    .sort((a, b) => a.label.localeCompare(b.label, "fr"));
+    .sort((a, b) => a.label.localeCompare(b.label, "fr") || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /**
@@ -250,7 +319,7 @@ async function gradingRepos(db: Db, project: ProjectRow, repos: readonly RepoRow
  */
 export async function gradingRepo(db: Db, project: ProjectRow, repo: RepoRow): Promise<ProjectGradingRepo> {
   await snapshotOf(db, project);
-  const [entry] = await gradingRepos(db, project, [repo]);
+  const [entry] = await gradingRepos(db, project, [repo], staffLabels);
   return entry!;
 }
 
@@ -270,52 +339,16 @@ async function screenProject(db: Db, project: ProjectRow): Promise<ProjectGradin
 /** `GET /app/api/projects/:id/grading`: every repository the screen grades. */
 export async function gradingView(db: Db, project: ProjectRow): Promise<ProjectGradingView> {
   const head = await screenProject(db, project);
-  return { project: head, repos: await gradingRepos(db, project, await gradedRepos(db, project)) };
-}
-
-/** What a repository's label says for a member without a handle: no claimed student seat in the classroom. */
-const NO_HANDLE = "[student]";
-
-/**
- * The roster lines of each of `repos`' members, by repository: its group's
- * members (a departing one out), else the seat of the student who accepted
- * it; none for a student off the classroom's roster.
- */
-async function memberSeats(db: Db, project: ProjectRow, repos: readonly RepoRow[]): Promise<Map<string, string[]>> {
-  const groupIds = repos.flatMap((r) => (r.groupId === null ? [] : [r.groupId]));
-  const userIds = repos.filter((r) => r.groupId === null).map((r) => r.userId);
-  const [members, seats] = await Promise.all([
-    groupIds.length === 0
-      ? []
-      : db
-          .select({ groupId: projectGroupMembers.groupId, enrollmentId: projectGroupMembers.enrollmentId })
-          .from(projectGroupMembers)
-          .where(and(inArray(projectGroupMembers.groupId, groupIds), isNull(projectGroupMembers.departingAt))),
-    userIds.length === 0
-      ? []
-      : db
-          .select({ userId: enrollments.userId, enrollmentId: enrollments.id })
-          .from(enrollments)
-          .where(and(eq(enrollments.classroomId, project.classroomId), inArray(enrollments.userId, userIds))),
-  ]);
-  const seatOf = new Map(seats.map((s) => [s.userId, s.enrollmentId]));
-  return new Map(
-    repos.map((repo) => {
-      if (repo.groupId !== null) return [repo.id, members.filter((m) => m.groupId === repo.groupId).map((m) => m.enrollmentId)];
-      const seat = seatOf.get(repo.userId);
-      return [repo.id, seat === undefined ? [] : [seat]];
-    }),
-  );
+  return { project: head, repos: await gradingRepos(db, project, await gradedRepos(db, project), staffLabels) };
 }
 
 /**
  * The ONE projection of the grading screen towards an MCP client (ADR-022
- * §C, addendum of 2026-11-29): each of `repos`' entries labelled by its
- * members' handles (`handles`, by enrollment id: the insights module's
- * `classroomHandles`) in handle order, {@link NO_HANDLE} for a member
- * without one (and for a repository without a member), in label order —
- * never the staff's order of names — and parsed through
- * `AssistantGradingRepo`, an allowlist.
+ * §C, addendum of 2026-11-29): each of `repos`' entries under its members'
+ * handles ({@link handleLabels}), its free texts — each criterion's
+ * rationale, the evidence's reason, the adjustment's comment — masked as
+ * the repository's contestations are (`repoMasks`), then parsed through
+ * `AssistantGradingRepo`, whose top level is an allowlist.
  */
 async function underHandles(
   db: Db,
@@ -323,13 +356,17 @@ async function underHandles(
   repos: readonly RepoRow[],
   handles: ReadonlyMap<string, string>,
 ): Promise<AssistantGradingRepo[]> {
-  const [entries, members] = await Promise.all([gradingRepos(db, project, repos), memberSeats(db, project, repos)]);
-  return entries
-    .map((entry) => {
-      const codes = members.get(entry.id)!.map((seat) => handles.get(seat) ?? NO_HANDLE);
-      return AssistantGradingRepo.parse({ ...entry, label: codes.sort().join(", ") || NO_HANDLE });
-    })
-    .sort((a, b) => a.label.localeCompare(b.label));
+  const [entries, maskOf] = await Promise.all([gradingRepos(db, project, repos, handleLabels(handles)), repoMasks(db, project, repos)]);
+  const repoOf = new Map(repos.map((r) => [r.id, r]));
+  return entries.map((entry) => {
+    const mask = maskOf(repoOf.get(entry.id)!);
+    return AssistantGradingRepo.parse({
+      ...entry,
+      table: entry.table.map((row) => (row.rationale === undefined ? row : { ...row, rationale: mask(row.rationale) })),
+      evidence: entry.evidence && { ...entry.evidence, reason: entry.evidence.reason && mask(entry.evidence.reason) },
+      adjustment: entry.adjustment && { ...entry.adjustment, comment: mask(entry.adjustment.comment) },
+    });
+  });
 }
 
 /** `GET /app/api/projects/:id/grading/handles`: {@link gradingView} under the handles. */

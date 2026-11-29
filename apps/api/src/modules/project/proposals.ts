@@ -39,7 +39,7 @@ import { criteriaStandings } from "./criterionGrades.js";
 import { LIVE } from "./deadline.js";
 import { ProjectError } from "./errors.js";
 import type { RepoRow } from "./repos.js";
-import { masker } from "./reviewPass.js";
+import { repoMasks } from "./mask.js";
 import type { ProjectRow } from "./views.js";
 
 const noProposal = () => new ProjectError("no_proposal", "No proposal stands on this contestation");
@@ -133,7 +133,7 @@ const maskedProposal = (proposal: ContestationProposalView | null, text: (value:
  * contestations on the project's live repositories, oldest first, one page
  * from `offset` (`contestationPage`), each with an opaque id — never the
  * repository, a name, an address or a login: the reason, the rationale and
- * the reason of the criterion's row masked by the repository's masker
+ * the reason of the criterion's row masked by the repository's mask
  * (ADR-106 §4, ADR-119 §7), then capped — the criterion as the snapshot
  * holds it, its row in force, the proposal standing.
  */
@@ -158,13 +158,10 @@ export async function assistantProjectContestations(db: Db, project: ProjectRow,
     snapshotLeaves(db, project.id),
   ]);
   const total = counted?.n ?? 0;
-  const standings = await criteriaStandings(db, rows.map((r) => r.repo));
-  // One masker per repository, whatever the number of its contestations.
-  const maskers = new Map<string, Promise<(text: string) => string>>();
+  const [standings, maskOf] = await Promise.all([criteriaStandings(db, rows.map((r) => r.repo)), repoMasks(db, project, rows.map((r) => r.repo))]);
   const entries: AssistantProjectContestation[] = [];
   for (const { contestation, repo } of rows) {
-    if (!maskers.has(repo.id)) maskers.set(repo.id, masker(db, repo, project));
-    const mask = await maskers.get(repo.id)!;
+    const mask = maskOf(repo);
     const text = (value: string | null) => (value === null ? null : clipText(mask(value)));
     const leaf = leaves.get(contestation.criterionId);
     const current = currentCriterionRows(standings.get(repo.id)?.rows ?? []).get(contestation.criterionId);

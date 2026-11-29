@@ -370,7 +370,7 @@ const StaleItemIds = z.array(Id).min(1).max(200).optional();
 const repoLink = (api: Api, projectId: string, repoId: string) => api.link(`/projects/${projectId}/repos/${repoId}`);
 
 /** One repository's grading under its handle (ADR-022 §C, addendum of 2026-11-29), with its page's `url`. */
-async function gradingRepo(api: Api, projectId: string, repoId: string) {
+async function maskedRepo(api: Api, projectId: string, repoId: string) {
   return { ...(await api.get(`/projects/${projectId}/grading/handles/${repoId}`)), url: repoLink(api, projectId, repoId) };
 }
 
@@ -1136,14 +1136,16 @@ export const TOOLS: Tool[] = [
       "repository's validation (`missing`: the criteria nobody graded yet). A repository is never named: its " +
       "`label` is its student's HANDLE, a four-character code, or a group's members' handles (`[student]` for a " +
       "member who holds no student seat in the classroom); the teacher maps a handle to a person on the class " +
-      "insights page of the web app. Never ask for, guess nor write a student's name. Pass `repoId` for one " +
+      "insights page of the web app, and each repository's `url` opens its page in Quiz, which shows whose it is: " +
+      "hand the teacher that link. Names in a rationale or a comment come masked as `[student]`. Never ask for, " +
+      "guess nor write a student's name. Pass `repoId` for one " +
       "repository only. `409 not_criteria` for a project not graded by criteria. Needs a seat on the course's " +
       "staff: 404 otherwise.",
     input: z.object({ projectId: Id, repoId: Id.optional() }),
     annotations: READ,
     run: async (api, a) => {
       requireGithub(api);
-      if (a.repoId) return gradingRepo(api, a.projectId, a.repoId);
+      if (a.repoId) return maskedRepo(api, a.projectId, a.repoId);
       const view = await api.get(`/projects/${a.projectId}/grading/handles`);
       return {
         ...view,
@@ -1176,7 +1178,7 @@ export const TOOLS: Tool[] = [
       requireGithub(api);
       // The route answers the staff's entry, which names the student: the tool answers the handles' read instead.
       await api.put(`/projects/${projectId}/repos/${repoId}/criteria/${encodeURIComponent(criterionId)}`, body);
-      return gradingRepo(api, projectId, repoId);
+      return maskedRepo(api, projectId, repoId);
     },
   }),
 

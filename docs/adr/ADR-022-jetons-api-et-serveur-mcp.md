@@ -93,8 +93,9 @@ addendum of 2026-11-10 (what `get_project_grading` and `grade_criterion`
 return) and the Consequences' "no student data".** No student's name
 beside a grade leaves to an external model: over MCP a repository is named
 by its student's handle (ADR-150 §11), a group's by its members' handles,
-on two token-facing routes; the staff's grading reads serve the portal and
-a token of scope `api` only — see the addendum at the end of §C.
+on two token-facing routes that also mask the names in its free texts; the
+staff's grading reads serve the portal and a token of scope `api` only —
+see the addendum at the end of §C.
 
 ## Context
 
@@ -436,51 +437,72 @@ grade, sent to any MCP client's model.
   joined in handle order; a member who holds no claimed student seat in
   the classroom — off the roster, an unclaimed line, a staff seat — is the
   fixed mask `[student]`, and so is a repository with no member. The
-  repositories come in label order, never the screen's order of names.
+  repositories come in label order, ties by the repository's id, never
+  the screen's order of names.
   The teacher maps a handle to a person on the insights page; the tool's
   description and the server's instructions tell the model never to ask
   for nor guess a name.
-- **Two token-facing routes, an allowlist.** `GET
+- **Two token-facing routes, an allowlist at the top level.** `GET
   /projects/:id/grading/handles` and `GET
   /projects/:id/grading/handles/:rid`, the motif of ADR-139 §14: the
   projection is built in the service (`underHandles`, `project` module) and
   parsed through `AssistantProjectGrading` / `AssistantGradingRepo` of
-  `@quiz/contracts`, picked field by field from the staff's entry, so a
-  field the staff's payload gains later is stripped. Kept: the
-  repository's id (what `grade_criterion` addresses), `group`, `frozen`,
-  the criteria table (description, range, points, state, source,
-  rationale, reason), the evidence's summary (status, shas, counts, exit
-  codes), the validation, the total, the grade, the CI pass's trace and
-  the adjustment without who made it; the tool adds the `url` of the
-  repository's page. Never a name, an e-mail address, a GitHub login, a
-  user or enrollment id, the group's name, the repository's GitHub name
-  nor its URL. Admission is the staff routes' (`gradingProject`,
+  `@quiz/contracts`. Their top level is picked field by field from the
+  staff's entry, so a field the staff's entry gains later is stripped; the
+  nested shapes (`table`, `evidence`, `pass`, `validation`) are the
+  staff's own, taken whole. Kept: the repository's id (what
+  `grade_criterion` addresses), `group`, `frozen`, the criteria table
+  (description, range, points, state, source, rationale, reason), the
+  evidence's summary (status, reason, shas, counts, exit codes), the
+  validation, the total, the grade, the CI pass's trace and the adjustment
+  without who made it; the tool adds the `url` of the repository's page in
+  Quiz, which shows whose it is. Never a name, an e-mail address, a GitHub
+  login, a user or enrollment id, the group's name, the repository's GitHub
+  name nor its URL. Admission is the staff routes' (`gradingProject`,
   `gradingProjectRepo`): the caller's portal session or a personal or
   OAuth token of any scope, never the help assistant's.
+- **The free texts masked as a contestation's.** Each criterion's
+  rationale, the evidence's reason and the adjustment's comment go through
+  the repository's mask of ADR-106 §4 and ADR-139 §14 (`repoMasks`,
+  `project/mask.ts`: the classroom's roster as written and as its accounts
+  say, the GitHub logins, the repository's owner, the accounts let into
+  it, the organization's and the repository's names, replaced by
+  `[student]`). The identity criterion's automatic rationale names the
+  commits' authors, so this is not optional. The roster is read once per
+  project, for the contestation export too. A criterion's `reason` is a
+  closed enumeration, not a text.
 - **The handle is the insights module's.** The routes take the
-  classroom's handles from `classroomHandles` of `insights/service.ts`, the
-  same function the insights page computes its codes with: one key, one
-  population (the claimed student seats), one collision walk.
+  classroom's handles from `classroomHandles` of `insights/service.ts`:
+  the gradebook's claimed student seats, the key derived there from the
+  server's secret, the module's one collision walk (`seatHandles`), which
+  the insights page runs over the same seats. A test pins that a label
+  equals the handle the insights route returns.
 - **The staff's reads serve the portal and a Full API token.** `GET
   /projects/:id/grading` and `GET /projects/:id/repos/:rid/criteria` keep
-  their names for the web app; they now declare the scope `api` (ADR-113
-  §2), so a token of scope `quiz` or `quiz:read` is refused `403
-  insufficient_scope` there, even through a tool's in-process call: no MCP
-  tool can read them by mistake. A token of scope `api` is not an
-  assistant's: whoever holds it calls every route with the owner's rights
-  (ADR-113), names included.
-- **`grade_criterion` answers masked.** Its route still answers the
-  staff's entry, which the tool discards: it answers the handles' read of
-  that repository instead.
-- **What it does not hide.** A criterion's rationale and reason, and an
-  adjustment's comment, are read as written: a teacher's text that names a
-  student is not masked (an LLM's rationale is written from a masked
-  submission, ADR-106 §4; a CI's is its fraction). A handle is stable
-  while the roster is, so a model that keeps it across sessions can follow
-  one student's grades over the classroom's projects, still without a
+  their names for the web app; they now declare the scope `api`
+  (`NAMED_GRADES_REACH`, `guards.ts`; ADR-113 §2), so a token of scope
+  `quiz` or `quiz:read` is refused `403 insufficient_scope` there, even
+  through a tool's in-process call: no MCP tool can read these two GETs by
+  mistake. A token of scope `api` is not an assistant's: whoever holds it
+  calls every route with the owner's rights (ADR-113), names included.
+- **`grade_criterion` answers masked.** Its route, `PUT
+  …/repos/:rid/criteria/:criterionId`, still answers the staff's named
+  entry, in process, to a `quiz` token; the tool discards that answer and
+  returns the handles' read of the repository. The scope rule above does
+  not cover this write: the tool's code is what keeps its answer out.
+- **What it does not hide.** The mask catches what the roster and GitHub
+  spell (ADR-063 §4); it misses a name spelled otherwise, a nickname a
+  teacher typed in a rationale or a comment, a file path a student chose
+  quoted in a refused evidence's reason, and a name inside a GitHub error
+  message. A handle is stable while the roster is, so a model that keeps it
+  can follow one student across the classroom's projects, still without a
   name. The help assistant (ADR-080) reaches neither the grading tool nor
   these routes: its final results reader names the students, as ADR-080
   P2 decided.
+- **Outside this change.** `list_project_sources` hides every repository
+  Quiz knows as a project's, but may list a repository of the
+  organization Quiz does not know (an older import, another tool's) whose
+  name carries a student's login: an identifier alone, beside no grade.
 
 ## Consequences
 

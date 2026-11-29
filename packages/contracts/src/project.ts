@@ -2118,12 +2118,15 @@ export type ProjectGradingView = z.infer<typeof ProjectGradingView>;
 /**
  * One repository of the grading screen as an MCP client reads it (ADR-022
  * §C, addendum of 2026-11-29): `GET …/grading/handles/:rid`, and each entry
- * of {@link AssistantProjectGrading}. An ALLOWLIST, picked field by field
- * from the staff's {@link ProjectGradingRepo}, so a field the staff's entry
- * gains later is stripped here: `label` is its members' handles (ADR-150
- * §11) in handle order, `[student]` for a member without a claimed student
- * seat — never a name, an address, a GitHub login, the repository's GitHub
- * name nor its URL; the adjustment without who made it.
+ * of {@link AssistantProjectGrading}. Its TOP LEVEL is an allowlist,
+ * picked field by field from the staff's {@link ProjectGradingRepo}, so a
+ * field the staff's entry gains later is stripped here; the nested shapes
+ * (`table`, `evidence`, `pass`, `validation`) are the staff's own, whole,
+ * their free text masked by the service (a criterion's rationale, the
+ * evidence's reason, the adjustment's comment). `label` is its members'
+ * handles (ADR-150 §11) in handle order, `[student]` for a member without
+ * a claimed student seat — never a name, an address, a GitHub login, the
+ * repository's GitHub name nor its URL; the adjustment without who made it.
  */
 export const AssistantGradingRepo = ProjectGradingRepo.pick({
   id: true,

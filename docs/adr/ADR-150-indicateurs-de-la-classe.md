@@ -122,10 +122,11 @@ And a page projected in class names its students unless it hides them.
     order (`insights/handle.ts`). Stable while the roster is: a seat that
     arrives or leaves can move the handle of a seat it collides with (about
     one chance in a million per pair), and rotating the secret renews every
-    handle, which only changes labels. The module's `classroomHandles`
-    (`insights/service.ts`) is its one source: the same codes label a
-    project's repositories over MCP ([ADR-022](ADR-022-jetons-api-et-serveur-mcp.md)
-    §C, addendum of 2026-11-29), so the teacher reads there who a handle is.
+    handle, which only changes labels. `seatHandles` is the one rule; the
+    module's `classroomHandles` (`insights/service.ts`) runs it over the
+    same seats for the project module, whose repositories carry these codes
+    over MCP ([ADR-022](ADR-022-jetons-api-et-serveur-mcp.md) §C, addendum
+    of 2026-11-29), so the teacher reads here who a handle is.
 12. **Portal sessions only** (product owner, 2026-11-29). The route admits
     the caller's own portal session alone (`admit: "portal"`, the loader
     `portalClassroom` of `guards.ts`), not the default `any` the

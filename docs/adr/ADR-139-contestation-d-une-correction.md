@@ -361,7 +361,8 @@ colleague reporting a pool question to its writers.
       rationale, so a client holding both can usually tell whose a
       contestation is. *Amended 2026-11-29 (ADR-022 §C, addendum
       of 2026-11-29): that tool labels each repository by its students'
-      handles, never their names; a client holding both can still match a
+      handles, never their names, and masks its rationales as this lot
+      masks a contestation's; a client holding both can still match a
       contestation's criterion and points to one handle, which the teacher
       alone maps to a person on the class insights page.* A name spelled otherwise than the roster writes it,
       or an identity told in other words, is not masked (ADR-063 §4). The
