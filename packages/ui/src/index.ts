@@ -24,6 +24,7 @@ export {
   badge,
   buttonClass,
   canvasStyles,
+  CATEGORICAL_HUES,
   caption,
   card,
   areaClass,

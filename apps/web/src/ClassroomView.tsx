@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  BarChart3,
   BookOpen,
   ClipboardList,
   Dumbbell,
@@ -17,6 +18,7 @@ import { ClassroomPatch, type ClassroomDetail } from "@quiz/contracts";
 import type { ClassroomQueryTab } from "@quiz/domain";
 
 import { NewActivity, newProjectAction } from "./activities/NewActivity";
+import { AppLink } from "./AppLink";
 import { api, useMe } from "./api";
 import { ClassroomActivities } from "./ClassroomActivities";
 import { PeriodFields, periodBody, periodInvalid, type PeriodDraft } from "./ClassroomPeriod";
@@ -46,6 +48,7 @@ import {
   Card,
   EmptyState,
   FormDialog,
+  buttonClass,
   GithubIcon,
   LinkButton,
   PageHeader,
@@ -348,10 +351,16 @@ export function ClassroomView({
                 <UsersRound /> {t("groups.new")}
               </Button>
             ) : tab === "grades" ? (
-              // A plain link: the CSV is a GET the browser does on its own (F-GBOOK-04).
-              <LinkButton variant="primary" href={gradebookCsvPath(id)} download>
-                <Download /> {t("gbook.export")}
-              </LinkButton>
+              <>
+                {/* ADR-150: the class insights, a reading beside the table; secondary, left of the primary. */}
+                <AppLink route={{ view: "classroomInsights", id }} navigate={navigate} className={buttonClass("secondary", "md")}>
+                  <BarChart3 /> {t("insights.explore")}
+                </AppLink>
+                {/* A plain link: the CSV is a GET the browser does on its own (F-GBOOK-04). */}
+                <LinkButton variant="primary" href={gradebookCsvPath(id)} download>
+                  <Download /> {t("gbook.export")}
+                </LinkButton>
+              </>
             ) : null}
           </>
         }

@@ -35,6 +35,7 @@ export const assist: Record<keyof typeof en, string> = {
   "assist.screen.classroomJournal": "Journal de la classe",
   "assist.screen.classroomGroups": "Groupes de la classe",
   "assist.screen.classroomGrades": "Notes de la classe",
+  "assist.screen.classroomInsights": "Statistiques de la classe",
   "assist.screen.poolCategories": "Catégories de la banque",
   "assist.screen.question": "Éditeur de question",
   "assist.screen.evaluation": "Configuration de l'évaluation",

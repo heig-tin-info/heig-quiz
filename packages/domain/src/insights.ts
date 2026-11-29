@@ -179,6 +179,20 @@ export interface InsightAssociation {
   groups: GroupComparison | null;
 }
 
+/**
+ * What an association may correlate a signal with (ADR-150 §4), in the
+ * order the page lists them: the overall mean, each component's mean in the
+ * course's order, each released exam in date order. A project is never an
+ * outcome on its own (a group shares its grade).
+ */
+export function insightOutcomes(components: readonly { id: string }[], exams: readonly { activityId: string }[]): InsightOutcome[] {
+  return [
+    { kind: "mean" },
+    ...components.map((component) => ({ kind: "component" as const, componentId: component.id })),
+    ...exams.map((exam) => ({ kind: "exam" as const, activityId: exam.activityId })),
+  ];
+}
+
 /** Every signal × outcome association of the students, signals first. */
 export function insightAssociations(
   students: readonly InsightStudent[],

@@ -151,32 +151,52 @@ function ChartAxis({
           </span>
         ))}
       </div>
-      {/* `sr-only` and nothing else: a width utility beside it wins by
-          stylesheet order and turns the hidden table into 1440 px of
-          absolutely positioned overflow. */}
-      <table className="sr-only">
-        <caption>{caption}</caption>
-        <thead>
-          <tr>
-            {headers.map((h) => (
-              <th key={h} scope="col">
-                {h}
-              </th>
+      <ChartTable caption={caption} headers={headers} rows={rows} />
+    </>
+  );
+}
+
+/**
+ * The figures of a chart as a real table, visually hidden: a screen reader
+ * gets the data, not a shape. Every chart of the app publishes its figures
+ * through it (`Bars`, `StackedBars`, `SpreadChart`, `Scatter`). A row is its
+ * key, its header and its cells.
+ */
+export function ChartTable({
+  caption,
+  headers,
+  rows,
+}: {
+  caption: string;
+  headers: readonly string[];
+  rows: readonly (readonly [key: string, label: string, values: readonly ReactNode[]])[];
+}) {
+  return (
+    // `sr-only` and nothing else: a width utility beside it wins by
+    // stylesheet order and turns the hidden table into 1440 px of
+    // absolutely positioned overflow.
+    <table className="sr-only">
+      <caption>{caption}</caption>
+      <thead>
+        <tr>
+          {headers.map((h) => (
+            <th key={h} scope="col">
+              {h}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([key, label, values]) => (
+          <tr key={key}>
+            <th scope="row">{label}</th>
+            {values.map((v, i) => (
+              <td key={i}>{v}</td>
             ))}
           </tr>
-        </thead>
-        <tbody>
-          {rows.map(([key, label, values]) => (
-            <tr key={key}>
-              <th scope="row">{label}</th>
-              {values.map((v, i) => (
-                <td key={i}>{v}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -392,16 +412,26 @@ export function StackedBars({
   );
 }
 
-/** What each tone of a chart stands for, under it: a swatch and a word. */
-export function BarLegend({ parts }: { parts: readonly { tone: BarTone; label: string }[] }) {
+/**
+ * What each mark of a chart stands for, under it: a swatch and a word per
+ * entry, 12 px muted, wrapping. Hidden from assistive technology: the
+ * chart's hidden table (`ChartTable`) carries what it says.
+ */
+export function ChartLegend({ items }: { items: readonly { label: string; swatch: ReactNode }[] }) {
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-muted" aria-hidden>
-      {parts.map((p) => (
-        <li key={p.label} className="inline-flex items-center gap-1.5">
-          <span className={cx("size-2.5 rounded-[3px]", BAR_TONES[p.tone])} />
-          {p.label}
+      {items.map((item, index) => (
+        // By position: two entries may share a word (two components of the same name).
+        <li key={index} className="inline-flex items-center gap-1.5">
+          <span className="inline-flex size-3 items-center justify-center">{item.swatch}</span>
+          {item.label}
         </li>
       ))}
     </ul>
   );
+}
+
+/** What each tone of a bar chart stands for, under it: its fill as the swatch. */
+export function BarLegend({ parts }: { parts: readonly { tone: BarTone; label: string }[] }) {
+  return <ChartLegend items={parts.map((p) => ({ label: p.label, swatch: <span className={cx("size-2.5 rounded-[3px]", BAR_TONES[p.tone])} /> }))} />;
 }

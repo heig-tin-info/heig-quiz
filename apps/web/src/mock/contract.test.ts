@@ -28,6 +28,7 @@ import {
   ActivityStats,
   AdminConceptList,
   ChangelogList,
+  ClassroomInsights,
   ActivitySummary,
   AdminActivity,
   AdminScheduledTask,
@@ -616,6 +617,10 @@ const CHECKED: Case[] = [
   ...courses
     .flatMap((c) => c.classrooms)
     .map((r) => one("/app/api/student/classrooms/:id/gradebook", `/app/api/student/classrooms/${r.id}/gradebook`, GradebookStudent)),
+  // The class insights (ADR-150): every classroom's, the archived one's too.
+  ...[...courses.flatMap((c) => c.classrooms).map((r) => r.id), ARCHIVED_ROOM].map((room) =>
+    one("/app/api/classrooms/:id/insights", `/app/api/classrooms/${room}/insights`, ClassroomInsights),
+  ),
   // A column's settings from the draft on (ADR-131 §13): every exam and exercise of the classroom, every graded project.
   ...[
     ...evaluations.filter((e) => e.mode !== "poll").map((e) => `evaluation/${e.id}`),

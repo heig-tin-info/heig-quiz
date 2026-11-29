@@ -16,6 +16,10 @@ export const MODE_LABEL: Record<GradebookColumnKind, keyof Dict> = {
   project: "sgrades.kind.project",
 };
 
+/** The school's notation of an absence (`a1.0`, D06) and of an excuse (`-`): the same in every language, on every surface that marks one. */
+export const ABSENT_MARK = "a1.0";
+export const EXCUSED_MARK = "-";
+
 /**
  * The absence mark, `a1.0` (D06): 1.0 marked as an absence, which counts as
  * 1.0 in the mean. Its colour is its own (`info`, DESIGN.md › The gradebook):
@@ -27,7 +31,7 @@ export function AbsentSigil({ why }: { why: string }) {
   return (
     <Tip label={why}>
       <span className="inline-flex h-5.5 items-center rounded-md bg-info-soft px-1.5 font-mono text-xs font-semibold text-info">
-        a1.0
+        {ABSENT_MARK}
         <span className="sr-only"> ({why})</span>
       </span>
     </Tip>
@@ -44,7 +48,7 @@ export function ExcusedSigil({ why }: { why: string }) {
   return (
     <Tip label={why}>
       <span className="inline-flex h-5.5 min-w-6 items-center justify-center rounded-md bg-surface-3 px-1.5 font-mono text-xs font-semibold text-fg-muted">
-        <span aria-hidden>-</span>
+        <span aria-hidden>{EXCUSED_MARK}</span>
         <span className="sr-only">{why}</span>
       </span>
     </Tip>

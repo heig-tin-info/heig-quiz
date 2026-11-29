@@ -33,6 +33,7 @@ export const assist = {
   "assist.screen.classroomJournal": "Classroom journal",
   "assist.screen.classroomGroups": "Classroom groups",
   "assist.screen.classroomGrades": "Classroom grades",
+  "assist.screen.classroomInsights": "Class statistics",
   "assist.screen.poolCategories": "Pool categories",
   "assist.screen.question": "Question editor",
   "assist.screen.evaluation": "Evaluation configuration",

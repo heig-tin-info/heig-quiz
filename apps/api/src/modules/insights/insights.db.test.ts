@@ -278,6 +278,8 @@ describe("the population and the columns", () => {
     expect(e1).toMatchObject({ mode: "exam", n: 3, absent: 1, excused: 1, classMean: 3.2, min: 1, max: 5, passShare: 0.33, countsInMean: true });
     const e2 = insights.class.columns.find((c) => c.activityId === col["E2"])!;
     expect(e2).toMatchObject({ n: 4, classMean: 4.4, median: 4.25, passShare: 0.75 });
+    // The means of E1 and E2: s0 4.5 and s1 4.75 pass, s2 2.75 (its absence a 1.0) and s3 3.0 (E2 alone, E1 excused) do not.
+    expect(insights.class.passing).toBe(2);
     expect(insights.class.exercises).toEqual([
       { activityId: col["X1"], title: "X1", dueAt: null, handedIn: 2, retook: 1, practised: 2, retakes: 1, practiceAttempts: 2 },
     ]);
@@ -299,6 +301,8 @@ describe("the population and the columns", () => {
       expect(e2(insights).classMean).toBe(book.columns.find((c) => c.activityId === col["E2"])!.classMean);
       expect(e2(insights).classMean).not.toBe(e2(beforeMark).classMean);
       expect(insights.class.classMean).toBe(book.classMean);
+      // s3's mean is now E2's 6.0 alone (E1 excused): a third student passes.
+      expect(insights.class.passing).toBe(3);
       expect(rowOf(insights, 3).mean).not.toBe(rowOf(beforeMark, 3).mean);
     } finally {
       await server.app.inject({ method: "DELETE", url: mark, headers: teacher.headers });
@@ -393,7 +397,7 @@ describe("a classroom without the drill nor an exercise", () => {
     const res = await server.app.inject({ method: "GET", url: `/app/api/classrooms/${other.classroomId}/insights`, headers: teacher.headers });
     expect(res.statusCode, res.body).toBe(200);
     const insights = ClassroomInsights.parse(res.json());
-    expect(insights.class).toMatchObject({ students: 2, columns: [], exercises: [], drill: { active: false, activeLast30: 0, optedOut: 0 } });
+    expect(insights.class).toMatchObject({ students: 2, passing: 0, columns: [], exercises: [], drill: { active: false, activeLast30: 0, optedOut: 0 } });
     expect(new Set(insights.class.associations.map((a) => a.signal))).toEqual(new Set(["exercisesHandedIn", "retakes", "practiceAttempts"]));
     for (const student of insights.students) expect(student.signals).toMatchObject({ drillDays: null, drillReviews30: null, retakes: 0 });
   });

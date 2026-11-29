@@ -2169,7 +2169,8 @@ What replaces them:
   button. A template has no classroom and no published mean: nothing to
   archive, nothing to ask.
 - **Primary.** Export CSV, in the page header (`variant="primary"`), a plain
-  download link. The switch "Students see their mean" is a `SettingRow`
+  download link. **Explore statistics** (ADR-150), a secondary link at its
+  left, opens the class insights (below). The switch "Students see their mean" is a `SettingRow`
   above the matrix, never an accent; every other action is a menu or a
   dialog (a score has three fields, a weight one).
 - **The student's** is a list in a card per group, hairline rows, the same at every
@@ -2626,6 +2627,98 @@ written in its hint).
   box is at least 32 rem (`@container`, `@lg:`); below that the cells are
   colour and hatch only, and their title and screen-reader text keep the
   figure. The student's sheet uses it; the admin and roster grids do not.
+
+## Class insights (ADR-150)
+
+`/classrooms/:id/grades/insights` (`src/insights/`): a classroom's statistics
+for its staff, reached by the Grades tab's secondary **Explore statistics**
+(left of Export CSV, which stays the tab's one primary). A READING page, as
+the Drill tab: no primary in its header, which holds the title, the "?"
+and the **Hide names** switch. One scrolling page under `SectionHeading`s:
+the tiles, Evolution (its chart, then the exercises' table), Associations,
+then Students last: a roster of a hundred would push the associations out
+of reach. The five states: `PageSkeleton`, `PageError` with Retry, an
+`EmptyState` without a student seat (its one action opens the roster), and
+without a released column one sentence each in Evolution and Associations
+while the tiles, the exercises and the students stand.
+
+- **Tiles**: the `Stat` tile of the project page, 2 columns on a phone, 4
+  from `lg` (3 without the drill): the class mean (the components' means as
+  its hint), "x / n" passing on the mean, the exercises handed in over
+  students × exercises, the students who practised in 30 days (the opted
+  out in the hint); each share a 48 px `RingChart`, `success` over the
+  track.
+- **`SpreadChart`** (`charts/SpreadChart.tsx`): columns in date order, on
+  the grade scale with the dashed pass line (`charts/plot.tsx`, shared with
+  the scatter). Per column a 24 px box from the first to the third quartile
+  (2 px border of the column's colour over a 16 % tint of it), a 3 px
+  median across it, a 2 px whisker with caps from the lowest to the highest
+  grade, the mean a 10 px `fg-muted` dot ringed in `surface`, the means
+  joined by a 1.5 px `fg-muted` line. A column's colour is its component's
+  slot in the product's categorical order (`CATEGORICAL_HUES` of
+  `@quiz/ui`, the cloze groups' too: `--chart-1, 2, 7, 5, 4, 3`, never the
+  verdict's green and red); without components, every column is the
+  neutral ink. A column out of the mean is drawn at 35 % and its bubble
+  says so. Positioned in percent with one stretched SVG (non-scaling
+  strokes) for the lines, so it holds at every width; under 5 rem per
+  column it scrolls inside its card. Each column is a button (opens the
+  exam's results or the project page), its sentence the bubble on hover
+  and focus and its accessible name. The followed student is a 2 px `fg`
+  line with 12 px rings; an absence (`a1.0`) or an excuse (`-`) is a mono
+  chip at the column's foot and breaks the line: never drawn as the 1.0 it
+  counts as. The chart draws its legend itself from the words it is given,
+  with its own shapes (`ChartLegend` of `ui/bar.tsx`, the bar charts'
+  too): the components, the box, the whisker, the mean, the pass mark,
+  "Out of the mean" when one is, and the student. Both charts publish their
+  figures through `ChartTable`, the hidden table every chart shares.
+- **`Scatter`** (`charts/Scatter.tsx`): a count across, a grade up. Pairs
+  at the same count and the same quarter of a grade are ONE `info` dot
+  (a dot is wider than a tenth of a grade on a 288 px plot), its area
+  growing with them (9 px for one, 22 at most), the count in `on-fill`
+  10 px, each student's own grade in its bubble; never a random jitter, so
+  the picture is the same at every render. The
+  split between the two halves is a dashed `fg-muted` line half-way past
+  the server's threshold floored to a count (a count is an integer: the
+  sentences say "more than 2" and "2 or fewer", never "2.5"); each half's
+  mean a 2 px `fg` segment over its part, its grade in a `surface` chip
+  above its end at the split, where the dots (on whole counts) leave room.
+  The binning, the split and the segments are one pure function
+  (`insights/scatterModel.ts`). The followed student's dot is ringed in `fg`, drawn
+  on top. Every dot is focusable (`role="img"`), its bubble and name the
+  students and both values.
+- **The matrix of associations**: a real table, an effort per row (sticky
+  label) and a result per column (the mean, each component, each released
+  exam; the head cut to its short title, whole in its bubble). A cell is a
+  button holding the coefficient to two decimals with its sign always
+  written (a plus, or the typographic minus U+2212). A positive one is
+  tinted on the heat ramp by its strength (`heatCell(heatStep(|rho|, 1))`
+  of `ui/heatmap.tsx`); a negative one never shares that blue: it stands on
+  the neutral surfaces, `surface-2` under 0.4 and `surface-3` from it, in
+  `fg`. So the hue says the sign and the sign is written, never colour
+  alone. No coefficient (under 15 pairs, or no variance, its bubble saying
+  which): a dashed `line-strong` hairline around a faint `—`. The
+  selected cell is ringed in `fg`; it opens the scatter in a card beside
+  its sentences (two halves, the coefficient with its n, who was left out),
+  stacked under `lg`. One 13 px muted line closes the section: a link is no
+  cause, a class a small sample.
+- **Tables**: the exercises (title, due date, a 6 px `info` `SegmentedBar`
+  with "n of N", retakes, after the due date) and the students (at most
+  seven columns, sortable by `TableHead`, roster order until a head is
+  pressed; the drill's two only where it is active; an opted-out student's
+  drill cells a dash whose bubble says why) are row cards on a phone. No
+  rank, no percentile, no "top" anywhere.
+- **Following a student**: pressing a row follows them (`aria-current`,
+  `surface-2`), pressing it again lets go; the choice is in the address
+  (`?student=`). A strip pinned at `--sticky-top` names them with their
+  mean and a chip to let go.
+- **Hide names**: names are shown by default (product owner: a staff
+  working page, like the gradebook); the switch, remembered per browser,
+  puts the student's opaque handle wherever a name stands — the table, the
+  strip, the bubbles, the hidden tables, every attribute — and lists the
+  students by handle there (the table's default order and its name sort,
+  a dot's bubble), so the order of the codes never spells the roster. With names
+  shown, the handle sits beside the name as a 11 px mono chip on
+  `surface-3`, so a report written with handles can be read back.
 
 ## Correction projection (the graded evaluation on a beamer)
 

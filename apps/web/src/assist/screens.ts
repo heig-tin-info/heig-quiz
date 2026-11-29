@@ -28,6 +28,7 @@ export const ASSIST_SCREEN_LABELS: { readonly [V in Route["view"]]: keyof Dict |
   groupSet: null,
   classroomGroups: "assist.screen.classroomGroups",
   classroomGrades: "assist.screen.classroomGrades",
+  classroomInsights: "assist.screen.classroomInsights",
   classroom: "assist.screen.classroom",
   project: null,
   projectGrading: null,

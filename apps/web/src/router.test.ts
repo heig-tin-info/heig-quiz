@@ -57,6 +57,17 @@ describe("routeToPath / parsePath", () => {
     expect(ROUTES.classroomGrades.bottomSlot).toEqual({ student: "courses", teacher: "classrooms" });
   });
 
+  it("serves the class insights under the Grades tab's address, to the staff only (ADR-150)", () => {
+    expect(routeToPath({ view: "classroomInsights", id: "c-1" })).toBe("/classrooms/c-1/grades/insights");
+    expect(parsePath("/classrooms/c-1/grades/insights")).toEqual({ view: "classroomInsights", id: "c-1" });
+    expect(parsePath("/classrooms/c-1/grades/insights/")).toEqual({ view: "classroomInsights", id: "c-1" });
+    // The tab keeps its own address; any other tail under it is the classroom.
+    expect(parsePath("/classrooms/c-1/grades")).toEqual({ view: "classroomGrades", id: "c-1" });
+    expect(parsePath("/classrooms/c-1/grades/other")).toEqual({ view: "classroom", id: "c-1" });
+    expect(ROUTES.classroomInsights.studentSafe).toBe(false);
+    expect(ROUTES.classroomInsights.bottomSlot).toEqual({ teacher: "classrooms" });
+  });
+
   it("serves the classroom's Groups and a group set (M3-16a, ADR-070)", () => {
     // The way back to a project travels in the query, which `parsePath` never reads.
     expect(routeToPath({ view: "groupSet", classroomId: "c-1", id: "s-1", fromProject: "p-1" })).toBe(
@@ -202,6 +213,7 @@ describe("ROUTES", () => {
     classroomSettings: { view: "classroomSettings", id: "c-1" },
     classroomJournal: { view: "classroomJournal", id: "c-1", path: "10-semaine-1/10-pointeurs.md" },
     classroomGrades: { view: "classroomGrades", id: "c-1" },
+    classroomInsights: { view: "classroomInsights", id: "c-1" },
     project: { view: "project", id: "p-1" },
     projectGrading: { view: "projectGrading", id: "p-1" },
     projectRepo: { view: "projectRepo", id: "p-1", rowId: "r-1" },
@@ -323,6 +335,7 @@ describe("ROUTES", () => {
         "attempt",
         "classroom",
         "classroomGrades",
+        "classroomInsights",
         // The phone's "right now" page (#449): the desktop has the sidebar list.
         "classrooms",
         "classroomGroups",
@@ -395,6 +408,7 @@ describe("the classroom merge's routes", () => {
         "/classrooms/c-1/journal/20-semaine%202%20%C3%A9t%C3%A9/10-tableaux%20%231.md",
       ],
       [{ view: "classroomGrades", id: "c-1" }, "/classrooms/c-1/grades"],
+      [{ view: "classroomInsights", id: "c-1" }, "/classrooms/c-1/grades/insights"],
       [{ view: "project", id: "p-1" }, "/projects/p-1"],
       [{ view: "projectGrading", id: "p-1" }, "/projects/p-1/grading"],
       [{ view: "projectRepo", id: "p-1", rowId: "r-1" }, "/projects/p-1/repos/r-1"],

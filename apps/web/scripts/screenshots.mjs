@@ -829,6 +829,34 @@ const scenes = [
     },
   },
   { name: "classroom-grades-empty", role: "teacher", path: "/classrooms/r2/grades" },
+  // ADR-150: the class insights, a page of the Grades tab, in its states. The
+  // first-visit coach would sit over the first tile: dismissed in each.
+  { name: "classroom-insights", role: "teacher", path: "/classrooms/r1/grades/insights", act: calm },
+  { name: "classroom-insights-components", role: "teacher", path: "/classrooms/r1/grades/insights?components=1", act: calm },
+  {
+    name: "classroom-insights-student",
+    role: "teacher",
+    path: "/classrooms/r1/grades/insights?components=1",
+    act: async (p) => {
+      await calm(p);
+      // The students table is last on the page (the charts' hidden tables name her too).
+      await p.getByRole("row", { name: /Emma Ducret/ }).last().click();
+    },
+  },
+  {
+    name: "classroom-insights-cell",
+    role: "teacher",
+    path: "/classrooms/r1/grades/insights",
+    act: async (p) => {
+      await calm(p);
+      await p.getByRole("button", { name: /^(retakes and mean|nouv\. tentatives et moyenne)/i }).click();
+    },
+  },
+  { name: "classroom-insights-hidden", role: "teacher", path: "/classrooms/r1/grades/insights", ls: { "quiz-insights-names": "hidden" }, act: calm },
+  { name: "classroom-insights-partial", role: "teacher", path: "/classrooms/r3/grades/insights", act: calm },
+  { name: "classroom-insights-empty", role: "teacher", path: "/classrooms/r1/grades/insights?empty=1", act: calm },
+  { name: "classroom-insights-failed", role: "teacher", path: "/classrooms/r1/grades/insights?fail=1", act: calm },
+  { name: "classroom-insights-many", role: "teacher", path: "/classrooms/r1/grades/insights?many=1", act: calm },
   { name: "classroom-grades-student", role: "student", path: "/classrooms/r1/grades" },
   // ADR-131: the same tab on a course with components of the mean
   // (`?components=1`): each head names its component, a counted column in
@@ -2841,6 +2869,12 @@ async function gotIt(page) {
     await button.click({ timeout: 3000, force: true }).catch(() => {});
     await page.waitForTimeout(300);
   }
+}
+
+/** The first-visit tour and a single coach bubble, both dismissed when they show. */
+async function calm(page) {
+  await skipCoach(page);
+  await gotIt(page);
 }
 
 async function skipCoach(page) {

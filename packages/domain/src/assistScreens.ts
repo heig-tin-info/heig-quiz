@@ -83,6 +83,7 @@ export const ASSIST_SCREENS = {
   classroomJournal: { pattern: "/classrooms/:id/journal", ids: { id: "classroom" }, title: "Classroom journal", help: "journal" },
   classroomGroups: { pattern: "/classrooms/:id/groups", ids: { id: "classroom" }, title: "Classroom groups", help: "groups" },
   classroomGrades: { pattern: "/classrooms/:id/grades", ids: { id: "classroom" }, title: "Classroom grades", help: "classroom" },
+  classroomInsights: { pattern: "/classrooms/:id/grades/insights", ids: { id: "classroom" }, title: "Class statistics", help: "insights" },
   classroom: { pattern: "/classrooms/:id", ids: { id: "classroom" }, title: "Classroom", help: "classroom", params: { tab: tabs(CLASSROOM_QUERY_TABS) } },
   activities: { pattern: "/activities", title: "Activities" },
   pools: { pattern: "/pools", title: "Question pools", help: "pools" },
