@@ -171,7 +171,7 @@ export type AssistantInsightsQuery = z.infer<typeof AssistantInsightsQuery>;
 export const AssistantInsightsStudent = InsightsStudent.omit({ enrollmentId: true, nom: true, prenom: true });
 export type AssistantInsightsStudent = z.infer<typeof AssistantInsightsStudent>;
 
-/** The class part as an assistant reads it: `passing` is null when fewer than `SMALL_FIGURE_MIN` students hold a mean. */
+/** The class part as an assistant reads it: `passing` is null, as `classMean` then is, when fewer than `SMALL_FIGURE_MIN` students hold a mean. */
 export const AssistantInsightsClass = InsightsClass.extend({ passing: InsightsClass.shape.passing.nullable() });
 export type AssistantInsightsClass = z.infer<typeof AssistantInsightsClass>;
 

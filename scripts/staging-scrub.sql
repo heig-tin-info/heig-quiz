@@ -13,11 +13,12 @@ DECLARE present text;
 BEGIN
   -- Every credential production issued: nothing minted for production opens
   -- a door here. Sessions, launch tickets, personal and OAuth tokens, the
-  -- codes of a kiosk pairing in progress, and the one-time links that tie a
-  -- Teams account (audit L17).
+  -- codes of a kiosk pairing in progress, the one-time links that tie a
+  -- Teams account (audit L17), and the unlocks given to those connections
+  -- (ADR-151), which reference them.
   SELECT string_agg(quote_ident(t), ', ') INTO present
   FROM unnest(ARRAY['sessions', 'launch_tickets', 'api_tokens', 'oauth_requests', 'oauth_grants',
-                    'kiosk_pairings', 'teams_link_tokens']) AS t
+                    'kiosk_pairings', 'teams_link_tokens', 'insights_unlocks']) AS t
   WHERE to_regclass(t) IS NOT NULL;
   IF present IS NOT NULL THEN EXECUTE 'TRUNCATE ' || present; END IF;
 

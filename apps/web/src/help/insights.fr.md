@@ -73,7 +73,7 @@ classe, ce qu'il lirait et ce dont vous répondez. Seul le rôle Enseignant du
 cours débloque, pour 1 heure, 24 heures ou 7 jours ; l'assistant lit alors chaque
 ligne sous son code, jamais un nom. Les lignes quittent Quiz pour cet
 assistant, et Quiz ne peut pas vérifier où il les envoie : débloquez
-uniquement pour un modèle que vous faites tourner vous-même, sur votre propre
+uniquement pour une IA que vous faites tourner vous-même, sur votre propre
 machine. Les déblocages en cours sont listés à la fin de cette page, chacun
 avec **Révoquer** pour le rôle Enseignant du cours.
 

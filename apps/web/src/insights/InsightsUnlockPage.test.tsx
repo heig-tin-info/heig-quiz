@@ -55,9 +55,9 @@ describe("InsightsUnlockPage", () => {
     expect(screen.getByText("The name is the one the assistant gave itself.")).toBeVisible();
     expect(screen.getByText("Asks for PRG1-2026, course Programmation 1.")).toBeVisible();
     expect(
-      screen.getByText("Each student's grades and means, and how much they practised (exercises handed in, retakes, practice sessions), under a code: no name, no address."),
+      screen.getByText("Each student's grades and means, and how much they practised (exercises handed in, retakes, practice after the due date, practice sessions), under a code: no name, no address."),
     ).toBeVisible();
-    expect(screen.getByText("Unlock only for a model you run yourself, on your own machine.")).toBeVisible();
+    expect(screen.getByText("Unlock only for an AI you run yourself, on your own machine.")).toBeVisible();
     expect(screen.getByText("Quiz cannot check where that assistant sends them.")).toBeVisible();
     // 24 hours preselected; 7 days chosen.
     expect(screen.getByRole("radio", { name: "24 hours" })).toBeChecked();
