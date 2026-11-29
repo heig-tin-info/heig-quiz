@@ -28,6 +28,14 @@ the follow-up of [ADR-135](ADR-135-ajustement-de-la-note-d-un-projet.md) §9
 [ADR-113](ADR-113-portee-des-jetons-personnels.md) and the assistants guide
 when it lands (§14).
 
+Amended 2026-11-29 by [ADR-022](ADR-022-jetons-api-et-serveur-mcp.md)'s
+addendum of 2026-11-29 to §C (product owner), scope: §14's "What masking
+and the consent cannot hide". The grading screen's tool no longer names a
+repository: it labels it by its students' handles (ADR-150 §11), so a
+client holding both tools no longer reads a name beside a contestation's
+criterion; and the staff's grading reads now refuse a token below scope
+`api`.
+
 ## Context
 
 After a graded test of November 2026, students disputed the grading of
@@ -351,7 +359,11 @@ colleague reporting a pool question to its writers.
       joins no other tool's data. A project's does: the grading screen's
       tool names every repository with each criterion's points and
       rationale, so a client holding both can usually tell whose a
-      contestation is. A name spelled otherwise than the roster writes it,
+      contestation is. *Amended 2026-11-29 (ADR-022 §C, addendum
+      of 2026-11-29): that tool labels each repository by its students'
+      handles, never their names; a client holding both can still match a
+      contestation's criterion and points to one handle, which the teacher
+      alone maps to a person on the class insights page.* A name spelled otherwise than the roster writes it,
       or an identity told in other words, is not masked (ADR-063 §4). The
       revision gates the new routes only: a token of scope `api` reaches the
       staff's UNMASKED payloads — the grading queue with names, reasons and

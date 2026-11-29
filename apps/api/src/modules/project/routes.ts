@@ -24,7 +24,11 @@
  * (`projectsAuthoringClassroom`), so the MCP server creates a draft through
  * them (ADR-022, addendum of 2026-10-13); the grading screen, a
  * repository's criteria table and a teacher's points for one criterion too
- * (`gradingProject`, `gradingProjectRepo`, addendum of 2026-11-10).
+ * (`gradingProject`, `gradingProjectRepo`, addendum of 2026-11-10). The
+ * MCP tools read the grading under the students' handles, on two routes
+ * of their own (`…/grading/handles`, addendum of 2026-11-29): the staff's
+ * two grading reads, which name the students, take no token but one of
+ * scope `api`.
  *
  * The student's side: Accept (M3-03) and their own resend of an invitation
  * (M3-09a), on a project of a classroom where the caller holds a claimed
@@ -38,7 +42,9 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import {
+  AssistantGradingRepo,
   AssistantProjectContestations,
+  AssistantProjectGrading,
   ContestationConfirmBody,
   ContestationProposed,
   OpenContestationsQuery,
@@ -100,6 +106,7 @@ import {
   withRoleStep,
 } from "../guards.js";
 import { codespaceOn, requestCodespaceSync } from "../codespace/service.js";
+import * as insights from "../insights/service.js";
 import { notFound, studentRoute, teacherRoute } from "../http.js";
 import { ownHints } from "../realtime/bus.js";
 import { ProjectError } from "./errors.js";
@@ -158,6 +165,14 @@ export async function projectPlugin(app: FastifyInstance, opts: { config: AppCon
     now,
     owner: await isCourseOwner(app.db, courseId, callerOf(req)),
   });
+  // The staff's grading reads name the students beside their points: the
+  // portal, or a token of scope `api`; an MCP tool's token gets `403
+  // insufficient_scope` and reads them under the handles (ADR-022 §C,
+  // addendum of 2026-11-29).
+  const namedGrading = { ...session, config: { tokenScope: "api" } } as const;
+  const key = insights.handleKey(config.COOKIE_SECRET);
+  /** The classroom's handles by roster line (ADR-150 §11): the insights module's, never derived here. */
+  const handlesOf = (project: { classroomId: string }) => insights.classroomHandles(app.db, project.classroomId, key);
 
   // ------------------------------------------------------------ a classroom's projects
 
@@ -287,8 +302,24 @@ export async function projectPlugin(app: FastifyInstance, opts: { config: AppCon
    */
   app.get(
     "/app/api/projects/:id/grading",
-    session,
+    namedGrading,
     teacher({ params: IdParam, load: gradingProject.bind(null, app) }, async ({ scope }) => ProjectGradingView.parse(await service.gradingView(app.db, scope.project))),
+  );
+
+  /**
+   * ADR-022 §C, addendum of 2026-11-29: the grading screen as an MCP client
+   * reads it — each repository under its members' handles (ADR-150 §11),
+   * the insights page's own codes, parsed through an allowlist. Its
+   * repository's entry is `…/grading/handles/:rid`. The caller's portal
+   * session, or a personal or OAuth token of any scope; never the help
+   * assistant's (`gradingProject`).
+   */
+  app.get(
+    "/app/api/projects/:id/grading/handles",
+    session,
+    teacher({ params: IdParam, load: gradingProject.bind(null, app) }, async ({ scope }) =>
+      AssistantProjectGrading.parse(await service.assistantGradingView(app.db, scope.project, await handlesOf(scope.project))),
+    ),
   );
 
   app.post(
@@ -692,8 +723,17 @@ export async function projectPlugin(app: FastifyInstance, opts: { config: AppCon
    */
   app.get(
     "/app/api/projects/:id/repos/:rid/criteria",
-    session,
+    namedGrading,
     teacher(onGradedRepo, async ({ scope }) => ProjectGradingRepo.parse(await service.gradingRepo(app.db, scope.project, scope.repo))),
+  );
+
+  /** ADR-022 §C, addendum of 2026-11-29: one repository's entry under its members' handles, as `…/grading/handles` gives it. */
+  app.get(
+    "/app/api/projects/:id/grading/handles/:rid",
+    session,
+    teacher(onGradedRepo, async ({ scope }) =>
+      AssistantGradingRepo.parse(await service.assistantGradingRepo(app.db, scope.project, scope.repo, await handlesOf(scope.project))),
+    ),
   );
 
   /** ADR-119 §8: a criterion's CI log for its staff, read when its fold opens (a 404 for an unknown criterion). */

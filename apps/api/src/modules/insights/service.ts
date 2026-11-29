@@ -16,9 +16,13 @@
  *
  * A bounded number of queries whatever the roster: the gradebook's (per
  * column), one for the evaluations' due dates and starts, one for the
- * exercises' attempts, two for the drill.
+ * exercises' attempts, one for the handles, two for the drill.
+ *
+ * The handles (ADR-150 §11) are {@link classroomHandles}: the one source of
+ * a seat's code, which also names a repository over MCP (ADR-022 §C,
+ * addendum of 2026-11-29).
  */
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 
 import type { ClassroomInsights, GradebookColumn, InsightsStudent } from "@quiz/contracts";
 import {
@@ -46,6 +50,23 @@ import { attempts, enrollments, evaluations, officialAttempt, practiceAttempt, t
 import * as drill from "../drill/service.js";
 import { staffGradebook } from "../gradebook/service.js";
 import { seatHandles } from "./handle.js";
+
+export { handleKey } from "./handle.js";
+
+/**
+ * The handle of each student seat of a classroom, by enrollment id (ADR-150
+ * §11): the codes the class insights page shows, and the label of a
+ * repository over MCP (ADR-022 §C, addendum of 2026-11-29). The seats are
+ * the gradebook's rows less the staff's: the claimed student seats, a staff
+ * seat out (ADR-018); the collision walk runs over them all.
+ */
+export async function classroomHandles(db: Db, classroomId: string, key: Buffer): Promise<Map<string, string>> {
+  const seats = await db
+    .select({ id: enrollments.id })
+    .from(enrollments)
+    .where(and(eq(enrollments.classroomId, classroomId), isNotNull(enrollments.userId), eq(enrollments.staff, false)));
+  return seatHandles(key, seats.map((seat) => seat.id));
+}
 
 /** The finished official and practice attempts of the student seats on `exerciseIds` (ADR-150 §1). */
 async function effortAttempts(db: Db, exerciseIds: readonly string[]): Promise<EffortAttempt[]> {
@@ -101,7 +122,7 @@ export async function classroomInsights(db: Db, room: typeof classrooms.$inferSe
   const exercises = byDate(book.columns.filter((column) => column.mode === "exercise"));
   const exerciseIds = exercises.map((column) => column.activityId);
   const timed = [...exerciseIds, ...exams.map((exam) => exam.activityId)];
-  const [timing, effort] = await Promise.all([
+  const [timing, effort, handles] = await Promise.all([
     timed.length === 0
       ? []
       : db
@@ -109,6 +130,7 @@ export async function classroomInsights(db: Db, room: typeof classrooms.$inferSe
           .from(evaluations)
           .where(inArray(evaluations.id, timed)),
     effortAttempts(db, exerciseIds),
+    classroomHandles(db, room.id, key),
   ]);
   const timingOf = new Map(timing.map((row) => [row.id, row]));
   // An exam's start: when it first ran, else its gradebook date (its opening, or its creation for an exam that never ran).
@@ -123,7 +145,6 @@ export async function classroomInsights(db: Db, room: typeof classrooms.$inferSe
 
   const effortNow = exerciseSignals(effort, now.getTime());
   const effortBefore = new Map([...examStarts].map(([examId, start]) => [examId, exerciseSignals(effort, start.getTime())]));
-  const handles = seatHandles(key, rows.map((row) => row.enrollmentId));
   const shown = new Set(graded.map((column) => column.activityId));
   const students: InsightsStudent[] = rows.map((row) => {
     const seat = drillOf(row.enrollmentId);

@@ -88,6 +88,14 @@ uploaded asset.
 closed list, under a consent revision that asks existing grants again; see
 the addendum at the end of §C and ADR-139 §14.
 
+**Amended 2026-11-29 (product owner's decision of 2026-11-29), scope: §C's
+addendum of 2026-11-10 (what `get_project_grading` and `grade_criterion`
+return) and the Consequences' "no student data".** No student's name
+beside a grade leaves to an external model: over MCP a repository is named
+by its student's handle (ADR-150 §11), a group's by its members' handles,
+on two token-facing routes; the staff's grading reads serve the portal and
+a token of scope `api` only — see the addendum at the end of §C.
+
 ## Context
 
 A teacher wants to ask an assistant — Claude Desktop, Claude Code, ChatGPT,
@@ -416,6 +424,64 @@ screen.
 consent and `grade_criterion`'s refusal on a contested criterion are
 [ADR-139](ADR-139-contestation-d-une-correction.md) §14's.
 
+**Addendum of 2026-11-29 — project grading under the handle** (product
+owner's decision of 2026-11-29). `get_project_grading` returned each
+repository with a `label` that was its student's name, or its group's,
+beside each criterion's points and the grade: a student's name beside a
+grade, sent to any MCP client's model.
+
+- **A repository is named by a handle.** Its `label` is its student's
+  handle, the four-character code the class insights page shows (ADR-150
+  §11), or a group repository's members' handles (a departing member out)
+  joined in handle order; a member who holds no claimed student seat in
+  the classroom — off the roster, an unclaimed line, a staff seat — is the
+  fixed mask `[student]`, and so is a repository with no member. The
+  repositories come in label order, never the screen's order of names.
+  The teacher maps a handle to a person on the insights page; the tool's
+  description and the server's instructions tell the model never to ask
+  for nor guess a name.
+- **Two token-facing routes, an allowlist.** `GET
+  /projects/:id/grading/handles` and `GET
+  /projects/:id/grading/handles/:rid`, the motif of ADR-139 §14: the
+  projection is built in the service (`underHandles`, `project` module) and
+  parsed through `AssistantProjectGrading` / `AssistantGradingRepo` of
+  `@quiz/contracts`, picked field by field from the staff's entry, so a
+  field the staff's payload gains later is stripped. Kept: the
+  repository's id (what `grade_criterion` addresses), `group`, `frozen`,
+  the criteria table (description, range, points, state, source,
+  rationale, reason), the evidence's summary (status, shas, counts, exit
+  codes), the validation, the total, the grade, the CI pass's trace and
+  the adjustment without who made it; the tool adds the `url` of the
+  repository's page. Never a name, an e-mail address, a GitHub login, a
+  user or enrollment id, the group's name, the repository's GitHub name
+  nor its URL. Admission is the staff routes' (`gradingProject`,
+  `gradingProjectRepo`): the caller's portal session or a personal or
+  OAuth token of any scope, never the help assistant's.
+- **The handle is the insights module's.** The routes take the
+  classroom's handles from `classroomHandles` of `insights/service.ts`, the
+  same function the insights page computes its codes with: one key, one
+  population (the claimed student seats), one collision walk.
+- **The staff's reads serve the portal and a Full API token.** `GET
+  /projects/:id/grading` and `GET /projects/:id/repos/:rid/criteria` keep
+  their names for the web app; they now declare the scope `api` (ADR-113
+  §2), so a token of scope `quiz` or `quiz:read` is refused `403
+  insufficient_scope` there, even through a tool's in-process call: no MCP
+  tool can read them by mistake. A token of scope `api` is not an
+  assistant's: whoever holds it calls every route with the owner's rights
+  (ADR-113), names included.
+- **`grade_criterion` answers masked.** Its route still answers the
+  staff's entry, which the tool discards: it answers the handles' read of
+  that repository instead.
+- **What it does not hide.** A criterion's rationale and reason, and an
+  adjustment's comment, are read as written: a teacher's text that names a
+  student is not masked (an LLM's rationale is written from a masked
+  submission, ADR-106 §4; a CI's is its fraction). A handle is stable
+  while the roster is, so a model that keeps it across sessions can follow
+  one student's grades over the classroom's projects, still without a
+  name. The help assistant (ADR-080) reaches neither the grading tool nor
+  these routes: its final results reader names the students, as ADR-080
+  P2 decided.
+
 ## Consequences
 
 - Claude Code connects with
@@ -440,7 +506,10 @@ consent and `grade_criterion`'s refusal on a contested criterion are
   in-app assistant's results reader (`get_classroom_results`, students'
   names and final grades) is wired through the same in-process chain but is
   NOT in this catalogue, so an existing OAuth grant or personal token never
-  gains it; exposing it over MCP would be a decision of its own.*
+  gains it; exposing it over MCP would be a decision of its own.* *Amended
+  2026-11-29 (addendum of 2026-11-29 to §C): the project grading tools
+  return each repository's points and grade under its students' handles,
+  never their names; the open contestations come masked (ADR-139 §14).*
 
 ## Rejected alternatives
 

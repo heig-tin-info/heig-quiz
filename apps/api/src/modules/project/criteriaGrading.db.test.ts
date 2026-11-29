@@ -40,13 +40,17 @@ import {
   auditLog,
   courseStaff,
   enrollments,
+  githubAccounts,
   gradeDispatches,
   projectCiResults,
   projectCriteria,
   projectCriterionGrades,
   projectGradeRuns,
+  projectGroupMembers,
+  projectGroups,
   projectRepos,
   projects,
+  users,
 } from "../../db/schema.js";
 import { mintAssistToken } from "../../auth/tokens.js";
 import { ApiError, injectedApi } from "../mcp/service.js";
@@ -521,5 +525,114 @@ describe("grading through the MCP server (ADR-022, addendum of 2026-11-10)", () 
       expect((error as ApiError).status).toBe(404);
     }
     expect((await standing(repo)).map((r) => r.criterionId).sort()).toEqual([...MACHINE].sort());
+  });
+
+  describe("under the students' handles (ADR-022 §C, addendum of 2026-11-29)", () => {
+    /**
+     * Three seats with names of their own, each with a GitHub login: the
+     * first two share a group's repository, the third holds one alone, its
+     * GitHub name carrying its login; an outsider (no seat) holds a fourth.
+     */
+    async function namedWorld() {
+      const w = await world(3);
+      const db = server.app.db;
+      const seats = await db.select().from(enrollments).where(eq(enrollments.classroomId, w.classroomId));
+      const people = w.students.map((student, i) => ({
+        userId: student.id,
+        enrollmentId: seats.find((s) => s.userId === student.id)!.id,
+        given: `Zephyrine${i}x`,
+        family: `Quaglietti${i}x`,
+        email: `zq${i}-${w.projectId.slice(0, 6)}@ecole.test`,
+        account: `zq${i}acct-${w.projectId.slice(0, 6)}@ecole.test`,
+        login: `octo-quag${i}-${w.projectId.slice(0, 6)}`,
+      }));
+      for (const [i, p] of people.entries()) {
+        await db.update(users).set({ givenName: p.given, familyName: p.family, email: p.account }).where(eq(users.id, p.userId));
+        await db.update(enrollments).set({ prenom: p.given, nom: p.family, email: p.email }).where(eq(enrollments.id, p.enrollmentId));
+        await db.insert(githubAccounts).values({ userId: p.userId, githubUserId: nextRepo + 500_000 + i, login: p.login });
+      }
+      const groupId = randomUUID();
+      await db.insert(projectGroups).values({ id: groupId, projectId: w.projectId, name: "Les Quagliettis", slug: `g-${groupId.slice(0, 6)}`, position: 0 });
+      for (const p of people.slice(0, 2)) {
+        await db.insert(projectGroupMembers).values({ id: randomUUID(), projectId: w.projectId, groupId, enrollmentId: p.enrollmentId });
+      }
+      const group = await repoOf(w, people[0]!.userId, { groupId, fullName: `corg/lab-${people[0]!.login}-${people[1]!.login}` });
+      const alone = await repoOf(w, people[2]!.userId, { fullName: `corg/lab-${people[2]!.login}` });
+      const outsider = await server.signIn("student");
+      const away = await repoOf(w, outsider.id);
+      for (const repo of [group, alone, away]) await proposals(repo);
+      return { w, people, group, alone, away, outsider };
+    }
+
+    /** What the class insights page shows for each seat: its handle, by enrollment id. */
+    async function insightsHandles(classroomId: string): Promise<Map<string, string>> {
+      const res = await call("GET", `/app/api/classrooms/${classroomId}/insights`);
+      expect(res.statusCode, res.body).toBe(200);
+      return new Map((res.json() as { students: { enrollmentId: string; handle: string }[] }).students.map((s) => [s.enrollmentId, s.handle]));
+    }
+
+    it("names each repository by its students' handles, the insights page's, and no name, address, login nor GitHub name leaves", async () => {
+      const { w, people, group, alone, away, outsider } = await namedWorld();
+      const handles = await insightsHandles(w.classroomId);
+      const code = (i: number) => handles.get(people[i]!.enrollmentId)!;
+      const reader = await tokenFor("quiz:read");
+
+      const read = await tool(reader, "get_project_grading", { projectId: w.projectId });
+      expect(read.isError, JSON.stringify(read.data)).toBe(false);
+      const labels = Object.fromEntries(read.data.repos.map((r: { id: string; label: string }) => [r.id, r.label]));
+      expect(labels).toEqual({
+        [group]: [code(0), code(1)].sort().join(", "),
+        [alone]: code(2),
+        [away]: "[student]",
+      });
+      const order = read.data.repos.map((r: { label: string }) => r.label);
+      expect(order).toEqual([...order].sort((a: string, b: string) => a.localeCompare(b)));
+      expect(read.data.repos.find((r: { id: string }) => r.id === alone)).toMatchObject({
+        group: false,
+        url: expect.stringContaining(`/projects/${w.projectId}/repos/${alone}`),
+        table: expect.arrayContaining([expect.objectContaining({ criterionId: "rapport.style", points: 3 })]),
+      });
+      const one = await tool(reader, "get_project_grading", { projectId: w.projectId, repoId: group });
+      expect(one.data).toMatchObject({ id: group, group: true, label: labels[group] });
+
+      const lines = await server.app.db.select({ fullName: projectRepos.fullName }).from(projectRepos).where(eq(projectRepos.projectId, w.projectId));
+      const forbidden = [
+        ...people.flatMap((p) => [p.given, p.family, p.email, p.account, p.login, p.userId, p.enrollmentId]),
+        ...lines.flatMap((l) => (l.fullName ? [l.fullName, l.fullName.split("/")[1]!] : [])),
+        "Les Quagliettis",
+        outsider.id,
+        "github.com",
+      ];
+      for (const text of [JSON.stringify(read.data), JSON.stringify(one.data)]) {
+        for (const value of forbidden) expect(text, value).not.toContain(value);
+      }
+
+      // The staff's reads still name them, in the portal; an MCP token gets the scope's 403, an `api` token the names.
+      const staff = await grading(w);
+      expect(staff.repos.map((r) => r.label)).toEqual(expect.arrayContaining(["Les Quagliettis", `${people[2]!.family} ${people[2]!.given}`]));
+      const api = { authorization: `Bearer ${await tokenFor("api")}` };
+      expect((await call("GET", gradingUrl(w), api)).json().repos.map((r: { label: string }) => r.label)).toContain("Les Quagliettis");
+      const helper = injectedApi(server.app, `Bearer ${await tokenFor("quiz")}`, "http://web.test");
+      for (const path of [`/projects/${w.projectId}/grading`, `/projects/${w.projectId}/repos/${alone}/criteria`]) {
+        const error = await helper.get(path).then(() => null, (e: unknown) => e);
+        expect([(error as ApiError).status, ((error as ApiError).body as { error: string }).error], path).toEqual([403, "insufficient_scope"]);
+      }
+    });
+
+    it("proposes a criterion's points on a repository taken from the masked list, and answers it masked", async () => {
+      const { w, people, group } = await namedWorld();
+      const token = await tokenFor("quiz");
+      const listed = await tool(token, "get_project_grading", { projectId: w.projectId });
+      const target = listed.data.repos.find((r: { group: boolean }) => r.group).id;
+      expect(target).toBe(group);
+
+      const graded = await tool(token, "grade_criterion", { projectId: w.projectId, repoId: target, criterionId: "git.commits", points: 2 });
+      expect(graded.isError, JSON.stringify(graded.data)).toBe(false);
+      expect(graded.data).toMatchObject({ id: group, label: listed.data.repos.find((r: { id: string }) => r.id === group).label });
+      expect(graded.data.validation).toMatchObject({ missing: [] });
+      expect((await standing(group)).find((r) => r.criterionId === "git.commits")).toMatchObject({ points: 2, source: "manual" });
+      const text = JSON.stringify(graded.data);
+      for (const value of people.flatMap((p) => [p.given, p.family, p.email, p.login, p.enrollmentId])) expect(text, value).not.toContain(value);
+    });
   });
 });

@@ -20,6 +20,10 @@
  * the files its graded commit took from the distribution, and the failures
  * that left an earlier row standing.
  *
+ * An MCP client reads the screen and a repository's entry under the
+ * members' handles (`assistantGradingView`, `assistantGradingRepo`: ADR-022
+ * §C, addendum of 2026-11-29), never under their names.
+ *
  * Grading starts at a repository's definitive freeze (`409 not_frozen`).
  * STAFF ONLY (N-SEC-20): the routes load the project (and repository)
  * through `staffAccess`, every write also behind `requireCourseRole`
@@ -27,24 +31,35 @@
  * alone after it (ADR-139 §13, ADR-135 §9 as amended), read again under
  * the project's lock by the writer; nothing here is a student's view.
  */
-import { and, desc, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 
-import type {
-  CriteriaTableRow as TableRowContract,
-  CriterionCiLog,
-  CriterionGradeWrite,
-  ProjectGradingPass,
-  ProjectGradingRepo,
-  ProjectGradingView,
-  ProjectRepoCriteria,
-  ProjectValidated,
+import {
+  AssistantGradingRepo,
+  type AssistantProjectGrading,
+  type CriteriaTableRow as TableRowContract,
+  type CriterionCiLog,
+  type CriterionGradeWrite,
+  type ProjectGradingPass,
+  type ProjectGradingRepo,
+  type ProjectGradingView,
+  type ProjectRepoCriteria,
+  type ProjectValidated,
 } from "@quiz/contracts";
 import { awardedRange, criteriaTable, currentCriterionRows, type CriteriaTableRow, type ParsedCriteria } from "@quiz/domain";
 
 import { audit, type AuditActor } from "../../audit.js";
 import { iso } from "../../clock.js";
 import type { Db, Tx } from "../../db/client.js";
-import { gradeDispatches, projectCiResults, projectCriteria, projectEvidence, projectGroups, users } from "../../db/schema.js";
+import {
+  enrollments,
+  gradeDispatches,
+  projectCiResults,
+  projectCriteria,
+  projectEvidence,
+  projectGroupMembers,
+  projectGroups,
+  users,
+} from "../../db/schema.js";
 import { notFoundError } from "../http.js";
 import {
   criteriaStandings,
@@ -239,20 +254,100 @@ export async function gradingRepo(db: Db, project: ProjectRow, repo: RepoRow): P
   return entry!;
 }
 
-/** `GET /app/api/projects/:id/grading`: every repository the screen grades. */
-export async function gradingView(db: Db, project: ProjectRow): Promise<ProjectGradingView> {
+/** The screen's project, its snapshot's schema read (`409 not_criteria` off the mode). */
+async function screenProject(db: Db, project: ProjectRow): Promise<ProjectGradingView["project"]> {
   const { schemaVersion } = await snapshotOf(db, project);
   return {
-    project: {
-      id: project.id,
-      classroomId: project.classroomId,
-      name: project.name,
-      deadlineAt: iso(project.deadlineAt),
-      schemaVersion,
-      released: project.releasedAt !== null,
-    },
-    repos: await gradingRepos(db, project, await gradedRepos(db, project)),
+    id: project.id,
+    classroomId: project.classroomId,
+    name: project.name,
+    deadlineAt: iso(project.deadlineAt),
+    schemaVersion,
+    released: project.releasedAt !== null,
   };
+}
+
+/** `GET /app/api/projects/:id/grading`: every repository the screen grades. */
+export async function gradingView(db: Db, project: ProjectRow): Promise<ProjectGradingView> {
+  const head = await screenProject(db, project);
+  return { project: head, repos: await gradingRepos(db, project, await gradedRepos(db, project)) };
+}
+
+/** What a repository's label says for a member without a handle: no claimed student seat in the classroom. */
+const NO_HANDLE = "[student]";
+
+/**
+ * The roster lines of each of `repos`' members, by repository: its group's
+ * members (a departing one out), else the seat of the student who accepted
+ * it; none for a student off the classroom's roster.
+ */
+async function memberSeats(db: Db, project: ProjectRow, repos: readonly RepoRow[]): Promise<Map<string, string[]>> {
+  const groupIds = repos.flatMap((r) => (r.groupId === null ? [] : [r.groupId]));
+  const userIds = repos.filter((r) => r.groupId === null).map((r) => r.userId);
+  const [members, seats] = await Promise.all([
+    groupIds.length === 0
+      ? []
+      : db
+          .select({ groupId: projectGroupMembers.groupId, enrollmentId: projectGroupMembers.enrollmentId })
+          .from(projectGroupMembers)
+          .where(and(inArray(projectGroupMembers.groupId, groupIds), isNull(projectGroupMembers.departingAt))),
+    userIds.length === 0
+      ? []
+      : db
+          .select({ userId: enrollments.userId, enrollmentId: enrollments.id })
+          .from(enrollments)
+          .where(and(eq(enrollments.classroomId, project.classroomId), inArray(enrollments.userId, userIds))),
+  ]);
+  const seatOf = new Map(seats.map((s) => [s.userId, s.enrollmentId]));
+  return new Map(
+    repos.map((repo) => {
+      if (repo.groupId !== null) return [repo.id, members.filter((m) => m.groupId === repo.groupId).map((m) => m.enrollmentId)];
+      const seat = seatOf.get(repo.userId);
+      return [repo.id, seat === undefined ? [] : [seat]];
+    }),
+  );
+}
+
+/**
+ * The ONE projection of the grading screen towards an MCP client (ADR-022
+ * §C, addendum of 2026-11-29): each of `repos`' entries labelled by its
+ * members' handles (`handles`, by enrollment id: the insights module's
+ * `classroomHandles`) in handle order, {@link NO_HANDLE} for a member
+ * without one (and for a repository without a member), in label order —
+ * never the staff's order of names — and parsed through
+ * `AssistantGradingRepo`, an allowlist.
+ */
+async function underHandles(
+  db: Db,
+  project: ProjectRow,
+  repos: readonly RepoRow[],
+  handles: ReadonlyMap<string, string>,
+): Promise<AssistantGradingRepo[]> {
+  const [entries, members] = await Promise.all([gradingRepos(db, project, repos), memberSeats(db, project, repos)]);
+  return entries
+    .map((entry) => {
+      const codes = members.get(entry.id)!.map((seat) => handles.get(seat) ?? NO_HANDLE);
+      return AssistantGradingRepo.parse({ ...entry, label: codes.sort().join(", ") || NO_HANDLE });
+    })
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** `GET /app/api/projects/:id/grading/handles`: {@link gradingView} under the handles. */
+export async function assistantGradingView(db: Db, project: ProjectRow, handles: ReadonlyMap<string, string>): Promise<AssistantProjectGrading> {
+  const head = await screenProject(db, project);
+  return { project: head, repos: await underHandles(db, project, await gradedRepos(db, project), handles) };
+}
+
+/** `GET /app/api/projects/:id/grading/handles/:rid`: {@link gradingRepo} under the handles. */
+export async function assistantGradingRepo(
+  db: Db,
+  project: ProjectRow,
+  repo: RepoRow,
+  handles: ReadonlyMap<string, string>,
+): Promise<AssistantGradingRepo> {
+  await snapshotOf(db, project);
+  const [entry] = await underHandles(db, project, [repo], handles);
+  return entry!;
 }
 
 /**
