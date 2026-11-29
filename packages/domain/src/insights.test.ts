@@ -253,6 +253,7 @@ describe("over MCP (ADR-151)", () => {
     const row = (componentMean: number | null) => ({ handle: "AB34", cells: keyed, signalsBefore: keyed, componentMeans: { comp: componentMean }, mean: 4 });
     const aggregates = {
       students: 6,
+      classMean: 4.3,
       passing: 4,
       // Six sat `big`; `retake`, an individual retake named after its one student; `absent`, nobody sat it (n === absent).
       columns: [column("big", 6, 1), column("retake", 1, 0, "Individual retake Zuberbuehler"), column("absent", 6, 6)],
@@ -273,9 +274,11 @@ describe("over MCP (ADR-151)", () => {
       expect(r.mean).toBe(4);
     }
     expect(view.rows[5]!.componentMeans).toEqual({ comp: 4, few: 5 });
-    // Six students hold a mean: the passing count stands; four would not.
-    expect(view.class.passing).toBe(4);
-    expect(assistantView(aggregates, rows.slice(0, SMALL_FIGURE_MIN - 1)).class.passing).toBeNull();
+    // Six students hold a mean: the class mean and the passing count stand; four would not.
+    expect(view.class).toMatchObject({ classMean: 4.3, passing: 4 });
+    expect(assistantView(aggregates, rows.slice(0, SMALL_FIGURE_MIN - 1)).class).toMatchObject({ classMean: null, passing: null });
+    // A class of one: its class mean is its one student's mean, never sent.
+    expect(assistantView({ ...aggregates, classMean: 4 }, [rows[0]!]).class).toMatchObject({ classMean: null, passing: null });
     expect(aggregates.columns).toHaveLength(3);
   });
 

@@ -25,7 +25,6 @@
  * of the mean.
  */
 import {
-  InsightsConnectionRef,
   InsightsUnlockGrant,
   type ClassroomInsights,
   type InsightsStudent,
@@ -45,6 +44,7 @@ import {
   insightOutcomes,
   isPassing,
   NO_EXERCISE_SIGNALS,
+  unlockExpiry,
   type EffortAttempt,
   type InsightSignals,
 } from "@quiz/domain";
@@ -215,67 +215,68 @@ on("GET", "/app/api/classrooms/:id/insights", (m) => (flags.empty ? EMPTY : insi
 /** The mock's connections, as the unlock link names them: a connected assistant and a personal token of the teacher's. */
 export const MOCK_ASSISTANT = "o.0a000000-0000-4000-8000-000000000151";
 export const MOCK_TOKEN = "t.0a000000-0000-4000-8000-000000000152";
-const CONNECTIONS: Record<string, { kind: "oauth" | "token"; name: string; createdAt: string }> = {
+const CONNECTIONS: Record<string, InsightsUnlockRequestView["connection"]> = {
   [MOCK_ASSISTANT]: { kind: "oauth", name: "Claude Desktop", createdAt: iso(-12 * D) },
   [MOCK_TOKEN]: { kind: "token", name: "Ollama sur mon portable", createdAt: iso(-3 * D) },
 };
-const UNLOCK_MS: Record<InsightsUnlockDuration, number> = { "1h": H, "24h": D, "7d": 7 * D };
 
-/** By classroom: the standing unlocks, the latest first; `?unlocked=1` gives PRG1-2026 one. */
-const UNLOCKS = new Map<string, InsightsUnlock[]>();
-const unlocksOf = (roomId: string): InsightsUnlock[] => {
-  if (!UNLOCKS.has(roomId)) UNLOCKS.set(roomId, flags.unlocked && roomId === "r1" ? [unlockOf(MOCK_ASSISTANT, "24h", now - 2 * H)] : []);
+/** By classroom, the standing unlocks by connection ref (one per classroom and connection), the latest first; `?unlocked=1` gives PRG1-2026 one. */
+const UNLOCKS = new Map<string, Map<string, InsightsUnlock>>();
+const unlocksOf = (roomId: string): Map<string, InsightsUnlock> => {
+  if (!UNLOCKS.has(roomId)) {
+    UNLOCKS.set(roomId, new Map(flags.unlocked && roomId === "r1" ? [[MOCK_ASSISTANT, unlockOf(MOCK_ASSISTANT, "24h", new Date(now - 2 * H))]] : []));
+  }
   return UNLOCKS.get(roomId)!;
 };
-const unlockOf = (ref: string, duration: InsightsUnlockDuration, at: number): InsightsUnlock => ({
-  id: `0b000000-0000-4000-8000-${String(Math.floor(at / 1000) % 1e12).padStart(12, "0")}`,
+const unlockOf = (ref: string, duration: InsightsUnlockDuration, at: Date): InsightsUnlock => ({
+  id: `0b000000-0000-4000-8000-${String(at.getTime() % 1e12).padStart(12, "0")}`,
   connection: { kind: CONNECTIONS[ref]!.kind, name: CONNECTIONS[ref]!.name },
   level: "handle",
   grantedBy: { userId: ME_TEACHER.userId, givenName: ME_TEACHER.givenName, familyName: ME_TEACHER.familyName },
-  createdAt: new Date(at).toISOString(),
-  expiresAt: new Date(at + UNLOCK_MS[duration]).toISOString(),
+  createdAt: at.toISOString(),
+  expiresAt: unlockExpiry(duration, at).toISOString(),
 });
 
-/** A staff route of the classroom (the gradebook's 404 for a student or another classroom), and the connection a link names. */
-function askedConnection(roomId: string, ref: string | null) {
+/** A connection of the caller's the link names, or the 404 of an unknown one; the classroom is the gradebook's (its 404 for a student). */
+function askedConnection(roomId: string, ref: string) {
   staffGradebookOf(roomId);
-  if (ref === null || !InsightsConnectionRef.safeParse(ref).success) throw refuse(400, "validation", "Malformed connection");
   const connection = CONNECTIONS[ref];
   if (!connection) throw refuse(404, "not_found", "No such connection to unlock");
   return connection;
 }
 
+const ownerOnly = (courseId: string) => {
+  if (myRoleOn(courseId) !== "owner") throw refuse(403, "owner_required", "Only an owner of the course may do that");
+};
+
 on("GET", "/app/api/classrooms/:id/insights/unlocks", (m): InsightsUnlock[] => {
   staffGradebookOf(m.groups!.id!);
-  return unlocksOf(m.groups!.id!);
+  return [...unlocksOf(m.groups!.id!).values()].reverse();
 });
 
 on("GET", "/app/api/classrooms/:id/insights/unlock-request", (m, _body, url): InsightsUnlockRequestView => {
   const room = roomOr404(m.groups!.id!);
-  const connection = askedConnection(room.id, url.searchParams.get("connection"));
+  const connection = askedConnection(room.id, url.searchParams.get("connection") ?? "");
   const course = courseOr404(room.courseId);
   return { classroom: { id: room.id, name: room.name }, course: { id: course.id, name: course.name }, connection };
 });
 
 on("POST", "/app/api/classrooms/:id/insights/unlocks", (m, raw) => {
   const room = roomOr404(m.groups!.id!);
-  const body = InsightsUnlockGrant.safeParse(raw);
-  if (!body.success) throw refuse(400, "validation", body.error.message);
-  askedConnection(room.id, body.data.connection);
-  if (myRoleOn(room.courseId) !== "owner") throw refuse(403, "owner_required", "Only an owner of the course may unlock");
+  const { connection, duration } = InsightsUnlockGrant.parse(raw);
+  askedConnection(room.id, connection);
+  ownerOnly(room.courseId);
+  // A grant again replaces the pair's one row, and comes first.
   const list = unlocksOf(room.id);
-  const unlock = unlockOf(body.data.connection, body.data.duration, Date.now());
-  // One row per classroom and connection: a grant again replaces it.
-  const kept = list.filter((u) => u.connection.name !== unlock.connection.name);
-  UNLOCKS.set(room.id, [unlock, ...kept]);
-  return unlock;
+  list.delete(connection);
+  list.set(connection, unlockOf(connection, duration, new Date()));
+  return list.get(connection);
 });
 
 on("DELETE", "/app/api/classrooms/:id/insights/unlocks/:unlockId", (m) => {
   const room = roomOr404(m.groups!.id!);
-  if (myRoleOn(room.courseId) !== "owner") throw refuse(403, "owner_required", "Only an owner of the course may revoke");
+  ownerOnly(room.courseId);
   const list = unlocksOf(room.id);
-  if (!list.some((u) => u.id === m.groups!.unlockId)) throw refuse(404, "not_found", "Not found");
-  UNLOCKS.set(room.id, list.filter((u) => u.id !== m.groups!.unlockId));
+  for (const [ref, unlock] of list) if (unlock.id === m.groups!.unlockId) list.delete(ref);
   return undefined;
 });

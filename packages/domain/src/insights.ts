@@ -363,25 +363,31 @@ export const SMALL_FIGURE_MIN = 5;
  *   signals before;
  * - a side of an association's groups with fewer students has no mean;
  * - a component held by fewer students (a mean of theirs) has no class mean,
- *   and the count of passing students is null when fewer hold a mean.
+ *   and the class mean and the count of passing students are null when fewer
+ *   hold a mean: a class of one would give that student's mean away.
  * The students' own means and component means are left as they are: they
  * still weigh every column. The page's own figures are left whole.
  */
 export function assistantView<
-  Col extends { activityId: string; n: number; absent: number },
-  Assoc extends { outcome: InsightOutcome; groups: GroupComparison | null },
-  Comp extends { id: string; classMean: number | null },
-  Cls extends { passing: number; columns: Col[]; associations: Assoc[]; components: Comp[] },
+  Cls extends {
+    passing: number;
+    classMean: number | null;
+    columns: { activityId: string; n: number; absent: number }[];
+    associations: { outcome: InsightOutcome; groups: GroupComparison | null }[];
+    components: { id: string; classMean: number | null }[];
+  },
   Row extends { mean: number | null; cells: Record<string, unknown>; signalsBefore: Record<string, unknown>; componentMeans: Record<string, number | null> },
 >(aggregates: Cls, rows: readonly Row[]): { class: Omit<Cls, "passing"> & { passing: number | null }; rows: Row[] } {
   const hidden = new Set(aggregates.columns.filter((c) => c.n - c.absent < SMALL_FIGURE_MIN).map((c) => c.activityId));
   const shown = (record: Record<string, unknown>) => Object.fromEntries(Object.entries(record).filter(([id]) => !hidden.has(id)));
   const side = (s: GroupSide): GroupSide => (s.n < SMALL_FIGURE_MIN ? { ...s, mean: null } : s);
   const holders = (componentId: string) => rows.filter((row) => (row.componentMeans[componentId] ?? null) !== null).length;
+  const few = rows.filter((row) => row.mean !== null).length < SMALL_FIGURE_MIN;
   return {
     class: {
       ...aggregates,
-      passing: rows.filter((row) => row.mean !== null).length < SMALL_FIGURE_MIN ? null : aggregates.passing,
+      classMean: few ? null : aggregates.classMean,
+      passing: few ? null : aggregates.passing,
       columns: aggregates.columns.filter((c) => !hidden.has(c.activityId)),
       associations: aggregates.associations
         .filter((a) => a.outcome.kind !== "exam" || !hidden.has(a.outcome.activityId))

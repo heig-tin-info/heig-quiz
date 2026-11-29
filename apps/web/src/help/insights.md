@@ -62,10 +62,10 @@ A connected AI assistant reads this page's figures for the whole class,
 without any name. When it asks for each student's row, it gives you a link
 to **Unlock the students' rows**: the page names the assistant (the name it
 gave itself, or your token's), the classroom, what it would read, and what
-you answer for. Only a teacher of the course unlocks, for 1 hour, 24 hours
+you answer for. Only the course's Teacher role unlocks, for 1 hour, 24 hours
 or 7 days; the assistant then reads each row under its code, never a name.
 The rows leave Quiz for that assistant, and Quiz cannot check where it sends
-them: unlock only for a model you run yourself or whose processing your
-school has approved. The unlocks in force are listed at the end of this
-page, each with **Revoke** for a teacher of the course.
+them: unlock only for a model you run yourself, on your own machine. The
+unlocks in force are listed at the end of this page, each with **Revoke**
+for the course's Teacher role.
 

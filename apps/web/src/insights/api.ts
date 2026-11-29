@@ -13,6 +13,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   InsightsUnlockGrant,
+  InsightsUnlockRequestQuery,
   type ClassroomInsights,
   type InsightsUnlock,
   type InsightsUnlockDuration,
@@ -36,12 +37,19 @@ export function useInsightsUnlocks(classroomId: string) {
   });
 }
 
-/** What the link names; not retried: a 404 is an answer (another account's connection, or a disconnected one). */
-export function useUnlockRequest(classroomId: string, connection: string) {
+/**
+ * What the link names, when it is well formed (`enabled`); not retried: a 404
+ * is an answer (another account's connection, a disconnected one, a course
+ * off the caller's staff). The query is the route's own schema's.
+ */
+export function useUnlockRequest(classroomId: string, connection: string, enabled: boolean) {
   return useQuery<InsightsUnlockRequestView>({
     queryKey: insightsUnlockRequestKey(classroomId, connection),
-    queryFn: () => api(`/app/api/classrooms/${classroomId}/insights/unlock-request?connection=${encodeURIComponent(connection)}`),
-    enabled: connection !== "",
+    queryFn: () => {
+      const query = new URLSearchParams(InsightsUnlockRequestQuery.parse({ connection }));
+      return api(`/app/api/classrooms/${classroomId}/insights/unlock-request?${query}`);
+    },
+    enabled,
     retry: false,
   });
 }

@@ -86,6 +86,8 @@ Deleted data stays in the platform's backups for about four more months. That pe
 - **The administrator of the platform**: the list of accounts with their picture and last activity, and the hours of use as counts. To reach a course, the administrator turns on special rights that last one hour and are recorded. To help you with a problem, an administrator may open a session in your name: it lasts at most an hour, cannot answer or submit anything for you, and is recorded under the administrator's name. Once it is closed, a notification tells you, with when it was opened and when it was closed.
 - **The people who run the servers** can technically reach all the data, through the machines themselves.
 
+An AI assistant that your teacher chooses and connects to Quiz, apart from the platform's own AI services below, may read your class's figures without any name and, once the course's Teacher role has authorized it, for at most 7 days at a time, your grades and how much you practised (exercises handed in, retakes, practice sessions) under a code, never your name; that assistant may be operated outside Switzerland.
+
 ## Artificial intelligence (Anthropic)
 
 Quiz sends some content to an AI model of Anthropic, a company of the United States, through one gateway that records every call (never its content). No model is called while an evaluation runs, except in a brainstorm.
@@ -97,8 +99,6 @@ Quiz sends some content to an AI model of Anthropic, a company of the United Sta
 - **Your teacher's help assistant**: when your teacher asks it about their classroom, your name and your final results may be sent, not masked. Such a name may remain up to 30 days in your teacher's saved conversation, even if you leave the class.
 
 Masking replaces the names Quiz knows. A name written differently, or someone else's name in your answer or your code, is sent as written.
-
-An AI assistant that your teacher chooses and connects to Quiz may read your class's figures without any name and, once a teacher of the course has authorized it, for at most 7 days at a time, your grades and your work under a code, never your name; that assistant may be operated outside Switzerland.
 
 ## Other services
 

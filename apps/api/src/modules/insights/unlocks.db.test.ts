@@ -263,13 +263,16 @@ describe("the aggregates, for any assistant token", () => {
     for (const hidden of [RETAKE_TITLE, retakeId]) expect(locked.text).not.toContain(hidden);
   });
 
-  it("gives no passing count for a class of fewer than five means, which the page gives", async () => {
+  it("gives no class mean nor passing count for a class of fewer than five means, which the page gives", async () => {
     const small = await seedLive(db(), { teacherId: owner.id, students: 2, questions: 1 });
     await db().update(evaluations).set({ state: "released", releasedAt: server.clock.now() }).where(eq(evaluations.id, small.evaluationId));
     const page = ClassroomInsights.parse((await server.app.inject({ method: "GET", url: `/app/api/classrooms/${small.classroomId}/insights`, headers: owner.headers })).json());
     expect(page.class.passing).toBe(0);
+    expect(page.class.classMean).not.toBeNull();
     const { insights } = await insightsOf((await mint(owner)).token, { classroomId: small.classroomId });
+    // Two means: the class mean would be two students' grades, one each of them in a class of one.
     expect(insights.class?.passing).toBeNull();
+    expect(insights.class?.classMean).toBeNull();
   });
 
   it("answers a teacher off the staff the 404 of a missing classroom", async () => {

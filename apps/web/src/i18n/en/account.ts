@@ -218,7 +218,7 @@ export const account = {
   "oauth.consent.can.draft": "Prepare evaluations and GitHub projects as drafts, and launch a poll when you ask for one",
   "oauth.consent.can.items": "Add, change or remove the questions of a draft evaluation or a template",
   "oauth.consent.can.criteria": "Read a project's grading by criteria and propose points",
-  "oauth.consent.can.insights": "Read your classrooms' statistics without names, and each student's row under a code once a teacher of the course unlocks the classroom for this assistant",
+  "oauth.consent.can.insights": "Read your classrooms' statistics without names, and each student's row under a code once the course's Teacher role unlocks the classroom for this assistant",
   "oauth.consent.can.contestations": "Read contested questions and criteria with the students' answers and reasons, names and addresses masked. A student may still be recognisable.",
   "oauth.consent.can.propose": "Prepare answers to contestations for the course's Teacher role to confirm",
   "oauth.consent.cannot": "It will not be able to",

@@ -43,7 +43,7 @@ describe("OAuthConsent", () => {
     // ADR-151: the class figures without names, the rows under a code only once unlocked; no grade beside a name.
     expect(
       screen.getByText(
-        "Read your classrooms' statistics without names, and each student's row under a code once a teacher of the course unlocks the classroom for this assistant",
+        "Read your classrooms' statistics without names, and each student's row under a code once the course's Teacher role unlocks the classroom for this assistant",
       ),
     ).toBeVisible();
     expect(screen.getByText("Read students' answers outside contestations, or a grade beside a student's name")).toBeVisible();

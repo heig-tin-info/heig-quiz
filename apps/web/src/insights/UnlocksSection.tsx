@@ -1,13 +1,14 @@
-import { Bot, KeyRound, LockOpen } from "lucide-react";
+import { LockOpen } from "lucide-react";
 
 import type { InsightsUnlock } from "@quiz/contracts";
+import { displayName } from "@quiz/domain";
 
 import { useClassroomOwner } from "../course/parts";
-import { fullName } from "../gradebook/cells";
 import { useT } from "../i18n";
 import { useErrorToast, useToast } from "../notify";
-import { Badge, Button, Card, isoDateTime, QueryError, SectionHeading } from "../ui";
+import { Button, Card, isoDateTime, QueryError, SectionHeading } from "../ui";
 import { useInsightsUnlocks, useRevokeUnlock } from "./api";
+import { CONNECTION_KIND, ConnectionName } from "./connection";
 
 /**
  * The standing unlocks of the classroom's rows (ADR-151 §8), last on the
@@ -43,18 +44,14 @@ function UnlockRow({ classroomId, unlock, owner }: { classroomId: string; unlock
   const toast = useToast();
   const toastError = useErrorToast();
   const revoke = useRevokeUnlock(classroomId);
-  const oauth = unlock.connection.kind === "oauth";
-  const Icon = oauth ? Bot : KeyRound;
+  const Icon = CONNECTION_KIND[unlock.connection.kind].icon;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
       <Icon aria-hidden className="size-4 shrink-0 text-fg-faint" />
       <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-2">
-          <span className="truncate text-sm font-semibold">{unlock.connection.name}</span>
-          <Badge tone="zinc">{t(oauth ? "insights.unlock.kind.oauth" : "insights.unlock.kind.token")}</Badge>
-        </p>
+        <ConnectionName connection={unlock.connection} className="truncate text-sm font-semibold" />
         <p className="text-[13px] text-fg-muted">
-          {t("insights.unlocks.by", { name: fullName({ prenom: unlock.grantedBy.givenName, nom: unlock.grantedBy.familyName }), date: isoDateTime(unlock.expiresAt) })}
+          {t("insights.unlocks.by", { name: displayName({ ...unlock.grantedBy, email: null }), date: isoDateTime(unlock.expiresAt) })}
         </p>
       </div>
       {owner ? (

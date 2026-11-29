@@ -86,6 +86,8 @@ Les données supprimées restent environ quatre mois de plus dans les sauvegarde
 - **L'administrateur de la plateforme** : la liste des comptes avec leur photo et leur dernière activité, et les heures d'utilisation sous forme de nombres. Pour accéder à un cours, l'administrateur active des droits spéciaux qui durent une heure et sont enregistrés. Pour vous aider à résoudre un problème, un administrateur peut ouvrir une session à votre nom : elle dure au plus une heure, ne peut rien répondre ni rendre à votre place, et elle est enregistrée au nom de l'administrateur. Une fois qu'elle est fermée, une notification vous le dit, avec l'heure de son ouverture et celle de sa fermeture.
 - **Les personnes qui exploitent les serveurs** peuvent techniquement atteindre toutes les données, par les machines elles-mêmes.
 
+Un assistant IA que votre enseignant choisit et connecte à Quiz, distinct des services d'IA de la plateforme décrits plus bas, peut lire les chiffres de votre classe sans aucun nom et, avec l'autorisation du rôle Enseignant du cours, pour 7 jours au plus à chaque fois, vos notes et votre entraînement (exercices rendus, nouvelles tentatives, séances d'entraînement) sous un code, jamais votre nom ; cet assistant peut être exploité hors de Suisse.
+
 ## Intelligence artificielle (Anthropic)
 
 Quiz envoie certains contenus à un modèle d'IA d'Anthropic, une entreprise des États-Unis, par une passerelle unique qui enregistre chaque appel (jamais son contenu). Aucun modèle n'est appelé pendant une évaluation, sauf dans un brainstorm.
@@ -97,8 +99,6 @@ Quiz envoie certains contenus à un modèle d'IA d'Anthropic, une entreprise des
 - **L'assistant d'aide de votre enseignant** : quand votre enseignant l'interroge sur sa classe, votre nom et vos résultats finaux peuvent être envoyés, sans masquage. Un tel nom peut rester jusqu'à 30 jours dans la conversation enregistrée de votre enseignant, même si vous quittez la classe.
 
 Le masquage remplace les noms que Quiz connaît. Un nom écrit autrement, ou le nom de quelqu'un d'autre dans votre réponse ou votre code, part tel qu'il est écrit.
-
-Un assistant IA que votre enseignant choisit et connecte à Quiz peut lire les chiffres de votre classe sans aucun nom et, avec l'autorisation d'un enseignant du cours, pour 7 jours au plus à chaque fois, vos notes et votre travail sous un code, jamais votre nom ; cet assistant peut être exploité hors de Suisse.
 
 ## Autres services
 

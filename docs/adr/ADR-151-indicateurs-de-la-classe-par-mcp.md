@@ -94,7 +94,8 @@ to send more an explicit act of the teacher.
     side of an association's groups with fewer than five students has no
     mean, and a component held by fewer than five students (a mean of
     theirs) has no class mean, and the count of passing students is null
-    when fewer than five hold a mean. The students' own means and component
+    when fewer than five hold a mean, and so is the class mean (a class of
+    one would give its one student's mean away). The students' own means and component
     means are left as they are: they still weigh the hidden column. The class
     mean and the passing count are read over the staff's gradebook means,
     whether or not the mean is published to the students. The page keeps
@@ -140,9 +141,10 @@ to send more an explicit act of the teacher.
   change with the web change, as for `create_project` (#788).
 - One table, `insights_unlocks` (migration `0166_insights_unlocks`),
   additive; ADR-150 §9's "nothing stored" holds for the figures.
-- The web change owes the unlock page, the list and revocation on the
-  insights page, the consent screen's and the token form's lines, and the
-  privacy page's sentence (N-DATA-07).
+- The web side (the same pull request's second part) carries the unlock
+  page the link opens, the list and revocation at the end of the
+  classroom's Statistics page, the consent screen's and the token form's
+  lines, and the privacy page's sentence (N-DATA-07).
 
 **Known limits.**
 
@@ -159,12 +161,18 @@ to send more an explicit act of the teacher.
   new grant and drops the unlock.
 - The connection's name on the unlock page is the client's own claim.
 - Accepted: the minimum and maximum of a column of five grades or more are
-  single students' grades, without a name; and the class mean of a class
-  under five students reads very few of them. The class mean and the
-  passing count are the staff's gradebook means, published to the students
-  or not: an assistant reads a mean the students have not seen.
+  single students' grades, without a name. The class mean and the passing
+  count are the staff's gradebook means, published to the students or not:
+  an assistant reads a mean the students have not seen; both are null while
+  fewer than five students hold a mean.
+- An exercise's take-up counts (handed in, retakes, practice after the due
+  date) are not filtered by size: an exercise a teacher titled after one
+  student would show that student's effort counts.
 - The reminder on the unlock page states the teacher's responsibility; its
-  wording is owed to the school's data protection officer.
+  wording is owed to the school's data protection officer. The product
+  owner's statement of 2026-11-29 also named a processing whose data stay
+  under control; the reminder names the local model alone until the
+  officer's wording says how that second case is recognised.
 
 ## Alternatives considered
 
