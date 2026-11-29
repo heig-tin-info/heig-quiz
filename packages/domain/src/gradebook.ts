@@ -77,6 +77,10 @@ export function countsByDefault(kind: GradebookColumnKind): boolean {
 /** The column kind of an evaluation's mode: an exam, or an exercise (a poll never has a column). */
 export const evaluationColumnKind = (mode: EvaluationModeName): Exclude<GradebookColumnKind, "project"> => (mode === "exam" ? "exam" : "exercise");
 
+/** What a staff cell holds: a grade, an absence (a1.0), an excuse, or nothing — the kinds of {@link CellOutcome}. */
+export const GRADEBOOK_CELL_KINDS = ["grade", "absent", "excused", "empty"] as const satisfies readonly CellOutcome["kind"][];
+export type GradebookCellKind = (typeof GRADEBOOK_CELL_KINDS)[number];
+
 /** What a cell holds, before any mark. */
 export type CellOutcome = { kind: "grade"; grade: number } | { kind: "absent" } | { kind: "excused" } | { kind: "empty" };
 

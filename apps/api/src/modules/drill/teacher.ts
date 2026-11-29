@@ -2,8 +2,9 @@
  * The teacher's view of a classroom's drill (ADR-041 §8, §10 items 8 and 10,
  * #317 slice 4): each student's activity, the weekly progression, the
  * hours of the week they practise at (amendment of 2026-10-14), the mastery
- * per concept, the confidence per question (ADR-085 §8), and who revised
- * which concept in a round of targeted revision (ADR-115). Reads
+ * per concept, the confidence per question (ADR-085 §8), who revised
+ * which concept in a round of targeted revision (ADR-115), and each seat's
+ * drill before given ends, for the class insights (ADR-150 §6). Reads
  * only; the routes load the classroom through `staffAccess` first
  * (invariant 6).
  *
@@ -185,6 +186,67 @@ export async function classroomActivity(db: Db, classroomId: string, now: Date):
       optedOutAt: isoOrNull(seat.optedOutAt),
     };
   });
+}
+
+/** A student seat's drill up to one end: its reviews and drill days, over the whole history and over the 30 days before the end. */
+export interface DrillWindow {
+  reviews: number;
+  days: number;
+  reviews30: number;
+  days30: number;
+}
+
+/** A student seat's drill as the class insights read it: whether it opted out, to the read, and before each exam's start. */
+export interface DrillSeatWindows {
+  optedOut: boolean;
+  now: DrillWindow;
+  /** By exam id. */
+  before: Map<string, DrillWindow>;
+}
+
+/**
+ * Each student seat of the classroom with its {@link DrillSeatWindows}: the
+ * class insights' drill signals (ADR-150 §6), up to `now` and before each
+ * of `examStarts` (by exam id). The cuts of every read of this view hold (the
+ * classroom's cards, its current student seats, nothing after an opt-out).
+ * Two queries, whatever the class size.
+ */
+export async function classroomActivityBefore(
+  db: Db,
+  classroomId: string,
+  now: Date,
+  examStarts: ReadonlyMap<string, Date>,
+): Promise<Map<string, DrillSeatWindows>> {
+  const v = visibleReviews(db, classroomId);
+  const days = (where: SQL) => sql`count(distinct ${localDay(v)}) filter (where ${where})`;
+  // One query: four counts per end — reviews, days, then the same over the 30 days before it —, `now` first.
+  const ends = [now, ...examStarts.values()];
+  const counts = ends.flatMap((end) => {
+    const before = sql`${v.reviewedAt} < ${end.toISOString()}::timestamptz`;
+    const recent = sql`${before} and ${since(v, last30(end))}`;
+    return [count(before), days(before), count(recent), days(recent)];
+  });
+  const [seats, stats] = await Promise.all([
+    db.select({ id: enrollments.id, optedOutAt: enrollments.drillOptedOutAt }).from(enrollments).where(studentSeat(classroomId)),
+    db
+      .select({ enrollmentId: v.enrollmentId, counts: sql<number[]>`array[${sql.join(counts, sql`, `)}]::int[]` })
+      .from(v)
+      .groupBy(v.enrollmentId),
+  ]);
+  const byId = new Map(stats.map((s) => [s.enrollmentId, s.counts]));
+  return new Map(
+    seats.map((seat) => {
+      const c = byId.get(seat.id) ?? [];
+      const window = (i: number): DrillWindow => ({
+        reviews: c[4 * i] ?? 0,
+        days: c[4 * i + 1] ?? 0,
+        reviews30: c[4 * i + 2] ?? 0,
+        days30: c[4 * i + 3] ?? 0,
+      });
+      const before = new Map([...examStarts.keys()].map((examId, i) => [examId, window(i + 1)]));
+      return [seat.id, { optedOut: seat.optedOutAt !== null, now: window(0), before }];
+    }),
+  );
 }
 
 /** Whether `enrollmentId` is a student seat of the classroom: the 404 of the reads of one student. */

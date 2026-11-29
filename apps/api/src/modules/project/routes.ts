@@ -17,7 +17,7 @@
  *
  * Access is loaded, never checked afterwards (invariant 6): a classroom or
  * a project is reached through its course's `staffAccess`, by the caller's
- * own portal session only (`projectsClassroom`, `accessibleProject`); a
+ * own portal session only (`portalClassroom`, `accessibleProject`); a
  * student, a teacher off the staff, an impersonation, a `seb` or `kiosk`
  * session get the 404 of a missing entity. A classroom's projects, its
  * sources and the creation also take a personal or OAuth token
@@ -92,7 +92,7 @@ import {
   gradingProjectRepo,
   isCourseOwner,
   projectsAuthoringClassroom,
-  projectsClassroom,
+  portalClassroom,
   seatOf,
   studentProject,
   studentProjectView,
@@ -204,7 +204,7 @@ export async function projectPlugin(app: FastifyInstance, opts: { config: AppCon
     "/app/api/classrooms/:id/projects/sources/:repo",
     session,
     teacher(
-      { params: ProjectSourceParams, query: ProjectSourceQuery, load: projectsClassroom.bind(null, app) },
+      { params: ProjectSourceParams, query: ProjectSourceQuery, load: portalClassroom.bind(null, app) },
       async ({ req, reply, params, query, scope }) =>
         (await service.sourceDetail(app.db, config, scope.room.id, params.repo, callerOf(req), query)) ?? notFound(reply),
     ),

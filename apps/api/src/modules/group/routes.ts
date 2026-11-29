@@ -9,7 +9,7 @@
  * App no repository exists, and no move waits for the `group.sync` job
  * (M3-15b-2), which a member's place sends once it is applied. Open to
  * every member of a course's staff, by
- * their own portal session (`projectsClassroom`, `accessibleGroupSet`): a
+ * their own portal session (`portalClassroom`, `accessibleGroupSet`): a
  * student, a teacher off the staff, an impersonation, a `seb` or `kiosk`
  * session, a token get the 404 of a missing set (invariant 6).
  *
@@ -45,7 +45,7 @@ import { FALLBACK_LOCALE } from "@quiz/domain";
 
 import { actorOf } from "../../audit.js";
 import type { AppConfig } from "../../config.js";
-import { accessibleGroupSet, callerOf, projectsClassroom, readableClassroom, selfFormingSeat, studentGroupSet, userOf } from "../guards.js";
+import { accessibleGroupSet, callerOf, portalClassroom, readableClassroom, selfFormingSeat, studentGroupSet, userOf } from "../guards.js";
 import { studentRoute, teacherRoute } from "../http.js";
 import { requestGroupSync } from "../project/service.js";
 import { ownHints } from "../realtime/bus.js";
@@ -70,7 +70,7 @@ export async function groupPlugin(app: FastifyInstance, opts: { config: AppConfi
   app.get(
     "/app/api/classrooms/:id/group-sets",
     session,
-    teacher({ params: IdParam, load: projectsClassroom.bind(null, app) }, async ({ now, scope }) =>
+    teacher({ params: IdParam, load: portalClassroom.bind(null, app) }, async ({ now, scope }) =>
       service.classroomGroupSets(app.db, scope.room.id, now),
     ),
   );
@@ -79,7 +79,7 @@ export async function groupPlugin(app: FastifyInstance, opts: { config: AppConfi
     "/app/api/classrooms/:id/group-sets",
     session,
     teacher(
-      { params: IdParam, load: projectsClassroom.bind(null, app), body: GroupSetCreate, optionalBody: true },
+      { params: IdParam, load: portalClassroom.bind(null, app), body: GroupSetCreate, optionalBody: true },
       async ({ req, reply, now, body, scope }) => {
         const id = await service.createGroupSet(app.db, scope, body, ctx(req, now));
         return reply.code(201).send(await service.groupSetDetail(app.db, id, now));

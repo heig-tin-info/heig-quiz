@@ -27,6 +27,8 @@ Corrected 2026-11-23 (ADR-142), scope: §1 only — "like 'Allow drill' (ADR-041
 
 Amended 2026-11-03 by [ADR-125](ADR-125-copies-papier-pdf-typst.md) §12, scope: §4 only — `officialAttempt` also leaves out an attempt a paper copy replaced (`superseded_by is null`); `isLatestAttempt` and `attemptOf` are unchanged, the paper attempt being the student's latest.
 
+Amended 2026-11-29 by [ADR-150](ADR-150-indicateurs-de-la-classe.md) §1 (product owner), scope: §4's "the class statistics" only, for the class insights page alone — a student's practice attempts after the due date are counted there as one of three effort signals, apart from the official attempts, never as a grade, a kept attempt or a figure of the evaluation; every other reader keeps `officialAttempt`.
+
 ## Context
 
 An exercise is practice by nature, yet its due date closed it for good: once
