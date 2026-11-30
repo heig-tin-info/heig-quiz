@@ -1,6 +1,15 @@
-import type { JournalErrorCode, JournalSyncError, JournalWarning, JournalWarningCode } from "@quiz/contracts";
+import { EyeOff } from "lucide-react";
+
+import type {
+  JournalErrorCode,
+  JournalNavNode,
+  JournalSyncError,
+  JournalWarning,
+  JournalWarningCode,
+} from "@quiz/contracts";
 
 import type { Dict, TFunction } from "../i18n";
+import type { MenuItem } from "../ui";
 
 /*
  * The journal's codes, worded (fix J5, invariant 1): the server says WHAT
@@ -71,3 +80,13 @@ export const JOURNAL_ERRORS: Record<JournalErrorCode, keyof Dict> = {
   empty_upload: "journal.error.empty_upload",
   read_only: "journal.error.read_only",
 };
+
+/** What an entry of the navigation is called: a node's title, or "Untitled"; the home (no node) by its word. */
+export function nodeTitle(node: JournalNavNode | null, t: TFunction): string {
+  return node === null ? t("journal.home") : (node.title ?? t("journal.untitled"));
+}
+
+/** The eye of a page hidden from students; `hiddenPaths` is empty in the student payload. */
+export function hiddenMark(pagePath: string | null, hiddenPaths: ReadonlySet<string>, t: TFunction): MenuItem["mark"] {
+  return pagePath !== null && hiddenPaths.has(pagePath) ? { icon: EyeOff, label: t("journal.hiddenPage") } : undefined;
+}

@@ -277,7 +277,11 @@ reading page has no primary action, so it has no accent but its links.
   table of contents are bare. Under the sheet, on the canvas, **Previous**
   and **Next** (`JournalPager.tsx`): two plain links to the pages around
   it in the same reading order (`journal/order.ts`), a 12 px `fg-muted`
-  word over the 14 px title, cut and never wrapped, `surface-2` on hover,
+  line over the 14 px title, both cut and never wrapped: the direction,
+  then, for a page inside a folder, that folder's name after a middle dot
+  ("Next · Semaine 8 — Listes chaînées" over "Exercices": every week has
+  its "Exercices"); a top-level page and the home keep the bare direction.
+  `surface-2` on hover,
   no accent and no button; side by side from `sm`, Next in the right
   column even alone, stacked below. Not in the editor, nor on the
   not-found page; no position counter, no shortcut. The reader is a tab of the classroom page

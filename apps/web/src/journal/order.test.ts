@@ -23,28 +23,31 @@ const nav = [
   node("30-annexes", null, [node("30-annexes/10-tools.md", "30-annexes/10-tools.md")]),
 ];
 
-const order = (outline: ReturnType<typeof journalOutline>) => outline.map((p) => [p.pagePath, p.depth]);
+const order = (outline: ReturnType<typeof journalOutline>) =>
+  outline.map((p) => [p.pagePath, p.depth, p.parent?.path ?? null]);
 
 describe("journalOutline", () => {
   it("puts the home first, then walks depth first, a folder's landing page before its pages", () => {
     expect(order(journalOutline(nav, "README.md"))).toEqual([
-      ["README.md", 0],
-      ["20-b/README.md", 0],
-      ["20-b/10-x.md", 1],
-      ["20-b/05-y.md", 1],
-      ["10-a.md", 0],
-      [null, 0],
-      ["30-annexes/10-tools.md", 1],
+      ["README.md", 0, null],
+      ["20-b/README.md", 0, null],
+      ["20-b/10-x.md", 1, "20-b"],
+      ["20-b/05-y.md", 1, "20-b"],
+      ["10-a.md", 0, null],
+      [null, 0, null],
+      // A folder without a landing page is still the parent of its pages.
+      ["30-annexes/10-tools.md", 1, "30-annexes"],
     ]);
     // The home is no node of the navigation: the reader words it.
     expect(journalOutline(nav, "README.md")[0]!.node).toBeNull();
   });
 
-  it("has no home without one, and starts at the depth asked for", () => {
-    expect(order(journalOutline(nav.slice(0, 1), null, 2))).toEqual([
-      ["20-b/README.md", 2],
-      ["20-b/10-x.md", 3],
-      ["20-b/05-y.md", 3],
+  it("names the immediate parent at any depth, and has no home without one", () => {
+    const deep = [node("a", "a/README.md", [node("a/b", null, [node("a/b/c.md", "a/b/c.md")])])];
+    expect(order(journalOutline(deep, null))).toEqual([
+      ["a/README.md", 0, null],
+      [null, 1, "a"],
+      ["a/b/c.md", 2, "a/b"],
     ]);
     expect(journalOutline([], null)).toEqual([]);
   });

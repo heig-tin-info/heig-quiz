@@ -14,22 +14,27 @@ export interface JournalPlace {
   node: JournalNavNode | null;
   /** The page it opens; null for a folder without a landing page, a heading that is no stop. */
   pagePath: string | null;
-  /** How deep in the tree, from the `depth` the walk started at. */
+  /** How deep in the tree: 0 for the home and the top level. */
   depth: number;
+  /** The folder that holds it; null for the home and the top level. */
+  parent: JournalNavNode | null;
 }
+
+/** A place that is a page: a stop of Previous and Next. */
+export type PagePlace = JournalPlace & { pagePath: string };
 
 /**
  * The home first when there is one, then every node depth first, a folder's
  * landing page before what the folder holds.
  */
-export function journalOutline(nodes: readonly JournalNavNode[], homePath: string | null, depth = 0): JournalPlace[] {
-  const walk = (node: JournalNavNode, at: number): JournalPlace[] => [
-    { node, pagePath: node.pagePath, depth: at },
-    ...node.children.flatMap((child) => walk(child, at + 1)),
+export function journalOutline(nodes: readonly JournalNavNode[], homePath: string | null): JournalPlace[] {
+  const walk = (node: JournalNavNode, depth: number, parent: JournalNavNode | null): JournalPlace[] => [
+    { node, pagePath: node.pagePath, depth, parent },
+    ...node.children.flatMap((child) => walk(child, depth + 1, node)),
   ];
   return [
-    ...(homePath !== null ? [{ node: null, pagePath: homePath, depth }] : []),
-    ...nodes.flatMap((node) => walk(node, depth)),
+    ...(homePath !== null ? [{ node: null, pagePath: homePath, depth: 0, parent: null }] : []),
+    ...nodes.flatMap((node) => walk(node, 0, null)),
   ];
 }
 
@@ -41,8 +46,8 @@ export function journalOutline(nodes: readonly JournalNavNode[], homePath: strin
 export function pageNeighbours(
   outline: readonly JournalPlace[],
   current: string,
-): { previous: JournalPlace | null; next: JournalPlace | null } {
-  const pages = outline.filter((place) => place.pagePath !== null);
+): { previous: PagePlace | null; next: PagePlace | null } {
+  const pages = outline.filter((place): place is PagePlace => place.pagePath !== null);
   const at = pages.findIndex((place) => place.pagePath === current);
   if (at < 0) return { previous: null, next: null };
   return { previous: pages[at - 1] ?? null, next: pages[at + 1] ?? null };

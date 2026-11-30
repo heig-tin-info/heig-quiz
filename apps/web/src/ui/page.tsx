@@ -554,24 +554,20 @@ export function Stat({
 /** Width of the fade drawn over a scrollable edge of a strip. */
 const TAB_FADE = "36px";
 
+/** Which edges of a horizontal scroller still hide content. */
+export type ScrollEdges = { left: boolean; right: boolean };
+
 /**
  * Which edges of a horizontal scroller still hide content. One pixel of
  * tolerance absorbs the fractional scroll positions a zoomed or
  * high-density viewport produces. Pure: this is the part worth testing.
  */
-export function scrollEdges(
-  scrollLeft: number,
-  scrollWidth: number,
-  clientWidth: number,
-): { left: boolean; right: boolean } {
+export function scrollEdges(scrollLeft: number, scrollWidth: number, clientWidth: number): ScrollEdges {
   return {
     left: scrollLeft > 1,
     right: scrollLeft + clientWidth < scrollWidth - 1,
   };
 }
-
-/** Which edges of a horizontal scroller still hide content. */
-export type ScrollEdges = { left: boolean; right: boolean };
 
 /**
  * Fades whichever edge of a horizontal scroller still hides content, so a

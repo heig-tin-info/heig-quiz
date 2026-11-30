@@ -425,7 +425,9 @@ export function JournalReader({
       onHome={loaded.homePath && loaded.homePath !== target ? () => open(loaded.homePath!) : null}
       footer={
         <JournalPager
-          {...pageNeighbours(journalOutline(loaded.nav, loaded.homePath), target)}
+          // The page on display, not the one asked for: while the next page
+          // loads, the one being left stays up, and its foot with it.
+          {...pageNeighbours(journalOutline(loaded.nav, loaded.homePath), page.data?.path ?? target)}
           hiddenPaths={hiddenPaths}
           hrefOf={hrefOf}
           onOpen={(p) => open(p)}

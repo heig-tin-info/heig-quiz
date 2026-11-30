@@ -1,23 +1,24 @@
-import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, EyeOff, List } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, List } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
 import type { JournalNavNode } from "@quiz/contracts";
 import { prefersReducedMotion } from "@quiz/ui";
 
-import { useT, type TFunction } from "../i18n";
+import { useT } from "../i18n";
 import {
   centreInStrip,
   cx,
   fadeMask,
   IconButton,
-  isPlainClick,
   ItemMark,
   Menu,
   revealInStrip,
   useScrollEdges,
   type MenuItem,
 } from "../ui";
+import { routedLink } from "./links";
 import { journalOutline, type JournalPlace } from "./order";
+import { hiddenMark, nodeTitle } from "./words";
 
 /**
  * The navigation of a journal (F-JRN-06), as a strip of page links above the
@@ -85,13 +86,8 @@ export function JournalStrip({
     { icon = null, folder = false }: { icon?: ReactNode; folder?: boolean } = {},
   ) => (
     <a
-      href={hrefOf(pagePath)}
+      {...routedLink(hrefOf(pagePath), () => onOpen(pagePath))}
       title={label}
-      onClick={(event) => {
-        if (!isPlainClick(event)) return;
-        event.preventDefault();
-        onOpen(pagePath);
-      }}
       aria-current={pagePath === current ? "page" : undefined}
       className={cx(entry(selected), folder && "pr-1")}
     >
@@ -118,7 +114,7 @@ export function JournalStrip({
     );
   /** A folder's menu: its landing page first, else straight its pages (the entry already names it). */
   const menuOf = (node: JournalNavNode) =>
-    itemsOf(node.pagePath !== null ? journalOutline([node], null) : journalOutline(node.children, null));
+    itemsOf(journalOutline(node.pagePath !== null ? [node] : node.children, null));
 
   /** A chevron's page of scroll: most of the strip's width, so the entry cut at the edge stays in sight. */
   const scrollStrip = (direction: -1 | 1) => {
@@ -205,16 +201,6 @@ export function JournalStrip({
       </div>
     </nav>
   );
-}
-
-/** What an entry is called: a node's title, or "Untitled"; the home (no node) by its word. */
-export function nodeTitle(node: JournalNavNode | null, t: TFunction): string {
-  return node === null ? t("journal.home") : (node.title ?? t("journal.untitled"));
-}
-
-/** The eye of a page hidden from students; `hiddenPaths` is empty in the student payload. */
-export function hiddenMark(pagePath: string | null, hiddenPaths: ReadonlySet<string>, t: TFunction): MenuItem["mark"] {
-  return pagePath !== null && hiddenPaths.has(pagePath) ? { icon: EyeOff, label: t("journal.hiddenPage") } : undefined;
 }
 
 /**

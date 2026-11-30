@@ -411,16 +411,12 @@ export function Menu({
               className={cx(
                 // A list longer than the room left scrolls inside the panel
                 // (every group of a set to move a student into, M3-16a).
-                "menu-panel fixed min-w-44 overflow-y-auto rounded-menu border border-line bg-surface p-1 shadow-popover focus:outline-none",
+                "menu-panel fixed min-w-44 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-menu border border-line bg-surface p-1 shadow-popover focus:outline-none",
                 Z.popover,
-                // A set width, never shrink-to-fit: the panel is `position:
-                // fixed` with only `left` set, so shrink-to-fit gives it
-                // whatever is left of the viewport — about nothing for a
-                // trigger on the right edge, which squeezed a description into
-                // one word per line, and a page's title into three lines (the
-                // journal's All pages). With descriptions, a fixed width;
-                // otherwise the labels' own, within the viewport.
-                items.some((it) => it.description) ? "w-80 max-w-[calc(100vw-2rem)]" : "w-max max-w-[calc(100vw-2rem)]",
+                // Never shrink-to-fit: `fixed` with only `left` set, it would get
+                // what is left of the viewport, about nothing at the right edge.
+                // A fixed width with descriptions, the labels' own otherwise.
+                items.some((it) => it.description) ? "w-80" : "w-max",
               )}
               style={{ ...panelStyle(pos, align), maxHeight: pos.maxHeight }}
               onClick={(e) => e.stopPropagation()}

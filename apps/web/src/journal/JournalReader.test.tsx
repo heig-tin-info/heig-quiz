@@ -290,7 +290,7 @@ describe("JournalReader — All pages", () => {
     return () => spies.forEach((spy) => spy.mockRestore());
   }
 
-  it("is offered only when the strip overflows, and lists the journal in reading order", async () => {
+  it("is offered only when the strip overflows, and opens on the page being read", async () => {
     mockFetch({
       [`GET ${BASE}`]: ok(staffJournal()),
       [`GET ${BASE}/pages/${POINTERS}`]: ok(staffPage(POINTERS)),
@@ -305,13 +305,9 @@ describe("JournalReader — All pages", () => {
       renderWithProviders(<Reader path={POINTERS} />);
       await userEvent.click(await screen.findByRole("button", { name: "All pages" }));
       const menu = screen.getByRole("menu", { name: "All pages" });
-      // The home, then depth first; a folder without a landing page is a heading, not an item.
-      expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-        "Home",
-        "Semaine 1",
-        "Les pointeurs",
-        "Brouillon",
-      ]);
+      // The order is `journalOutline`'s (order.test.ts): here, its first item and its heading.
+      expect(within(menu).getAllByRole("menuitem")[0]).toHaveTextContent("Home");
+      expect(within(menu).queryByRole("menuitem", { name: "Semaine 2 été" })).toBeNull();
       expect(within(menu).getByText("Semaine 2 été")).toBeInTheDocument();
       expect(within(menu).getByRole("menuitem", { name: "Les pointeurs" })).toHaveAttribute("aria-current", "page");
       const draft = within(menu).getByRole("menuitem", { name: /Brouillon/ });
@@ -335,15 +331,40 @@ describe("JournalReader — Previous and Next", () => {
     const pager = await screen.findByRole("navigation", { name: "Previous and next page" });
     const previous = within(pager).getByRole("link", { name: /^Previous\s?Home$/ });
     expect(previous).toHaveAttribute("href", "/classrooms/r1/journal/README.md");
-    const next = within(pager).getByRole("link", { name: /^Next\s?Les pointeurs$/ });
+    // A page inside a folder: the folder named after the direction.
+    const next = within(pager).getByRole("link", { name: /^Next · Semaine 1\s?Les pointeurs$/ });
     expect(next).toHaveAttribute("href", "/classrooms/r1/journal/10-semaine-1/10-pointeurs.md");
     // No accent: the strip's chip is the reader's one.
     expect(next.className).not.toMatch(/accent/);
     await userEvent.click(next);
     expect(navigateSpy).toHaveBeenLastCalledWith({ view: "classroomJournal", id: "r1", path: POINTERS }, undefined);
-    // From the pointers, Next skips the folder without a landing page; its page is hidden: the eye.
-    const after = await within(pager).findByRole("link", { name: /^Next\s?Brouillon/ });
+    // From the pointers, Next skips the folder without a landing page, which still names
+    // itself over its page; that page is hidden: the eye.
+    const after = await within(pager).findByRole("link", { name: /^Next · Semaine 2 été\s?Brouillon/ });
     expect(within(after).getByRole("img", { name: "Hidden" })).toBeInTheDocument();
+  });
+
+  it("keeps the foot of the page on display while the next one loads", async () => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    mockFetch({
+      [`GET ${BASE}`]: ok(staffJournal()),
+      [`GET ${BASE}/pages/${SEMAINE_1}`]: ok(staffPage(SEMAINE_1)),
+      [`GET ${BASE}/pages/${POINTERS}`]: ok(staffPage(POINTERS)),
+    });
+    // The pointers' page answers only once released.
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith(POINTERS)) await held;
+      return answer(input, init);
+    });
+    renderWithProviders(<Reader path={SEMAINE_1} />);
+    const pager = await screen.findByRole("navigation", { name: "Previous and next page" });
+    await userEvent.click(within(pager).getByRole("link", { name: /^Next/ }));
+    // The pointers are asked for; Semaine 1 is still on display, and so is its foot.
+    expect(within(pager).getByRole("link", { name: /^Previous\s?Home$/ })).toBeInTheDocument();
+    release();
+    expect(await within(pager).findByRole("link", { name: /^Previous\s?Semaine 1$/ })).toBeInTheDocument();
   });
 
   it("has no Previous on the first page and no Next on the last", async () => {
@@ -359,7 +380,7 @@ describe("JournalReader — Previous and Next", () => {
 
     renderWithProviders(<Reader path={DRAFT} />);
     pager = await screen.findByRole("navigation", { name: "Previous and next page" });
-    expect(within(pager).getAllByRole("link").map((l) => l.textContent)).toEqual(["PreviousLes pointeurs"]);
+    expect(within(pager).getAllByRole("link").map((l) => l.textContent)).toEqual(["Previous · Semaine 1Les pointeurs"]);
   });
 
   it("names no page the student payload does not hold, and has no pager on a page not found", async () => {
