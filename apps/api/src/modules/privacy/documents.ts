@@ -13,7 +13,7 @@ import { admits } from "@quiz/domain";
 import type { SessionAuth } from "../../auth/session.js";
 import type { Db } from "../../db/client.js";
 import { audienceSets, byId, pastSeriesPrintable, type EvaluationRecord } from "../evaluation/service.js";
-import { findReadableClassroom, type Caller } from "../guards.js";
+import { findReadableClassroom, type Caller, type ReadableClassroom } from "../guards.js";
 
 /**
  * Downloads of the student's documents per person and hour, both together,
@@ -22,11 +22,16 @@ import { findReadableClassroom, type Caller } from "../guards.js";
  */
 export const STUDENT_DOCUMENTS_PER_HOUR = 20;
 
-/** Whether the caller's seat (none for a staff member in the student view) is in the evaluation's audience (ADR-152). */
-async function seatAdmitted(db: Db, evaluation: EvaluationRecord, seat: { id: string; staff: boolean } | null): Promise<boolean> {
-  if (!evaluation.partialAudience) return true;
+/**
+ * Whether the caller is in the evaluation's audience (ADR-152): a caller who
+ * reached the room through the course's staff access is, in the student
+ * view, with or without a seat — the staff branch of `audienceAdmits`; a
+ * student (or an impersonation of one) by their seat.
+ */
+async function seatAdmitted(db: Db, evaluation: EvaluationRecord, room: Pick<ReadableClassroom, "seat" | "staff">): Promise<boolean> {
+  if (!evaluation.partialAudience || room.staff) return true;
   const audience = (await audienceSets(db, [evaluation])).get(evaluation.id) ?? new Set<string>();
-  return seat !== null && admits(audience, { enrollmentId: seat.id, staff: seat.staff });
+  return room.seat !== null && admits(audience, { enrollmentId: room.seat.id, staff: room.seat.staff });
 }
 
 /**
@@ -48,7 +53,7 @@ export async function findPastSeries(
   // The student payload asked for: a staff member reads as in the student view.
   const room = await findReadableClassroom(db, caller, auth, evaluation.classroomId, { studentView: true });
   // ADR-152: the seat predicate's audience — a seat outside it reads no series of it, as no other page.
-  if (room !== null && !(await seatAdmitted(db, evaluation, room.seat))) return null;
+  if (room !== null && !(await seatAdmitted(db, evaluation, room))) return null;
   if (room === null || !pastSeriesPrintable(evaluation, room.room.archivedAt)) return null;
   return evaluation;
 }

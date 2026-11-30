@@ -44,11 +44,12 @@ import { registerForTests } from "@quiz/registry/server";
 
 import type { Db } from "../../db/client.js";
 import { subscribe, type BusMessage } from "../../events.js";
-import { auditLog, classrooms, enrollments, evaluationItems, evaluations, gradebookColumns } from "../../db/schema.js";
+import { auditLog, classrooms, enrollments, evaluationAudience, evaluationItems, evaluations, gradebookColumns } from "../../db/schema.js";
 import { fakeShort } from "../../test/fakeType.js";
 import { sessionOf, testServer, type TestServer } from "../../test/http.js";
 import { reload, seedLive, type Seeded } from "../../test/live.js";
 import * as grading from "../grading/service.js";
+import { findPastSeries } from "../privacy/documents.js";
 import * as live from "../live/service.js";
 import * as results from "../results/service.js";
 import { applyState, joinedItems } from "./service.js";
@@ -433,5 +434,25 @@ describe("the copies (ADR-152, F-EVAL-18)", () => {
     expect(await service.audienceOf(db(), row)).toEqual([]);
     expect(await live.participantOf(db(), row, s[2]!.id)).toBeNull();
     expect(await live.participantOf(db(), row, seated.id)).not.toBeNull();
+  });
+});
+
+describe("the blank print of a past series (ADR-152, privacy/documents.ts)", () => {
+  // No exam prints as a past series (ADR-142 §5) and only an exam takes an
+  // audience in this version, so the service cannot make this row: it is
+  // written by hand, the generic stored shape an exercise's audience would
+  // take (open question 78). It pins the gate itself, which the route
+  // cannot discriminate today.
+  it("prints a series to its audience and the staff, to nobody else", async () => {
+    const series = await service.createEvaluation(db(), { classroomId: seed.classroomId, title: "Partial series", mode: "exercise", createdBy: teacher.id });
+    await db().update(evaluations).set({ state: "closed", closedAt: server.clock.now(), partialAudience: true }).where(eq(evaluations.id, series.id));
+    await db().insert(evaluationAudience).values({ evaluationId: series.id, enrollmentId: lines[1]! });
+    const asPortal = (who: Signed, role: string) =>
+      findPastSeries(db(), { id: who.id, role, reach: "seats" }, { kind: "portal", actorUserId: null }, series.id);
+    expect((await asPortal(s[1]!, "student"))?.id).toBe(series.id);
+    expect(await asPortal(s[2]!, "student")).toBeNull();
+    // A staff member in the student view, without a seat, and a staff seat: always in.
+    expect((await asPortal(teacher, "teacher"))?.id).toBe(series.id);
+    expect((await asPortal(seated, "teacher"))?.id).toBe(series.id);
   });
 });

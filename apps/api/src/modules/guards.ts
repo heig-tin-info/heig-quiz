@@ -1026,6 +1026,12 @@ export interface ReadableClassroom {
   seat: { id: string; timeBonusPercent: number; staff: boolean } | null;
   /** An impersonation session (ADR-034) loaded it: {@link studentSeat} names its seat `student`. */
   delegated: boolean;
+  /**
+   * The caller reached the room through the course's staff access (or Super
+   * Powers), in their own name — never set for a delegated session, which
+   * is the impersonated student. A staff seat of ADR-152's audiences.
+   */
+  staff: boolean;
   payload: ClassroomPayload;
 }
 
@@ -1068,7 +1074,9 @@ export async function findReadableClassroom(
     seat: row.seat !== null,
     studentView,
   });
-  return payload === null ? null : { room: row.room, course: row.course, seat: row.seat, delegated: isDelegated, payload };
+  return payload === null
+    ? null
+    : { room: row.room, course: row.course, seat: row.seat, delegated: isDelegated, staff: row.staff && !isDelegated, payload };
 }
 
 /**
