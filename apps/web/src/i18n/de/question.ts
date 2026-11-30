@@ -187,6 +187,7 @@ export const question: Record<keyof typeof en, string> = {
   "issue.categorize.no_target": "Legen Sie mindestens eine Karte in eine Spalte.",
   "issue.cloze.no_blank": "Schreiben Sie mindestens eine Lücke, zwischen {{ und }}.",
   "issue.cloze.too_many_blanks": "Zu viele Lücken in diesem Text.",
+  "issue.cloze.table_row_too_wide": "Eine Tabellenzeile hat mehr Zellen als ihre Kopfzeile: Schreiben Sie | in einer Zelle als \\|, auch in Code oder einer Formel.",
   "issue.regex.invalid": "Dieser reguläre Ausdruck lässt sich nicht kompilieren.",
   "issue.regex.invalid_flags": "Ein regulärer Ausdruck nimmt keine anderen Flags als i, m, s und u, jedes höchstens einmal.",
   "issue.regex.unsupported": "Syntax nur für JavaScript (Rückverweise wie \\1, Lookaround wie (?=…), \\u-Escapes): Die Muster folgen der RE2-Syntax.",

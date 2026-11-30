@@ -25,6 +25,7 @@ import {
   selectOptionOrder,
   type ClozeBlank,
 } from "@quiz/domain/cloze";
+import { clozeTableRowTooWide } from "@quiz/domain/clozeBlocks";
 import { CONFIG_TOO_COMPLEX_KEY, configPatternProblems, PATTERN_PROBLEM_KEY } from "@quiz/domain/regex";
 import { toCanonical } from "./canonical.js";
 import { clozeAnswerDoc, clozeAnswerZone, clozeSolutionDoc, clozeStatementDoc, clozeStudentAnswerDoc } from "./document.js";
@@ -218,16 +219,23 @@ export const clozeServer: QuestionTypeServer<
    * and a version published under JavaScript's engine stays readable, that
    * blank never matching. The schema has already refused a text past
    * {@link CLOZE_MAX_BLANKS}; the slice keeps the work bounded whoever calls.
+   * Then a table row wider than its header (`clozeTableRowTooWide`, read on
+   * the sentinel template), and what the labels presentation needs.
    */
   publicationIssues(config) {
-    const blanks = parseCloze(config.text).blanks.slice(0, CLOZE_MAX_BLANKS);
+    const parse = parseCloze(config.text);
+    const blanks = parse.blanks.slice(0, CLOZE_MAX_BLANKS);
     const regexes = blanks.flatMap((blank) => (blank.kind === "regex" ? [blank] : []));
     const problems = configPatternProblems(regexes);
-    const labels = isLabels(config) ? labelIssues(blanks) : [];
-    if (problems === "too_costly") return [{ path: ["text"], message: CONFIG_TOO_COMPLEX_KEY }, ...labels];
+    const rest: PublicationIssue[] = [
+      // A publication check, not a schema rule: a version already published with such a row stays playable.
+      ...(clozeTableRowTooWide(parse.template) ? [{ path: ["text"], message: "cloze.table_row_too_wide" }] : []),
+      ...(isLabels(config) ? labelIssues(blanks) : []),
+    ];
+    if (problems === "too_costly") return [{ path: ["text"], message: CONFIG_TOO_COMPLEX_KEY }, ...rest];
     return [
       ...problems.flatMap((problem) => (problem ? [{ path: ["text"], message: PATTERN_PROBLEM_KEY[problem] }] : [])),
-      ...labels,
+      ...rest,
     ];
   },
 

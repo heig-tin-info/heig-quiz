@@ -175,6 +175,7 @@ export const question: Record<keyof typeof en, string> = {
   "issue.categorize.no_target": "Placez au moins une carte dans une colonne.",
   "issue.cloze.no_blank": "Écrivez au moins un trou, entre {{ et }}.",
   "issue.cloze.too_many_blanks": "Trop de trous dans ce texte.",
+  "issue.cloze.table_row_too_wide": "Une ligne du tableau a plus de cellules que l'en-tête : dans une cellule, échappez | par \\|, même dans du code ou une formule.",
   "issue.regex.invalid": "Cette expression régulière ne compile pas.",
   "issue.regex.invalid_flags": "Les options possibles sont i, m, s et u, chacune une fois au plus.",
   "issue.regex.unsupported": "Syntaxe propre à JavaScript (référence arrière comme \\1, assertion comme (?=…), échappement \\u) : les motifs suivent la syntaxe RE2.",

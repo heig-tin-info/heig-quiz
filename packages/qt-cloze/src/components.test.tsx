@@ -11,7 +11,6 @@ import { ClozeReview } from "./Review.js";
 import { config, SECRET_CONFIG } from "./test/fixtures.js";
 import { emptyClozeDraft } from "./schema.js";
 import { clozeServer } from "./server.js";
-import { splitBlocks } from "./text.js";
 
 const student = clozeServer.toStudent(SECRET_CONFIG, { seed: 3, itemId: "i", shuffle: false });
 
@@ -394,16 +393,6 @@ describe("dropChanges", () => {
 });
 
 describe("the fallback text renderer", () => {
-  it("separates fenced code from paragraphs", () => {
-    const blocks = splitBlocks("a\n\nb\n\n```c\nint x;\n```\n\nc");
-    expect(blocks.map((block) => block.kind)).toEqual([
-      "paragraph",
-      "paragraph",
-      "code",
-      "paragraph",
-    ]);
-  });
-
   /*
    * A TABLE with a dropdown in a cell. The `|` of the hole never reaches the
    * table parser: `parseCloze` runs FIRST and the cell holds a sentinel by the
