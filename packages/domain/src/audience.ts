@@ -143,4 +143,5 @@ export const makeupPreselected = (state: MakeupSourceState): boolean => state ==
  * dialog: something already stands in their source cell that the make-up
  * will not replace (ADR-152 §2: nothing is written back to the source).
  */
-export const makeupStateWarns = (state: MakeupSourceState): boolean => state === "absent" || state === "score";
+export const makeupStateWarns = (state: MakeupSourceState): state is "absent" | "score" =>
+  state === "absent" || state === "score";

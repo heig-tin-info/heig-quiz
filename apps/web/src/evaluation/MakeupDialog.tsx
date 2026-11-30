@@ -18,7 +18,7 @@ import { EvaluationMakeup, type Evaluation, type MakeupCandidates } from "@quiz/
 import { displayName, makeupPreselected, makeupStateWarns } from "@quiz/domain";
 
 import { api } from "../api";
-import { useT, type Dict } from "../i18n";
+import { useT } from "../i18n";
 import { useToast } from "../notify";
 import { activitiesKey, evaluationsKey, makeupCandidatesKey } from "../queryKeys";
 import type { Route } from "../router";
@@ -69,14 +69,15 @@ export function MakeupDialog({
   const quoted = t("eval.makeup.quoted", { title: source.title });
   const rows: ChecklistRow[] = list.map((c) => {
     // Amber, and a line under the ticked row, where the domain says the tick deserves a second look.
-    const warns = makeupStateWarns(c.state);
+    const state = c.state;
+    const warns = makeupStateWarns(state);
     return {
       id: c.enrollmentId,
       name: displayName({ givenName: c.prenom, familyName: c.nom, email: c.email }),
       email: c.email,
       claimed: c.claimed,
       aside: <Badge tone={warns ? "amber" : "zinc"}>{t(`eval.makeup.state.${c.state}`)}</Badge>,
-      warning: warns ? t(`eval.makeup.warn.${c.state}` as keyof Dict, { source: quoted }) : null,
+      warning: makeupStateWarns(state) ? t(`eval.makeup.warn.${state}`, { source: quoted }) : null,
     };
   });
   const toggle = (id: string, on: boolean) => {
