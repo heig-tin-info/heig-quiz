@@ -55,6 +55,7 @@ import { Summary } from "../charts/Summary";
 import { useIsCourseOwner } from "../course/parts";
 import { evaluationKey, resultsKey, resultsViewKey } from "../queryKeys";
 import { useEvaluation, useResultsByQuestion } from "../evaluation/api";
+import { MakeupLeakNote } from "../evaluation/audience";
 import { ExcuseDialog } from "../gradebook/dialogs";
 import { PaperEntryDialog } from "../paper/PaperEntryDialog";
 import { useStaffWrites } from "../gradebook/useStaffWrites";
@@ -148,9 +149,16 @@ export function ResultsView({
   }, [table.sorted, copyId, setCopyId]);
 
   const ask = async (on: boolean) => {
+    // ADR-152 §4: released with the key, the questions an open make-up still asks are shown.
+    const leaked = on && evaluation.data?.evaluation.feedbackPolicy.showKey ? evaluation.data.openMakeups : [];
     const ok = await confirm({
       title: t(on ? "results.release.confirm.title" : "results.unrelease.confirm.title", { title }),
-      message: t(on ? "results.release.confirm.body" : "results.unrelease.confirm.body"),
+      message: (
+        <>
+          {t(on ? "results.release.confirm.body" : "results.unrelease.confirm.body")}
+          <MakeupLeakNote makeups={leaked} className="mt-2" />
+        </>
+      ),
       confirmLabel: t(on ? "results.release.confirm.ok" : "results.unrelease.confirm.ok"),
       danger: !on,
     });

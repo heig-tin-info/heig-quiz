@@ -72,6 +72,20 @@ describe("the evaluations of the Activities tab", () => {
     expect(screen.getByText("released").className).toContain("ring-current");
   });
 
+  it("marks an exam of partial audience with the person icon and its count, and no other (ADR-152)", async () => {
+    mockFetch(
+      list([
+        summary({ title: "TE1" }),
+        summary({ id: id("evaluation", 2), title: "TE1 – make-up", audienceCount: 3 }),
+      ]),
+    );
+    renderWithProviders(<ClassroomActivities classroomId={CLASSROOM} navigate={vi.fn()} doors={{ onNew: vi.fn() }} />);
+    const makeup = (await screen.findByText("TE1 – make-up")).closest("tr")!;
+    expect(within(makeup).getByText("3")).toBeInTheDocument();
+    expect(within(makeup).getByText("For 3 students only")).toBeInTheDocument();
+    expect(within(screen.getByText("TE1").closest("tr")!).queryByText(/students? only/)).toBeNull();
+  });
+
   it("tells a scheduled one from a draft in blue, and says when each starts (#786, #795)", async () => {
     const opensAt = "2026-11-02T08:00:00.000Z";
     const closesAt = "2026-11-09T22:00:00.000Z";

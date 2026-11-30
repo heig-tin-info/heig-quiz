@@ -124,6 +124,7 @@ An exam or an exercise shows a **Gradebook** row under the timing card (an exerc
 
 Everything else lives behind **Advanced options**, folded by default. A novice never has to open it to run a first quiz; the settings are, in order:
 
+- **Students concerned** (exams only): **Whole classroom**, the default, or **Some students**, ticked on the roster's list (a student who has not signed in yet can be ticked too). The others never see the exam: not on their home, not in their grades, and its gradebook column reads *not concerned* for them, in no mean. You change the list freely until the exam opens; once it is open you can only add students; once it is over the list is frozen. See [Organising a make-up](#organising-a-make-up).
 - **Navigation**: **Free** (the student moves between questions as they like), **Forward only** (a validated question is never reopened) or **Milestones** (going past a milestone locks everything before it).
 - **Waiting room** (Live only): **You start** (everybody waits on the ring until you press **Start**), **Automatic** (everybody waits, and it starts by itself once the whole roster is there) or, without a time limit, **None** (a student who opens the evaluation starts straight away).
 - **Shuffle the questions**: a different order per student, stable across reloads.
@@ -242,6 +243,14 @@ Still editable: the feedback policy and its two switches. You can decide after t
 
 !!! warning
     A student who has started keeps the version of each question they started with. If a key turns out to be wrong, fix the question in its pool, publish it, then use **Re-grade this question** in the grading panel against the new version. Do not delete and recreate the evaluation: its attempts go with it.
+
+## Organising a make-up
+
+**Organise a make-up**, in an exam's **Actions** menu (and in its row's menu on the classroom page), creates a new exam in the same classroom for the students you tick. The dialog lists the students who did not hand the exam in, and those you excused: the excused are ticked by default, and each row shows the student's state on the exam (**Excused**, **Absent**, **Points set**, **Not handed in**). Ticking a student whose absence or points are recorded on the exam shows a warning: nothing is written back to the original exam, so that absence or grade stays and still counts.
+
+The make-up starts as a draft with the exam's questions, its settings and its gradebook column's settings, and opens once created: change its questions before it opens, since the students who sat the first exam may share them. Its students are its **Students concerned** (see [Advanced options](#advanced-options)); it has its own gradebook column, and the classroom list shows it with a person icon and the number of students.
+
+While a make-up sharing its questions is not over, the original exam's **Show the expected answer** and **Practice after the due date** switches, and the confirmation of **Publish results** with the key, name it in a warning. Nothing is refused: you decide when the questions may be shown.
 
 ## Printing the exam on paper
 

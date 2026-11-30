@@ -317,6 +317,11 @@ export const activitiesKey = ["activities"] as const;
 /** Under `activitiesKey`, so every hint that refreshes the list refreshes it too. */
 export const activityStatsKey = ["activities", "stats"] as const;
 export const evaluationKey = (id: string) => ["evaluation", id] as const;
+/**
+ * The make-up dialog's candidates of an exam (ADR-152 §3): under the
+ * evaluation, so what refreshes the exam refreshes them.
+ */
+export const makeupCandidatesKey = (id: string) => ["evaluation", id, "makeup-candidates"] as const;
 /** The summary of a template pull (F-EVAL-26): under the evaluation, so its refresh reaches it. */
 export const templatePullKey = (id: string) => ["evaluation", id, "pull-template"] as const;
 /** `GET /templates/:id`, the editor of one template (F-EVAL-25). */

@@ -69,6 +69,7 @@ import {
   StudentRevisionConcepts,
   StudentRevisionRound,
   EvaluationDetail,
+  MakeupCandidates,
   EvaluationDrill,
   EvaluationSummary,
   EvaluationTemplate,
@@ -392,6 +393,16 @@ const CHECKED: Case[] = [
         "/app/api/evaluations/:id/pull-template",
         `/app/api/evaluations/${e.id}/pull-template`,
         TemplatePullPreview,
+      ),
+    ),
+  // ADR-152 §3: the make-up dialog's candidates, for every exam.
+  ...evaluations
+    .filter((e) => e.mode === "exam")
+    .map((e) =>
+      one(
+        "/app/api/evaluations/:id/makeup/candidates",
+        `/app/api/evaluations/${e.id}/makeup/candidates`,
+        MakeupCandidates,
       ),
     ),
   each(

@@ -35,6 +35,7 @@ import { me, setMe } from "./session";
 import {
   EVAL_ROOM,
   aliased,
+  audienceCountOf,
   clockOf,
   evaluations,
   findEvaluation,
@@ -1429,7 +1430,7 @@ function teacherActivities(): ActivitySummary[] {
         updatedAt: LIVE_STATES.has(e.state)
           ? iso(-60_000)
           : (e.closedAt ?? e.createdAt),
-        audienceCount: null,
+        audienceCount: audienceCountOf(e),
       },
     ];
   });

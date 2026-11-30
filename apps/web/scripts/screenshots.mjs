@@ -164,6 +164,8 @@ const scenes = [
   // The Activities section (#190): the three views, the states.
   { name: "activities", role: "teacher", path: "/activities" },
   { name: "activities-cards", role: "teacher", path: "/activities", ls: { "quiz-activities-view": "cards" } },
+  // The drafts, a make-up among them with its person icon and count (ADR-152).
+  { name: "activities-drafts", role: "teacher", path: "/activities", act: (p) => p.getByRole("tab", { name: /^(drafts|brouillons)/i }).click() },
   { name: "activities-schedule", role: "teacher", path: "/activities", ls: { "quiz-activities-view": "schedule" } },
   { name: "activities-empty", role: "teacher", path: "/activities?empty=1" },
   { name: "activities-error", role: "teacher", path: "/activities?fail=1", settle: 2500 },
@@ -1170,6 +1172,34 @@ const scenes = [
   { name: "eval-config-conditions-documents", role: "teacher", path: "/evaluations/draft?step=timing", fold: true, act: async (p) => { await p.getByRole("button", { name: /^conditions/i }).first().click(); await p.getByText(/^2 documents provided$/).first().scrollIntoViewIfNeeded(); } },
   // Issue #86: running, the configuration is locked in the editor but for the title and the feedback.
   { name: "eval-config-timing-running", role: "teacher", path: "/evaluations/running?step=timing" },
+  // ADR-152: "Organise a make-up" from the released exam's menu, an absent
+  // student ticked (its warning); the make-up's Students concerned in the
+  // advanced options; "Some students" on a draft; and the released source's
+  // key and practice switches warning of the open make-up.
+  { name: "eval-makeup", role: "teacher", path: "/evaluations/released?step=questions", fold: true, act: async (p) => {
+      await p.getByRole("button", { name: /^actions$/i }).first().click();
+      await p.getByRole("menuitem", { name: /^(organise a make-up|organiser un rattrapage)$/i }).click();
+      const absent = p.getByRole("dialog").getByText(/^(Absent|Absence)$/).first();
+      await absent.waitFor();
+      await absent.locator("xpath=ancestor::div[contains(@class,'px-3')][1]").getByRole("checkbox").click();
+    } },
+  { name: "eval-audience", role: "teacher", path: "/classrooms/r1", act: async (p) => {
+      await p.getByText(/– rattrapage$/).first().click();
+      await p.getByRole("tab", { name: /^(format|modalité)$/i }).first().click();
+      await p.getByRole("button", { name: /^(advanced options|options avancées)$/i }).click();
+      await p.getByRole("searchbox").first().evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await p.waitForTimeout(300);
+    } },
+  { name: "eval-audience-some", role: "teacher", path: "/evaluations/draft?step=timing", fold: true, act: async (p) => {
+      await p.getByRole("button", { name: /^(advanced options|options avancées)$/i }).click();
+      await p.getByText(/^(Some students|Certains étudiants)$/).click();
+      await p.getByRole("searchbox").first().evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await p.waitForTimeout(300);
+    } },
+  { name: "eval-makeup-leak", role: "teacher", path: "/evaluations/released?step=timing", fold: true, act: async (p) => {
+      await p.getByRole("button", { name: /^(advanced options|options avancées)$/i }).click();
+      await p.getByText(/^(Show the expected answer|Montrer la réponse attendue)$/).first().scrollIntoViewIfNeeded();
+    } },
   // ADR-131 §13: the Gradebook row under the timing, from the draft on — on a
   // course with components of the mean, and its dialog (the matrix's own).
   { name: "eval-config-gradebook-components", role: "teacher", path: "/evaluations/draft?step=timing&components=1" },

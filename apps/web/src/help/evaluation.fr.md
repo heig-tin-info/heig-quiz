@@ -54,6 +54,11 @@ plein écran, appareils autorisés), **Aides** (calculatrice, bloc-notes, docume
 **Retour et notation** (retour à l'étudiant, politiques de notation, et
 **Autoriser l'entraînement**, modifiable jusqu'à la publication des résultats).
 
+Sur un examen, **Étudiants concernés** (en tête des options avancées) le
+réserve à certains étudiants de la liste : les autres ne le voient pas.
+La liste est libre jusqu'à l'ouverture, ne peut que s'allonger pendant que
+l'examen est ouvert et est figée une fois terminé.
+
 Pendant que l'évaluation est en cours ou en pause, cette étape est
 verrouillée jusqu'à la clôture, sauf les réglages restés actifs. Le retour à
 l'étudiant en fait partie, pour masquer tout de suite un corrigé oublié.
@@ -68,6 +73,14 @@ Un récapitulatif, puis une seule action : ouvrir la salle d'attente (en
 direct), ou planifier (planifiée, tant que son début est à venir ; **Ouvrir
 maintenant** l'ouvre tout de suite). Une fois la classe entrée, la pause, la
 prolongation et la clôture se font depuis le tableau de bord.
+
+## Organiser un rattrapage
+
+**Organiser un rattrapage**, sous **Actions**, crée un examen en brouillon
+dans la même classe pour les étudiants cochés, les excusés cochés par
+défaut. Il reprend les questions de cet examen : modifiez-les avant de
+l'ouvrir. Rien n'est reporté sur cet examen, et tant que le rattrapage est
+en cours, les réglages du corrigé et de l'entraînement le signalent.
 
 ## La renommer
 

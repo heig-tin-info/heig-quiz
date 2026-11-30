@@ -26,6 +26,7 @@ import { useT } from "../i18n";
 import { useErrorToast } from "../notify";
 import { evaluationKey } from "../queryKeys";
 import { SettingRow, Switch } from "../ui";
+import { MakeupLeakNote } from "./audience";
 
 export function AfterDueSetting({ detail }: { detail: EvaluationDetail }) {
   const t = useT();
@@ -52,15 +53,22 @@ export function AfterDueSetting({ detail }: { detail: EvaluationDetail }) {
   return (
     <SettingRow
       title={t("eval.afterDue")}
-      desc={t(
-        suspended
-          ? "eval.afterDue.suspended"
-          : keyHidden
-            ? "eval.afterDue.keyHidden"
-            : takersOnly
-              ? "eval.afterDue.exam.desc"
-              : "eval.afterDue.desc",
-      )}
+      desc={
+        <>
+          {t(
+            suspended
+              ? "eval.afterDue.suspended"
+              : keyHidden
+                ? "eval.afterDue.keyHidden"
+                : takersOnly
+                  ? "eval.afterDue.exam.desc"
+                  : "eval.afterDue.desc",
+          )}
+          {/* ADR-152 §4: a blank practice shows the questions an open make-up
+              still asks; said where the switch can open it. */}
+          <MakeupLeakNote makeups={keyHidden ? [] : detail.openMakeups} className="mt-1" />
+        </>
+      }
     >
       <Switch
         checked={evaluation.afterDueOpen || suspended}
