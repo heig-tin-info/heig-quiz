@@ -28,6 +28,14 @@ describe("splitClozeBlocks", () => {
     expect(table).toMatchObject({ rows: [["`x|y`", "z"]] });
   });
 
+  it("reads a ~~~ fence as code, closed only by its own marker", () => {
+    expect(splitClozeBlocks("a\n~~~c\nx\n```\ny\n~~~\nb")).toEqual([
+      { kind: "paragraph", content: "a" },
+      { kind: "code", content: "x\n```\ny" },
+      { kind: "paragraph", content: "b" },
+    ]);
+  });
+
   it("reads a fence left open to the end as code", () => {
     expect(splitClozeBlocks("```\n| a | b |\n| - | - |\n| 1 | 2 | 3 |")).toEqual([
       { kind: "code", content: "| a | b |\n| - | - |\n| 1 | 2 | 3 |" },
@@ -50,8 +58,14 @@ describe("clozeTableRowTooWide", () => {
     expect(tooWide(`${header}| a | {{=on|off|idle}} |\n| b | {{x|y}} |`)).toBe(false);
   });
 
-  it("ignores a table inside a fenced code block", () => {
+  it("flags a row cut by a pipe left unescaped in a formula", () => {
+    expect(tooWide(`${header}| $|x|$ | {{1}} |`)).toBe(true);
+    expect(tooWide(`${header}| $\\|x\\|$ | {{1}} |`)).toBe(false);
+  });
+
+  it("ignores a table inside a fenced code block, ``` or ~~~", () => {
     expect(tooWide(`{{x}}\n\`\`\`\n${header}| a | b | c |\n\`\`\``)).toBe(false);
+    expect(tooWide(`{{x}}\n~~~\n${header}| a | b | c |\n~~~`)).toBe(false);
   });
 
   it("accepts a normal table, and a row with fewer cells than the header", () => {

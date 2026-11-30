@@ -69,18 +69,6 @@ function labelIssues(blanks: readonly ClozeBlank[]): PublicationIssue[] {
   return issues;
 }
 
-/**
- * A table row wider than its header, whose extra cells GFM drops: almost
- * always a `|` left unescaped in a cell, often inside a code span, which cuts
- * the cell in two and pushes the next one, a blank included, out of the
- * table. Read on the SENTINEL template, so a `|` inside a blank never counts.
- * A publication check, not a schema one: the schema is every read's, and a
- * version already published with such a row must stay playable.
- */
-function tableIssues(template: string): PublicationIssue[] {
-  return clozeTableRowTooWide(template) ? [{ path: ["text"], message: "cloze.table_row_too_wide" }] : [];
-}
-
 /** Whether `view` shuffles this config's dropdowns: the view's switch AND the question's own. */
 const shufflesOptions = (config: ClozeConfig, view: StudentView): boolean => view.shuffle && config.shuffleOptions;
 
@@ -231,15 +219,19 @@ export const clozeServer: QuestionTypeServer<
    * and a version published under JavaScript's engine stays readable, that
    * blank never matching. The schema has already refused a text past
    * {@link CLOZE_MAX_BLANKS}; the slice keeps the work bounded whoever calls.
-   * Then a table row wider than its header ({@link tableIssues}), and what
-   * the labels presentation needs.
+   * Then a table row wider than its header (`clozeTableRowTooWide`, read on
+   * the sentinel template), and what the labels presentation needs.
    */
   publicationIssues(config) {
     const parse = parseCloze(config.text);
     const blanks = parse.blanks.slice(0, CLOZE_MAX_BLANKS);
     const regexes = blanks.flatMap((blank) => (blank.kind === "regex" ? [blank] : []));
     const problems = configPatternProblems(regexes);
-    const rest = [...tableIssues(parse.template), ...(isLabels(config) ? labelIssues(blanks) : [])];
+    const rest: PublicationIssue[] = [
+      // A publication check, not a schema rule: a version already published with such a row stays playable.
+      ...(clozeTableRowTooWide(parse.template) ? [{ path: ["text"], message: "cloze.table_row_too_wide" }] : []),
+      ...(isLabels(config) ? labelIssues(blanks) : []),
+    ];
     if (problems === "too_costly") return [{ path: ["text"], message: CONFIG_TOO_COMPLEX_KEY }, ...rest];
     return [
       ...problems.flatMap((problem) => (problem ? [{ path: ["text"], message: PATTERN_PROBLEM_KEY[problem] }] : [])),

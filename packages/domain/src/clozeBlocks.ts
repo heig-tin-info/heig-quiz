@@ -4,13 +4,14 @@
  * `parseCloze` returns. A blank is a sentinel `⸢n⸣` by then, so a `|` inside
  * a dropdown (`{{=a|b}}`) never reaches the row splitter.
  *
- * ONE reading of the rows, two readers: the fallback renderer of
- * `@quiz/qt-cloze` draws these blocks, and the cloze publication check
+ * The web app renders the text with marked (`apps/web/src/markdown/render.ts`);
+ * this splitter APPROXIMATES its GFM reading for two readers: the fallback
+ * renderer of `@quiz/qt-cloze`, and the cloze publication check, which
  * refuses a body row wider than its header ({@link clozeTableRowTooWide}).
- * GFM splits a row on every unescaped `|`, inside a code span too; a cell
- * past the header's count is dropped by the renderer, so a pipe left
- * unescaped in `` `printf("%d|")` `` cuts the code in two and pushes the
- * next cell, a blank included, out of the table.
+ * GFM splits a row on every unescaped `|`, inside a code span or a formula
+ * too, and drops a cell past the header's count, so a pipe left unescaped in
+ * `` `printf("%d|")` `` cuts the code in two and pushes the next cell, a
+ * blank included, out of the table.
  */
 
 export type TableAlign = "left" | "center" | "right" | null;
@@ -23,6 +24,8 @@ export type ClozeBlock =
 /** A GFM delimiter row: `| --- | :--: |`. What tells a table from a paragraph. */
 const DELIMITER = /^\s*\|?[\s:|-]*-[\s:|-]*\|?\s*$/;
 const isRow = (line: string) => line.trimStart().startsWith("|");
+/** A fence line: ``` or ~~~ (GFM), the marker captured. */
+const FENCE = /^\s*(```|~~~)/;
 
 /** Splits one row on its unescaped pipes, dropping the outer ones; `\|` is a literal pipe. */
 function cells(line: string): string[] {
@@ -102,7 +105,8 @@ export function splitClozeBlocks(template: string): ClozeBlock[] {
   const blocks: ClozeBlock[] = [];
   const lines = template.split("\n");
   let buffer: string[] = [];
-  let fenced = false;
+  /** The open fence's marker, ``` or ~~~; only the same one closes it (GFM). */
+  let fence: string | null = null;
 
   const flush = (kind: "code" | "paragraph") => {
     const content = buffer.join("\n");
@@ -115,14 +119,15 @@ export function splitClozeBlocks(template: string): ClozeBlock[] {
   };
 
   for (const line of lines) {
-    if (line.trimStart().startsWith("```")) {
-      flush(fenced ? "code" : "paragraph");
-      fenced = !fenced;
+    const marker = FENCE.exec(line)?.[1];
+    if (marker !== undefined && (fence === null || fence === marker)) {
+      flush(fence === null ? "paragraph" : "code");
+      fence = fence === null ? marker : null;
       continue;
     }
     buffer.push(line);
   }
-  flush(fenced ? "code" : "paragraph");
+  flush(fence === null ? "paragraph" : "code");
   return blocks;
 }
 

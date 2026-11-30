@@ -118,7 +118,7 @@ const GUIDES: Record<string, TypeGuide> = {
       "`{{#3.14:0.01}}` is a number with an absolute tolerance, `{{#3.14:1%}}` a relative one.",
       "`{{/^regex$/i}}` is a regular expression (RE2 syntax: no backreference, no lookaround); `{{2*answer}}` weighs the blank twice.",
       "`\\{{` writes literal braces. The text needs at least one blank.",
-      "In a Markdown table, a `|` of the text splits the cell, even inside a code span: write it `\\|`. A `|` inside a blank needs no escape. A row with more cells than its header is refused.",
+      "In a Markdown table, a `|` of the text splits the cell, even inside a code span or a formula (`$|x|$`): write it `\\|`. A `|` inside a blank needs no escape. A row with more cells than its header is refused.",
       'Optional `presentation: "labels"` shows the dropdowns as labels the student drags from a tray into the text (ADR-138); leave it out for ordinary dropdowns. Dropdowns offering the same options, in any order, share one row of labels: write the same options in each. Labels need a dropdown, distinct options within a blank, at most six distinct option sets, and no `[[…]]` inside an option.',
     ],
     example: {

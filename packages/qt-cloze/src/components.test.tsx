@@ -1,7 +1,6 @@
 /** Smoke tests: the components render, report every change and keep no state. */
 import { useEffect } from "react";
 import type { RichTextProps } from "@quiz/core/client";
-import { splitClozeBlocks } from "@quiz/domain/clozeBlocks";
 import { render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -394,16 +393,6 @@ describe("dropChanges", () => {
 });
 
 describe("the fallback text renderer", () => {
-  it("separates fenced code from paragraphs", () => {
-    const blocks = splitClozeBlocks("a\n\nb\n\n```c\nint x;\n```\n\nc");
-    expect(blocks.map((block) => block.kind)).toEqual([
-      "paragraph",
-      "paragraph",
-      "code",
-      "paragraph",
-    ]);
-  });
-
   /*
    * A TABLE with a dropdown in a cell. The `|` of the hole never reaches the
    * table parser: `parseCloze` runs FIRST and the cell holds a sentinel by the

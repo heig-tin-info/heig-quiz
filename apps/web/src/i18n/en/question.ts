@@ -185,7 +185,7 @@ export const question = {
   "issue.categorize.no_target": "Put at least one card in a column.",
   "issue.cloze.no_blank": "Write at least one blank, between {{ and }}.",
   "issue.cloze.too_many_blanks": "Too many blanks in this text.",
-  "issue.cloze.table_row_too_wide": "A table row has more cells than its header: in a cell, write | as \\|, even inside code.",
+  "issue.cloze.table_row_too_wide": "A table row has more cells than its header: in a cell, write | as \\|, even in code or a formula.",
   "issue.regex.invalid": "This regular expression cannot be compiled.",
   "issue.regex.invalid_flags": "A regular expression takes no flags other than i, m, s and u, each at most once.",
   "issue.regex.unsupported": "JavaScript-only syntax (backreferences such as \\1, lookaround such as (?=…), \\u escapes): patterns follow the RE2 syntax.",
