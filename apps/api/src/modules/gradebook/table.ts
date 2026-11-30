@@ -30,7 +30,18 @@ import type {
   GradebookStudent,
   GradebookStudentCell,
 } from "@quiz/contracts";
-import { cellGrade, classMean, gradebookMeans, resolveCell, studentCounting, type CellOutcome, type MeanColumn } from "@quiz/domain";
+import {
+  admits,
+  cellGrade,
+  classMean,
+  gradebookMeans,
+  NOT_CONCERNED,
+  resolveCell,
+  studentCounting,
+  type CellOutcome,
+  type ConcernedOutcome,
+  type MeanColumn,
+} from "@quiz/domain";
 
 import { iso } from "../../clock.js";
 import type { Db } from "../../db/client.js";
@@ -64,6 +75,9 @@ const NOTHING_BENEATH: GradebookBeneath = {
   changedAfterRelease: false,
   hasGrade: false,
 };
+
+/** ADR-152: the cell of a student outside the partial audience of a column. */
+const NOT_CONCERNED_BENEATH: GradebookBeneath = { ...NOTHING_BENEATH, outcome: NOT_CONCERNED };
 
 function staffCell(beneath: GradebookBeneath, mark: MarkWithSetter | undefined, outcome: CellOutcome): GradebookStaffCell {
   return {
@@ -131,6 +145,11 @@ export async function staffGradebook(db: Db, room: typeof classrooms.$inferSelec
     const cells: GradebookStaff["rows"][number]["cells"] = {};
     const counted: MeanColumn[] = [];
     for (const { entry, settings } of columns) {
+      // ADR-152: outside a partial audience, nothing beneath and no mark — not concerned, in no mean.
+      if (!admits(entry.audience, seat)) {
+        cells[entry.activityId] = staffCell(NOT_CONCERNED_BENEATH, undefined, NOT_CONCERNED);
+        continue;
+      }
       const under = beneath.get(entry.activityId)?.get(seat.enrollmentId) ?? NOTHING_BENEATH;
       const mark = marks.get(cellKey(entry.activityId, seat.enrollmentId));
       const outcome = resolveCell(mark ? markOutcome(mark, entry) : null, under.outcome);
@@ -182,7 +201,7 @@ export async function staffGradebook(db: Db, room: typeof classrooms.$inferSelec
 }
 
 /** What a student's displayed cell counts as in their mean: a grade, an absence, an excuse, or nothing. */
-function outcomeOf(cell: GradebookStudentCell): CellOutcome {
+function outcomeOf(cell: GradebookStudentCell): ConcernedOutcome {
   if (cell.kind === "grade" && cell.grade !== null) return { kind: "grade", grade: cell.grade };
   return cell.kind === "absent" || cell.kind === "excused" ? { kind: cell.kind } : { kind: "empty" };
 }
@@ -222,9 +241,7 @@ export async function studentGradebook(db: Db, scope: ReadableClassroom, userId:
     const mark = entry.markShown ? marks.get(cellKey(entry.activityId, seat.id)) : undefined;
     const shown = outcomeOf(entry.cell);
     const outcome = mark ? resolveCell(markOutcome(mark, entry), shown) : shown;
-    const cell: GradebookStudentCell = mark
-      ? { kind: outcome.kind, grade: cellGrade(outcome), points: null, max: null }
-      : entry.cell;
+    const cell: GradebookStudentCell = mark ? { kind: outcome.kind, grade: cellGrade(outcome), points: null, max: null } : entry.cell;
     cells[entry.activityId] = cell;
     counted.push({ weight: settings.weight, counts: settings.counts, componentId: settings.componentId, cell: outcome });
   }

@@ -38,6 +38,7 @@ function evaluation(n: number, over: Partial<EvaluationSummary> = {}): Evaluatio
     createdAt: liveAt(-3600_000),
     originRevision: null,
     templateRevision: null,
+    audienceCount: null,
     ...over,
   };
 }

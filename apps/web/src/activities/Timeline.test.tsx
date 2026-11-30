@@ -36,6 +36,7 @@ function activity(n: number, over: Partial<EvaluationActivitySummary> = {}): Eva
     closedAt: null,
     closedBy: null,
     updatedAt: liveAt(-MIN),
+    audienceCount: null,
     ...over,
   };
 }

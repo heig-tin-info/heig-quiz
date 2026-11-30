@@ -193,6 +193,8 @@ export function makeEvaluationDetail(overrides: Partial<EvaluationDetail> = {}):
       originRevision: null,
       allowDrill: false,
       afterDueOpen: false,
+      partialAudience: false,
+      makeupOf: null,
       ...overrides.evaluation,
     },
     items,
@@ -210,6 +212,8 @@ export function makeEvaluationDetail(overrides: Partial<EvaluationDetail> = {}):
     courseId: "c1",
     exports: { document: null, handout: null, paper: "paper_not_started", variants: { count: 1, varies: true, locked: false } },
     documents: [],
+    audience: null,
+    openMakeups: [],
     ...overrides,
   };
 }

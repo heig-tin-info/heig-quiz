@@ -546,7 +546,8 @@ function studentCell(column: MockColumn, line: string, book: MockBook): Gradeboo
   if (column.withheld && !stored && under.kind === "grade") {
     return { kind: "withheld", grade: null, points: null, max: null };
   }
-  return { kind: outcome.kind, grade: cellGrade(outcome), points: null, max: null };
+  // The mock has no partial audience (ADR-152): a student never reads a column outside theirs.
+  return { kind: outcome.kind === "not_concerned" ? "empty" : outcome.kind, grade: cellGrade(outcome), points: null, max: null };
 }
 
 on("GET", "/app/api/student/classrooms/:id/gradebook", (m) => {

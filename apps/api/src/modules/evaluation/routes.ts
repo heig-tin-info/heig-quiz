@@ -18,6 +18,7 @@ import {
   EvaluationDelete,
   EvaluationDocumentRecord,
   EvaluationDuplicate,
+  EvaluationMakeup,
   EvaluationPatch,
   EvaluationStateBody,
   HandoutRecord,
@@ -36,12 +37,13 @@ import {
   TemplatePull,
   UpdateVersions,
   type EvaluationDetail,
+  type MakeupCandidates,
   type TemplateDetail,
   type TemplateInstance,
   type TemplatePullResult,
 } from "@quiz/contracts";
 import type { Document } from "@quiz/docexport";
-import type { Locale } from "@quiz/domain";
+import { type Audience, audienceAllowedFor, requestedAudience, type Locale } from "@quiz/domain";
 
 import type { AppConfig } from "../../config.js";
 import { actorOf, tracer, type AuditAction } from "../../audit.js";
@@ -69,12 +71,15 @@ import {
   handoutTree,
   type Found,
 } from "./document.js";
-import { evaluationChanged } from "./events.js";
+import { evaluationChanged, priorTopics } from "./events.js";
+import { resolveAudiencesWith } from "../realtime/bus.js";
 import * as service from "./service.js";
 import * as templates from "./templates.js";
 
 export async function evaluationPlugin(app: FastifyInstance, opts: { config: AppConfig }) {
   const requireTeacher = teacherGuard(app);
+  // ADR-152: where the listing of a partial evaluation is hinted — its course's staff and its audience, never its classroom.
+  resolveAudiencesWith((evaluation) => service.audienceTopics(app.db, evaluation));
   /** ADR-051 §2: whether an exam may be switched to kiosk stations. */
   const kioskAvailable = opts.config.KIOSK_ATTESTATION !== "off";
 
@@ -148,7 +153,10 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
   /**
    * One write of the evaluation's content (B-09): what is legal depends on
    * whether an attempt exists, so the count is read first and handed to the
-   * service; then the audit entry and the SSE refresh, in that order.
+   * service; then the audit entry and the SSE refresh, in that order. The
+   * refresh reaches who listed it before the write and who lists the row
+   * the write left (`rowOf`, the patch's: its audience may have moved,
+   * ADR-152).
    */
   async function contentWrite<T>(
     req: FastifyRequest,
@@ -156,12 +164,40 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
     action: AuditAction,
     payload: unknown,
     write: (ctx: { attemptCount: number }) => Promise<T>,
+    rowOf: (result: T) => service.EvaluationRecord = () => evaluation,
   ): Promise<T> {
     const attemptCount = await service.attemptCount(app.db, evaluation.id);
+    const before = await priorTopics(app.db, evaluation);
     const result = await write({ attemptCount });
     await trace(req, action, "evaluation", evaluation.id, payload);
-    evaluationChanged(service.classroomIdOf(evaluation), evaluation.id);
+    evaluationChanged(rowOf(result), before);
     return result;
+  }
+
+  /**
+   * A copy of `source` into `room` (a duplicate, a make-up): the copy, its
+   * audit entries — the audience it is sat by when partial (ADR-152) —, its
+   * gradebook column's settings carried (ADR-131 §13), its hint.
+   */
+  async function copyInto(
+    req: FastifyRequest,
+    now: Date,
+    from: { evaluation: service.EvaluationRecord; classroom: { courseId: string } },
+    room: { id: string; courseId: string; archivedAt: Date | null },
+    title: string,
+    makeup?: { audience: Audience; of: string },
+  ): Promise<service.EvaluationRecord> {
+    const { row, audience } = await service.copyWithAudience(app.db, from.evaluation, {
+      home: { classroomId: room.id },
+      title,
+      createdBy: callerOf(req).id,
+      ...(makeup ? { makeup } : {}),
+    });
+    await trace(req, makeup ? "evaluation.makeup" : "evaluation.duplicate", "evaluation", row.id, { from: from.evaluation.id });
+    if (audience !== null) await trace(req, "evaluation.audience", "evaluation", row.id, { before: null, after: audience });
+    await carryColumn(req, now, from.evaluation.id, from.classroom.courseId, { room, courseId: room.courseId, activityId: row.id });
+    evaluationChanged(row);
+    return row;
   }
 
   /**
@@ -210,7 +246,8 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
 
   app.post(
     "/app/api/classrooms/:id/evaluations",
-    { preHandler: requireTeacher },
+    // Its own hint (`evaluationChanged`): a partial audience is never told to the classroom (ADR-152, N-SEC-20).
+    { preHandler: requireTeacher, config: { ownHints: true } },
     teacher(
       { params: IdParam, body: EvaluationCreate, load: staffClassroom },
       async ({ req, reply, body, scope }) => {
@@ -220,13 +257,17 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
           mode: body.mode,
           preset: body.preset,
           allowDrill: body.allowDrill,
+          audience: body.audience,
           createdBy: callerOf(req).id,
         });
         await trace(req, "evaluation.create", "evaluation", row.id, {
           title: row.title,
           mode: row.mode,
         });
-        evaluationChanged(scope.room.id, row.id);
+        // The lines the writer validated and wrote (ADR-152), never read back.
+        const audience = requestedAudience(body.audience ?? []);
+        if (audience !== null) await trace(req, "evaluation.audience", "evaluation", row.id, { before: null, after: [...audience].sort() });
+        evaluationChanged(row);
         return reply.code(201).send(service.toEvaluation(row));
       },
     ),
@@ -349,7 +390,7 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
     teacher(
       { params: IdParam, body: EvaluationPatch, load: staffEvaluation },
       async ({ req, now, body, scope }) => {
-        const { row, retakesWidened } = await contentWrite(
+        const { row, retakesWidened, audience } = await contentWrite(
           req,
           scope.evaluation,
           "evaluation.update",
@@ -358,11 +399,14 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
             // A transaction: a change of mode, or the settings of a run, lock
             // the row and decide on it (ADR-092; ADR-025 §2, amended 2026-11-27).
             app.db.transaction((tx) => service.applyEvaluationPatch(tx, scope.evaluation, body, { ...ctx, now, kioskAvailable })),
+          (patched) => patched.row,
         );
         // ADR-025 §2 (amended 2026-11-27): a retake rule widened while
         // students sit the exercise has an entry of its own — the update's
         // `fields` say only that the settings moved.
         if (retakesWidened) await trace(req, "evaluation.retakes_widened", "evaluation", row.id, retakesWidened);
+        // ADR-152: who may sit the exam changed — an entry of its own, like the retakes.
+        if (audience) await trace(req, "evaluation.audience", "evaluation", row.id, audience);
         // ADR-092: a scheduled exam that becomes an exercise is announced as
         // the move to scheduled would have, once (the marker claims it);
         // `announceMove` itself keeps to a scheduled exercise.
@@ -390,7 +434,7 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
       async ({ req, now, body, scope }) => {
         const row = await service.setAfterDue(app.db, scope.evaluation, body.afterDue, now);
         await trace(req, "evaluation.after_due", "evaluation", row.id, { afterDue: body.afterDue });
-        evaluationChanged(service.classroomIdOf(row), row.id);
+        evaluationChanged(row);
         return detail(req, row, scope.classroom.courseId);
       },
     ),
@@ -407,11 +451,13 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
         if (body.confirmTitle !== scope.evaluation.title) {
           return reply.code(409).send({ error: "confirm_mismatch" });
         }
+        // ADR-152: who lists it, resolved while its audience still exists.
+        const before = await priorTopics(app.db, scope.evaluation);
         await service.deleteEvaluation(app.db, scope.evaluation, scope.role);
         await trace(req, "evaluation.delete", "evaluation", scope.evaluation.id, {
           title: scope.evaluation.title,
         });
-        evaluationChanged(service.classroomIdOf(scope.evaluation), scope.evaluation.id);
+        evaluationChanged(scope.evaluation, before);
         return reply.code(204).send();
       },
     ),
@@ -431,14 +477,39 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
           if (!other) return notFound(reply);
           room = other.room;
         }
-        const row = await service.copyEvaluation(app.db, scope.evaluation, {
-          home: { classroomId: room.id },
-          title: body.title,
-          createdBy: callerOf(req).id,
-        });
-        await trace(req, "evaluation.duplicate", "evaluation", row.id, { from: scope.evaluation.id });
-        await carryColumn(req, now, scope.evaluation.id, scope.classroom.courseId, { room, courseId: room.courseId, activityId: row.id });
-        evaluationChanged(room.id, row.id);
+        const row = await copyInto(req, now, scope, room, body.title);
+        return reply.code(201).send(service.toEvaluation(row));
+      },
+    ),
+  );
+
+  // --- Make-ups (ADR-152) ---------------------------------------------------
+
+  /** The make-up dialog's candidates: the source exam's students who did not hand it in, and the excused. */
+  app.get(
+    "/app/api/evaluations/:id/makeup/candidates",
+    { preHandler: requireTeacher },
+    teacher({ params: IdParam, load: staffEvaluation }, async ({ scope }) => {
+      if (!audienceAllowedFor(scope.evaluation.mode)) throw new service.EvaluationError("audience_exam_only");
+      const answer: MakeupCandidates = { candidates: await service.makeupCandidates(app.db, scope.evaluation) };
+      return answer;
+    }),
+  );
+
+  /**
+   * "Organise a make-up": a duplicate of the exam in its own classroom, sat
+   * by the lines named, its gradebook column's settings carried so it never
+   * silently counts nowhere (ADR-131 §13). Nothing is written to the source.
+   */
+  app.post(
+    "/app/api/evaluations/:id/makeup",
+    { preHandler: requireTeacher },
+    teacher(
+      { params: IdParam, body: EvaluationMakeup, load: staffEvaluation },
+      async ({ req, reply, now, body, scope }) => {
+        if (!audienceAllowedFor(scope.evaluation.mode)) throw new service.EvaluationError("audience_exam_only");
+        const makeup = { audience: requestedAudience(body.audience), of: scope.evaluation.id };
+        const row = await copyInto(req, now, scope, scope.classroom, body.title, makeup);
         return reply.code(201).send(service.toEvaluation(row));
       },
     ),
@@ -536,7 +607,7 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
           from: scope.evaluation.state,
           to: row.state,
         });
-        evaluationChanged(service.classroomIdOf(row), row.id);
+        evaluationChanged(row);
         return service.toEvaluation(row);
       },
     ),
@@ -767,7 +838,7 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
         });
         // The template's gradebook settings, which the instance inherits (ADR-131 §15).
         await carryColumn(req, now, scope.template.id, scope.course.id, { room: room.room, courseId: scope.course.id, activityId: made.evaluation.id });
-        evaluationChanged(room.room.id, made.evaluation.id);
+        evaluationChanged(made.evaluation);
         const answer: TemplateInstance = {
           evaluation: service.toEvaluation(made.evaluation),
           deprecatedItems: made.deprecatedItems,
@@ -810,7 +881,7 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
         });
         // A change of the evaluation's content, like any item write: open
         // editors and dashboards refetch.
-        evaluationChanged(scope.classroom.id, scope.evaluation.id);
+        evaluationChanged(pulled.row);
         const answer: TemplatePullResult = {
           detail: await detail(req, pulled.row, scope.classroom.courseId),
           deprecatedItems: pulled.deprecatedItems,

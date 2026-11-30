@@ -8,7 +8,9 @@
  * `a1.0`: 1.0 marked as an absence, which counts as 1.0), **excused** (a
  * staff mark: the student is let off the activity, a justified absence or
  * an illness; named, and counted nowhere, like an empty cell — #969,
- * ADR-074 amendment of 2026-10-29), or **empty** (nothing to count). Two
+ * ADR-074 amendment of 2026-10-29), **not concerned** (the student is
+ * outside the partial audience of the column's evaluation, ADR-152: no
+ * mark, no derived absence, in no mean) or **empty** (nothing to count). Two
  * sources make an absence — one derived, one stored — and a stored mark
  * wins over anything beneath it:
  *
@@ -78,16 +80,27 @@ export function countsByDefault(kind: GradebookColumnKind): boolean {
 export const evaluationColumnKind = (mode: EvaluationModeName): Exclude<GradebookColumnKind, "project"> => (mode === "exam" ? "exam" : "exercise");
 
 /** What a staff cell holds: a grade, an absence (a1.0), an excuse, or nothing — the kinds of {@link CellOutcome}. */
-export const GRADEBOOK_CELL_KINDS = ["grade", "absent", "excused", "empty"] as const satisfies readonly CellOutcome["kind"][];
+export const GRADEBOOK_CELL_KINDS = ["grade", "absent", "excused", "not_concerned", "empty"] as const satisfies readonly CellOutcome["kind"][];
 export type GradebookCellKind = (typeof GRADEBOOK_CELL_KINDS)[number];
 
 /** What a cell holds, before any mark. */
-export type CellOutcome = { kind: "grade"; grade: number } | { kind: "absent" } | { kind: "excused" } | { kind: "empty" };
+export type CellOutcome =
+  | { kind: "grade"; grade: number }
+  | { kind: "absent" }
+  | { kind: "excused" }
+  | { kind: "not_concerned" }
+  | { kind: "empty" };
+
+/** The cell of a student outside the partial audience of a column's evaluation (ADR-152 §5). */
+export const NOT_CONCERNED: CellOutcome = { kind: "not_concerned" };
+
+/** A cell of a student the column concerns: what a student ever reads of a column (ADR-152). */
+export type ConcernedOutcome = Exclude<CellOutcome, { kind: "not_concerned" }>;
 
 /** A staff mark, as the rules read it: `score` carries the grade it converts to. */
 export type MarkOutcome = { kind: "absent" } | { kind: "excused" } | { kind: "score"; grade: number };
 
-/** The grade a cell counts as, or null when it has none: an absence is 1.0; an excused cell, like an empty one, has none. */
+/** The grade a cell counts as, or null when it has none: an absence is 1.0; an excused or not-concerned cell, like an empty one, has none. */
 export function cellGrade(cell: CellOutcome): number | null {
   if (cell.kind === "absent") return ABSENT_GRADE;
   return cell.kind === "grade" ? roundToTenth(cell.grade) : null;
@@ -98,9 +111,15 @@ export function hasGrade(cell: CellOutcome): boolean {
   return cellGrade(cell) !== null;
 }
 
-/** A mark wins over whatever lies beneath it (D06, 2026-10-05); no mark leaves the cell as it was. */
+/**
+ * A mark wins over whatever lies beneath it (D06, 2026-10-05); no mark leaves
+ * the cell as it was. A student not concerned by the column (ADR-152) stays
+ * so: a mark set before they left a draft's audience is not theirs to count.
+ */
+export function resolveCell(mark: MarkOutcome | null, beneath: ConcernedOutcome): ConcernedOutcome;
+export function resolveCell(mark: MarkOutcome | null, beneath: CellOutcome): CellOutcome;
 export function resolveCell(mark: MarkOutcome | null, beneath: CellOutcome): CellOutcome {
-  if (mark === null) return beneath;
+  if (mark === null || beneath.kind === "not_concerned") return beneath;
   return mark.kind === "score" ? { kind: "grade", grade: mark.grade } : { kind: mark.kind };
 }
 

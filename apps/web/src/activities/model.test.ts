@@ -42,6 +42,7 @@ function row(over: Partial<EvaluationActivitySummary> = {}): EvaluationActivityS
     closedAt: null,
     closedBy: null,
     updatedAt: "2026-09-28T08:00:00.000Z",
+    audienceCount: null,
     ...over,
   };
 }

@@ -36,7 +36,7 @@ import {
   TIMINGS,
   TRUSTED_CLIENTS,
 } from "@quiz/domain";
-import { contestationDaysOf } from "@quiz/domain";
+import { contestationDaysOf, MAKEUP_SOURCE_STATES } from "@quiz/domain";
 
 import { CourseRole } from "./common.js";
 import { ContestationDays } from "./contestation.js";
@@ -483,8 +483,28 @@ export const Evaluation = z.object({
    * view carries it.
    */
   originRevision: z.number().int().nullable(),
+  /**
+   * ADR-152: sat by a closed list of the classroom's roster lines (a
+   * make-up), not by the whole classroom; the list is the detail's
+   * `audience`. A teacher's shape, like everything here.
+   */
+  partialAudience: z.boolean(),
+  /** ADR-152 §4: the exam this one is a make-up of, while it exists; null otherwise. */
+  makeupOf: z.uuid().nullable(),
 });
 export type Evaluation = z.infer<typeof Evaluation>;
+
+/** The largest audience a request may name: a classroom's roster, generously (ADR-152). */
+export const AUDIENCE_MAX = 1000;
+
+/**
+ * ADR-152: the roster lines an evaluation's partial audience names, in a
+ * request — an empty list is the whole classroom. Every id is a non-staff
+ * line of the evaluation's classroom (`422 audience_unknown` otherwise); a
+ * non-empty list on anything but an exam is `422 audience_exam_only`.
+ */
+export const AudienceIds = z.array(z.uuid()).max(AUDIENCE_MAX);
+export type AudienceIds = z.infer<typeof AudienceIds>;
 
 /**
  * The CURRENT revision of an evaluation's template, when it still has one
@@ -531,6 +551,8 @@ export const EvaluationSummary = z.object({
   /** As {@link Evaluation}: the template revision the questions came from. */
   originRevision: z.number().int().nullable(),
   templateRevision: TemplateRevision,
+  /** ADR-152: how many students a partial audience holds, staff seats never counted; null for the whole classroom. */
+  audienceCount: z.number().int().nullable(),
 });
 export type EvaluationSummary = z.infer<typeof EvaluationSummary>;
 
@@ -641,6 +663,19 @@ export const EvaluationDetail = z.object({
   exports: EvaluationExports,
   /** The course documents it provides, in their order (ADR-144 §7). */
   documents: z.array(ProvidedDocument),
+  /**
+   * ADR-152: the roster lines of its partial audience (enrollment ids, staff
+   * seats never listed — they are always in); null when the whole classroom
+   * sits it. Empty when every line of it has left the roster.
+   */
+  audience: z.array(z.uuid()).nullable(),
+  /**
+   * ADR-152 §4: its make-ups that share at least one question with it and
+   * are not over yet. Releasing this exam with its key, or opening its blank
+   * practice (ADR-142), would show those questions to students who may
+   * still sit them: the screens warn, nothing refuses.
+   */
+  openMakeups: z.array(z.object({ id: z.uuid(), title: z.string(), state: EvaluationState })),
 });
 export type EvaluationDetail = z.infer<typeof EvaluationDetail>;
 
@@ -653,6 +688,8 @@ export const EvaluationCreate = z.object({
   preset: EvaluationPreset.optional(),
   /** ADR-041 §2: the teacher's choice at creation; absent is the mode's default. */
   allowDrill: z.boolean().optional(),
+  /** ADR-152: its partial audience; absent or empty, the whole classroom. */
+  audience: AudienceIds.optional(),
 });
 export type EvaluationCreate = z.infer<typeof EvaluationCreate>;
 
@@ -768,6 +805,14 @@ const EvaluationPatchFields = z.object({
    * the configuration (`configLock`).
    */
   documents: ProvidedDocumentIds.optional(),
+  /**
+   * ADR-152 §6: the partial audience, replaced whole; an empty list is the
+   * whole classroom. Free in draft and scheduled; from the lobby to the
+   * close it may only grow (`409 audience_narrowed`); frozen once the
+   * evaluation is over (`409 audience_frozen`). Sending the audience it
+   * already has is no change.
+   */
+  audience: AudienceIds.optional(),
 });
 
 const somethingToUpdate = (b: object) => Object.keys(b).length > 0;
@@ -820,11 +865,62 @@ export type ItemsOrder = z.infer<typeof ItemsOrder>;
 export const UpdateVersions = z.object({ itemIds: z.array(z.uuid()).max(200).optional() });
 export type UpdateVersions = z.infer<typeof UpdateVersions>;
 
+/**
+ * A duplicate (F-EVAL-18): into the same classroom it keeps a partial
+ * audience and its make-up link (ADR-152); into another classroom it drops
+ * both, like the IP list.
+ */
 export const EvaluationDuplicate = z.object({
   classroomId: z.uuid().optional(),
   title: z.string().trim().min(1).max(200),
 });
 export type EvaluationDuplicate = z.infer<typeof EvaluationDuplicate>;
+
+// --- Make-ups (ADR-152) ----------------------------------------------------
+
+/**
+ * `POST /evaluations/:id/makeup`: "Organise a make-up" of an exam — a
+ * duplicate in the SAME classroom, its items and its gradebook column's
+ * settings carried (weight, counted, component; ADR-131 §13), sat by the
+ * roster lines named here, linked to its source. Nothing is ever written
+ * back to the source. `422 audience_exam_only` for a source that is not an
+ * exam; `422 audience_unknown` for a line not of the classroom's students.
+ * Answers the new evaluation, `201`.
+ */
+export const EvaluationMakeup = z.object({
+  title: z.string().trim().min(1).max(200),
+  audience: AudienceIds.min(1),
+});
+export type EvaluationMakeup = z.infer<typeof EvaluationMakeup>;
+
+/** A candidate's state on the source exam (`makeupCandidate`, `@quiz/domain`). */
+export const MakeupSourceState = z.enum(MAKEUP_SOURCE_STATES);
+export type MakeupSourceState = z.infer<typeof MakeupSourceState>;
+
+/**
+ * One student line the make-up dialog offers: every non-staff roster line
+ * of the source's classroom that did not hand the source in (a paper copy
+ * counts as handed in), and every excused one, with its `state` on the
+ * source. What the dialog ticks by default and what it warns on are the
+ * domain's rules of that state (`makeupPreselected`, `makeupStateWarns`).
+ * `claimed`: the line has an account yet; an unclaimed line may be ticked,
+ * and reaches the make-up once claimed.
+ */
+export const MakeupCandidate = z.object({
+  enrollmentId: z.uuid(),
+  nom: z.string(),
+  prenom: z.string(),
+  email: z.string(),
+  claimed: z.boolean(),
+  state: MakeupSourceState,
+});
+export type MakeupCandidate = z.infer<typeof MakeupCandidate>;
+
+/** `GET /evaluations/:id/makeup/candidates`: the dialog's list, by last then first name. */
+export const MakeupCandidates = z.object({
+  candidates: z.array(MakeupCandidate),
+});
+export type MakeupCandidates = z.infer<typeof MakeupCandidates>;
 
 // --- Templates (ADR-031) --------------------------------------------------
 
@@ -852,7 +948,7 @@ export type EvaluationTemplate = z.infer<typeof EvaluationTemplate>;
  * than in a classroom. `poll` parses and is refused `422 template_poll`, like
  * *Save as template* on a poll.
  */
-export const TemplateNew = EvaluationCreate;
+export const TemplateNew = EvaluationCreate.omit({ audience: true });
 export type TemplateNew = z.infer<typeof TemplateNew>;
 
 /**
@@ -868,6 +964,8 @@ export const TemplatePatch = EvaluationPatchFields.omit({
   opensAt: true,
   closesAt: true,
   ipAllowlist: true,
+  // ADR-152: a template has no classroom, so no roster to name.
+  audience: true,
 })
   .strict()
   .refine(somethingToUpdate, { message: "Nothing to update" });

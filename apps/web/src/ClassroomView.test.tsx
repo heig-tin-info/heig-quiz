@@ -75,6 +75,7 @@ const summary = (over: Partial<EvaluationSummary>): EvaluationSummary => ({
   createdAt: new Date(0).toISOString(),
   originRevision: null,
   templateRevision: null,
+  audienceCount: null,
   ...over,
 });
 

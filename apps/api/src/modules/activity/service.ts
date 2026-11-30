@@ -6,7 +6,7 @@
  * `KINDS` is a plain list, not a registry: a kind is added here by hand, in
  * the same pull request as its kind (the projects: M3-01, filled by M3-02).
  */
-import { and, countDistinct, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import type {
   ActivityKindName,
@@ -22,7 +22,7 @@ import { activityBucket } from "@quiz/domain";
 import { confined, type SessionAuth } from "../../auth/session.js";
 import { iso } from "../../clock.js";
 import type { Db } from "../../db/client.js";
-import { enrollments } from "../../db/schema.js";
+import { enrollments, evaluationAudience } from "../../db/schema.js";
 import type { EvaluationHome } from "../evaluation/service.js";
 import { studentSeat, type Caller, type ReadableClassroom } from "../guards.js";
 import { hasStudentGroupSets, studentGroupSetCards } from "../group/service.js";
@@ -46,28 +46,40 @@ export async function listForTeacher(db: Db, caller: Caller, now: Date): Promise
  * `activityBucket`, the page's own rule. A student is an enrollment that is
  * not a staff seat, known by its email (claimed or not), so one enrolled in
  * two of those classrooms counts once. `classSizes` is each open
- * activity's class size by the same rule, from one GROUP BY over the same
- * classrooms.
+ * activity's class size by the same rule — an evaluation of partial
+ * audience (ADR-152) counts its audience, never its classroom.
  */
 export async function statsForTeacher(db: Db, caller: Caller, now: Date): Promise<ActivityStats> {
   const open = (await listForTeacher(db, caller, now)).filter(
     (a) => activityBucket(a.state) === "open" && a.classroom !== null,
   );
   if (open.length === 0) return { studentsInProgress: 0, classSizes: [] };
-  const classroomIds = [...new Set(open.map((a) => a.classroom!.id))];
-  const students = and(inArray(enrollments.classroomId, classroomIds), eq(enrollments.staff, false));
-  const [[total], perClassroom] = await Promise.all([
-    db.select({ n: countDistinct(enrollments.email) }).from(enrollments).where(students),
-    db
-      .select({ classroomId: enrollments.classroomId, n: countDistinct(enrollments.email) })
-      .from(enrollments)
-      .where(students)
-      .groupBy(enrollments.classroomId),
+  // ADR-152: an evaluation of partial audience counts its audience, never its classroom.
+  const audienceOf = (a: ActivitySummary) => (a.kind === "evaluation" ? a.audienceCount : null);
+  const classroomIds = [...new Set(open.filter((a) => audienceOf(a) === null).map((a) => a.classroom!.id))];
+  const partialIds = open.filter((a) => audienceOf(a) !== null).map((a) => a.id);
+  const student = eq(enrollments.staff, false);
+  // Distinct by e-mail across classrooms and audiences: a student in two of them counts once.
+  const [inRooms, inAudiences] = await Promise.all([
+    classroomIds.length === 0
+      ? []
+      : db
+          .selectDistinct({ classroomId: enrollments.classroomId, email: enrollments.email })
+          .from(enrollments)
+          .where(and(inArray(enrollments.classroomId, classroomIds), student)),
+    partialIds.length === 0
+      ? []
+      : db
+          .selectDistinct({ email: enrollments.email })
+          .from(evaluationAudience)
+          .innerJoin(enrollments, eq(enrollments.id, evaluationAudience.enrollmentId))
+          .where(and(inArray(evaluationAudience.evaluationId, partialIds), student)),
   ]);
-  const size = new Map(perClassroom.map((r) => [r.classroomId, r.n]));
+  const roomSize = new Map<string, number>();
+  for (const row of inRooms) roomSize.set(row.classroomId, (roomSize.get(row.classroomId) ?? 0) + 1);
   return {
-    studentsInProgress: total?.n ?? 0,
-    classSizes: open.map((a) => size.get(a.classroom!.id) ?? 0),
+    studentsInProgress: new Set([...inRooms, ...inAudiences].map((row) => row.email)).size,
+    classSizes: open.map((a) => audienceOf(a) ?? roomSize.get(a.classroom!.id) ?? 0),
   };
 }
 

@@ -30,6 +30,7 @@ function evaluation(over: Partial<EvaluationActivitySummary> = {}): EvaluationAc
     closedAt: null,
     closedBy: null,
     updatedAt: at(-1),
+    audienceCount: null,
     ...over,
   };
 }

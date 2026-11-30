@@ -11,6 +11,7 @@ import {
   gradebookMeans,
   hasGrade,
   notTakenCell,
+  NOT_CONCERNED,
   resolveCell,
   studentCounting,
   type MeanColumn,
@@ -184,5 +185,16 @@ describe("the class mean", () => {
   it("is null with no grade at all", () => {
     expect(classMean([])).toBeNull();
     expect(classMean([null, null])).toBeNull();
+  });
+});
+
+describe("a student outside a partial audience (ADR-152 §5)", () => {
+  it("is not concerned: no grade, no mark over it, in no mean", () => {
+    expect(cellGrade(NOT_CONCERNED)).toBeNull();
+    expect(resolveCell({ kind: "absent" }, NOT_CONCERNED)).toEqual(NOT_CONCERNED);
+    expect(resolveCell({ kind: "score", grade: 6 }, NOT_CONCERNED)).toEqual(NOT_CONCERNED);
+    const columns: MeanColumn[] = [grade(4), { weight: 100, counts: true, cell: NOT_CONCERNED, componentId: null }];
+    expect(gradebookMean(columns)).toBe(4);
+    expect(classMean([cellGrade(NOT_CONCERNED), 5])).toBe(5);
   });
 });

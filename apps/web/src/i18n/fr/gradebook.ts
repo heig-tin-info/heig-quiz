@@ -68,6 +68,7 @@ export const gradebook: Record<keyof typeof en, string> = {
   "gbook.absent.student": "Absence. Compte pour 1.0.",
   "gbook.cell.excuse": "Excuser (hors moyenne)",
   "gbook.excused": "Excusé. Ne compte dans aucune moyenne.",
+  "gbook.notConcerned": "Non concerné : hors du public de cet examen. Ne compte dans aucune moyenne.",
   "gbook.excused.student": "Excusé",
   "gbook.mark.score": "Points saisis manuellement : {points} / {max}",
   "gbook.changedAfterRelease": "Modifiée depuis la publication.",

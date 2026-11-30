@@ -3,6 +3,7 @@
 ## Status
 
 Accepted (2026-11-16, product owner).
+Amended 2026-11-30 by [ADR-152](ADR-152-public-partiel-d-un-examen.md) (product owner): §13 only — a make-up organised from an exam carries the exam's column settings like a duplicate, so it never silently counts nowhere.
 
 Scope: the components of the mean of a course (fr « composantes »), which
 column of a classroom's gradebook counts toward a mean, the two-level mean,
@@ -149,7 +150,8 @@ The word "group" was set aside: Groups already names the students' groups
     how the two-level mean is computed, and its result carries the
     components, each column's component and each student's means of them.
 
-13. **A column's settings from the draft on** (product owner, 2026-11-16):
+13. **A column's settings from the draft on** (product owner, 2026-11-16;
+    *amended 2026-11-30, [ADR-152](ADR-152-public-partiel-d-un-examen.md): a make-up carries them as a duplicate does*):
     a teacher sets an activity's weight, whether it counts and its
     component while creating it, in its settings, so the weight is not
     changed after publication.

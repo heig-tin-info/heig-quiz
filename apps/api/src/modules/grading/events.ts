@@ -39,23 +39,21 @@ export function progress(
 ): void {
   bus.gradingProgress({ evaluationId: evaluation.id, teacherIds, ...input });
   // The refresh hint the panel and the dashboard react to (ADR-005).
-  bus.hint("grading", [
+  bus.listingHint("grading", evaluation, [
     `evaluation:${evaluation.id}`,
-    ...bus.homeTopic(evaluation),
     ...teacherIds.map((id) => `teacher:${id}` as const),
   ]);
 }
 
 /** One grading changed: no payload, the panel re-reads what it is allowed to. */
 export function gradingChanged(evaluation: EvaluationRecord): void {
-  bus.hint("grading", [`evaluation:${evaluation.id}`, ...bus.homeTopic(evaluation)]);
+  bus.listingHint("grading", evaluation, [`evaluation:${evaluation.id}`]);
 }
 
 /** Results released or withdrawn: the students' own streams hear it too. */
 export function resultsChanged(evaluation: EvaluationRecord, userIds: readonly string[]): void {
-  bus.hint("results", [
+  bus.listingHint("results", evaluation, [
     `evaluation:${evaluation.id}`,
-    ...bus.homeTopic(evaluation),
     ...userIds.map((id) => `user:${id}` as const),
   ]);
 }

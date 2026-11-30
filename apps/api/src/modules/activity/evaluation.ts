@@ -19,7 +19,7 @@ import type { EvaluationCard, EvaluationGradeRow, GradebookStudentCell } from "@
 import { ABSENT_GRADE, evaluationColumnKind, gradeFromPoints, isFinishedAttempt, notTakenCell } from "@quiz/domain";
 
 import type { Db } from "../../db/client.js";
-import { columnEvaluation, gradebookEvaluations, listActivities, scaleOf, type EvaluationRecord } from "../evaluation/service.js";
+import { audienceSets, columnEvaluation, gradebookEvaluations, listActivities, scaleOf, type EvaluationRecord } from "../evaluation/service.js";
 import { ownEvaluationAccess } from "../guards.js";
 import { studentEvaluationGrades, studentHome } from "../live/service.js";
 import { resultsView } from "../results/service.js";
@@ -147,14 +147,19 @@ export const evaluationActivity: ActivityKind<"evaluation"> = {
     };
   },
   async gradebookEntries(db, classroomId) {
-    return (await gradebookEvaluations(db, classroomId)).map((ev) => ({
+    const evaluations = await gradebookEvaluations(db, classroomId);
+    const audiences = await audienceSets(db, evaluations);
+    return evaluations.map((ev) => ({
       ...facts(ev),
+      audience: audiences.get(ev.id) ?? null,
       staffCells: (cellsDb, seats) => staffCells(cellsDb, ev, seats),
     }));
   },
   async columnFacts(db, home, activityId) {
     const found = await columnEvaluation(db, home, activityId);
-    return found === undefined ? null : { ...facts(found.evaluation), listed: found.listed };
+    if (found === undefined) return null;
+    const audiences = await audienceSets(db, [found.evaluation]);
+    return { ...facts(found.evaluation), listed: found.listed, audience: audiences.get(found.evaluation.id) ?? null };
   },
   /** An evaluation the student has no Grades row for (open, or not theirs yet) has no column for them. */
   async studentGradebookEntries(db, userId, classroomId, now) {

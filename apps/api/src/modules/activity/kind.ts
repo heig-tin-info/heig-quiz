@@ -90,6 +90,8 @@ export interface GradebookEntryFacts {
  */
 export interface GradebookColumnFacts extends GradebookEntryFacts {
   listed: boolean;
+  /** As {@link GradebookEntry}: the students the column concerns (ADR-152), null for every seat. */
+  audience: ReadonlySet<string> | null;
 }
 
 /** What the activity itself gives a seat, under any staff mark: read, never recomputed. */
@@ -107,6 +109,13 @@ export interface GradebookBeneath {
 
 /** One column as the staff read it: the facts, and the cells of the seats. */
 export interface GradebookEntry extends GradebookEntryFacts {
+  /**
+   * ADR-152: the student lines the column concerns — an exam's partial
+   * audience —, or null for every seat of the classroom. Any other student
+   * seat's cell is "not concerned": no grade, no derived absence, no mark,
+   * in no mean. A staff seat is always concerned.
+   */
+  audience: ReadonlySet<string> | null;
   /** The seats' LIVE cells: a column follows its activity (F-GBOOK-03). */
   staffCells(db: Db, seats: readonly GradebookSeat[]): Promise<Map<string, GradebookBeneath>>;
 }

@@ -54,6 +54,7 @@ export { sebUnlockPasswordOf } from "./sebUnlock.js";
 export { handout, handoutTree } from "./document.js";
 export { announceMove } from "./announce.js";
 export { countTemplates } from "./templates.js";
+export { audienceOf, audienceSets, audienceTopics, makeupCandidates } from "./audience.js";
 export {
   seatsOf,
   classroomIdOf,
@@ -133,4 +134,5 @@ export {
   reorderItems,
   updateVersions,
   copyEvaluation,
+  copyWithAudience,
 } from "./items.js";

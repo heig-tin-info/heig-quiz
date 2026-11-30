@@ -9,6 +9,7 @@ the product owner decided for a later change, which will amend this record.
 **Amended 2026-11-29 by [ADR-151](ADR-151-indicateurs-de-la-classe-par-mcp.md),
 scope: §13**, which it carries out: the class's aggregates over MCP, the rows
 under their handle after the course owner's unlock, on a second route.
+**Amended 2026-11-30 by [ADR-152](ADR-152-public-partiel-d-un-examen.md), scope: §4–5**: a column's population is its evaluation's audience; a student outside a partial audience is counted neither absent nor excused, and is no pair on that exam.
 
 Scope: a read-only page of a classroom for its course's staff, reached from
 the Grades tab, and its one route, `GET /app/api/classrooms/:id/insights`
@@ -81,7 +82,8 @@ And a page projected in class names its students unless it hides them.
    since a group shares its grade; it weighs in through the means. A
    column's distribution counts an absence as 1.0, as the gradebook's class
    mean does, and counts the absences and the excused cells apart
-   (`columnFigures`).
+   (`columnFigures`). *Amended 2026-11-30 ([ADR-152](ADR-152-public-partiel-d-un-examen.md)): a column's population is
+   its evaluation's audience; a "not concerned" cell is in no figure.*
 5. **Who is a pair, over which period.** On a single exam, an absent or
    excused student is left out of the pairs and counted apart: an absence
    counts 1.0 in the mean, and on one exam it would manufacture the effect.

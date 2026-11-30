@@ -41,6 +41,7 @@ import { Unauthenticated } from "./http.js";
 import {
   answers,
   attempts,
+  audienceAdmits,
   categories,
   classrooms,
   contestations,
@@ -1025,6 +1026,12 @@ export interface ReadableClassroom {
   seat: { id: string; timeBonusPercent: number; staff: boolean } | null;
   /** An impersonation session (ADR-034) loaded it: {@link studentSeat} names its seat `student`. */
   delegated: boolean;
+  /**
+   * The caller reached the room through the course's staff access (or Super
+   * Powers), in their own name — never set for a delegated session, which
+   * is the impersonated student. A staff seat of ADR-152's audiences.
+   */
+  staff: boolean;
   payload: ClassroomPayload;
 }
 
@@ -1067,7 +1074,9 @@ export async function findReadableClassroom(
     seat: row.seat !== null,
     studentView,
   });
-  return payload === null ? null : { room: row.room, course: row.course, seat: row.seat, delegated: isDelegated, payload };
+  return payload === null
+    ? null
+    : { room: row.room, course: row.course, seat: row.seat, delegated: isDelegated, staff: row.staff && !isDelegated, payload };
 }
 
 /**
@@ -1321,7 +1330,9 @@ export async function findManagedEvaluation(
  * ({@link findManagedEvaluation}), whose projection listens on the stream.
  * A `draft` is the staff's alone: a student who knows its id is answered
  * like a stranger (the student home lists none either, `studentBoard`; a
- * `scheduled` one is a card there, ADR-092 §3). Null when none holds.
+ * `scheduled` one is a card there, ADR-092 §3). A seat outside the
+ * partial audience of an evaluation (ADR-152) holds none of it. Null when
+ * none holds.
  */
 export async function findReachableEvaluation(
   db: Db,
@@ -1339,6 +1350,8 @@ export async function findReachableEvaluation(
       and(
         eq(enrollments.classroomId, evaluations.classroomId),
         eq(enrollments.userId, user.id),
+        // ADR-152: a seat outside a partial audience reaches nothing — a 404.
+        audienceAdmits(evaluations),
       ),
     )
     .innerJoin(classrooms, eq(classrooms.id, evaluations.classroomId))

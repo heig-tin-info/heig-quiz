@@ -90,6 +90,46 @@ export function homeTopic(evaluation: {
   return evaluation.createdBy === null ? [] : [teacherTopic(evaluation.createdBy)];
 }
 
+/**
+ * ADR-152, N-SEC-20: where the listing of an evaluation of partial audience
+ * lives — its course's staff and its audience's own `user:` topics, never
+ * `classroom:<id>`, where every classmate listens. Read from the database,
+ * so resolved by the evaluation module, which registers itself at boot
+ * ({@link resolveAudiencesWith}); unregistered (a service test without the
+ * app), such a hint reaches its extra topics alone.
+ */
+type AudienceResolver = (evaluation: { id: string; classroomId: string | null }) => Promise<Topic[]>;
+let audienceResolver: AudienceResolver | null = null;
+
+/** The evaluation module's {@link AudienceResolver}, set once when its plugin registers. */
+export function resolveAudiencesWith(resolver: AudienceResolver): void {
+  audienceResolver = resolver;
+}
+
+/**
+ * The refresh hint of an evaluation's listing (ADR-005): `extra` (its own
+ * `evaluation:` topic, the teachers', the students') and its home —
+ * {@link homeTopic}, or for a partial audience (ADR-152) the topics the
+ * resolver gives, published as soon as it has them.
+ */
+export function listingHint(
+  type: EventType,
+  evaluation: Parameters<typeof homeTopic>[0] & { partialAudience: boolean },
+  extra: Topic[] = [],
+): void {
+  if (!evaluation.partialAudience) {
+    hint(type, [...new Set([...extra, ...homeTopic(evaluation)])]);
+    return;
+  }
+  hint(type, [...new Set(extra)]);
+  const resolver = audienceResolver;
+  if (resolver === null) return;
+  void resolver(evaluation)
+    .then((topics) => hint(type, topics))
+    // The bus has no logger; a lost hint is a list refreshed later, never a crash.
+    .catch((err: unknown) => console.error("listing hint: audience failed", err));
+}
+
 /** The one low-level exit. Everything below funnels through it. */
 export function emit(event: ServerEvent, topics: Topic[], audience: Audience = "all"): void {
   publishData(event, topics, audience);
@@ -264,7 +304,7 @@ export function evaluationState(input: {
  * (F-LIVE-04), and its listing — which shows the state badge — re-reads.
  */
 export function evaluationStateChanged(
-  evaluation: Parameters<typeof homeTopic>[0] & {
+  evaluation: Parameters<typeof listingHint>[1] & {
     state: EvaluationState;
     pausedAt: Date | null;
     closesAt: Date | null;
@@ -278,7 +318,7 @@ export function evaluationStateChanged(
     closesAt: evaluation.closesAt,
     now,
   });
-  hint("evaluations", homeTopic(evaluation));
+  listingHint("evaluations", evaluation);
 }
 
 export function attemptDeadline(input: {

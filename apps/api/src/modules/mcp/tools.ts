@@ -263,6 +263,9 @@ function refuseForeignImages(sent: { config?: unknown; explanation?: string | un
 /** `alt` as Markdown image text: one line, no bracket nor backslash to end it early. */
 const altText = (alt: string | undefined) => (alt ?? "").replace(/[\r\n]+/g, " ").replace(/[[\]\\]/g, "").trim();
 
+/** `update_evaluation`'s fields: the patch's, but the audience (ADR-152, not an assistant's to set in v1). */
+const { audience: _audience, ...patchWithoutAudience } = EvaluationPatch.shape;
+
 /** The arguments `create_evaluation` and `create_template` share: what the quiz is. */
 const QuizFields = {
   title: EvaluationCreate.shape.title,
@@ -898,7 +901,8 @@ export const TOOLS: Tool[] = [
         "(an exam never takes `immediate` feedback). An exercise's feedback policy is accepted and ignored: " +
         "an exercise always shows the answer, the key and the explanation once handed in. A poll's feedback " +
         "policy is never patched: it follows the poll's reveal.",
-    input: z.object({ evaluationId: Id, ...EvaluationPatch.shape }),
+    // ADR-152: who may sit an exam is the web app's to set, never an assistant's (v1).
+    input: z.object({ evaluationId: Id, ...patchWithoutAudience }),
     annotations: { ...WRITE, idempotentHint: true },
     run: async (api, { evaluationId, ...body }) => {
       const detail = await api.patch(`/evaluations/${evaluationId}`, body);

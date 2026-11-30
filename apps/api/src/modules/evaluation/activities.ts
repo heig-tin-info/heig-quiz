@@ -24,7 +24,7 @@ import { clockChoiceOf, isTakeHome, OVER_STATES, type EvaluationTiming, type Lob
 
 import { iso, isoOrNull } from "../../clock.js";
 import type { Db } from "../../db/client.js";
-import { classrooms, courses, evaluations, ownedPollSql } from "../../db/schema.js";
+import { audienceCountOf, classrooms, courses, evaluations, ownedPollSql } from "../../db/schema.js";
 
 /** How long an ended anonymous poll stays in the list. */
 export const OLD_POLL_DAYS = 120;
@@ -53,6 +53,7 @@ export async function listActivities(
       classroomId: classrooms.id,
       classroomName: classrooms.name,
       courseCode: courses.code,
+      audienceCount: audienceCountOf(),
     })
     .from(evaluations)
     .leftJoin(classrooms, eq(classrooms.id, evaluations.classroomId))
@@ -81,5 +82,6 @@ export async function listActivities(
     closedAt: isoOrNull(r.closedAt),
     closedBy: r.closedBy,
     updatedAt: iso(r.updatedAt),
+    audienceCount: r.audienceCount,
   }));
 }

@@ -46,6 +46,8 @@ import { iso, isoOrNull } from "../../clock.js";
 import type { Db } from "../../db/client.js";
 import {
   attempts,
+  audienceAdmits,
+  audienceCountOf,
   classrooms,
   courseHasComponents,
   courses,
@@ -70,18 +72,20 @@ import { poolRolesOf } from "../pool/service.js";
 import { exportsOf, printRefusal } from "./print.js";
 import { paperVariantsState } from "./variants.js";
 import { providedDocumentsOf } from "./providedDocuments.js";
+import { audienceOf, openMakeupsOf } from "./audience.js";
 import type { EvaluationHome, EvaluationRecord, ItemRecord, DbOrTx } from "./shared.js";
 import type { Caller } from "../guards.js";
 
 /**
  * The roster seats of an evaluation, as a condition on `enrollments`: the
- * seats of its classroom. An anonymous poll (ADR-014, addendum 2026-09-27)
- * and a template (ADR-031) belong to no classroom and have no roster, so for
- * them the condition matches no seat — never "every seat whose classroom is
- * null".
+ * seats of its classroom in its audience (ADR-152: the whole classroom, or
+ * its closed list beside the staff seats — `audienceAdmits`). An anonymous
+ * poll (ADR-014, addendum 2026-09-27) and a template (ADR-031) belong to no
+ * classroom and have no roster, so for them the condition matches no seat —
+ * never "every seat whose classroom is null".
  */
-export function seatsOf(row: Pick<EvaluationRecord, "classroomId">): SQL {
-  return row.classroomId === null ? sql`false` : eq(enrollments.classroomId, row.classroomId);
+export function seatsOf(row: Pick<EvaluationRecord, "id" | "classroomId" | "partialAudience">): SQL {
+  return row.classroomId === null ? sql`false` : and(eq(enrollments.classroomId, row.classroomId), audienceAdmits(row))!;
 }
 
 /**
@@ -167,6 +171,8 @@ export function toEvaluation(row: EvaluationRecord): Evaluation {
     correctionPublishedAt: isoOrNull(row.correctionPublishedAt),
     createdAt: iso(row.createdAt),
     originRevision: row.originRevision,
+    partialAudience: row.partialAudience,
+    makeupOf: row.makeupOf,
   };
 }
 
@@ -474,7 +480,9 @@ export async function joinedItem(
  * without one (#969) — its id alone, never its staff-only comment.
  * `componentId`, `componentName`: the column's component of the mean, null
  * without one, and `courseHasComponents` whether the course has any — what
- * `countsInMean` reads (ADR-131); never a component's weight.
+ * `countsInMean` reads (ADR-131); never a component's weight. An evaluation
+ * of partial audience (ADR-152) is a row of its audience's seats and of the
+ * staff seats only: to anyone else, it does not exist.
  */
 export function studentEvaluationRows(db: Db, userId: string, classroomId?: string) {
   return db
@@ -511,6 +519,8 @@ export function studentEvaluationRows(db: Db, userId: string, classroomId?: stri
       and(
         eq(enrollments.userId, userId),
         classroomId === undefined ? undefined : eq(enrollments.classroomId, classroomId),
+        // ADR-152: an evaluation of partial audience is no row of a seat outside it.
+        audienceAdmits(evaluations),
       ),
     );
 }
@@ -865,6 +875,12 @@ async function rosterOf(
   };
 }
 
+/** ADR-152: who sits it, and its make-ups that may still sit its questions. */
+async function audienceFacts(db: Db, row: EvaluationRecord): Promise<Pick<EvaluationDetail, "audience" | "openMakeups">> {
+  const [audience, openMakeups] = await Promise.all([audienceOf(db, row), openMakeupsOf(db, row)]);
+  return { audience, openMakeups };
+}
+
 export async function evaluationDetail(
   db: Db,
   row: EvaluationRecord,
@@ -894,6 +910,7 @@ export async function evaluationDetail(
     courseId,
     exports: exportsOf(row, joined, await paperVariantsState(db, row, joined)),
     documents: await providedDocumentsOf(db, row.id),
+    ...(await audienceFacts(db, row)),
   };
 }
 
@@ -901,12 +918,15 @@ export async function listEvaluations(
   db: Db,
   classroomId: string,
 ): Promise<EvaluationSummary[]> {
-  const rows = await db
-    .select()
+  const listed = await db
+    .select({ row: evaluations, audienceCount: audienceCountOf() })
     .from(evaluations)
     .where(eq(evaluations.classroomId, classroomId))
     .orderBy(desc(evaluations.createdAt));
-  if (rows.length === 0) return [];
+  if (listed.length === 0) return [];
+  const rows = listed.map((l) => l.row);
+  // ADR-152: a partial audience's student count, null for the whole classroom.
+  const audiences = new Map(listed.map((l) => [l.row.id, l.audienceCount]));
   const ids = rows.map((r) => r.id);
   // The same total as everywhere else, bonus items left out (ADR-052).
   const [itemCounts, totals] = await Promise.all([
@@ -952,6 +972,7 @@ export async function listEvaluations(
     createdAt: iso(r.createdAt),
     originRevision: r.originRevision,
     templateRevision: templateRevisions.get(r.id) ?? null,
+    audienceCount: audiences.get(r.id) ?? null,
   }));
 }
 

@@ -64,6 +64,7 @@ export const projectActivity: ActivityKind<"project"> = {
   async gradebookEntries(db, classroomId) {
     return (await gradebookProjects(db, classroomId)).map((project) => ({
       ...facts(project),
+      audience: null,
       async staffCells(cellsDb, seats) {
         const live = await projectLiveScores(cellsDb, project, seats.map((s) => s.enrollmentId));
         return new Map(
@@ -90,7 +91,7 @@ export const projectActivity: ActivityKind<"project"> = {
   /** A project has no template: a course is no home of a project's column. */
   async columnFacts(db, home, activityId) {
     const found = "classroomId" in home ? await columnProject(db, home.classroomId, activityId) : undefined;
-    return found === undefined ? null : { ...facts(found.project), listed: found.listed };
+    return found === undefined ? null : { ...facts(found.project), listed: found.listed, audience: null };
   },
   /** The Grades page's rule (`studentProjectGrades`); a released project without a repository is an empty cell a mark fills. */
   async studentGradebookEntries(db, userId, classroomId) {
