@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { EvaluationSummary, ProjectActivitySummary } from "@quiz/contracts";
 import { templatePullable } from "@quiz/domain";
 
+import { AudienceCount } from "../evaluation/audience";
 import { evaluationBadgeLabel, evaluationHome, evaluationTimerAt, stateStyle } from "../evaluation/common";
 import type { EvaluationRowActions } from "../evaluation/rowActions";
 import { TemplateBehindBadge } from "../evaluation/templatePull";
@@ -64,7 +65,7 @@ interface RowSpec<R extends ClassroomRow> {
   /** Null where the kind has none — a project's questions, a poll's points — drawn as a dash and sorted last. */
   questions(row: R): number | null;
   points(row: R): number | null;
-  /** The row's badges: its state, the time left inside it (ADR-104), an evaluation's template pull (F-EVAL-26). */
+  /** The row's badges: its state, the time left inside it (ADR-104), an evaluation's template pull (F-EVAL-26) and partial audience (ADR-152). */
   Badges(props: { row: R; ctx: RowContext }): ReactNode;
   /** Where a click on the row leads. */
   open(row: R, navigate: (r: Route) => void): () => void;
@@ -85,6 +86,8 @@ const EVALUATION: RowSpec<EvaluationSummary> = {
         <Badge {...stateStyle(row.state)}>
           <StateText label={evaluationBadgeLabel(row, t)} at={evaluationTimerAt(row)} />
         </Badge>
+        {/* ADR-152: sat by some students only. */}
+        <AudienceCount count={row.audienceCount} />
         {/* Shown only where the pull would be accepted, as the pull's own door. */}
         {templatePullable(row) ? (
           <TemplateBehindBadge

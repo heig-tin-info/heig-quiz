@@ -44,6 +44,8 @@ export const common: Record<keyof typeof en, string> = {
   "error.save": "Impossibile salvare questa modifica.",
   "error.noEmail": "Il suo account non ha un indirizzo e-mail.",
   "error.modeFrozen": "La modalità non può più cambiare: la classe è già stata ammessa o qualcuno ha già iniziato.",
+  "error.audienceUnknown": "Uno studente selezionato non è più nell'elenco della classe.",
+  "error.audienceExamOnly": "Solo un esame può essere riservato ad alcuni studenti.",
   "error.retakesNotAllowed": "Un esame prevede un solo tentativo: disattivare prima i tentativi multipli.",
   "error.rateLimited": "Troppe richieste in un minuto. Attendere un momento e riprovare.",
   "error.llmDisabled": "Il gateway IA è disattivato: LLM_KEY_SECRET non è definito sul server.",

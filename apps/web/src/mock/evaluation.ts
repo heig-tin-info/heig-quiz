@@ -31,6 +31,11 @@ import { countsAsCompleted, providedDocumentsAllowedFor,
   paperVariantsLocked,
   variantCountRefusal,
   variesOnPaper,
+  audienceAllowedFor,
+  audienceRefusal,
+  isEvaluationOver,
+  makeupCandidate,
+  requestedAudience,
 } from "@quiz/domain";
 import type { BlocksAnswer, BlocksConfig } from "@quiz/qt-blocks/client";
 import { blocksServer } from "@quiz/qt-blocks/server";
@@ -490,6 +495,10 @@ export interface MockEvaluation {
   documents: string[];
   /** ADR-148: how many paper variants; none set reads 1. */
   paperVariants?: number;
+  /** ADR-152: the roster lines of its partial audience; absent or null, the whole classroom. */
+  audience?: string[] | null;
+  /** ADR-152 §4: the exam it makes up for. */
+  makeupOf?: string | null;
   items: MockItem[];
   rows: MockRowState[];
   present: number;
@@ -1037,10 +1046,35 @@ export const toEvaluation = (e: MockEvaluation) => ({
   contestationClosesAt: e.contestationClosesAt,
   createdAt: e.createdAt,
   originRevision: e.originRevision,
-  // The mock has no partial audience (ADR-152): every evaluation is its whole classroom's.
-  partialAudience: false,
-  makeupOf: null,
+  // ADR-152: a flag beside the list, as on the server.
+  partialAudience: audienceOf(e) !== null,
+  makeupOf: e.makeupOf ?? null,
 });
+
+/** ADR-152: the ids of a classroom's student lines, the staff seats left out (always in, never listed). */
+const studentLineIds = (classroomId: string): string[] =>
+  classroomRoster(classroomId).filter((s) => !s.staff).map((s) => s.id);
+
+/** ADR-152: the stored audience, the lines that left the roster dropped (the server's cascade). */
+function audienceOf(e: MockEvaluation): string[] | null {
+  if (e.audience == null) return null;
+  const lines = new Set(studentLineIds(e.classroomId));
+  return e.audience.filter((id) => lines.has(id));
+}
+
+/** ADR-152: the person icon's count; null for the whole classroom. */
+export const audienceCountOf = (e: MockEvaluation): number | null => audienceOf(e)?.length ?? null;
+
+/** ADR-152 §4: its make-ups that share a question with it and are not over. */
+const openMakeupsOf = (e: MockEvaluation) =>
+  evaluations
+    .filter(
+      (x) =>
+        x.makeupOf === e.id &&
+        !isEvaluationOver(x.state) &&
+        x.items.some((i) => e.items.some((j) => j.questionId === i.questionId)),
+    )
+    .map((x) => ({ id: x.id, title: x.title, state: x.state }));
 
 /**
  * THE template of an instance, as the server reads it (F-EVAL-26): its
@@ -1087,7 +1121,7 @@ const evaluationSummary = (e: MockEvaluation) => ({
   createdAt: e.createdAt,
   originRevision: e.originRevision,
   templateRevision: templateRevisionOf(e),
-  audienceCount: null,
+  audienceCount: audienceCountOf(e),
 });
 
 /**
@@ -1156,8 +1190,8 @@ const evaluationDetail = (e: MockEvaluation) => ({
   courseId: rooms.find((r) => r.id === e.classroomId)?.courseId ?? "",
   exports: exportsOf(e),
   documents: mockProvided(mockCourseOf(e), e.documents),
-  audience: null,
-  openMakeups: [],
+  audience: audienceOf(e),
+  openMakeups: openMakeupsOf(e),
 });
 
 /** The course of an evaluation, or of a template's shell (which no classroom holds). */
@@ -1453,7 +1487,7 @@ on("PATCH", "/app/api/evaluations/:id", (m, body) => {
   // a widened retake rule, and nothing else changed, as on the server.
   const stored = () => EvaluationSettings.parse(e.settings);
   const merged = () => ({ stored: stored(), next: EvaluationSettings.parse({ ...stored(), ...(body.settings as object) }) });
-  if (Object.keys(body).some((k) => k !== "mode" && !patchFieldWritable(lock, e.mode, k, merged))) {
+  if (Object.keys(body).some((k) => k !== "mode" && k !== "audience" && !patchFieldWritable(lock, e.mode, k, merged))) {
     throw new MockPayload(
       409,
       lock === "running"
@@ -1473,11 +1507,31 @@ on("PATCH", "/app/api/evaluations/:id", (m, body) => {
   }
   assertConfigPatch(e, body);
   assertDocuments(roomOr404(e.classroomId).courseId, body);
+  const audience = Array.isArray(body.audience) ? assertAudience(e, body.audience as string[]) : undefined;
   applyConfigPatch(e, body);
+  if (audience !== undefined) e.audience = audience;
   if ("opensAt" in body) e.opensAt = body.opensAt as string | null;
   if ("closesAt" in body) e.closesAt = body.closesAt as string | null;
   return evaluationDetail(e);
 });
+
+/**
+ * ADR-152 §6: the audience a patch asks for, judged as the server judges it
+ * (`audienceRefusal`): known non-staff lines of the classroom, an exam's
+ * only, free in draft and scheduled, widen-only while open, frozen once over.
+ */
+function assertAudience(e: MockEvaluation, ids: string[]): string[] | null {
+  const after = requestedAudience(ids);
+  const lines = new Set(studentLineIds(e.classroomId));
+  if (after !== null && after.some((id) => !lines.has(id))) {
+    throw new MockPayload(422, { error: "audience_unknown", message: "a line is not one of the classroom's students" });
+  }
+  const refusal = audienceRefusal({ mode: e.mode, state: e.state, before: audienceOf(e), after });
+  if (refusal) {
+    throw new MockPayload(refusal === "audience_exam_only" ? 422 : 409, { error: refusal, message: `audience refused: ${refusal}` });
+  }
+  return after === null ? null : [...after];
+}
 
 /**
  * The server's refusals of a configuration patch that do not depend on a run
@@ -1608,6 +1662,68 @@ on("POST", "/app/api/evaluations/:id/duplicate", (m, body) => {
   columnSettingsCopy.of(e.id, copy.id);
   return toEvaluation(copy);
 });
+
+// --- Make-ups (ADR-152) ------------------------------------------------------
+
+/**
+ * The mock's marks on a source exam's column, for the candidates' states,
+ * by rank among those who did not hand it in: excused, a staff absence,
+ * excused, a score, then nothing — the four states of the dialog.
+ */
+function mockMarkOf(index: number): "excused" | "absent" | "score" | null {
+  return (["excused", "absent", "excused", "score"] as const)[index] ?? null;
+}
+
+on("GET", "/app/api/evaluations/:id/makeup/candidates", (m) => {
+  const e = evaluationOr404(m.groups!.id!);
+  if (!audienceAllowedFor(e.mode)) throw new MockPayload(422, { error: "audience_exam_only", message: "an exam only" });
+  const audience = audienceOf(e);
+  const handedIn = new Set(e.rows.filter((r) => r.state === "submitted" || r.state === "expired").map((r) => r.email));
+  let missing = 0;
+  const candidates = classroomRoster(e.classroomId)
+    .filter((s) => !s.staff && (audience === null || audience.includes(s.id)))
+    .sort((a, b) => `${a.nom} ${a.prenom}`.localeCompare(`${b.nom} ${b.prenom}`))
+    .flatMap((s) => {
+      const taken = handedIn.has(s.email);
+      const state = makeupCandidate({ handedIn: taken, mark: taken ? null : mockMarkOf(missing++) });
+      return state === null
+        ? []
+        : [{ enrollmentId: s.id, nom: s.nom, prenom: s.prenom, email: s.email, claimed: s.status === "claimed", state }];
+    });
+  return { candidates };
+});
+
+on("POST", "/app/api/evaluations/:id/makeup", (m, body) => {
+  const e = evaluationOr404(m.groups!.id!);
+  if (!audienceAllowedFor(e.mode)) throw new MockPayload(422, { error: "audience_exam_only", message: "an exam only" });
+  const copy = makeupOf(e, String(body.title), body.audience as string[]);
+  evaluations.push(copy);
+  columnSettingsCopy.of(e.id, copy.id);
+  return toEvaluation(copy);
+});
+
+/** A make-up of `e`: a draft duplicate in its classroom, its items carried, sat by `audience`. */
+function makeupOf(e: MockEvaluation, title: string, audience: string[]): MockEvaluation {
+  const copy = makeEvaluation(e.classroomId, title, "draft", 0, {
+    mode: e.mode,
+    documents: [...e.documents],
+    settings: { ...e.settings },
+    feedbackPolicy: { ...e.feedbackPolicy },
+    audience: [...new Set(audience)],
+    makeupOf: e.id,
+  });
+  copy.items = e.items.map((i) => ({ ...i, id: uuid() }));
+  return copy;
+}
+
+/** A make-up of the released entry test, still a draft, for three of its students (the screens of ADR-152). */
+function seedMakeup() {
+  const source = evaluations.find((e) => e.state === "released" && e.classroomId === EVAL_ROOM);
+  const lines = studentLineIds(EVAL_ROOM).slice(0, 3);
+  if (!source || lines.length === 0) return;
+  evaluations.push(makeupOf(source, `${source.title} – rattrapage`, lines));
+}
+if (!flags.empty) seedMakeup();
 
 // --- Templates (ADR-031) ---------------------------------------------------
 //

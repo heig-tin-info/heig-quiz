@@ -60,6 +60,8 @@ export function AdvancedDisclosure({
   feedbackExtra,
   windowSet = false,
   documents,
+  participants,
+  keyWarning,
 }: {
   config: ConfigView;
   patch: ConfigPatch;
@@ -87,6 +89,13 @@ export function AdvancedDisclosure({
   windowSet?: boolean;
   /** ADR-144 §7: the course whose library is offered, and the selection in its order. */
   documents: { courseId: string; selected: readonly ProvidedDocument[] };
+  /**
+   * ADR-152: an exam's "Students concerned", its own writer (`AudienceSetting`),
+   * first of the flow; a template, an exercise and a poll have none.
+   */
+  participants?: ReactNode;
+  /** ADR-152 §4: under the key's switch, the make-ups still to be sat with these questions. */
+  keyWarning?: ReactNode;
 }) {
   const t = useT();
   const { settings, feedbackPolicy, mode, mcqPolicy } = config;
@@ -116,6 +125,7 @@ export function AdvancedDisclosure({
   return (
     <Disclosure title={t("eval.advanced")} desc={t("eval.advanced.desc")}>
       <Section title={t("eval.adv.flow")} className="py-3" divided>
+        {participants}
         <SettingRow
           title={t("eval.navigation")}
           desc={
@@ -276,7 +286,15 @@ export function AdvancedDisclosure({
                 }))}
               />
             </SettingRow>
-            <SettingRow title={t("eval.feedback.showKey")} desc={t("eval.feedback.showKey.desc")}>
+            <SettingRow
+              title={t("eval.feedback.showKey")}
+              desc={
+                <>
+                  {t("eval.feedback.showKey.desc")}
+                  {keyWarning}
+                </>
+              }
+            >
               <Switch
                 checked={feedbackPolicy.showKey}
                 disabled={feedbackDisabled}

@@ -42,6 +42,8 @@ export const common = {
   "error.save": "Could not save this change.",
   "error.noEmail": "Your account has no e-mail address.",
   "error.modeFrozen": "The mode can no longer change: students have been let in, or someone has already started.",
+  "error.audienceUnknown": "A selected student is no longer on the roster.",
+  "error.audienceExamOnly": "Only an exam can be reserved for some students.",
   "error.retakesNotAllowed": "An exam takes a single attempt: turn off multiple attempts first.",
   "error.rateLimited": "Too many tries in a minute. Wait a moment and try again.",
   "error.llmDisabled": "The AI gateway is off: LLM_KEY_SECRET is not set on the server.",

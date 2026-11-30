@@ -21,6 +21,7 @@ import {
   type Column,
   type IconType,
 } from "../ui";
+import { AudienceCount } from "../evaluation/audience";
 import { ActivityMenu } from "./actions";
 import {
   anchorOf,
@@ -192,6 +193,7 @@ export function ActivityTable({ rows, navigate, onEnd }: ViewProps) {
                     <Icon aria-hidden className="size-4 shrink-0 text-fg-faint" />
                     <span className="font-semibold">{row.title}</span>
                     <StateBadge row={row} />
+                    <AudienceCount count={kindOf(row).audience(row)} />
                   </span>
                   {/* Where the classroom column has left (a phone, a narrow
                       card), its label rides under the title: two series of
@@ -251,6 +253,7 @@ export function ActivityCards({ rows, navigate, onEnd }: ViewProps) {
             </div>
             <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-fg-muted">
               <StateBadge row={row} />
+              <AudienceCount count={kindOf(row).audience(row)} />
               {anchor ? <RelativeTime iso={anchor} /> : null}
               {closes ? <Closing row={row} labelled /> : null}
             </div>
@@ -367,6 +370,7 @@ export function ActivitySchedule({ rows, navigate, onEnd, now }: ViewProps & { n
                       ) : null}
                     </span>
                   </span>
+                  <AudienceCount count={kindOf(row).audience(row)} />
                   <StateBadge row={row} />
                   <ActivityMenu row={row} navigate={navigate} onEnd={onEnd} />
                 </div>

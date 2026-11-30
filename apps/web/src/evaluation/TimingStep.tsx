@@ -9,6 +9,7 @@ import {
   type ProvidedDocument,
 } from "@quiz/contracts";
 import {
+  audienceAllowedFor,
   clockChoiceOf,
   clockFields,
   clockPatch,
@@ -30,6 +31,7 @@ import { EvaluationDrillSetting } from "../drill/EvaluationDrillSetting";
 import { useColumnSettingsRefresh } from "../gradebook/api";
 import { GradebookSettingRow } from "../gradebook/GradebookSettingRow";
 import { AfterDueSetting } from "./AfterDueSetting";
+import { AudienceSetting, MakeupLeakNote } from "./audience";
 import { useT } from "../i18n";
 import {
   Alert,
@@ -237,6 +239,8 @@ export function ConfigSettings({
   windowSet = false,
   gradebook,
   documents,
+  participants,
+  keyWarning,
 }: {
   config: ConfigView;
   /** The course of the evaluation or the template: its catalog of conditions (F-ORG-16). */
@@ -267,6 +271,10 @@ export function ConfigSettings({
   gradebook?: ReactNode;
   /** ADR-144 §7: the documents it provides, in their order — counted in the conditions, chosen in the advanced options. */
   documents: readonly ProvidedDocument[];
+  /** Passed to the advanced options: an exam's "Students concerned" (ADR-152). */
+  participants?: ReactNode;
+  /** Passed to the advanced options: the key's warning of a make-up to be sat (ADR-152 §4). */
+  keyWarning?: ReactNode;
 }) {
   const t = useT();
   const { settings, durationS, mode } = config;
@@ -398,6 +406,8 @@ export function ConfigSettings({
         feedbackExtra={feedbackExtra}
         windowSet={windowSet}
         documents={{ courseId, selected: documents }}
+        participants={participants}
+        keyWarning={keyWarning}
       />
     </>
   );
@@ -566,6 +576,8 @@ export function TimingStep({
         missing={missing}
         closesAt={closesAt}
         dates={dates}
+        participants={audienceAllowedFor(mode) ? <AudienceSetting detail={detail} patch={patch} /> : undefined}
+        keyWarning={<MakeupLeakNote makeups={detail.openMakeups} className="mt-1" />}
         /* ADR-041 §2 (#317): its own writer, editable until the release —
            not one of the settings `patch` saves, nor frozen with them. And
            ADR-122: practice after the due date, an exercise's or an exam's

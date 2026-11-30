@@ -105,6 +105,8 @@ export interface ActivityKindSpec<A extends ActivitySummary> {
   stateStyle(a: A): BadgeStyle;
   /** The deadline a staff table's badge counts down to, or null (`evaluationTimerAt`, `projectTimerAt`). */
   timerAt(a: A): string | null;
+  /** ADR-152: how many students sit it when not its whole classroom; null otherwise. */
+  audience(a: A): number | null;
 }
 
 /** Its closing time, or once over the instant it actually closed. */
@@ -154,6 +156,7 @@ export const KIND: { [K in ActivitySummary["kind"]]: ActivityKindSpec<Extract<Ac
     stateLabel: evaluationBadgeLabel,
     stateStyle: (a) => stateStyle(a.state),
     timerAt: evaluationTimerAt,
+    audience: (a) => a.audienceCount,
   },
   project: {
     type: () => "project",
@@ -175,6 +178,7 @@ export const KIND: { [K in ActivitySummary["kind"]]: ActivityKindSpec<Extract<Ac
     stateLabel: (a, t) => projectPhaseLabel(a.phase, t),
     stateStyle: (a) => projectPhaseStyle(a.phase),
     timerAt: projectTimerAt,
+    audience: () => null,
   },
 };
 

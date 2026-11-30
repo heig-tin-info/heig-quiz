@@ -4,6 +4,7 @@ import {
   ArrowRight,
   BarChart3,
   CalendarClock,
+  CalendarPlus,
   ClipboardCheck,
   Copy,
   Download,
@@ -16,7 +17,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import { EVALUATION_STEPS, isEvaluationOver, itemListLock } from "@quiz/domain";
+import { audienceAllowedFor, EVALUATION_STEPS, isEvaluationOver, itemListLock } from "@quiz/domain";
 
 import { api } from "../api";
 import { useConfirm } from "../confirm";
@@ -49,6 +50,7 @@ import { deleteGate, evaluationBadgeLabel, scheduleFactsOf, schedulingPhase, sta
 import { evaluationTarget } from "./editTarget";
 import { ExportSheet } from "./ExportSheet";
 import { useItemPane } from "./ItemPreview";
+import { MakeupDialog } from "./MakeupDialog";
 import { ItemsStep } from "./ItemsStep";
 import { LaunchStep } from "./LaunchStep";
 import { missingTiming, TIMING_FIELD_ID } from "./timing";
@@ -110,6 +112,8 @@ export function EvaluationConfig({ id, navigate }: { id: string; navigate: (r: R
   const [savingTemplate, setSavingTemplate] = useState(false);
   /** The export sheet is open (ADR-125). */
   const [exporting, setExporting] = useState(false);
+  /** The make-up dialog is open (ADR-152). */
+  const [organising, setOrganising] = useState(false);
   const pane = useItemPane();
   const now = useNow();
 
@@ -308,6 +312,11 @@ export function EvaluationConfig({ id, navigate }: { id: string; navigate: (r: R
                 onSelect: () =>
                   duplicate.mutate(t("eval.duplicateTitle", { title: evaluation.title })),
               },
+              // ADR-152: a make-up of an exam, in its classroom; secondary, so a menu item. In
+              // any state: an absence announced in advance is prepared before the exam.
+              ...(audienceAllowedFor(evaluation.mode) && classroomId
+                ? [{ label: t("eval.makeup"), icon: CalendarPlus, onSelect: () => setOrganising(true) }]
+                : []),
               // ADR-125: the hand-out and the statement with key; a poll is never printed.
               ...(evaluation.mode === "poll"
                 ? []
@@ -463,6 +472,13 @@ export function EvaluationConfig({ id, navigate }: { id: string; navigate: (r: R
         />
       ) : null}
       {exporting ? <ExportSheet evaluationId={id} title={evaluation.title} onClose={() => setExporting(false)} /> : null}
+      {organising && classroomId ? (
+        <MakeupDialog
+          source={{ id, title: evaluation.title, classroomId }}
+          navigate={navigate}
+          onClose={() => setOrganising(false)}
+        />
+      ) : null}
     </div>
   );
 }

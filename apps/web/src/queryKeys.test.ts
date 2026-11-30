@@ -125,6 +125,7 @@ describe("queryKeys — each factory is the literal it replaced", () => {
     ["activityStatsKey", keys.activityStatsKey, ["activities", "stats"]],
     ["evaluationKey", keys.evaluationKey("e1"), ["evaluation", "e1"]],
     ["templatePullKey", keys.templatePullKey("e1"), ["evaluation", "e1", "pull-template"]],
+    ["makeupCandidatesKey", keys.makeupCandidatesKey("e1"), ["evaluation", "e1", "makeup-candidates"]],
     ["templateKey", keys.templateKey("t1"), ["template", "t1"]],
     [
       "itemPreviewKey",
@@ -258,6 +259,7 @@ describe("queryKeys — the prefixes invalidations rely on", () => {
     ],
     ["questionKey ⊂ questionInstancesKey", keys.questionKey("q1"), keys.questionInstancesKey("q1", "s")],
     ["evaluationKey ⊂ templatePullKey", keys.evaluationKey("e1"), keys.templatePullKey("e1")],
+    ["evaluationKey ⊂ makeupCandidatesKey", keys.evaluationKey("e1"), keys.makeupCandidatesKey("e1")],
     [
       "evaluationKey ⊂ itemPreviewKey",
       keys.evaluationKey("e1"),

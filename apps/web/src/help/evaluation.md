@@ -50,6 +50,11 @@ shuffling, and Live's waiting room), **Security**
 notepad, documents provided from the course's library) and **Feedback and scoring** (feedback to students, scoring policies,
 and **Allow drill**, which stays editable until the results are released).
 
+On an exam, **Students concerned** (first in the advanced options) keeps
+it to some students of the roster: the others never see it. The list is
+free until the exam opens, can only grow while it is open, and is frozen
+once it is over.
+
 While the evaluation is running or paused, this step is locked until it
 closes, except the settings left active: the feedback among them, so that an
 answer key you forgot to hide can be hidden at once. An evaluation with a
@@ -62,6 +67,14 @@ after the close, until the results are released.
 A summary, then one action: open the waiting room (Live), or schedule it
 (Scheduled, while its start is to come; **Open now** opens it at once). Once
 the class is in, pausing, extending and closing all happen on the dashboard.
+
+## Organising a make-up
+
+**Organise a make-up**, under **Actions**, creates a draft exam in the same
+classroom for the students you tick, the excused ticked by default. It
+starts with this exam's questions: change them before it opens. Nothing is
+written back to this exam, and from the make-up's creation until it is
+over, the key's and the practice's switches warn of it.
 
 ## Renaming it
 

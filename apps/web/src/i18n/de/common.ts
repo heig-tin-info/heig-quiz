@@ -44,6 +44,8 @@ export const common: Record<keyof typeof en, string> = {
   "error.save": "Diese Änderung konnte nicht gespeichert werden.",
   "error.noEmail": "Ihr Konto hat keine E-Mail-Adresse.",
   "error.modeFrozen": "Der Modus lässt sich nicht mehr ändern: Studierende wurden bereits eingelassen oder jemand hat schon begonnen.",
+  "error.audienceUnknown": "Eine ausgewählte Person ist nicht mehr auf der Klassenliste.",
+  "error.audienceExamOnly": "Nur eine Prüfung kann einzelnen Studierenden vorbehalten werden.",
   "error.retakesNotAllowed": "Eine Prüfung hat nur einen Versuch: Schalten Sie zuerst die Mehrfachversuche aus.",
   "error.rateLimited": "Zu viele Versuche in einer Minute. Warten Sie einen Moment und versuchen Sie es erneut.",
   "error.llmDisabled": "Das KI-Gateway ist ausgeschaltet: LLM_KEY_SECRET ist auf dem Server nicht gesetzt.",
