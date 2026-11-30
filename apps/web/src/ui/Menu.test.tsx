@@ -49,6 +49,40 @@ describe("Menu", () => {
     expect(document.activeElement).toBe(within(menu).getByRole("menuitem", { name: "Delete" }));
   });
 
+  it("opens a menu of pages on the page on view, scrolled to the middle of the panel", async () => {
+    const pages: MenuItem[] = ["Home", "Week 1", "Week 2", "Week 3"].map((label) => ({
+      label,
+      href: `/${label}`,
+      current: label === "Week 3",
+    }));
+    // jsdom lays nothing out: a 100 px panel, 20 px items one under another.
+    const panelHeight = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(100);
+    const itemHeight = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(20);
+    const itemTop = vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+      return 20 * pages.findIndex((p) => p.label === this.textContent);
+    });
+    try {
+      renderWithProviders(<Menu label="All pages" items={pages} />);
+      const trigger = screen.getByRole("button", { name: "All pages" });
+      trigger.focus();
+      for (const key of ["{Enter}", "{ArrowUp}"]) {
+        await userEvent.keyboard(key);
+        const menu = screen.getByRole("menu");
+        expect(document.activeElement).toBe(within(menu).getByRole("menuitem", { name: "Week 3" }));
+        // Week 3 at 60 px, less half the room around it: 60 − (100 − 20) / 2.
+        expect(menu.scrollTop).toBe(20);
+        await userEvent.keyboard("{Escape}");
+      }
+      // A pointer opening scrolls too, without moving the focus into the panel.
+      await userEvent.click(trigger);
+      expect(screen.getByRole("menu").scrollTop).toBe(20);
+    } finally {
+      panelHeight.mockRestore();
+      itemHeight.mockRestore();
+      itemTop.mockRestore();
+    }
+  });
+
   it("opens on ArrowUp with the last item focused", async () => {
     const { trigger } = renderMenu();
     trigger.focus();

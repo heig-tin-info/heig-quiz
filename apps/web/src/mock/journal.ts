@@ -305,8 +305,10 @@ const plainPage = (path: string, title: string, text: string, visibleInDays: num
 // A semester's worth of weeks, so the reader's strip of pages has to scroll
 // (one folder per week, as the course's real journals have): week 1 also
 // holds a folder of exercises one level deeper, and the annexes are a folder
-// without a landing page (a menu that never navigates, F-JRN-06).
-const WEEKS = [
+// without a landing page (a menu that never navigates, F-JRN-06). Under
+// `?journalshort=1` the journal stops at week 2: a strip that fits, with
+// neither chevron nor All pages.
+const WEEKS = flags.journalshort ? [] : [
   "Fonctions",
   "Tableaux à deux dimensions et matrices",
   "Structures",

@@ -1,10 +1,23 @@
-import { BookOpen, ChevronDown, EyeOff } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, EyeOff, List } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
 import type { JournalNavNode } from "@quiz/contracts";
+import { prefersReducedMotion } from "@quiz/ui";
 
-import { useT } from "../i18n";
-import { cx, isPlainClick, ItemMark, Menu, revealInStrip, useScrollFade, type MenuItem } from "../ui";
+import { useT, type TFunction } from "../i18n";
+import {
+  centreInStrip,
+  cx,
+  fadeMask,
+  IconButton,
+  isPlainClick,
+  ItemMark,
+  Menu,
+  revealInStrip,
+  useScrollEdges,
+  type MenuItem,
+} from "../ui";
+import { journalOutline, type JournalPlace } from "./order";
 
 /**
  * The navigation of a journal (F-JRN-06), as a strip of page links above the
@@ -21,9 +34,11 @@ import { cx, isPlainClick, ItemMark, Menu, revealInStrip, useScrollFade, type Me
  * Subordinate to the classroom's tabs above it (their 2 px ink underline):
  * 13 px, no underline; the entry being read — the page, or the folder that
  * holds it — is the ONE accent of the reader, the `accent-soft` chip. Too
- * many entries for the width scroll sideways under a fade, and the current
- * one is scrolled into sight. A page hidden from students (staff payload
- * only) carries an eye, on its own entry, never summed up on a folder.
+ * many entries for the width scroll sideways under a fade, with no native
+ * scrollbar: the current one is centred, a mouse gets a chevron on each
+ * hidden side, and All pages, beside the strip, lists the whole journal in
+ * reading order (`journalOutline`). A page hidden from students (staff
+ * payload only) carries an eye, on its own entry, never summed up on a folder.
  */
 export function JournalStrip({
   nodes,
@@ -45,16 +60,22 @@ export function JournalStrip({
 }) {
   const t = useT();
   const strip = useRef<HTMLUListElement>(null);
-  const fade = useScrollFade(strip, `${homePath}|${nodes.map((n) => `${n.path}\u0000${n.title}`).join("|")}`);
+  const edges = useScrollEdges(strip, `${homePath}|${nodes.map((n) => `${n.path}\u0000${n.title}`).join("|")}`);
+  const overflows = edges.left || edges.right;
+  // The entry being read stands in the middle of the strip, the weeks before
+  // and after it in sight: a jump on load, a glide on navigation. A width
+  // change (All pages coming in, which narrows the strip) re-centres it with
+  // a jump: the reader did not move.
+  const centredOn = useRef<string | null>(null);
   useEffect(() => {
     const box = strip.current;
     const chip = box?.querySelector<HTMLElement>("[data-current]");
-    if (box && chip) revealInStrip(box, chip);
-  }, [current, nodes]);
+    if (!box || !chip) return;
+    centreInStrip(box, chip, centredOn.current !== null && centredOn.current !== current);
+    centredOn.current = current;
+  }, [current, nodes, overflows]);
 
-  const titleOf = (node: JournalNavNode) => node.title ?? t("journal.untitled");
-  const eye = (pagePath: string | null) =>
-    pagePath !== null && hiddenPaths.has(pagePath) ? { icon: EyeOff, label: t("journal.hiddenPage") } : undefined;
+  const eye = (pagePath: string | null) => hiddenMark(pagePath, hiddenPaths, t);
 
   /** A link of the strip; a folder's label (`folder`) carries no eye: its pages do, in its menu. */
   const link = (
@@ -88,63 +109,138 @@ export function JournalStrip({
     current: pagePath === current,
     mark: eye(pagePath),
   });
-  /** A node and what it holds, depth first, as menu items; a folder without a landing page is a heading. */
-  const itemsOf = (node: JournalNavNode, depth: number): MenuItem[] => [
-    node.pagePath !== null
-      ? pageItem(node.pagePath, titleOf(node), depth)
-      : { label: titleOf(node), heading: true, depth },
-    ...node.children.flatMap((child) => itemsOf(child, depth + 1)),
-  ];
+  /** Places of the reading order as menu items; a folder without a landing page is a heading. */
+  const itemsOf = (places: JournalPlace[]): MenuItem[] =>
+    places.map((place) =>
+      place.pagePath !== null
+        ? pageItem(place.pagePath, nodeTitle(place.node, t), place.depth)
+        : { label: nodeTitle(place.node, t), heading: true, depth: place.depth },
+    );
   /** A folder's menu: its landing page first, else straight its pages (the entry already names it). */
   const menuOf = (node: JournalNavNode) =>
-    node.pagePath !== null ? itemsOf(node, 0) : node.children.flatMap((child) => itemsOf(child, 0));
+    itemsOf(node.pagePath !== null ? journalOutline([node], null) : journalOutline(node.children, null));
+
+  /** A chevron's page of scroll: most of the strip's width, so the entry cut at the edge stays in sight. */
+  const scrollStrip = (direction: -1 | 1) => {
+    const box = strip.current;
+    box?.scrollBy?.({ left: direction * box.clientWidth * 0.8, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  };
 
   return (
     <nav aria-label={t("journal.nav")}>
-      <ul ref={strip} className="flex gap-1 overflow-x-auto overflow-y-hidden p-0.5 pointer-coarse:py-2" style={fade}>
-        {homePath !== null ? (
-          <Entry selected={current === homePath}>
-            {link(homePath, t("journal.home"), current === homePath, {
-              icon: <BookOpen className="size-3.5 shrink-0" aria-hidden />,
-            })}
-          </Entry>
-        ) : null}
-        {nodes.map((node) => {
-          const selected = current === node.pagePath || current.startsWith(`${node.path}/`);
-          const title = titleOf(node);
-          if (node.children.length === 0) {
-            return node.pagePath !== null ? (
-              <Entry key={node.path} selected={selected}>
-                {link(node.pagePath, title, selected)}
+      <div className="touch-group flex items-center gap-1">
+        <div className="relative min-w-0 flex-1">
+          <ul
+            ref={strip}
+            // No native scrollbar (a Windows one drew a bar under the strip): the
+            // fade says there is more, a chevron scrolls there with a mouse.
+            className="flex gap-1 overflow-x-auto overflow-y-hidden p-0.5 [scrollbar-width:none] pointer-coarse:py-2 [&::-webkit-scrollbar]:hidden"
+            style={fadeMask(edges)}
+            // An entry reached by Tab comes out of the fade, so its ring is seen.
+            // The keyboard's only: moving the strip under a pointer pressing an
+            // entry would land its click elsewhere.
+            onFocus={(event) => {
+              const box = strip.current;
+              const entry = event.target.closest("li");
+              if (box && entry && event.target.matches(":focus-visible")) revealInStrip(box, entry);
+            }}
+          >
+            {homePath !== null ? (
+              <Entry selected={current === homePath}>
+                {link(homePath, t("journal.home"), current === homePath, {
+                  icon: <BookOpen className="size-3.5 shrink-0" aria-hidden />,
+                })}
               </Entry>
-            ) : null;
-          }
-          const menuLabel = t("journal.folderPages", { name: title });
-          return (
-            <Entry key={node.path} selected={selected}>
-              {node.pagePath !== null ? link(node.pagePath, title, selected, { folder: true }) : null}
-              <Menu
-                align="start"
-                label={menuLabel}
-                items={menuOf(node)}
-                trigger={
-                  <button
-                    type="button"
-                    title={title}
-                    aria-label={node.pagePath !== null ? menuLabel : undefined}
-                    aria-current={selected && current !== node.pagePath ? "true" : undefined}
-                    className={cx(entry(selected), node.pagePath !== null && "px-1")}
-                  >
-                    {node.pagePath === null ? <span className={LABEL}>{title}</span> : null}
-                    <ChevronDown className="size-3.5 shrink-0 opacity-70" aria-hidden />
-                  </button>
-                }
-              />
-            </Entry>
-          );
-        })}
-      </ul>
+            ) : null}
+            {nodes.map((node) => {
+              const selected = current === node.pagePath || current.startsWith(`${node.path}/`);
+              const title = nodeTitle(node, t);
+              if (node.children.length === 0) {
+                return node.pagePath !== null ? (
+                  <Entry key={node.path} selected={selected}>
+                    {link(node.pagePath, title, selected)}
+                  </Entry>
+                ) : null;
+              }
+              const menuLabel = t("journal.folderPages", { name: title });
+              return (
+                <Entry key={node.path} selected={selected}>
+                  {node.pagePath !== null ? link(node.pagePath, title, selected, { folder: true }) : null}
+                  <Menu
+                    align="start"
+                    label={menuLabel}
+                    items={menuOf(node)}
+                    trigger={
+                      <button
+                        type="button"
+                        title={title}
+                        aria-label={node.pagePath !== null ? menuLabel : undefined}
+                        aria-current={selected && current !== node.pagePath ? "true" : undefined}
+                        className={cx(entry(selected), node.pagePath !== null && "px-1")}
+                      >
+                        {node.pagePath === null ? <span className={LABEL}>{title}</span> : null}
+                        <ChevronDown className="size-3.5 shrink-0 opacity-70" aria-hidden />
+                      </button>
+                    }
+                  />
+                </Entry>
+              );
+            })}
+          </ul>
+          <StripChevron side="left" shown={edges.left} onClick={() => scrollStrip(-1)} />
+          <StripChevron side="right" shown={edges.right} onClick={() => scrollStrip(1)} />
+        </div>
+        {overflows ? (
+          <Menu
+            align="end"
+            label={t("journal.allPages")}
+            items={itemsOf(journalOutline(nodes, homePath))}
+            trigger={
+              <IconButton size="sm" label={t("journal.allPages")}>
+                <List />
+              </IconButton>
+            }
+          />
+        ) : null}
+      </div>
     </nav>
+  );
+}
+
+/** What an entry is called: a node's title, or "Untitled"; the home (no node) by its word. */
+export function nodeTitle(node: JournalNavNode | null, t: TFunction): string {
+  return node === null ? t("journal.home") : (node.title ?? t("journal.untitled"));
+}
+
+/** The eye of a page hidden from students; `hiddenPaths` is empty in the student payload. */
+export function hiddenMark(pagePath: string | null, hiddenPaths: ReadonlySet<string>, t: TFunction): MenuItem["mark"] {
+  return pagePath !== null && hiddenPaths.has(pagePath) ? { icon: EyeOff, label: t("journal.hiddenPage") } : undefined;
+}
+
+/**
+ * A mouse's stand-in for the swipe: a chevron over the strip's edge while
+ * entries hide on that side, scrolling it by most of its width. Never under a
+ * coarse pointer (the finger swipes), out of the Tab order and hidden from
+ * assistive technology: every entry is a Tab stop already.
+ */
+function StripChevron({ side, shown, onClick }: { side: "left" | "right"; shown: boolean; onClick: () => void }) {
+  if (!shown) return null;
+  const Icon = side === "left" ? ChevronLeft : ChevronRight;
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-hidden
+      // A press leaves the focus where it was: this button is nobody's stop.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onClick}
+      className={cx(
+        "absolute inset-y-0 my-auto hidden h-7 w-6 items-center justify-center rounded-field bg-canvas text-fg-faint transition-colors hover:bg-surface-2 hover:text-fg mouse:flex",
+        side === "left" ? "left-0" : "right-0",
+      )}
+    >
+      <Icon className="size-4" />
+    </button>
   );
 }
 

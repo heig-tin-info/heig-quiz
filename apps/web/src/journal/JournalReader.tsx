@@ -59,8 +59,10 @@ import { AddPageDialog } from "./editor/AddPageDialog";
 import { pageFolder } from "./editor/images";
 import { JournalArticle } from "./JournalArticle";
 import { DeletedSheet, HistorySheet } from "./JournalHistory";
+import { JournalPager } from "./JournalPager";
 import { JournalStrip } from "./JournalStrip";
 import { JournalToc, tocEntries } from "./JournalToc";
+import { journalOutline, pageNeighbours } from "./order";
 import { SyncState } from "./SyncState";
 import { SYNC_ERRORS, warningText } from "./words";
 
@@ -90,7 +92,8 @@ import { SYNC_ERRORS, warningText } from "./words";
  * when the entries outgrow it. A student reading a GitHub-mode journal gets,
  * in the staff bar's place, the repository's link (`org/name`, new tab).
  * The page is a centred column (48 rem, the prose capped at 72 ch inside it); from `xl` the TOC is a 13 rem column at
- * its right, below `xl` a small "On this page" disclosure above it.
+ * its right, below `xl` a small "On this page" disclosure above it. Under
+ * the page, Previous and Next (`JournalPager`), never in the editor.
  *
  * The reader is always some page's tab: the teacher classroom page's Journal
  * tab (`ClassroomView`, M4-05) or the student classroom page's (M5-02, whose
@@ -336,12 +339,13 @@ export function JournalReader({
     );
   }
 
+  const hiddenPaths = new Set(staffJournal?.hiddenPaths ?? []);
   const strip = (
     <JournalStrip
       nodes={loaded.nav}
       homePath={loaded.homePath}
       current={target}
-      hiddenPaths={new Set(staffJournal?.hiddenPaths ?? [])}
+      hiddenPaths={hiddenPaths}
       hrefOf={hrefOf}
       onOpen={(p) => open(p)}
     />
@@ -419,23 +423,34 @@ export function JournalReader({
       classroomId={classroomId}
       onOpen={open}
       onHome={loaded.homePath && loaded.homePath !== target ? () => open(loaded.homePath!) : null}
+      footer={
+        <JournalPager
+          {...pageNeighbours(journalOutline(loaded.nav, loaded.homePath), target)}
+          hiddenPaths={hiddenPaths}
+          hrefOf={hrefOf}
+          onOpen={(p) => open(p)}
+        />
+      }
     />,
     true,
   );
 }
 
-/** The page's place beside the navigation: loading, not found, failed, or the page. */
+/** The page's place beside the navigation: loading, not found, failed, or the page and `footer` under it. */
 function PageSlot({
   page,
   classroomId,
   onOpen,
   onHome,
+  footer,
 }: {
   page: UseQueryResult<JournalPage>;
   classroomId: string;
   onOpen: (pagePath: string, hash: string) => void;
   /** Back to the journal's home, when the page is not it. */
   onHome: (() => void) | null;
+  /** Under the page, once it is there (Previous and Next). */
+  footer: ReactNode;
 }) {
   const t = useT();
   if (page.isPending) return <ArticleSkeleton />;
@@ -462,7 +477,12 @@ function PageSlot({
       </EmptyState>
     );
   }
-  return <PageBody page={page.data} classroomId={classroomId} stale={page.isPlaceholderData} onOpen={onOpen} />;
+  return (
+    <>
+      <PageBody page={page.data} classroomId={classroomId} stale={page.isPlaceholderData} onOpen={onOpen} />
+      {footer}
+    </>
+  );
 }
 
 /** The header row and what follows it, 24 px apart (DESIGN.md › Spacing). */

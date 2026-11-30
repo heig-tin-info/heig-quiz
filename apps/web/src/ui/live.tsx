@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
-import { prefersReducedMotion } from "@quiz/ui";
 
 import type { AnswerMark } from "@quiz/domain";
 
@@ -23,7 +22,7 @@ import { useT, type TFunction } from "../i18n";
 import { pad2 } from "./dates";
 import { cx, useNow, type IconType } from "./layers";
 import { rovingIndex } from "./menu";
-import { useScrollFade } from "./page";
+import { centreInStrip, useScrollFade } from "./page";
 
 // --- Live primitives (PLAN-MVP §6.4) ---
 //
@@ -632,18 +631,13 @@ export function ProgressSegments({
   // dashed — is what is left to tell the marks apart.
   const roomy = width === 0 || scrolls || per >= ROOMY_SEGMENT;
   // Scrolling, the current question is kept in the middle of the strip, and
-  // back there after a rotation. The strip scrolls itself, never the page
-  // (which `scrollIntoView` would). The first centring is a jump: a strip
-  // sliding from question 1 on every load would be noise.
+  // back there after a rotation (`centreInStrip`: the first centring a jump).
   const centred = useRef(false);
   useEffect(() => {
     const el = strip.current;
     const button = el?.querySelectorAll("button")[current];
     if (!scrolls || !el || !button) return;
-    el.scrollTo?.({
-      left: button.offsetLeft - (el.clientWidth - button.offsetWidth) / 2,
-      behavior: prefersReducedMotion() || !centred.current ? "auto" : "smooth",
-    });
+    centreInStrip(el, button, centred.current);
     centred.current = true;
   }, [scrolls, current, width]);
   const fade = useScrollFade(strip, scrolls ? `${segments.length}` : "");

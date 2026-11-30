@@ -240,10 +240,22 @@ reading page has no primary action, so it has no accent but its links.
   not a tablist, so it does not reuse `Tabs` (buttons, roving tabindex):
   a middle click opens a page in a tab, a plain click is routed in the app
   through `navigate` (and so through the editor's leave guard). What it
-  shares with `Tabs` is `useScrollFade` and `revealInStrip`: a journal has
-  one folder per week (about 14 entries), so the strip scrolls sideways
-  under the 36 px fade and the current entry is scrolled into sight on
-  load and on navigation. It is visually subordinate to the classroom's
+  shares with `Tabs` is the 36 px fade (`useScrollEdges`, `fadeMask`): a
+  journal has one folder per week (about 16 entries), so the strip scrolls
+  sideways, with no native scrollbar (a class on the strip alone; the
+  fade says there is more). The entry being read is **centred**, by the
+  player stepper's rule (`centreInStrip`): a jump on load, a glide on
+  navigation unless reduced motion is asked for; an entry reached by Tab
+  comes clear of the fade (`revealInStrip`), so its ring is seen. A
+  mouse's stand-in for the swipe is a discreet chevron over each edge
+  that still hides entries, scrolling the strip by most of its width:
+  only for a pointer that is fine and hovers (the `mouse:` variant),
+  out of the Tab order and hidden from assistive technology, every entry
+  being a Tab stop already. While the strip overflows, an **All pages**
+  icon button (`List`, `sm`) stands at its right, outside the scroller
+  (as `Tabs`' `trailing`): a `Menu` of the whole journal in reading
+  order, the home first, the page being read the chip it opens on. No
+  count of pages anywhere. It is visually subordinate to the classroom's
   tabs and their 2 px ink underline: 13 px, 28 px tall entries, 4 px
   apart, no underline; the entry being read — the page, or the top-level
   folder that holds it — is an `accent-soft` chip, the ONE accent of the
@@ -262,7 +274,13 @@ reading page has no primary action, so it has no accent but its links.
   the top of the window; below `xl`, phone included, it folds into a
   small "On this page" disclosure above the page. The page is a sheet
   (`surface`, hairline, card radius) on the canvas; the strip and the
-  table of contents are bare. The reader is a tab of the classroom page
+  table of contents are bare. Under the sheet, on the canvas, **Previous**
+  and **Next** (`JournalPager.tsx`): two plain links to the pages around
+  it in the same reading order (`journal/order.ts`), a 12 px `fg-muted`
+  word over the 14 px title, cut and never wrapped, `surface-2` on hover,
+  no accent and no button; side by side from `sm`, Next in the right
+  column even alone, stacked below. Not in the editor, nor on the
+  not-found page; no position counter, no shortcut. The reader is a tab of the classroom page
   (both roles), under its header and tabs, with no breadcrumb of its own (the
   student's compact header above the tabs wears the page's trail);
   the staff get one bar under the strip, right-aligned, drawn by the
@@ -1878,8 +1896,9 @@ more than one line.
 
 ## Touch
 
-A phone has no hover and a finger is not a cursor. Two classes in
-`style.css` hold the rules, so no screen writes its own media query:
+A phone has no hover and a finger is not a cursor. Two classes and a
+variant in `style.css` hold the rules, so no screen writes its own media
+query:
 
 - `hover-reveal` goes on whatever a hover reveals (`opacity-0` /
   `invisible` + `group-hover:`): under `@media (hover: none)` it is simply on.
@@ -1899,6 +1918,11 @@ A phone has no hover and a finger is not a cursor. Two classes in
   and chevron) takes `touch-group`, which spaces its children by a margin,
   so an overlap of two areas only ever covers the gap between them, never a
   neighbour's disc.
+
+- The `mouse:` variant (a `@custom-variant` in `style.css`: hover AND a
+  fine pointer) shows what stands in for a gesture a mouse lacks, and
+  nothing else: the journal strip's chevrons, which scroll it where a
+  finger would swipe. A touch screen never draws them.
 
 Drag handles stay a pointer affordance: every drag has a menu or button
 twin (the group set's →, the category's "Move to…", the pool's bulk Move).

@@ -237,7 +237,9 @@ export function usePanelClamp(
  * the panel, or within `MENU_SCROLL_GRACE` of the opening, is not a dismissal.
  *
  * Keyboard (WAI-ARIA menu button): Enter, Space or ArrowDown on the trigger
- * opens the menu on its first item, ArrowUp opens it on the last; arrows move
+ * opens the menu on its first item, ArrowUp opens it on the last — on its
+ * `current` item either way when it has one (a menu of pages), which any
+ * opening also scrolls into the middle of the panel; arrows move
  * with wrap, Home/End jump to the ends, Escape closes and hands the focus back
  * to the trigger, Tab closes and lets the browser carry on from the trigger.
  */
@@ -327,15 +329,27 @@ export function Menu({
     setOpen(true);
   };
 
+  /** The page on view among the items (a menu of pages), where the keyboard opens the menu. */
+  const current = reachable.find((i) => items[i]?.current);
+
+  // A long menu of pages opens scrolled to the page on view, in its middle,
+  // whether the keyboard or a pointer opened it. A layout effect: the panel is
+  // never painted at its top first.
+  useLayoutEffect(() => {
+    const el = panel.current;
+    const item = current === undefined ? null : itemRefs.current[current];
+    if (open && el && item) el.scrollTop = item.offsetTop - (el.clientHeight - item.offsetHeight) / 2;
+  }, [open, pos, current]);
+
   const onTriggerKeyDown = (e: React.KeyboardEvent) => {
     if (open) return;
     if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
       // preventDefault also swallows the click the browser would synthesize.
       e.preventDefault();
-      openAt(reachable[0] ?? -1);
+      openAt(current ?? reachable[0] ?? -1);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      openAt(reachable[reachable.length - 1] ?? -1);
+      openAt(current ?? reachable[reachable.length - 1] ?? -1);
     }
   };
 
@@ -399,11 +413,14 @@ export function Menu({
                 // (every group of a set to move a student into, M3-16a).
                 "menu-panel fixed min-w-44 overflow-y-auto rounded-menu border border-line bg-surface p-1 shadow-popover focus:outline-none",
                 Z.popover,
-                // A fixed width, not a max: the panel is `position: fixed` with
-                // only `left` set, so shrink-to-fit gives it whatever is left
-                // of the viewport — about nothing for a trigger on the right
-                // edge, which squeezed a description into one word per line.
-                items.some((it) => it.description) && "w-80 max-w-[calc(100vw-2rem)]",
+                // A set width, never shrink-to-fit: the panel is `position:
+                // fixed` with only `left` set, so shrink-to-fit gives it
+                // whatever is left of the viewport — about nothing for a
+                // trigger on the right edge, which squeezed a description into
+                // one word per line, and a page's title into three lines (the
+                // journal's All pages). With descriptions, a fixed width;
+                // otherwise the labels' own, within the viewport.
+                items.some((it) => it.description) ? "w-80 max-w-[calc(100vw-2rem)]" : "w-max max-w-[calc(100vw-2rem)]",
               )}
               style={{ ...panelStyle(pos, align), maxHeight: pos.maxHeight }}
               onClick={(e) => e.stopPropagation()}

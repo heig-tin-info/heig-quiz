@@ -2685,6 +2685,19 @@ const scenes = [
   { name: "journal-not-found", role: "student", path: "/classrooms/r1/journal/99-nulle-part.md?journal=1" },
   { name: "journal-loading", role: "student", path: "/classrooms/r1/journal?journal=1&slow=1", settle: 300 },
   { name: "journal-error", role: "student", path: "/classrooms/r1/journal?journal=1&fail=1", settle: 2500 },
+  // The strip of a semester's journal: the entry being read centred (at the
+  // start, in the middle, at the end), a chevron on each hidden side for a
+  // mouse, All pages beside it, opened on the page being read; a journal
+  // that fits has neither. Under the page, Previous and Next: none before
+  // the home, none after the last page, the eye on a hidden neighbour for
+  // the staff. `--touch --width=360 --width=390` for the phone.
+  { name: "journal-strip-start", role: "student", path: "/classrooms/r1/journal/README.md?journal=1", fold: true },
+  { name: "journal-strip-middle", role: "teacher", path: "/classrooms/r1/journal/26-semaine-8/README.md?journal=1", fold: true },
+  { name: "journal-strip-end", role: "student", path: "/classrooms/r1/journal/90-annexes/20-style.md?journal=1" },
+  { name: "journal-strip-short", role: "student", path: "/classrooms/r1/journal/10-semaine-1/README.md?journal=1&journalshort=1" },
+  { name: "journal-all-pages", role: "teacher", path: "/classrooms/r1/journal/26-semaine-8/README.md?journal=1", fold: true, act: (p) => p.getByRole("button", { name: /^(all pages|toutes les pages)$/i }).click() },
+  { name: "journal-pager-staff", role: "teacher", path: "/classrooms/r1/journal/24-semaine-6/10-exercices.md?journal=1" },
+  { name: "journal-pager-student", role: "student", path: "/classrooms/r1/journal/24-semaine-6/10-exercices.md?journal=1" },
   // F-JRN-10 (M4-06): the editor, opened from Edit in the staff bar on a page
   // with front matter, `_` emphasis, a fence, KaTeX, a table and raw HTML;
   // its source view with the server's preview; a save refused because the

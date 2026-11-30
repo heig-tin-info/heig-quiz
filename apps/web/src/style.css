@@ -10,6 +10,10 @@
 
 /* Class-based theme toggle on <html>, on top of the system default. */
 @custom-variant dark (&:where(.dark, .dark *));
+/* A pointer that is fine AND hovers, a mouse or a trackpad (DESIGN.md ›
+   Touch): what stands in for a gesture only they lack, never on a touch
+   screen (the journal strip's chevrons). */
+@custom-variant mouse (@media (hover: hover) and (pointer: fine));
 
 /* --- Tokens (see DESIGN.md for the reasons behind every value) ---
    Raw values live on :root and swap under html.dark; components only use
