@@ -184,6 +184,7 @@ export const question: Record<keyof typeof en, string> = {
   "issue.categorize.no_target": "Mettere almeno una carta in una colonna.",
   "issue.cloze.no_blank": "Scrivere almeno una lacuna, tra {{ e }}.",
   "issue.cloze.too_many_blanks": "Troppe lacune in questo testo.",
+  "issue.cloze.table_row_too_wide": "Una riga della tabella ha più celle dell'intestazione: in una cella, scrivere | come \\|, anche nel codice.",
   "issue.regex.invalid": "Questa espressione regolare non può essere compilata.",
   "issue.regex.invalid_flags": "Un'espressione regolare non accetta altri flag oltre a i, m, s e u, ciascuno al massimo una volta.",
   "issue.regex.unsupported": "Sintassi solo JavaScript (riferimenti all'indietro come \\1, lookaround come (?=…), escape \\u): le espressioni seguono la sintassi RE2.",

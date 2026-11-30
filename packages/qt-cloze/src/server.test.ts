@@ -139,6 +139,21 @@ describe("regex blanks RE2 refuses (ADR-099)", () => {
   });
 });
 
+describe("a table row wider than its header", () => {
+  // The `|` of the code span splits the row: three cells under a two-cell header.
+  const text = '| Call | Output |\n| --- | --- |\n| `printf("%d|", n);` | {{/^3 *\\|$/}} |';
+
+  it("is refused at publication, on the text", () => {
+    expect(clozeServer.publicationIssues!(config(text))).toEqual([{ path: ["text"], message: "cloze.table_row_too_wide" }]);
+    expect(clozeServer.publicationIssues!(config(text.replace("%d|", "%d\\|")))).toEqual([]);
+  });
+
+  it("still reads and plays: the schema is every read's, an already published version stays usable", () => {
+    const parsed = ClozeConfigSchema.parse(config(text));
+    expect(clozeServer.toStudent(parsed, { seed: 1, itemId: "i", shuffle: false }).blanks).toHaveLength(1);
+  });
+});
+
 describe("the labels presentation (ADR-138)", () => {
   const messages = (text: string, presentation?: "labels" | "dropdown") =>
     clozeServer.publicationIssues!(config(text, presentation === undefined ? {} : { presentation })).map(

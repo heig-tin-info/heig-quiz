@@ -1,6 +1,7 @@
 /** Smoke tests: the components render, report every change and keep no state. */
 import { useEffect } from "react";
 import type { RichTextProps } from "@quiz/core/client";
+import { splitClozeBlocks } from "@quiz/domain/clozeBlocks";
 import { render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -11,7 +12,6 @@ import { ClozeReview } from "./Review.js";
 import { config, SECRET_CONFIG } from "./test/fixtures.js";
 import { emptyClozeDraft } from "./schema.js";
 import { clozeServer } from "./server.js";
-import { splitBlocks } from "./text.js";
 
 const student = clozeServer.toStudent(SECRET_CONFIG, { seed: 3, itemId: "i", shuffle: false });
 
@@ -395,7 +395,7 @@ describe("dropChanges", () => {
 
 describe("the fallback text renderer", () => {
   it("separates fenced code from paragraphs", () => {
-    const blocks = splitBlocks("a\n\nb\n\n```c\nint x;\n```\n\nc");
+    const blocks = splitClozeBlocks("a\n\nb\n\n```c\nint x;\n```\n\nc");
     expect(blocks.map((block) => block.kind)).toEqual([
       "paragraph",
       "paragraph",

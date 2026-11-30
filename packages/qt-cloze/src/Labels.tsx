@@ -41,11 +41,11 @@ import {
 } from "@dnd-kit/core";
 import { fmt } from "@quiz/core/client";
 import { CLOZE_MAX_LABEL_GROUPS, CLOZE_SENTINEL_PATTERN, clozeLabelGroups } from "@quiz/domain/cloze";
+import { splitClozeBlocks } from "@quiz/domain/clozeBlocks";
 import { CATEGORICAL_HUES, cx } from "@quiz/ui";
 
 import type { ClozeStudent } from "./schema.js";
 import type { clozePlayerStrings } from "./strings.js";
-import { splitBlocks } from "./text.js";
 
 type Strings = { [K in keyof typeof clozePlayerStrings]: string };
 type SelectBlank = Extract<ClozeStudent["blanks"][number], { kind: "select" }>;
@@ -138,7 +138,7 @@ const SILENT: Announcements = {
 /** The blanks inside a fenced code block, whose labels are set in the mono face. */
 function blanksInCode(template: string): Set<number> {
   const out = new Set<number>();
-  for (const block of splitBlocks(template)) {
+  for (const block of splitClozeBlocks(template)) {
     if (block.kind !== "code") continue;
     for (const match of block.content.matchAll(new RegExp(CLOZE_SENTINEL_PATTERN, "g"))) out.add(Number(match[1]));
   }

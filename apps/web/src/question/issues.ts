@@ -23,6 +23,7 @@ const KNOWN: Record<string, keyof Dict> = {
   "categorize.no_target": "issue.categorize.no_target",
   "cloze.no_blank": "issue.cloze.no_blank",
   "cloze.too_many_blanks": "issue.cloze.too_many_blanks",
+  "cloze.table_row_too_wide": "issue.cloze.table_row_too_wide",
   "regex.invalid": "issue.regex.invalid",
   "regex.invalid_flags": "issue.regex.invalid_flags",
   "regex.unsupported": "issue.regex.unsupported",
