@@ -3,7 +3,7 @@ import { useEffect, useRef, type MouseEvent } from "react";
 import { isJournalPagePath } from "@quiz/contracts";
 
 import { parsePath, routeToPath } from "../router";
-import { isPlainClick } from "../ui";
+import { openInApp } from "./links";
 
 /**
  * The journal page a link of the article leads to, or null when it leads
@@ -65,13 +65,10 @@ export function JournalArticle({
   const ref = useRef<HTMLDivElement>(null);
 
   const onClick = (event: MouseEvent<HTMLDivElement>) => {
-    if (!isPlainClick(event)) return;
     const anchor = (event.target as Element).closest("a");
     if (!anchor || anchor.target) return;
     const target = journalLinkTarget(anchor.getAttribute("href") ?? "", classroomId, pagePath);
-    if (!target) return;
-    event.preventDefault();
-    onOpen(target.path, target.hash);
+    if (target) openInApp(event, () => onOpen(target.path, target.hash));
   };
 
   // A new page starts at its top, or at the anchor its address names — which

@@ -2685,6 +2685,18 @@ const scenes = [
   { name: "journal-not-found", role: "student", path: "/classrooms/r1/journal/99-nulle-part.md?journal=1" },
   { name: "journal-loading", role: "student", path: "/classrooms/r1/journal?journal=1&slow=1", settle: 300 },
   { name: "journal-error", role: "student", path: "/classrooms/r1/journal?journal=1&fail=1", settle: 2500 },
+  // The strip of a semester's journal: the entry being read centred (at the
+  // start, in the middle under All pages, at the end), a chevron on each
+  // hidden side for a mouse, All pages beside it, opened on the page being
+  // read; a journal that fits has neither. Under the page, Previous and
+  // Next: none after the last page, a nested neighbour under its folder's
+  // name, the eye on a hidden one for the staff. `--touch --width=360
+  // --width=390` for the phone.
+  { name: "journal-strip-start", role: "student", path: "/classrooms/r1/journal/README.md?journal=1", fold: true },
+  { name: "journal-strip-end", role: "student", path: "/classrooms/r1/journal/90-annexes/20-style.md?journal=1" },
+  { name: "journal-strip-short", role: "student", path: "/classrooms/r1/journal/10-semaine-1/README.md?journal=1&journalshort=1" },
+  { name: "journal-all-pages", role: "teacher", path: "/classrooms/r1/journal/26-semaine-8/README.md?journal=1", fold: true, act: (p) => p.getByRole("button", { name: /^(all pages|toutes les pages)$/i }).click() },
+  { name: "journal-pager-staff", role: "teacher", path: "/classrooms/r1/journal/25-semaine-7/README.md?journal=1" },
   // F-JRN-10 (M4-06): the editor, opened from Edit in the staff bar on a page
   // with front matter, `_` emphasis, a fence, KaTeX, a table and raw HTML;
   // its source view with the server's preview; a save refused because the
@@ -2928,6 +2940,9 @@ async function skipCoach(page) {
   // It shows a moment after the page settles, or not at all.
   if (await skip.waitFor({ timeout: 3000 }).then(() => true, () => false)) {
     await skip.click({ timeout: 3000, force: true }).catch(() => {});
+    // The pointer leaves with the card: left on Skip, it would hover whatever
+    // the card covered (a journal strip's entry drawn in its hover state).
+    await page.mouse.move(0, 0);
     await page.waitForTimeout(300);
   }
 }

@@ -2,7 +2,7 @@ import { PenLine } from "lucide-react";
 import { Fragment, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, RefObject } from "react";
 
-import { card, NotePanel } from "@quiz/ui";
+import { card, NotePanel, prefersReducedMotion } from "@quiz/ui";
 
 import { Button } from "./controls";
 import { Fab, type PagePrimary } from "./fab";
@@ -554,16 +554,15 @@ export function Stat({
 /** Width of the fade drawn over a scrollable edge of a strip. */
 const TAB_FADE = "36px";
 
+/** Which edges of a horizontal scroller still hide content. */
+export type ScrollEdges = { left: boolean; right: boolean };
+
 /**
  * Which edges of a horizontal scroller still hide content. One pixel of
  * tolerance absorbs the fractional scroll positions a zoomed or
  * high-density viewport produces. Pure: this is the part worth testing.
  */
-export function scrollEdges(
-  scrollLeft: number,
-  scrollWidth: number,
-  clientWidth: number,
-): { left: boolean; right: boolean } {
+export function scrollEdges(scrollLeft: number, scrollWidth: number, clientWidth: number): ScrollEdges {
   return {
     left: scrollLeft > 1,
     right: scrollLeft + clientWidth < scrollWidth - 1,
@@ -580,7 +579,16 @@ export function useScrollFade(
   strip: RefObject<HTMLElement | null>,
   shape: string,
 ): CSSProperties | undefined {
-  const [edges, setEdges] = useState({ left: false, right: false });
+  return fadeMask(useScrollEdges(strip, shape));
+}
+
+/**
+ * The edges `useScrollFade` fades, measured on every scroll and resize, for a
+ * strip that also shows them otherwise (the journal's chevrons): one
+ * measurement, `fadeMask` turning it into the fade.
+ */
+export function useScrollEdges(strip: RefObject<HTMLElement | null>, shape: string): ScrollEdges {
+  const [edges, setEdges] = useState<ScrollEdges>({ left: false, right: false });
   // Layout effect: measuring after paint would show one unfaded frame.
   useLayoutEffect(() => {
     const el = strip.current;
@@ -601,6 +609,11 @@ export function useScrollFade(
       observer.disconnect();
     };
   }, [strip, shape]);
+  return edges;
+}
+
+/** The fade over the hidden edges of a strip, as its style; none when nothing is hidden. */
+export function fadeMask(edges: ScrollEdges): CSSProperties | undefined {
   if (!edges.left && !edges.right) return undefined;
   // A mask, not an overlay: it fades whatever the strip holds without laying a
   // canvas-coloured rectangle over it, which would be wrong in dark mode.
@@ -611,8 +624,9 @@ export function useScrollFade(
 /**
  * Scrolls a horizontal strip (never the page, so no `scrollIntoView`) just
  * enough to bring `item` into sight, clear of the fade on the edge it comes
- * from: a strip wider than a phone opens on its selected entry rather than
- * on its first (Tabs, the journal's strip).
+ * from: a strip wider than a phone opens on its selected tab rather than on
+ * its first (Tabs), and an entry of the journal's strip reached by Tab is not
+ * left under the fade.
  */
 export function revealInStrip(box: HTMLElement, item: HTMLElement): void {
   const outer = box.getBoundingClientRect();
@@ -620,6 +634,21 @@ export function revealInStrip(box: HTMLElement, item: HTMLElement): void {
   const fade = Number.parseInt(TAB_FADE, 10);
   if (inner.left < outer.left + fade) box.scrollLeft -= outer.left + fade - inner.left;
   else if (inner.right > outer.right - fade) box.scrollLeft += inner.right - outer.right + fade;
+}
+
+/**
+ * Scrolls a horizontal strip (never the page, so no `scrollIntoView`) so that
+ * `item` stands in its middle, with what comes before and after it in sight:
+ * the player's stepper, the journal's strip. `animate` is false for the first
+ * centring, a jump (a strip sliding from its first entry on every load would
+ * be noise); the later ones glide, unless reduced motion is asked for.
+ */
+export function centreInStrip(box: HTMLElement, item: HTMLElement, animate: boolean): void {
+  const offset = item.getBoundingClientRect().left - box.getBoundingClientRect().left;
+  box.scrollTo?.({
+    left: box.scrollLeft + offset - (box.clientWidth - item.offsetWidth) / 2,
+    behavior: animate && !prefersReducedMotion() ? "smooth" : "auto",
+  });
 }
 
 /**

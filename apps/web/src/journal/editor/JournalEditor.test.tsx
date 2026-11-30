@@ -157,6 +157,14 @@ describe("Edit in the staff bar", () => {
     expect(surface.querySelector("img")?.getAttribute("src")).toBe(`${BASE}/assets/semaine-01/images/schema.png`);
   });
 
+  it("takes Previous and Next away while the page is edited", async () => {
+    const next = { path: "semaine-02", title: "Semaine 2", pagePath: "semaine-02/index.md", children: [] };
+    setup({ [`GET ${BASE}`]: ok({ ...journal(), nav: [next] }) });
+    const pager = await screen.findByRole("navigation", { name: "Previous and next page" });
+    expect(within(pager).getByRole("link", { name: /^Next\s?Semaine 2$/ })).toBeInTheDocument();
+    await openEditor();
+    expect(screen.queryByRole("navigation", { name: "Previous and next page" })).toBeNull();
+  });
 });
 
 describe("a page that was not edited is never written", () => {

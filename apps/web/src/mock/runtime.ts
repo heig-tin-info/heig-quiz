@@ -57,6 +57,7 @@ export const STUDENT_EVAL = "11111111-1111-4111-8111-111111111111";
  * `journal`: the classroom PRG1-2026 has a journal, in Quiz mode (`mock/journal.ts`).
  * `journalgithub`: ...in a GitHub repository instead, read-only (ADR-057).
  * `journalerror`: ...in a GitHub repository whose last synchronisation failed.
+ * `journalshort`: ...with its first two weeks only, a strip that fits.
  * `journalconflict`: ...and every save of a page meets a page saved
  *   meanwhile, `409 conflict` (`mock/journal.ts`).
  * `srcmissing`: a new project's create is refused `422 source_not_found`
@@ -138,6 +139,7 @@ export const FLAG_NAMES = [
   "journal",
   "journalgithub",
   "journalerror",
+  "journalshort",
   "journalconflict",
   "projects",
   "pjstates",
