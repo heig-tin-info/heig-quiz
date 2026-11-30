@@ -34,7 +34,6 @@ import { Disclosure, Section, Segmented, Select, SettingRow, Switch } from "../u
 import { EvaluationDevices } from "./AllowedDevices";
 import { ContestationSetting } from "./ContestationSetting";
 import { DocumentsSetting } from "./DocumentsSetting";
-import { MakeupLeakNote } from "./audience";
 import type { ConfigPatch, ConfigView } from "./editTarget";
 
 /** The choice of the multiple-answer select that stands for negative marking. */
@@ -62,7 +61,7 @@ export function AdvancedDisclosure({
   windowSet = false,
   documents,
   participants,
-  openMakeups = [],
+  keyWarning,
 }: {
   config: ConfigView;
   patch: ConfigPatch;
@@ -91,12 +90,12 @@ export function AdvancedDisclosure({
   /** ADR-144 §7: the course whose library is offered, and the selection in its order. */
   documents: { courseId: string; selected: readonly ProvidedDocument[] };
   /**
-   * ADR-152: an exam's "Students concerned", its own writer (`AudienceSetting`);
-   * a template, an exercise and a poll have none.
+   * ADR-152: an exam's "Students concerned", its own writer (`AudienceSetting`),
+   * first of the flow; a template, an exercise and a poll have none.
    */
   participants?: ReactNode;
-  /** ADR-152 §4: the exam's make-ups still to be sat with its questions: the key's switch warns of them. */
-  openMakeups?: readonly { title: string }[];
+  /** ADR-152 §4: under the key's switch, the make-ups still to be sat with these questions. */
+  keyWarning?: ReactNode;
 }) {
   const t = useT();
   const { settings, feedbackPolicy, mode, mcqPolicy } = config;
@@ -125,13 +124,8 @@ export function AdvancedDisclosure({
 
   return (
     <Disclosure title={t("eval.advanced")} desc={t("eval.advanced.desc")}>
-      {participants ? (
-        <Section title={t("eval.adv.participants")} className="py-3" divided>
-          {participants}
-        </Section>
-      ) : null}
-
       <Section title={t("eval.adv.flow")} className="py-3" divided>
+        {participants}
         <SettingRow
           title={t("eval.navigation")}
           desc={
@@ -297,7 +291,7 @@ export function AdvancedDisclosure({
               desc={
                 <>
                   {t("eval.feedback.showKey.desc")}
-                  <MakeupLeakNote makeups={openMakeups} className="mt-1" />
+                  {keyWarning}
                 </>
               }
             >

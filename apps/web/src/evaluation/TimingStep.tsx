@@ -31,7 +31,7 @@ import { EvaluationDrillSetting } from "../drill/EvaluationDrillSetting";
 import { useColumnSettingsRefresh } from "../gradebook/api";
 import { GradebookSettingRow } from "../gradebook/GradebookSettingRow";
 import { AfterDueSetting } from "./AfterDueSetting";
-import { AudienceSetting } from "./audience";
+import { AudienceSetting, MakeupLeakNote } from "./audience";
 import { useT } from "../i18n";
 import {
   Alert,
@@ -240,7 +240,7 @@ export function ConfigSettings({
   gradebook,
   documents,
   participants,
-  openMakeups,
+  keyWarning,
 }: {
   config: ConfigView;
   /** The course of the evaluation or the template: its catalog of conditions (F-ORG-16). */
@@ -273,8 +273,8 @@ export function ConfigSettings({
   documents: readonly ProvidedDocument[];
   /** Passed to the advanced options: an exam's "Students concerned" (ADR-152). */
   participants?: ReactNode;
-  /** Passed to the advanced options: the exam's open make-ups (ADR-152 §4). */
-  openMakeups?: readonly { title: string }[];
+  /** Passed to the advanced options: the key's warning of a make-up to be sat (ADR-152 §4). */
+  keyWarning?: ReactNode;
 }) {
   const t = useT();
   const { settings, durationS, mode } = config;
@@ -407,7 +407,7 @@ export function ConfigSettings({
         windowSet={windowSet}
         documents={{ courseId, selected: documents }}
         participants={participants}
-        openMakeups={openMakeups}
+        keyWarning={keyWarning}
       />
     </>
   );
@@ -577,7 +577,7 @@ export function TimingStep({
         closesAt={closesAt}
         dates={dates}
         participants={audienceAllowedFor(mode) ? <AudienceSetting detail={detail} patch={patch} /> : undefined}
-        openMakeups={detail.openMakeups}
+        keyWarning={<MakeupLeakNote makeups={detail.openMakeups} className="mt-1" />}
         /* ADR-041 §2 (#317): its own writer, editable until the release —
            not one of the settings `patch` saves, nor frozen with them. And
            ADR-122: practice after the due date, an exercise's or an exam's

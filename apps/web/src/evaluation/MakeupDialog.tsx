@@ -1,6 +1,7 @@
 /**
  * "Organise a make-up" (ADR-152, F-EVAL-38): a secondary action of an
- * exam, its overflow menu on its page and on its row. The dialog names the
+ * exam, in its page's Actions menu, offered in any state (an absence
+ * announced in advance: nobody is ticked then). The dialog names the
  * new exam and ticks who sits it among the candidates the server lists
  * (the students who did not hand the source in, and the excused): the
  * excused ticked by default, each with its state on the source, and a
@@ -13,7 +14,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { EvaluationMakeup, type Evaluation, type MakeupCandidates, type MakeupSourceState } from "@quiz/contracts";
+import { EvaluationMakeup, type Evaluation, type MakeupCandidates } from "@quiz/contracts";
 import { displayName, makeupPreselected, makeupStateWarns } from "@quiz/domain";
 
 import { api } from "../api";
@@ -21,22 +22,8 @@ import { useT, type Dict } from "../i18n";
 import { useToast } from "../notify";
 import { activitiesKey, evaluationsKey, makeupCandidatesKey } from "../queryKeys";
 import type { Route } from "../router";
-import { Badge, Field, FormDialog, FormError, QueryError, Skeleton, type BadgeStyle } from "../ui";
+import { Badge, Field, FormDialog, FormError, QueryError, Skeleton } from "../ui";
 import { StudentChecklist, type ChecklistRow } from "./audience";
-
-/** How each source state reads beside a name: amber where the tick deserves a second look. */
-const STATE_STYLE: Record<MakeupSourceState, BadgeStyle> = {
-  excused: { tone: "zinc" },
-  not_taken: { tone: "zinc" },
-  absent: { tone: "amber" },
-  score: { tone: "amber" },
-};
-
-/** What a ticked state that warns says, the source named. */
-const WARNING: Partial<Record<MakeupSourceState, keyof Dict>> = {
-  absent: "eval.makeup.warn.absent",
-  score: "eval.makeup.warn.score",
-};
 
 export function MakeupDialog({
   source,
@@ -62,7 +49,8 @@ export function MakeupDialog({
   const checked = picked ?? new Set(list.filter((c) => makeupPreselected(c.state)).map((c) => c.enrollmentId));
   // The route's own schema for the title; the lines are the server's own ids, at least one.
   const titled = EvaluationMakeup.shape.title.safeParse(title);
-  const canSubmit = titled.success && checked.size > 0;
+  const payload: EvaluationMakeup | null =
+    titled.success && checked.size > 0 ? { title: titled.data, audience: [...checked] } : null;
 
   const create = useMutation({
     mutationFn: (payload: EvaluationMakeup) =>
@@ -80,14 +68,15 @@ export function MakeupDialog({
 
   const quoted = t("eval.makeup.quoted", { title: source.title });
   const rows: ChecklistRow[] = list.map((c) => {
-    const warning = WARNING[c.state];
+    // Amber, and a line under the ticked row, where the domain says the tick deserves a second look.
+    const warns = makeupStateWarns(c.state);
     return {
       id: c.enrollmentId,
       name: displayName({ givenName: c.prenom, familyName: c.nom, email: c.email }),
       email: c.email,
       claimed: c.claimed,
-      aside: <Badge {...STATE_STYLE[c.state]}>{t(`eval.makeup.state.${c.state}`)}</Badge>,
-      warning: makeupStateWarns(c.state) && warning ? t(warning, { source: quoted }) : null,
+      aside: <Badge tone={warns ? "amber" : "zinc"}>{t(`eval.makeup.state.${c.state}`)}</Badge>,
+      warning: warns ? t(`eval.makeup.warn.${c.state}` as keyof Dict, { source: quoted }) : null,
     };
   });
   const toggle = (id: string, on: boolean) => {
@@ -101,10 +90,10 @@ export function MakeupDialog({
     <FormDialog
       title={t("eval.makeup")}
       onClose={onClose}
-      onSubmit={() => titled.success && canSubmit && create.mutate({ title: titled.data, audience: [...checked] })}
+      onSubmit={() => payload && create.mutate(payload)}
       submitLabel={t("eval.makeup.create")}
       submitting={create.isPending}
-      canSubmit={canSubmit}
+      canSubmit={payload !== null}
       error={<FormError error={create.error} title={t("eval.makeup.failed")} />}
     >
       <Field label={t("eval.titleLabel")} fullWidth value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -113,10 +102,14 @@ export function MakeupDialog({
         <Skeleton className="h-40 w-full" />
       ) : candidates.isError ? (
         <QueryError title={t("eval.makeup.loadFailed")} query={candidates} />
-      ) : rows.length === 0 ? (
-        <p className="text-sm text-fg-muted">{t("eval.makeup.none")}</p>
       ) : (
-        <StudentChecklist legend={t("eval.makeup.students")} rows={rows} checked={checked} onToggle={toggle} />
+        <StudentChecklist
+          legend={t("eval.makeup.students")}
+          rows={rows}
+          checked={checked}
+          onToggle={toggle}
+          emptyLabel={t("eval.makeup.none")}
+        />
       )}
     </FormDialog>
   );

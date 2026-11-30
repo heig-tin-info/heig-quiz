@@ -66,6 +66,19 @@ export function sameAudience(before: Audience, after: Audience): boolean {
 }
 
 /**
+ * How an evaluation's audience may change in its state (ADR-152 §6): freely
+ * in draft and scheduled, only growing while students may be in the room
+ * (lobby, running, paused), not at all from the close on. The one statement
+ * of the rule by state: {@link audienceRefusal} reads it, and so does the
+ * web's editor, box by box.
+ */
+export type AudienceEditing = "free" | "grow" | "frozen";
+export function audienceEditing(state: EvaluationStateName): AudienceEditing {
+  if (isEvaluationOver(state)) return "frozen";
+  return state === "draft" || state === "scheduled" ? "free" : "grow";
+}
+
+/**
  * Whether an evaluation of `mode` in `state` may go from audience `before`
  * to `after` (ADR-152 §6): free in draft and scheduled, widen-only while
  * students may be in the room, frozen from the close on. Sending the
@@ -81,8 +94,9 @@ export function audienceRefusal(input: {
   const { mode, state, before, after } = input;
   if (after !== null && !audienceAllowedFor(mode)) return "audience_exam_only";
   if (sameAudience(before, after)) return null;
-  if (isEvaluationOver(state)) return "audience_frozen";
-  if (state === "draft" || state === "scheduled") return null;
+  const editing = audienceEditing(state);
+  if (editing === "frozen") return "audience_frozen";
+  if (editing === "free") return null;
   return widens(before, after) ? null : "audience_narrowed";
 }
 

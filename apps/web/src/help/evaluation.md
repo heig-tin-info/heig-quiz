@@ -73,8 +73,8 @@ the class is in, pausing, extending and closing all happen on the dashboard.
 **Organise a make-up**, under **Actions**, creates a draft exam in the same
 classroom for the students you tick, the excused ticked by default. It
 starts with this exam's questions: change them before it opens. Nothing is
-written back to this exam, and while the make-up is open the key's and the
-practice's switches warn of it.
+written back to this exam, and from the make-up's creation until it is
+over, the key's and the practice's switches warn of it.
 
 ## Renaming it
 

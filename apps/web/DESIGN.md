@@ -2275,19 +2275,19 @@ be understood.
 - **The count is not a badge.** An exam sat by some students only carries a
   `UsersRound` icon (`fg-faint`) and its figure in 12 px muted tabular ink
   after the state badge, on its row of the classroom's tables, of the
-  Activities' list, cards and schedule, and beside the title of its own
-  page; the sentence ("For 3 students only") is the tooltip and the screen
+  Activities' list, cards and schedule; the sentence ("For 3 students only") is the tooltip and the screen
   reader's. A count is plain text (Components, Badge); the state keeps the
   pill. Never on a student's screen.
 - **A checklist of students** (`StudentChecklist`, the make-up dialog and
-  "Students concerned"): the ticked count right-aligned above, a search
-  field from eight rows, the rows in a hairline frame that scrolls inside a
+  "Students concerned"): a search field and the ticked count
+  right-aligned above, the rows in a hairline frame that scrolls inside a
   288 px cap so the dialog or the card keeps its size. A row is a
   `Checkbox` named by the student, the address under it, an unclaimed line
   saying so; what qualifies it (a state on the source exam) is a badge at
   the right, amber only where the tick deserves a second look, and the
-  warning itself is one 12 px line under the name, shown while ticked.
-- **A warning, not a lock.** An open make-up is named under the switches it
+  warning itself is one 12 px line under the name, shown while ticked and
+  read with the box (`aria-describedby`).
+- **A warning, not a lock.** A make-up still to be sat is named under the switches it
   concerns (the key, the blank practice) and in the release's confirmation:
   one 13 px muted line behind a `warning` triangle, the switch untouched.
 

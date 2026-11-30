@@ -171,8 +171,8 @@ const WORDED: Partial<Record<string, keyof Dict>> = {
   mode_frozen: "error.modeFrozen",
   retakes_not_allowed: "error.retakesNotAllowed",
   // ADR-152 §6: an exam's partial audience, edited past what its state allows.
-  audience_narrowed: "error.audienceNarrowed",
-  audience_frozen: "error.audienceFrozen",
+  audience_narrowed: "eval.audience.desc.open",
+  audience_frozen: "eval.audience.desc.frozen",
   audience_unknown: "error.audienceUnknown",
   audience_exam_only: "error.audienceExamOnly",
   // ADR-142 §2: an exam's practice needs the key at the release.

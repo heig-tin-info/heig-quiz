@@ -6,18 +6,18 @@
  * student never reads any of it: the server lists a partial exam to its
  * audience only, with no badge.
  *
- * What may change in which state is the domain's rule (`audienceRefusal`,
- * `@quiz/domain`): the editor asks it of each box rather than restating it,
- * so a box the server would refuse is disabled, never sent.
+ * What may change in which state is the domain's rule (`audienceEditing`,
+ * `@quiz/domain`, which `audienceRefusal` reads too): the editor locks the
+ * boxes it forbids, so a move the server would refuse is never sent.
  */
 import { TriangleAlert, UsersRound } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 
 import type { EvaluationDetail, EvaluationPatch, RosterEntry } from "@quiz/contracts";
-import { audienceRefusal, displayName, isEvaluationOver, type Audience } from "@quiz/domain";
+import { audienceEditing, displayName, type AudienceEditing } from "@quiz/domain";
 
 import { useClassroom } from "../course/parts";
-import { useT, type TFunction } from "../i18n";
+import { useT, type Dict, type TFunction } from "../i18n";
 import { Checkbox, cx, QueryError, SearchInput, Segmented, SettingRow, Skeleton, Tip } from "../ui";
 import type { ConfigWriter } from "./usePatch";
 
@@ -46,10 +46,11 @@ const quotedTitles = (makeups: readonly { title: string }[], t: TFunction) =>
   makeups.map((m) => t("eval.makeup.quoted", { title: m.title })).join(", ");
 
 /**
- * ADR-152 §4: a make-up still to be sat shares this exam's questions, so
- * showing them (the key at the release, the blank practice of ADR-142) shows
- * them to students who may still sit it. A warning beside the switch, never
- * a lock. Nothing while no make-up is open.
+ * ADR-152 §4: a make-up still to be sat (from its creation until it is
+ * over) shares this exam's questions, so showing them (the key at the
+ * release, the blank practice of ADR-142) shows them to students who may
+ * still sit it. A warning beside the switch, never a lock. Nothing while no
+ * make-up is listed.
  */
 export function MakeupLeakNote({ makeups, className }: { makeups: readonly { title: string }[]; className?: string }) {
   const t = useT();
@@ -72,54 +73,54 @@ export interface ChecklistRow {
   claimed: boolean;
   /** Beside the name: the make-up's state on the source exam. */
   aside?: ReactNode;
-  /** Under the name, while ticked: why this tick deserves a second look. */
+  /** Under the name, while ticked: why this tick deserves a second look, read with the box. */
   warning?: string | null;
   /** The box cannot move, by the state's rule. */
   locked?: boolean;
 }
 
-/** From how many rows the search field earns its place. */
-const SEARCH_FROM = 8;
-
 /**
  * A searchable list of students, each a box (a classroom of about a hundred
  * at most): the make-up's candidates and the audience editor's roster. The
  * count of what is ticked heads it; the list scrolls inside its own frame,
- * so the dialog or the card around it keeps its size.
+ * so the dialog or the card around it keeps its size. `emptyLabel` says why
+ * there is nobody to tick.
  */
 export function StudentChecklist({
   legend,
   rows,
   checked,
   onToggle,
+  emptyLabel,
   disabled = false,
 }: {
   legend: string;
   rows: readonly ChecklistRow[];
   checked: ReadonlySet<string>;
   onToggle: (id: string, on: boolean) => void;
+  emptyLabel: string;
   disabled?: boolean;
 }) {
   const t = useT();
+  const id = useId();
   const [typed, setTyped] = useState("");
   const q = typed.trim().toLowerCase();
   const shown = useMemo(
     () => (q === "" ? rows : rows.filter((r) => `${r.name} ${r.email}`.toLowerCase().includes(q))),
     [rows, q],
   );
+  if (rows.length === 0) return <p className="text-sm text-fg-muted">{emptyLabel}</p>;
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {rows.length >= SEARCH_FROM ? (
-          <SearchInput
-            size="sm"
-            className="w-full sm:w-56"
-            aria-label={t("eval.makeup.search")}
-            placeholder={t("eval.makeup.search")}
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-          />
-        ) : null}
+        <SearchInput
+          size="sm"
+          className="w-full sm:w-56"
+          aria-label={t("eval.makeup.search")}
+          placeholder={t("eval.makeup.search")}
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+        />
         <span role="status" className="ml-auto text-[13px] tabular-nums text-fg-muted">
           {t("eval.makeup.picked", { n: rows.filter((r) => checked.has(r.id)).length, total: rows.length })}
         </span>
@@ -131,6 +132,8 @@ export function StudentChecklist({
           <legend className="sr-only">{legend}</legend>
           {shown.map((row) => {
             const on = checked.has(row.id);
+            const warning = on && row.warning ? row.warning : null;
+            const warningId = `${id}-${row.id}-warning`;
             return (
               <div key={row.id} className="px-3 py-2">
                 <div className="flex items-center gap-3">
@@ -138,6 +141,7 @@ export function StudentChecklist({
                     className="min-w-0 flex-1"
                     checked={on}
                     disabled={disabled || row.locked}
+                    aria-describedby={warning ? warningId : undefined}
                     onChange={(e) => onToggle(row.id, e.target.checked)}
                     label={
                       <span className="min-w-0">
@@ -151,10 +155,10 @@ export function StudentChecklist({
                   />
                   {row.aside}
                 </div>
-                {on && row.warning ? (
-                  <p className="mt-1 flex items-start gap-1.5 pl-[26px] text-xs text-fg-muted">
+                {warning ? (
+                  <p id={warningId} className="mt-1 flex items-start gap-1.5 pl-[26px] text-xs text-fg-muted">
                     <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-warning" />
-                    {row.warning}
+                    {warning}
                   </p>
                 ) : null}
               </div>
@@ -166,29 +170,31 @@ export function StudentChecklist({
   );
 }
 
-/** A roster line as a checklist row, by last then first name like the candidates. */
 const rosterRow = (line: RosterEntry): ChecklistRow => ({
   id: line.id,
   name: displayName({ givenName: line.prenom, familyName: line.nom, email: line.email }),
   email: line.email,
   claimed: line.status === "claimed",
 });
-const byName = (a: RosterEntry, b: RosterEntry) =>
-  `${a.nom} ${a.prenom}`.localeCompare(`${b.nom} ${b.prenom}`) || a.email.localeCompare(b.email);
 
 type Choice = "whole" | "some";
 
-/** A line id for asking the rule about a narrowing as such (`audienceRefusal` reads no roster). */
-const ANY_LINE = "any";
+/** What the row says of a partial audience the state no longer frees; null while free. */
+const PHASE_HINT: Record<AudienceEditing, keyof Dict | null> = {
+  free: null,
+  grow: "eval.audience.desc.open",
+  frozen: "eval.audience.desc.frozen",
+};
 
 /**
- * "Students concerned" (ADR-152 §6), an exam's row of the advanced
+ * "Students concerned" (ADR-152 §6), an exam's first row of the advanced
  * options: the whole classroom by default, or some students ticked on the
  * roster's checklist, unclaimed lines included and the staff's never (a
  * staff seat is always in). Its own write, the audience alone in the
- * evaluation's `PATCH`, outside the configuration's lock: free in draft and
- * scheduled, only growing once the room may hold students, frozen from the
- * close. Each box asks `audienceRefusal` whether its move would be refused.
+ * evaluation's `PATCH`, outside the configuration's lock, by the domain's
+ * rule (`audienceEditing`): free in draft and scheduled; while the exam is
+ * open a ticked box is locked and the whole classroom stays out of reach of
+ * "Some students"; nothing moves once it is over.
  *
  * "Some students" with none ticked yet is the screen's own state: the wire
  * says the whole classroom with an empty list, so nothing is sent until the
@@ -196,35 +202,28 @@ const ANY_LINE = "any";
  */
 export function AudienceSetting({ detail, patch }: { detail: EvaluationDetail; patch: ConfigWriter<EvaluationPatch> }) {
   const t = useT();
-  const { mode, state, classroomId } = detail.evaluation;
-  const stored: Audience = detail.audience;
+  const { state, classroomId } = detail.evaluation;
+  const stored = detail.audience;
+  const editing = audienceEditing(state);
   const [choice, setChoice] = useState<Choice>(stored === null ? "whole" : "some");
   // A write from elsewhere (a make-up created partial, another tab) shows here.
   useEffect(() => {
     if (stored !== null) setChoice("some");
   }, [stored]);
   const classroom = useClassroom(classroomId);
-  // Who was in when the row opened leads the list, so a make-up's few
-  // students show without scrolling a class of a hundred; a tick made
-  // since does not move its row.
+  // Who was in when the row opened leads the list (a make-up's three among a
+  // hundred, seen without scrolling); a tick made since does not move its row.
   const [first] = useState(() => new Set(stored ?? []));
   const lines = useMemo(
     () =>
       (classroom.data?.roster ?? [])
         .filter((line) => !line.staff)
-        .sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)) || byName(a, b)),
+        .sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id))),
     [classroom.data, first],
   );
 
   const ticked = new Set(stored ?? []);
-  const refused = (after: Audience) => audienceRefusal({ mode, state, before: stored, after }) !== null;
   const write = (after: readonly string[]) => patch.mutate({ audience: [...after] });
-  const over = isEvaluationOver(state);
-  // Whole → some is a narrowing once students may be in the room, whichever
-  // line it names: the rule is asked with a stand-in, the roster not needed.
-  const someLocked = stored === null && refused([ANY_LINE]);
-  const wholeLocked = stored !== null && refused(null);
-
   const pick = (next: Choice) => {
     setChoice(next);
     if (next === "whole" && stored !== null) write([]);
@@ -236,17 +235,15 @@ export function AudienceSetting({ detail, patch }: { detail: EvaluationDetail; p
     write([...next]);
   };
 
-  const desc = over
-    ? stored === null
+  const hint = PHASE_HINT[editing];
+  const desc =
+    choice === "whole"
       ? undefined
-      : t("eval.audience.desc.frozen")
-    : stored !== null && state !== "draft" && state !== "scheduled"
-      ? t("eval.audience.desc.open")
-      : choice === "some" && stored !== null
-        ? t("eval.audience.desc.some", { n: ticked.size, total: lines.length })
-        : choice === "some"
+      : hint
+        ? t(hint)
+        : stored === null
           ? t("eval.audience.pickFirst")
-          : undefined;
+          : t("eval.audience.desc.some", { n: ticked.size, total: lines.length });
 
   return (
     <SettingRow title={t("eval.audience")} desc={desc} stacked={choice === "some"}>
@@ -254,11 +251,12 @@ export function AudienceSetting({ detail, patch }: { detail: EvaluationDetail; p
         name="audience"
         label={t("eval.audience")}
         value={choice}
-        disabled={patch.isPending || over}
+        disabled={patch.isPending || editing === "frozen"}
         onChange={pick}
         options={[
-          { value: "whole", label: t("eval.audience.whole"), disabled: wholeLocked },
-          { value: "some", label: t("eval.audience.some"), disabled: someLocked },
+          { value: "whole", label: t("eval.audience.whole") },
+          // Whole → some is a narrowing once students may be in the room.
+          { value: "some", label: t("eval.audience.some"), disabled: editing === "grow" && stored === null },
         ]}
       />
       {choice === "some" ? (
@@ -269,16 +267,14 @@ export function AudienceSetting({ detail, patch }: { detail: EvaluationDetail; p
         ) : (
           <StudentChecklist
             legend={t("eval.audience")}
-            rows={lines.map((line) => {
-              const row = rosterRow(line);
-              const after = ticked.has(line.id) ? [...ticked].filter((id) => id !== line.id) : [...ticked, line.id];
-              // Judged as the list it leaves, empty included: unticking the
-              // last one of an open exam is a narrowing (it would send the
-              // whole classroom, which only "Whole classroom" may choose).
-              return { ...row, locked: refused(after) };
-            })}
+            rows={lines.map((line) => ({
+              ...rosterRow(line),
+              // Growing only: a ticked student stays (the last one too, which would send the whole classroom).
+              locked: editing === "frozen" || (editing === "grow" && ticked.has(line.id)),
+            }))}
             checked={ticked}
             onToggle={toggle}
+            emptyLabel={t("eval.audience.noStudent")}
             disabled={patch.isPending}
           />
         )

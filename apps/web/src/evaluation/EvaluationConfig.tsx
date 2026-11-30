@@ -51,7 +51,6 @@ import { evaluationTarget } from "./editTarget";
 import { ExportSheet } from "./ExportSheet";
 import { useItemPane } from "./ItemPreview";
 import { MakeupDialog } from "./MakeupDialog";
-import { AudienceCount } from "./audience";
 import { ItemsStep } from "./ItemsStep";
 import { LaunchStep } from "./LaunchStep";
 import { missingTiming, TIMING_FIELD_ID } from "./timing";
@@ -263,8 +262,6 @@ export function EvaluationConfig({ id, navigate }: { id: string; navigate: (r: R
               inputLabel={t("eval.titleLabel")}
             />
             <Badge {...stateStyle(evaluation.state)}>{evaluationBadgeLabel(scheduleFacts, t)}</Badge>
-            {/* ADR-152: sat by some students only, as on its list row. */}
-            {data.audience === null ? null : <AudienceCount count={data.audience.length} />}
           </span>
         }
         help="evaluation"
@@ -315,7 +312,8 @@ export function EvaluationConfig({ id, navigate }: { id: string; navigate: (r: R
                 onSelect: () =>
                   duplicate.mutate(t("eval.duplicateTitle", { title: evaluation.title })),
               },
-              // ADR-152: a make-up of an exam, in its classroom; secondary, so a menu item.
+              // ADR-152: a make-up of an exam, in its classroom; secondary, so a menu item. In
+              // any state: an absence announced in advance is prepared before the exam.
               ...(audienceAllowedFor(evaluation.mode) && classroomId
                 ? [{ label: t("eval.makeup"), icon: CalendarPlus, onSelect: () => setOrganising(true) }]
                 : []),

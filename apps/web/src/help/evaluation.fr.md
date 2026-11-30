@@ -79,8 +79,9 @@ prolongation et la clôture se font depuis le tableau de bord.
 **Organiser un rattrapage**, sous **Actions**, crée un examen en brouillon
 dans la même classe pour les étudiants cochés, les excusés cochés par
 défaut. Il reprend les questions de cet examen : modifiez-les avant de
-l'ouvrir. Rien n'est reporté sur cet examen, et tant que le rattrapage est
-en cours, les réglages du corrigé et de l'entraînement le signalent.
+l'ouvrir. Rien n'est reporté sur cet examen, et de la création du
+rattrapage jusqu'à sa fin, les réglages du corrigé et de l'entraînement le
+signalent.
 
 ## La renommer
 

@@ -152,6 +152,12 @@ read the audience through one predicate.
      audience, so the source still warns of it;
    - the candidates read and the make-up are refused on a source that is
      not an exam (`422 audience_exam_only`), whatever its state.
+   - "Organise a make-up" is offered on an exam in any state (the product
+     owner, 2026-11-30): an absence announced in advance (military
+     service, say) lets the teacher prepare the make-up before the exam is
+     sat. Every student is then a candidate and none is ticked, since
+     nobody is excused yet; the dialog's one action stays off until one
+     is. The web offers it in the exam's Actions menu only (F-EVAL-38).
 
 ## Consequences
 

@@ -1051,10 +1051,14 @@ export const toEvaluation = (e: MockEvaluation) => ({
   makeupOf: e.makeupOf ?? null,
 });
 
+/** ADR-152: the ids of a classroom's student lines, the staff seats left out (always in, never listed). */
+const studentLineIds = (classroomId: string): string[] =>
+  classroomRoster(classroomId).filter((s) => !s.staff).map((s) => s.id);
+
 /** ADR-152: the stored audience, the lines that left the roster dropped (the server's cascade). */
 function audienceOf(e: MockEvaluation): string[] | null {
   if (e.audience == null) return null;
-  const lines = new Set(classroomRoster(e.classroomId).filter((s) => !s.staff).map((s) => s.id));
+  const lines = new Set(studentLineIds(e.classroomId));
   return e.audience.filter((id) => lines.has(id));
 }
 
@@ -1518,7 +1522,7 @@ on("PATCH", "/app/api/evaluations/:id", (m, body) => {
  */
 function assertAudience(e: MockEvaluation, ids: string[]): string[] | null {
   const after = requestedAudience(ids);
-  const lines = new Set(classroomRoster(e.classroomId).filter((s) => !s.staff).map((s) => s.id));
+  const lines = new Set(studentLineIds(e.classroomId));
   if (after !== null && after.some((id) => !lines.has(id))) {
     throw new MockPayload(422, { error: "audience_unknown", message: "a line is not one of the classroom's students" });
   }
@@ -1715,9 +1719,9 @@ function makeupOf(e: MockEvaluation, title: string, audience: string[]): MockEva
 /** A make-up of the released entry test, still a draft, for three of its students (the screens of ADR-152). */
 function seedMakeup() {
   const source = evaluations.find((e) => e.state === "released" && e.classroomId === EVAL_ROOM);
-  const lines = classroomRoster(EVAL_ROOM).filter((s) => !s.staff).slice(0, 3);
+  const lines = studentLineIds(EVAL_ROOM).slice(0, 3);
   if (!source || lines.length === 0) return;
-  evaluations.push(makeupOf(source, `${source.title} – rattrapage`, lines.map((s) => s.id)));
+  evaluations.push(makeupOf(source, `${source.title} – rattrapage`, lines));
 }
 if (!flags.empty) seedMakeup();
 

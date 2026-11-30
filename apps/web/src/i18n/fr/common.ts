@@ -40,8 +40,6 @@ export const common: Record<keyof typeof en, string> = {
   "error.save": "Impossible d'enregistrer cette modification.",
   "error.noEmail": "Aucune adresse e-mail n'est associée à votre compte.",
   "error.modeFrozen": "Le mode ne peut plus changer : des étudiants sont entrés, ou quelqu'un a déjà commencé.",
-  "error.audienceNarrowed": "L'examen est ouvert : des étudiants peuvent être ajoutés, pas retirés.",
-  "error.audienceFrozen": "L'examen est terminé : ses étudiants concernés sont figés.",
   "error.audienceUnknown": "Un étudiant sélectionné n'est plus dans la liste des étudiants.",
   "error.audienceExamOnly": "Seul un examen peut être réservé à certains étudiants.",
   "error.retakesNotAllowed": "Un examen se passe en une seule tentative : désactivez d'abord les tentatives multiples.",

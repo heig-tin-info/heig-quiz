@@ -65,6 +65,9 @@ describe("the make-up dialog", () => {
     expect(screen.queryByText(/stays and counts/)).toBeNull();
     await user.click(box(/Bea Favre/));
     expect(screen.getByText("The absence (a1.0) on “TE1” stays and counts.")).toBeVisible();
+    // Read with the box, not only seen under it.
+    expect(box(/Bea Favre/)).toHaveAccessibleDescription("The absence (a1.0) on “TE1” stays and counts.");
+    expect(box(/Ana Blanc/)).not.toHaveAccessibleDescription();
     await user.click(box(/Cyril Morel/));
     expect(screen.getByText("The points set on “TE1” stay: both grades count.")).toBeVisible();
     await user.click(box(/Dana Perret/));

@@ -141,7 +141,18 @@ describe("the Students concerned row", () => {
     }
     renderWithProviders(<WithError detail={exam("draft", ["a"])} />);
     await user.click(await screen.findByRole("checkbox", { name: /Bea Favre/ }));
-    expect(await screen.findByText("The exam is over: its students concerned are frozen.")).toBeVisible();
+    expect(await screen.findByText("The exam is over: the students concerned are frozen.")).toBeVisible();
+  });
+});
+
+describe("the checklist of an empty classroom", () => {
+  it("says there is nobody to tick", async () => {
+    const user = userEvent.setup();
+    mockFetch({ "GET /app/api/classrooms/r1": ok(makeClassroomDetail({ roster: [] })) });
+    renderWithProviders(<Harness detail={exam("draft", null)} />);
+    await user.click(screen.getByRole("radio", { name: "Some students" }));
+    expect(await screen.findByText("The classroom has no student yet.")).toBeVisible();
+    expect(screen.queryByRole("searchbox")).toBeNull();
   });
 });
 
@@ -162,8 +173,8 @@ describe("the warning of an open make-up", () => {
     const { rerender } = renderWithProviders(<MakeupLeakNote makeups={[]} />);
     expect(screen.queryByText(/make-up/)).toBeNull();
     rerender(<MakeupLeakNote makeups={[{ title: "TE1-2" }]} />);
-    expect(screen.getByText("Open make-up: “TE1-2”. It shares these questions.")).toBeVisible();
+    expect(screen.getByText("Make-up still to be sat: “TE1-2”. It shares these questions.")).toBeVisible();
     rerender(<MakeupLeakNote makeups={[{ title: "TE1-2" }, { title: "TE1-3" }]} />);
-    expect(screen.getByText("Open make-ups: “TE1-2”, “TE1-3”. They share these questions.")).toBeVisible();
+    expect(screen.getByText("Make-ups still to be sat: “TE1-2”, “TE1-3”. They share these questions.")).toBeVisible();
   });
 });

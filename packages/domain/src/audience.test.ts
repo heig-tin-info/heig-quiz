@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   audienceAllowedFor,
+  audienceEditing,
   audienceRefusal,
   admits,
   makeupCandidate,
@@ -36,6 +37,13 @@ describe("who takes a partial audience (ADR-152 §1)", () => {
 });
 
 describe("an audience change by state (ADR-152 §6)", () => {
+  it("is one rule by state: free, growing only, frozen", () => {
+    expect(audienceEditing("draft")).toBe("free");
+    expect(audienceEditing("scheduled")).toBe("free");
+    for (const state of ["lobby", "running", "paused"] as const) expect(audienceEditing(state)).toBe("grow");
+    for (const state of ["closed", "grading", "released"] as const) expect(audienceEditing(state)).toBe("frozen");
+  });
+
   it("is free in draft and scheduled", () => {
     expect(exam("draft", ["a", "b"], ["c"])).toBeNull();
     expect(exam("scheduled", null, ["c"])).toBeNull();
