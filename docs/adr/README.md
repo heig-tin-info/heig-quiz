@@ -145,6 +145,7 @@ so this index does not duplicate their status or maintain a second dependency gr
 - [ADR-122 — Practice after the due date: an exercise stays open, its practice attempts count nowhere](ADR-122-entrainement-apres-l-echeance.md)
 - [ADR-124 — An exercise always shows its correction; a per-question check](ADR-124-un-exercice-montre-toujours-sa-correction.md)
 - [ADR-142 — Practice of a released exam: redone blank, counted nowhere, when the teacher allows it](ADR-142-entrainement-sur-un-examen-publie.md)
+- [ADR-152 — The partial audience of an exam: a make-up sat by the students named, its own column, nothing copied back](ADR-152-public-partiel-d-un-examen.md)
 - [ADR-125 — Paper copies: the hand-out and its answer zones, PDF through Typst, the paper attempt entered by the teacher](ADR-125-copies-papier-pdf-typst.md)
 - [ADR-126 — Canvas question types on paper: a closed drawing model, inline SVG, a ruled free frame](ADR-126-types-a-canevas-sur-papier.md)
 - [ADR-148 — Paper variants: one stored draw of the whole paper, parameterized questions printed](ADR-148-variantes-papier.md)

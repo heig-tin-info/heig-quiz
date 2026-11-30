@@ -20,7 +20,7 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { isTakeHome } from "@quiz/domain";
 
 import type { Db } from "../../db/client.js";
-import { classrooms, enrollments, evaluations } from "../../db/schema.js";
+import { audienceAdmits, classrooms, enrollments, evaluations } from "../../db/schema.js";
 import { notifyMany } from "../notifications/service.js";
 import { settingsOf } from "./reads.js";
 import type { EvaluationRecord } from "./shared.js";
@@ -58,7 +58,7 @@ async function announceScheduled(
     .where(and(eq(evaluations.id, row.id), isNull(evaluations.scheduledAnnouncedAt)))
     .returning({ id: evaluations.id });
   if (claimed.length === 0) return;
-  const { name, students } = await studentsOf(db, classroomId);
+  const { name, students } = await studentsOf(db, row, classroomId);
   await notifyMany(
     db,
     students.map((userId) => ({
@@ -75,7 +75,7 @@ async function announceScheduled(
  */
 async function announceAvailable(db: Db, row: EvaluationRecord, classroomId: string): Promise<void> {
   const takeHome = isTakeHome({ mode: row.mode, lobby: settingsOf(row).lobby });
-  const { students } = await studentsOf(db, classroomId);
+  const { students } = await studentsOf(db, row, classroomId);
   await notifyMany(
     db,
     students.map((userId) => ({
@@ -91,8 +91,12 @@ async function announceAvailable(db: Db, row: EvaluationRecord, classroomId: str
   );
 }
 
-/** The classroom's name and its CLAIMED student seats (no staff seat, no unclaimed roster line). */
-async function studentsOf(db: Db, classroomId: string): Promise<{ name: string; students: string[] }> {
+/**
+ * The classroom's name and the CLAIMED student seats `row` is for (no staff
+ * seat, no unclaimed roster line): the whole classroom's, or its partial
+ * audience's (ADR-152) — never a student it does not concern.
+ */
+async function studentsOf(db: Db, row: EvaluationRecord, classroomId: string): Promise<{ name: string; students: string[] }> {
   const rows = await db
     .select({ name: classrooms.name, userId: enrollments.userId })
     .from(classrooms)
@@ -102,6 +106,7 @@ async function studentsOf(db: Db, classroomId: string): Promise<{ name: string; 
         eq(enrollments.classroomId, classrooms.id),
         eq(enrollments.staff, false),
         isNotNull(enrollments.userId),
+        audienceAdmits(row),
       ),
     )
     .where(eq(classrooms.id, classroomId));

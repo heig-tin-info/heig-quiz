@@ -46,6 +46,10 @@ export const columnOf = (entry: Pick<GradebookEntryFacts, "kind" | "activityId">
 export const activityRef = (entry: Pick<GradebookEntryFacts, "kind" | "activityId">) =>
   entry.kind === "evaluation" ? { evaluationId: entry.activityId } : { projectId: entry.activityId };
 
+/** Whether a column concerns a seat (ADR-152): a staff seat always, a student in its audience. */
+export const concerns = (entry: Pick<GradebookEntry, "audience">, seat: { enrollmentId: string; staff: boolean }): boolean =>
+  seat.staff || entry.audience === null || entry.audience.has(seat.enrollmentId);
+
 /** The key of a cell in the maps of marks: an activity and a roster line. */
 export const cellKey = (activityId: string, enrollmentId: string): string => `${activityId}:${enrollmentId}`;
 

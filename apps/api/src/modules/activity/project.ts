@@ -64,6 +64,7 @@ export const projectActivity: ActivityKind<"project"> = {
   async gradebookEntries(db, classroomId) {
     return (await gradebookProjects(db, classroomId)).map((project) => ({
       ...facts(project),
+      audience: null,
       async staffCells(cellsDb, seats) {
         const live = await projectLiveScores(cellsDb, project, seats.map((s) => s.enrollmentId));
         return new Map(

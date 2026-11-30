@@ -113,6 +113,13 @@ const REFUSALS = {
   variants_locked: [409, "the paper variants are fixed since the evaluation opened"],
   variants_identical: [422, "nothing varies between two papers: one variant only"],
   variant_unknown: [422, "the paper has no such variant"],
+  // ADR-152: a partial audience is an exam's alone in v1, names the
+  // classroom's student lines only, may only grow while students may be in
+  // the room, and is history once the evaluation is over.
+  audience_exam_only: [422, "only an exam may be sat by part of its classroom (ADR-152)"],
+  audience_unknown: [422, "an audience line is not a student line of this classroom"],
+  audience_narrowed: [409, "students may be in the room: the audience may only grow (ADR-152)"],
+  audience_frozen: [409, "the evaluation is over: its audience is frozen (ADR-152)"],
 } satisfies Record<string, Refusal>;
 
 export type EvaluationErrorCode = keyof typeof REFUSALS;

@@ -291,6 +291,11 @@ describe("the results reader (ADR-080 P2, items 1–2)", () => {
     expect(JSON.stringify(assistResults(seated))).not.toContain("Seated");
   });
 
+  it("reads a student outside a partial audience as no grade (ADR-152)", () => {
+    const outside = { ...table, rows: [{ nom: "Doe", prenom: "Ada", staff: false, cells: { e1: { kind: "not_concerned" as const, grade: null } }, mean: null, componentMeans: {} }] };
+    expect(assistResults(outside).students[0]!.grades).toEqual([null]);
+  });
+
   it("names an excused cell, which counts in no mean (#969)", () => {
     const excused = { ...table, rows: [{ nom: "Doe", prenom: "Ada", staff: false, cells: { e1: { kind: "excused" as const, grade: null } }, mean: null, componentMeans: {} }] };
     expect(assistResults(excused).students).toEqual([{ name: "Ada Doe", grades: ["excused"], mean: null, componentMeans: [] }]);

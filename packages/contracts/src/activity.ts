@@ -50,6 +50,11 @@ export const EvaluationActivitySummary = z.object({
   closedAt: z.iso.datetime().nullable(),
   closedBy: EvaluationClosedBy.nullable(),
   updatedAt: z.iso.datetime(),
+  /**
+   * ADR-152: how many students sit it, when a partial audience (a make-up)
+   * does — the person icon's count; null for the whole classroom.
+   */
+  audienceCount: z.number().int().nullable(),
 });
 export type EvaluationActivitySummary = z.infer<typeof EvaluationActivitySummary>;
 

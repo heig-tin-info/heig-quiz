@@ -517,7 +517,8 @@ export interface ResultsSource {
     prenom: string;
     /** A teacher's staff seat: a row of the staff's table, never a student of the results. */
     staff: boolean;
-    cells: Readonly<Record<string, { kind: "grade" | "absent" | "excused" | "empty"; grade: number | null }>>;
+    /** `not_concerned`: outside the column's partial audience (ADR-152), read as no grade. */
+    cells: Readonly<Record<string, { kind: "grade" | "absent" | "excused" | "not_concerned" | "empty"; grade: number | null }>>;
     mean: number | null;
     componentMeans: Readonly<Record<string, number | null>>;
   }[];
@@ -581,7 +582,7 @@ export function assistResults(table: ResultsSource): AssistResults {
       name: `${row.prenom} ${row.nom}`.trim(),
       grades: released.map((c) => {
         const cell = row.cells[c.activityId];
-        if (!cell || cell.kind === "empty") return null;
+        if (!cell || cell.kind === "empty" || cell.kind === "not_concerned") return null;
         return cell.kind === "absent" || cell.kind === "excused" ? cell.kind : cell.grade;
       }),
       mean: row.mean,

@@ -8,6 +8,7 @@ on 2026-10-05 by the product owner and the orchestrator of the merge).
 Implemented by merge task M5-03a (`apps/api/src/modules/gradebook/`, domain
 rules in `packages/domain/src/gradebook.ts`, migration `0075_gradebook`); the
 CSV export is M5-03b and the screens M5-04.
+Amended 2026-11-30 by [ADR-152](ADR-152-public-partiel-d-un-examen.md) (product owner): §1, a fifth state of a cell, **not concerned** — a student outside the partial audience of a column's evaluation: no grade, no mark, no derived absence, in no mean, greyed for the staff, empty in the CSV, the column never listed to them; and the amendment of 2026-10-29, point 3: a make-up is its own evaluation and column, its score is never copied over the source's `excused` mark.
 
 Scope: F-GBOOK-01..06 (F-GBOOK-01 amended the same day), the `gradebook`
 module, and the gradebook entries of the `ActivityKind` registry.
@@ -254,8 +255,10 @@ stands, the override rule (§4) and the owner's role (§9) included.
    (a student sick during the exam) it needs `override: true`, and on a
    released column the owner's role (§9); it may be set before the release;
    clearing it is explicit; every set and clear is audited with before and
-   after (`gradebook.mark_set`, `gradebook.mark_cleared`). A later mark —
-   a make-up's score — replaces it like any mark, without an override.
+   after (`gradebook.mark_set`, `gradebook.mark_cleared`). A later mark
+   replaces it like any mark, without an override. *Amended 2026-11-30
+   ([ADR-152](ADR-152-public-partiel-d-un-examen.md)): a make-up is its own evaluation and column, sat by its partial
+   audience; its score is never copied over this mark.*
 4. **The results page reads it by join** (`gradebook_marks` stays the
    gradebook's, which alone writes it). An excused row stays listed and
    badged, with its staff-only comment; it is left out of the grade

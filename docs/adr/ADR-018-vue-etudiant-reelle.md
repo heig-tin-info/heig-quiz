@@ -20,6 +20,7 @@ shown ([Real student view and return](#real-student-view-and-return),
 [ADR-115](ADR-115-revision-ciblee-par-notion.md) §10 (a staff seat's own
 revision) and F-ORG-15, F-RES-04, F-GBOOK-01, F-GBOOK-05, F-NOTIF-07,
 F-DRILL-01 and 05 §5.7.
+Amended 2026-11-30 by [ADR-152](ADR-152-public-partiel-d-un-examen.md): a staff seat is always in an evaluation's partial audience, never counted in it.
 
 ## Context
 

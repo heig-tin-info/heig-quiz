@@ -4,6 +4,7 @@
 
 Accepted (2026-11-23, product owner Yves Chevallier, on issue #1037 raised by
 a student: "the past series can be redone, the past quizzes cannot").
+Amended 2026-11-30 by [ADR-152](ADR-152-public-partiel-d-un-examen.md) (product owner): §3 — a student outside an exam's partial audience never reaches it, its practice included; and while a make-up of the exam that shares its questions is not over, opening this practice warns the teacher (a warning, never a refusal).
 
 Scope: the practice switch (`settings.afterDue`) on an `exam`, the practice
 attempts started on a released exam, and the readers of `attempts` that an
@@ -72,7 +73,9 @@ a kiosk station, an IP allow-list — which a revision at home cannot meet.
    (`officialAttempt`: not a practice one, not one a paper copy replaced) —
    `409 practice_refused`, `not_taken` otherwise. An absent or excused
    student does not practise it in this version. A teacher's staff seat
-   follows the same rule, as a student (ADR-018).
+   follows the same rule, as a student (ADR-018). *Amended 2026-11-30
+   ([ADR-152](ADR-152-public-partiel-d-un-examen.md)): nor does a student outside the exam's partial audience; while a
+   make-up sharing its questions is not over, the switch warns.*
 4. **Conditions.** An exam's practice ignores its Safe Exam Browser, kiosk
    and IP allow-list settings: they protect the sitting, and a practice is
    not one (`sitRefusal`'s `practice`, on the practice entry and on every

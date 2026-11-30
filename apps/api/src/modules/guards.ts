@@ -41,6 +41,7 @@ import { Unauthenticated } from "./http.js";
 import {
   answers,
   attempts,
+  audienceAdmits,
   categories,
   classrooms,
   contestations,
@@ -1321,7 +1322,9 @@ export async function findManagedEvaluation(
  * ({@link findManagedEvaluation}), whose projection listens on the stream.
  * A `draft` is the staff's alone: a student who knows its id is answered
  * like a stranger (the student home lists none either, `studentBoard`; a
- * `scheduled` one is a card there, ADR-092 §3). Null when none holds.
+ * `scheduled` one is a card there, ADR-092 §3). A seat outside the
+ * partial audience of an evaluation (ADR-152) holds none of it. Null when
+ * none holds.
  */
 export async function findReachableEvaluation(
   db: Db,
@@ -1339,6 +1342,8 @@ export async function findReachableEvaluation(
       and(
         eq(enrollments.classroomId, evaluations.classroomId),
         eq(enrollments.userId, user.id),
+        // ADR-152: a seat outside a partial audience reaches nothing — a 404.
+        audienceAdmits(evaluations),
       ),
     )
     .innerJoin(classrooms, eq(classrooms.id, evaluations.classroomId))

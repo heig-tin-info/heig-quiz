@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_MCQ_POLICY,
   EVALUATION_DURATION_MAX_MINUTES,
+  EvaluationCreate,
+  EvaluationMakeup,
   EvaluationPatch,
+  MakeupCandidates,
+  TemplateNew,
   EvaluationSettings,
   EvaluationSettingsPatch,
   RetakeSettings,
@@ -216,5 +220,28 @@ describe("evaluationConditionsOf (ADR-079)", () => {
 
   it("gives a poll none, whatever its row says", () => {
     expect(evaluationConditionsOf({ ...input, mode: "poll" })).toEqual({ announced: [], imposed: [] });
+  });
+});
+
+describe("the partial audience (ADR-152)", () => {
+  const LINE = "22222222-2222-4222-8222-222222222222";
+
+  it("takes an audience at creation and in a patch, never in a template's", () => {
+    expect(EvaluationCreate.parse({ title: "TE1-2", audience: [LINE] }).audience).toEqual([LINE]);
+    expect(EvaluationPatch.parse({ audience: [] }).audience).toEqual([]);
+    expect(TemplatePatch.safeParse({ audience: [LINE] }).success).toBe(false);
+    expect(TemplateNew.parse({ title: "T", audience: [LINE] })).not.toHaveProperty("audience");
+  });
+
+  it("organises a make-up for at least one roster line", () => {
+    expect(EvaluationMakeup.safeParse({ title: "TE1-2", audience: [] }).success).toBe(false);
+    expect(EvaluationMakeup.safeParse({ title: "TE1-2", audience: ["not-a-uuid"] }).success).toBe(false);
+    expect(EvaluationMakeup.parse({ title: " TE1-2 ", audience: [LINE] }).title).toBe("TE1-2");
+  });
+
+  it("lists the dialog's candidates with their source state", () => {
+    const candidate = { enrollmentId: LINE, nom: "Doe", prenom: "Ada", email: "ada@heig.test", claimed: false, state: "excused", preselected: true, warn: false };
+    expect(MakeupCandidates.parse({ sourceId: LINE, candidates: [candidate] }).candidates).toHaveLength(1);
+    expect(MakeupCandidates.safeParse({ sourceId: LINE, candidates: [{ ...candidate, state: "graded" }] }).success).toBe(false);
   });
 });

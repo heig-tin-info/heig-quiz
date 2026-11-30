@@ -72,6 +72,7 @@ describe("ClassroomsPage", () => {
     closedAt: null,
     closedBy: null,
     updatedAt: "2026-10-01T08:00:00.000Z",
+    audienceCount: null,
   };
 
   it("adds the row's signals once the activities are known, never a zero (#805)", () => {

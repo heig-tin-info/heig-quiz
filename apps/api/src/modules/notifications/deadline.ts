@@ -40,7 +40,7 @@ import { and, eq, exists, inArray, isNotNull, lte, gt, ne, notExists, or, sql } 
 import { DEADLINE_REMINDER_MS, FINISHED_ATTEMPT_STATES } from "@quiz/domain";
 
 import type { Db } from "../../db/client.js";
-import { attempts, deadlineReminders, enrollments, evaluations, officialAttempt } from "../../db/schema.js";
+import { attempts, audienceAdmits, deadlineReminders, enrollments, evaluations, officialAttempt } from "../../db/schema.js";
 import { notifyUsers, type NotifyLog } from "./service.js";
 
 /**
@@ -66,6 +66,8 @@ export async function sendDeadlineReminders(
       and(
         eq(enrollments.classroomId, evaluations.classroomId),
         isNotNull(enrollments.userId),
+        // ADR-152: a partial evaluation reminds its own audience, nobody else.
+        audienceAdmits(evaluations),
         or(
           eq(enrollments.staff, false),
           exists(

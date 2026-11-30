@@ -169,6 +169,8 @@ export function makeEvaluationDetail(over: Partial<EvaluationDetail> = {}): Eval
       originRevision: null,
       allowDrill: false,
       afterDueOpen: false,
+      partialAudience: false,
+      makeupOf: null,
     },
     items: [
       {
@@ -220,6 +222,8 @@ export function makeEvaluationDetail(over: Partial<EvaluationDetail> = {}): Eval
     courseId: "c1",
     exports: { document: null, handout: null, paper: "paper_not_started", variants: { count: 1, varies: true, locked: false } },
     documents: [],
+    audience: null,
+    openMakeups: [],
     ...over,
   };
 }

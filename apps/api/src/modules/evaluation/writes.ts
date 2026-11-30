@@ -22,6 +22,9 @@ import {
   retakesOf,
 } from "@quiz/contracts";
 import {
+  type Audience,
+  audienceAllowedFor,
+  requestedAudience,
   afterDueRefusal,
   allowDrillWritable,
   calculatorAllowedFor,
@@ -77,6 +80,7 @@ import {
 } from "./reads.js";
 import { latestPublished } from "./items.js";
 import { setProvidedDocuments } from "./providedDocuments.js";
+import { assertModeKeepsAudience, setAudience, writeAudience } from "./audience.js";
 
 /**
  * The two presets of §4.3. An exam is timed, forward-only-ish and silent
@@ -107,34 +111,41 @@ export async function createEvaluation(
     preset?: EvaluationPreset | undefined;
     /** ADR-041 §2: the teacher's choice at creation; absent is the mode's default. */
     allowDrill?: boolean | undefined;
+    /** ADR-152: a classroom's evaluation's partial audience; absent or empty, the whole classroom. */
+    audience?: readonly string[] | undefined;
     createdBy: string;
   },
 ): Promise<EvaluationRecord> {
   if (input.mode === "poll") throw new EvaluationError("not_implemented");
+  const audience = requestedAudience(input.audience ?? []);
+  if (audience !== null && (!("classroomId" in input) || !audienceAllowedFor(input.mode))) throw new EvaluationError("audience_exam_only");
   const preset = presetSettings(input.preset ?? (input.mode === "exercise" ? "exercise" : "exam"));
   const id = randomUUID();
   // The creator's preference SEEDS the evaluation and is then forgotten:
   // changing the preference later never moves an evaluation that exists.
   const mcqPolicy = await preferredMcqPolicy(db, input.createdBy);
-  await db.insert(evaluations).values({
-    id,
-    // A classroom's draft, or a course's empty template (F-EVAL-24) at revision 1.
-    ...("courseId" in input
-      ? { courseId: input.courseId, revision: 1 }
-      : { classroomId: input.classroomId }),
-    title: input.title,
-    mode: input.mode,
-    state: "draft",
-    // Whatever the preset, the integrity journal follows the MODE (ADR-088 §2).
-    settings: {
-      ...preset.settings,
-      logVisibility: logVisibilityDefault(input.mode),
-      ...(input.allowDrill === undefined ? {} : { allowDrill: input.allowDrill }),
-    },
-    gradingScale: defaultGradingScale(),
-    feedbackPolicy: preset.feedbackPolicy,
-    mcqPolicy,
-    createdBy: input.createdBy,
+  await db.transaction(async (tx) => {
+    await tx.insert(evaluations).values({
+      id,
+      // A classroom's draft, or a course's empty template (F-EVAL-24) at revision 1.
+      ...("courseId" in input
+        ? { courseId: input.courseId, revision: 1 }
+        : { classroomId: input.classroomId }),
+      title: input.title,
+      mode: input.mode,
+      state: "draft",
+      // Whatever the preset, the integrity journal follows the MODE (ADR-088 §2).
+      settings: {
+        ...preset.settings,
+        logVisibility: logVisibilityDefault(input.mode),
+        ...(input.allowDrill === undefined ? {} : { allowDrill: input.allowDrill }),
+      },
+      gradingScale: defaultGradingScale(),
+      feedbackPolicy: preset.feedbackPolicy,
+      mcqPolicy,
+      createdBy: input.createdBy,
+    });
+    if (audience !== null && "classroomId" in input) await writeAudience(tx, id, input.classroomId, audience);
   });
   return (await byId(db, id))!;
 }
@@ -295,7 +306,12 @@ export async function applyEvaluationPatch(
   loaded: EvaluationRecord,
   patch: EvaluationPatch,
   ctx: PatchContext,
-): Promise<{ row: EvaluationRecord; retakesWidened: { from: RetakeSettings; to: RetakeSettings } | null }> {
+): Promise<{
+  row: EvaluationRecord;
+  retakesWidened: { from: RetakeSettings; to: RetakeSettings } | null;
+  /** ADR-152: the audience before and after, when the patch moved it. */
+  audience: { before: Audience; after: Audience } | null;
+}> {
   // ADR-092: a change of mode is decided on the row LOCKED, its state and
   // its attempts read again under the lock (as `pullTemplate` does): a
   // ticker move to the lobby or a first attempt between the load and this
@@ -309,7 +325,13 @@ export async function applyEvaluationPatch(
   // on what the other wrote, never on the route's earlier read.
   let row = loaded;
   let attemptTotal = ctx.attemptCount;
-  if ((patch.mode !== undefined && patch.mode !== loaded.mode) || (patch.settings !== undefined && isLiveState(loaded.state))) {
+  // ADR-152 §6: an audience is judged on the locked row too — a narrowing
+  // and the ticker's move to the lobby are decided one after the other.
+  if (
+    (patch.mode !== undefined && patch.mode !== loaded.mode) ||
+    (patch.settings !== undefined && isLiveState(loaded.state)) ||
+    patch.audience !== undefined
+  ) {
     const [locked] = await db.select().from(evaluations).where(eq(evaluations.id, loaded.id)).for("update");
     if (!locked) throw new EvaluationError("not_found");
     row = locked;
@@ -320,7 +342,8 @@ export async function applyEvaluationPatch(
   const mode: EvaluationMode = patch.mode ?? row.mode;
   const lock = configLock(row.state, attemptTotal);
   const merged = () => ({ stored: settingsOf(row), next: EvaluationSettings.parse({ ...settingsOf(row), ...patch.settings }) });
-  if (Object.keys(patch).some((k) => k !== "mode" && !patchFieldWritable(lock, row.mode, k, merged))) {
+  // The mode and the audience have rules of their own (ADR-092, ADR-152), not the configuration's lock.
+  if (Object.keys(patch).some((k) => k !== "mode" && k !== "audience" && !patchFieldWritable(lock, row.mode, k, merged))) {
     throw new EvaluationError(lock === "running" ? "running_locked" : "locked");
   }
   if (row.mode === "poll" && patch.feedbackPolicy !== undefined) throw new EvaluationError("poll_feedback_locked");
@@ -415,11 +438,14 @@ export async function applyEvaluationPatch(
   }
 
   if (patch.documents !== undefined) await setProvidedDocuments(db, row, patch.documents);
+  // ADR-152: the audience the patch leaves is judged against the mode it leaves.
+  const audience = patch.audience !== undefined ? await setAudience(db, row, mode, requestedAudience(patch.audience)) : null;
+  if (modeChanged && patch.audience === undefined) await assertModeKeepsAudience(db, row, mode);
   await db.update(evaluations).set(next).where(eq(evaluations.id, row.id));
   const written = (await byId(db, row.id))!;
   const from = retakesOf(settingsOf(row));
   const to = retakesOf(settingsOf(written));
-  return { row: written, retakesWidened: lock === "running" && !sameRetakeRule(from, to) ? { from, to } : null };
+  return { row: written, retakesWidened: lock === "running" && !sameRetakeRule(from, to) ? { from, to } : null, audience };
 }
 
 /**

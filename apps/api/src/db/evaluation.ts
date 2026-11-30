@@ -25,7 +25,7 @@
  * twin {@link isOwnedPoll}): since templates, `classroom_id is null` alone
  * no longer names it, and every site that meant "owned poll" goes through it.
  */
-import { sql, type SQL } from "drizzle-orm";
+import { sql, type AnyColumn, type SQL } from "drizzle-orm";
 import {
   boolean,
   check,
@@ -54,7 +54,8 @@ import {
 import { users } from "./auth.js";
 import { oneOf, type StoredInstance } from "./columns.js";
 import { courseDocuments } from "./library.js";
-import { classrooms, courses } from "./org.js";
+import { classrooms, courses, enrollments } from "./org.js";
+import { qualified } from "./qualified.js";
 import { questionVersions } from "./pool.js";
 
 export const evaluations = pgTable(
@@ -83,6 +84,21 @@ export const evaluations = pgTable(
       onDelete: "set null",
     }),
     originRevision: integer("origin_revision"),
+    /**
+     * ADR-152: the evaluation is sat by a closed list of its classroom's
+     * roster lines (`evaluation_audience`), not by the whole classroom. A
+     * flag beside the list, not the list's emptiness: a partial audience
+     * whose every line left the roster admits no student, never the whole
+     * class. Read by {@link audienceAdmits}, the one seat predicate's half.
+     */
+    partialAudience: boolean("partial_audience").notNull().default(false),
+    /**
+     * ADR-152 §4: the exam this one is a make-up of — what the source's
+     * warnings read (an open make-up sharing its questions). Written by the
+     * make-up's creation, kept by a duplicate in the same classroom; a
+     * deleted source nulls it, and nothing is ever written back to it.
+     */
+    makeupOf: uuid("makeup_of").references((): AnyPgColumn => evaluations.id, { onDelete: "set null" }),
     title: text("title").notNull(),
     /** `poll` is stored but every route refuses it in the MVP (decision D7). */
     mode: text("mode", { enum: EVALUATION_MODES }).notNull(),
@@ -227,6 +243,10 @@ export const evaluations = pgTable(
       "evaluations_template_ck",
       sql`${t.courseId} is null or (${t.opensAt} is null and ${t.closesAt} is null and ${t.accessCode} is null and cardinality(${t.ipAllowlist}) = 0 and ${t.state} = 'draft' and ${t.mode} <> 'poll' and ${t.revision} is not null and ${t.originTemplateId} is null)`,
     ),
+    // ADR-152: an audience and a make-up link belong to a classroom's evaluation.
+    check("evaluations_audience_ck", sql`(not ${t.partialAudience} and ${t.makeupOf} is null) or ${t.classroomId} is not null`),
+    // The source's "open make-ups" read, and the `set null` of a deleted source.
+    index("evaluations_makeup_of_idx").on(t.makeupOf),
     // `access_code` is a poll's session code, and only that (ADR-053).
     check("evaluations_access_code_poll_ck", sql`${t.accessCode} is null or ${t.mode} = 'poll'`),
     index("evaluations_owned_poll_idx")
@@ -257,6 +277,58 @@ export function isOwnedPoll(row: {
 }): boolean {
   return row.classroomId === null && row.courseId === null && row.mode === "poll";
 }
+
+/**
+ * The roster lines that sit an evaluation of partial audience (ADR-152),
+ * written by the evaluation module alone (`evaluation/audience.ts`). A
+ * roster line deleted leaves the list by cascade, its attempt kept as ever;
+ * a line added to the roster later is not in it — a closed list. Every
+ * line is a non-staff line of the evaluation's classroom: the writer checks
+ * it (`422 audience_unknown`).
+ */
+export const evaluationAudience = pgTable(
+  "evaluation_audience",
+  {
+    evaluationId: uuid("evaluation_id")
+      .notNull()
+      .references(() => evaluations.id, { onDelete: "cascade" }),
+    enrollmentId: uuid("enrollment_id")
+      .notNull()
+      .references(() => enrollments.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.evaluationId, t.enrollmentId] }),
+    // The cascade of a roster line's deletion, and a student's own partial evaluations.
+    index("evaluation_audience_enrollment_idx").on(t.enrollmentId),
+  ],
+);
+
+/**
+ * THE audience half of the seat predicate (ADR-152, invariant 6), on a
+ * query that has `enrollments` in scope: the roster line is a staff seat
+ * (ADR-018: always in), or the evaluation is sat by its whole classroom, or
+ * the line is in its audience. `evaluation` is either the row's columns —
+ * for a join, `evaluations.id` and `evaluations.partialAudience` — or a
+ * loaded row's values; a row of the whole classroom then adds nothing.
+ * Qualified by hand, so it survives a correlated subquery (`qualified`).
+ */
+export function audienceAdmits(evaluation: { id: AnyColumn | string; partialAudience: AnyColumn | boolean }): SQL {
+  if (evaluation.partialAudience === false) return sql`true`;
+  const id = typeof evaluation.id === "string" ? sql`${evaluation.id}::uuid` : qualified(evaluation.id);
+  const member = sql`exists (select 1 from ${evaluationAudience} where ${qualified(evaluationAudience.evaluationId)} = ${id} and ${qualified(evaluationAudience.enrollmentId)} = ${qualified(enrollments.id)})`;
+  if (evaluation.partialAudience === true) return sql`(${qualified(enrollments.staff)} or ${member})`;
+  return sql`(${qualified(enrollments.staff)} or not ${qualified(evaluation.partialAudience)} or ${member})`;
+}
+
+/**
+ * ADR-152: the number of students in the audience of the evaluation row in
+ * scope (`evaluations`), a select-list expression — null for one sat by its
+ * whole classroom. Never a staff seat, which is always in and never counted.
+ */
+export const audienceCountOf = (): SQL<number | null> =>
+  sql<number | null>`(case when ${qualified(evaluations.partialAudience)} then (select count(*) from ${evaluationAudience} inner join ${enrollments} on ${qualified(enrollments.id)} = ${qualified(evaluationAudience.enrollmentId)} where ${qualified(evaluationAudience.evaluationId)} = ${qualified(evaluations.id)} and not ${qualified(enrollments.staff)}) end)`.mapWith(
+    (v: unknown) => (v === null ? null : Number(v)),
+  );
 
 /**
  * One question of an evaluation, frozen on a published version.

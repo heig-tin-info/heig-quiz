@@ -41,6 +41,7 @@ import {
   columnFactsOf,
   columnOf,
   defaultSettings,
+  concerns,
   entryOf,
   meanPublished,
   settingsOf,
@@ -132,6 +133,8 @@ const markFacts = (mark: { kind: string; points: number | null; max: number | nu
 export async function setMark(db: Db, scope: RoomScope, params: GradebookMarkParams, body: GradebookMarkPut, ctx: WriteContext): Promise<void> {
   const entry = await entryOf(db, scope.room.id, params.kind, params.activityId);
   const seat = await seatOf(db, scope.room.id, params.eid, { claimed: true });
+  // ADR-152: a student outside the column's partial audience is no seat of it — the 404 of a staff seat's line.
+  if (!concerns(entry, { enrollmentId: seat.id, staff: false })) throw notFoundError("student");
   if (body.kind === "score" && body.points > body.max) throw new GradebookError("score_above_max", "The score is above its maximum");
 
   // A grade lies beneath unless a mark already stands: the staff meant to replace it, or did not. (A grade

@@ -1037,6 +1037,9 @@ export const toEvaluation = (e: MockEvaluation) => ({
   contestationClosesAt: e.contestationClosesAt,
   createdAt: e.createdAt,
   originRevision: e.originRevision,
+  // The mock has no partial audience (ADR-152): every evaluation is its whole classroom's.
+  partialAudience: false,
+  makeupOf: null,
 });
 
 /**
@@ -1084,6 +1087,7 @@ const evaluationSummary = (e: MockEvaluation) => ({
   createdAt: e.createdAt,
   originRevision: e.originRevision,
   templateRevision: templateRevisionOf(e),
+  audienceCount: null,
 });
 
 /**
@@ -1152,6 +1156,8 @@ const evaluationDetail = (e: MockEvaluation) => ({
   courseId: rooms.find((r) => r.id === e.classroomId)?.courseId ?? "",
   exports: exportsOf(e),
   documents: mockProvided(mockCourseOf(e), e.documents),
+  audience: null,
+  openMakeups: [],
 });
 
 /** The course of an evaluation, or of a template's shell (which no classroom holds). */

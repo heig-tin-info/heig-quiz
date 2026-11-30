@@ -1429,6 +1429,7 @@ function teacherActivities(): ActivitySummary[] {
         updatedAt: LIVE_STATES.has(e.state)
           ? iso(-60_000)
           : (e.closedAt ?? e.createdAt),
+        audienceCount: null,
       },
     ];
   });
@@ -1451,6 +1452,7 @@ function teacherActivities(): ActivitySummary[] {
         closedAt: poll.state === "ended" ? tp.createdAt : null,
         closedBy: poll.state === "ended" ? "teacher" : null,
         updatedAt: poll.state === "ended" ? tp.createdAt : iso(-60_000),
+        audienceCount: null,
       },
     ];
   });

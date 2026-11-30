@@ -30,7 +30,7 @@ import type {
   GradebookStudent,
   GradebookStudentCell,
 } from "@quiz/contracts";
-import { cellGrade, classMean, gradebookMeans, resolveCell, studentCounting, type CellOutcome, type MeanColumn } from "@quiz/domain";
+import { cellGrade, classMean, gradebookMeans, NOT_CONCERNED, resolveCell, studentCounting, type CellOutcome, type MeanColumn } from "@quiz/domain";
 
 import { iso } from "../../clock.js";
 import type { Db } from "../../db/client.js";
@@ -42,6 +42,7 @@ import type { GradebookBeneath } from "../activity/kind.js";
 import type { ReadableClassroom } from "../guards.js";
 import {
   cellKey,
+  concerns,
   columnFactsOf,
   columnOf,
   inOrder,
@@ -64,6 +65,9 @@ const NOTHING_BENEATH: GradebookBeneath = {
   changedAfterRelease: false,
   hasGrade: false,
 };
+
+/** ADR-152: the cell of a student outside the partial audience of a column. */
+const NOT_CONCERNED_BENEATH: GradebookBeneath = { ...NOTHING_BENEATH, outcome: NOT_CONCERNED };
 
 function staffCell(beneath: GradebookBeneath, mark: MarkWithSetter | undefined, outcome: CellOutcome): GradebookStaffCell {
   return {
@@ -131,6 +135,11 @@ export async function staffGradebook(db: Db, room: typeof classrooms.$inferSelec
     const cells: GradebookStaff["rows"][number]["cells"] = {};
     const counted: MeanColumn[] = [];
     for (const { entry, settings } of columns) {
+      // ADR-152: outside a partial audience, nothing beneath and no mark — not concerned, in no mean.
+      if (!concerns(entry, seat)) {
+        cells[entry.activityId] = staffCell(NOT_CONCERNED_BENEATH, undefined, NOT_CONCERNED);
+        continue;
+      }
       const under = beneath.get(entry.activityId)?.get(seat.enrollmentId) ?? NOTHING_BENEATH;
       const mark = marks.get(cellKey(entry.activityId, seat.enrollmentId));
       const outcome = resolveCell(mark ? markOutcome(mark, entry) : null, under.outcome);
@@ -222,9 +231,9 @@ export async function studentGradebook(db: Db, scope: ReadableClassroom, userId:
     const mark = entry.markShown ? marks.get(cellKey(entry.activityId, seat.id)) : undefined;
     const shown = outcomeOf(entry.cell);
     const outcome = mark ? resolveCell(markOutcome(mark, entry), shown) : shown;
-    const cell: GradebookStudentCell = mark
-      ? { kind: outcome.kind, grade: cellGrade(outcome), points: null, max: null }
-      : entry.cell;
+    // `shown` is never "not concerned": a student reads no column outside their audience (ADR-152).
+    const cell: GradebookStudentCell =
+      mark && outcome.kind !== "not_concerned" ? { kind: outcome.kind, grade: cellGrade(outcome), points: null, max: null } : entry.cell;
     cells[entry.activityId] = cell;
     counted.push({ weight: settings.weight, counts: settings.counts, componentId: settings.componentId, cell: outcome });
   }

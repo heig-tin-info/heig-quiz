@@ -378,13 +378,17 @@ function Matrix({ classroomId, data }: { classroomId: string; data: GradebookSta
                 {columns.map((column) => {
                   const cell = row.cells[column.activityId];
                   return (
-                    <td key={column.activityId} className={cx(GRADE_TD, columnFill(column, lit))}>
+                    <td
+                      key={column.activityId}
+                      // ADR-152: a student outside the column's partial audience — greyed, out of every mean.
+                      className={cx(GRADE_TD, columnFill(column, lit), cell?.kind === "not_concerned" && "bg-surface-2 text-fg-faint")}
+                    >
                       {cell ? (
                         <CellButton
                           cell={cell}
                           label={t("gbook.cell.label", { student: fullName(row), column: column.title })}
-                          // A staff seat takes no mark: the server refuses it (404), so none is offered.
-                          items={readOnly || row.staff ? null : cellItems(column, row, cell)}
+                          // A staff seat, or a student the column does not concern, takes no mark: the server refuses it (404), so none is offered.
+                          items={readOnly || row.staff || cell.kind === "not_concerned" ? null : cellItems(column, row, cell)}
                           t={t}
                         />
                       ) : (

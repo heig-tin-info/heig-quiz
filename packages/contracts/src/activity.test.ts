@@ -20,6 +20,7 @@ const evaluation = {
   closedAt: null,
   closedBy: null,
   updatedAt: "2026-09-30T08:00:00.000Z",
+  audienceCount: null,
 } as const;
 
 describe("ActivitySummary (ADR-035 §2)", () => {

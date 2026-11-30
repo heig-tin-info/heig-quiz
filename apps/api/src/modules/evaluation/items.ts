@@ -33,6 +33,7 @@ import {
   questionRefused,
 } from "./shared.js";
 import { copyProvidedDocuments } from "./providedDocuments.js";
+import { audienceOf, writeAudience } from "./audience.js";
 import { attemptCount, byId, classroomIdOf, type JoinedItem, joinedItems, itemRows } from "./reads.js";
 import type { ItemRecord } from "./shared.js";
 import { countingCoursePool, type Caller } from "../guards.js";
@@ -441,8 +442,11 @@ export async function copyItems(
  * course is a template, at revision 1, and carries nothing of a run (dates,
  * IP list); a copy into a classroom keeps them — a template has none to
  * give. No copy carries a poll's session code: a code names one session
- * (ADR-014), and an exam or an exercise has none (ADR-053). One
- * transaction: a copy is never half-made.
+ * (ADR-014), and an exam or an exercise has none (ADR-053). A copy into
+ * its own classroom keeps a partial audience and its make-up link (ADR-152);
+ * into another classroom or a course, it drops both — or takes the
+ * `audience` and `makeupOf` a make-up hands it. One transaction: a copy is
+ * never half-made.
  */
 export async function copyEvaluation(
   db: DbOrTx,
@@ -453,10 +457,16 @@ export async function copyEvaluation(
     createdBy: string;
     /** An instance records the template and the revision it came from. */
     origin?: { templateId: string; revision: number };
+    /** A make-up (ADR-152): the audience it is sat by, and the exam it makes up for. */
+    makeup?: { audience: readonly string[]; of: string };
   },
 ): Promise<EvaluationRecord> {
   const id = randomUUID();
   const joined = await joinedItems(db, row.id);
+  // ADR-152: who sits the copy — the make-up's audience, the source's own in its own classroom, else the whole classroom.
+  const sameRoom = "classroomId" in target.home && target.home.classroomId === row.classroomId;
+  const audience = target.makeup ? target.makeup.audience : sameRoom ? await audienceOf(db, row) : null;
+  const makeupOf = target.makeup ? target.makeup.of : sameRoom ? row.makeupOf : null;
   // A copy into a classroom — of this course or of another — draws only from
   // the pools its course links.
   if ("classroomId" in target.home) await assertPoolsLinked(db, target.home, joined);
@@ -470,6 +480,7 @@ export async function copyEvaluation(
           ipAllowlist: row.ipAllowlist,
           originTemplateId: target.origin?.templateId ?? null,
           originRevision: target.origin?.revision ?? null,
+          makeupOf,
         };
   await db.transaction(async (tx) => {
     await tx.insert(evaluations).values({
@@ -489,6 +500,7 @@ export async function copyEvaluation(
     // ADR-144 §7: the documents of the copy's course — all of them within
     // the course, none into another.
     await copyProvidedDocuments(tx, row.id, id, target.home);
+    if (audience !== null && "classroomId" in target.home) await writeAudience(tx, id, target.home.classroomId, audience);
   });
   return (await byId(db, id))!;
 }

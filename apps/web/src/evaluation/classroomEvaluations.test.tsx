@@ -39,6 +39,7 @@ function summary(over: Partial<EvaluationSummary> = {}): EvaluationSummary {
     createdAt: liveAt(-3600_000),
     originRevision: null,
     templateRevision: null,
+    audienceCount: null,
     ...over,
   };
 }

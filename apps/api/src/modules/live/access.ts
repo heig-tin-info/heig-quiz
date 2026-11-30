@@ -6,7 +6,7 @@
 import { and, count, desc, eq, inArray } from "drizzle-orm";
 
 import type { Db, Tx } from "../../db/client.js";
-import { answers, attempts, enrollments, evaluations, officialAttempt } from "../../db/schema.js";
+import { answers, attempts, enrollments, evaluationAudience, evaluations, officialAttempt } from "../../db/schema.js";
 import { first } from "../../db/query.js";
 import { isLatestAttempt, seatsOf, trustedClients, type EvaluationRecord } from "../evaluation/service.js";
 import * as events from "./events.js";
@@ -156,9 +156,10 @@ export async function enrolledCount(db: Db, evaluation: EvaluationRecord): Promi
 }
 
 /**
- * {@link enrolledCount} for several evaluations in two grouped statements,
- * whatever their number: the class seats per classroom, the staff seats that
- * took an attempt per evaluation.
+ * {@link enrolledCount} for several evaluations in grouped statements,
+ * whatever their number: the class seats per classroom — or, for an
+ * evaluation of partial audience (ADR-152), its audience's seats —, the
+ * staff seats that took an attempt per evaluation.
  */
 export async function enrolledCounts(
   db: Db,
@@ -189,11 +190,22 @@ export async function enrolledCounts(
     .innerJoin(evaluations, eq(evaluations.id, attempts.evaluationId))
     .where(and(eq(enrollments.classroomId, evaluations.classroomId), eq(enrollments.staff, true)))
     .groupBy(attempts.evaluationId);
+  // ADR-152: an evaluation of partial audience expects its audience, not its class.
+  const partial = rows.filter((r) => r.partialAudience).map((r) => r.id);
+  const audience =
+    partial.length === 0
+      ? []
+      : await db
+          .select({ evaluationId: evaluationAudience.evaluationId, n: count() })
+          .from(evaluationAudience)
+          .innerJoin(enrollments, eq(enrollments.id, evaluationAudience.enrollmentId))
+          .where(and(inArray(evaluationAudience.evaluationId, partial), eq(enrollments.staff, false)))
+          .groupBy(evaluationAudience.evaluationId);
   const byClassroom = new Map(klass.map((k) => [k.classroomId, k.n]));
+  const byAudience = new Map(audience.map((a) => [a.evaluationId, a.n]));
   const byEvaluation = new Map(staff.map((s) => [s.evaluationId, s.n]));
-  return new Map(
-    rows.map((r) => [r.id, (byClassroom.get(r.classroomId ?? "") ?? 0) + (byEvaluation.get(r.id) ?? 0)]),
-  );
+  const seated = (r: EvaluationRecord) => (r.partialAudience ? (byAudience.get(r.id) ?? 0) : (byClassroom.get(r.classroomId ?? "") ?? 0));
+  return new Map(rows.map((r) => [r.id, seated(r) + (byEvaluation.get(r.id) ?? 0)]));
 }
 
 // --- Attempts -------------------------------------------------------------
