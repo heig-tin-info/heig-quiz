@@ -36,7 +36,7 @@ import {
   TIMINGS,
   TRUSTED_CLIENTS,
 } from "@quiz/domain";
-import { AUDIENCE_MAX, contestationDaysOf, MAKEUP_SOURCE_STATES } from "@quiz/domain";
+import { contestationDaysOf, MAKEUP_SOURCE_STATES } from "@quiz/domain";
 
 import { CourseRole } from "./common.js";
 import { ContestationDays } from "./contestation.js";
@@ -494,6 +494,9 @@ export const Evaluation = z.object({
 });
 export type Evaluation = z.infer<typeof Evaluation>;
 
+/** The largest audience a request may name: a classroom's roster, generously (ADR-152). */
+export const AUDIENCE_MAX = 1000;
+
 /**
  * ADR-152: the roster lines an evaluation's partial audience names, in a
  * request — an empty list is the whole classroom. Every id is a non-staff
@@ -897,11 +900,11 @@ export type MakeupSourceState = z.infer<typeof MakeupSourceState>;
 /**
  * One student line the make-up dialog offers: every non-staff roster line
  * of the source's classroom that did not hand the source in (a paper copy
- * counts as handed in), and every excused one. `preselected`: ticked by
- * default — the excused only. `warn`: something already stands in the
- * source cell (a staff `absent` or `score` mark), which the make-up will
- * not replace. `claimed`: the line has an account yet; an unclaimed line
- * may be ticked, and reaches the make-up once claimed.
+ * counts as handed in), and every excused one, with its `state` on the
+ * source. What the dialog ticks by default and what it warns on are the
+ * domain's rules of that state (`makeupPreselected`, `makeupStateWarns`).
+ * `claimed`: the line has an account yet; an unclaimed line may be ticked,
+ * and reaches the make-up once claimed.
  */
 export const MakeupCandidate = z.object({
   enrollmentId: z.uuid(),
@@ -910,14 +913,11 @@ export const MakeupCandidate = z.object({
   email: z.string(),
   claimed: z.boolean(),
   state: MakeupSourceState,
-  preselected: z.boolean(),
-  warn: z.boolean(),
 });
 export type MakeupCandidate = z.infer<typeof MakeupCandidate>;
 
 /** `GET /evaluations/:id/makeup/candidates`: the dialog's list, by last then first name. */
 export const MakeupCandidates = z.object({
-  sourceId: z.uuid(),
   candidates: z.array(MakeupCandidate),
 });
 export type MakeupCandidates = z.infer<typeof MakeupCandidates>;

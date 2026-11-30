@@ -94,6 +94,9 @@ export type CellOutcome =
 /** The cell of a student outside the partial audience of a column's evaluation (ADR-152 §5). */
 export const NOT_CONCERNED: CellOutcome = { kind: "not_concerned" };
 
+/** A cell of a student the column concerns: what a student ever reads of a column (ADR-152). */
+export type ConcernedOutcome = Exclude<CellOutcome, { kind: "not_concerned" }>;
+
 /** A staff mark, as the rules read it: `score` carries the grade it converts to. */
 export type MarkOutcome = { kind: "absent" } | { kind: "excused" } | { kind: "score"; grade: number };
 
@@ -113,6 +116,8 @@ export function hasGrade(cell: CellOutcome): boolean {
  * the cell as it was. A student not concerned by the column (ADR-152) stays
  * so: a mark set before they left a draft's audience is not theirs to count.
  */
+export function resolveCell(mark: MarkOutcome | null, beneath: ConcernedOutcome): ConcernedOutcome;
+export function resolveCell(mark: MarkOutcome | null, beneath: CellOutcome): CellOutcome;
 export function resolveCell(mark: MarkOutcome | null, beneath: CellOutcome): CellOutcome {
   if (mark === null || beneath.kind === "not_concerned") return beneath;
   return mark.kind === "score" ? { kind: "grade", grade: mark.grade } : { kind: mark.kind };

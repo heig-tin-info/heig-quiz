@@ -114,14 +114,14 @@ export function resolveAudiencesWith(resolver: AudienceResolver): void {
  */
 export function listingHint(
   type: EventType,
-  evaluation: Parameters<typeof homeTopic>[0] & { partialAudience?: boolean },
+  evaluation: Parameters<typeof homeTopic>[0] & { partialAudience: boolean },
   extra: Topic[] = [],
 ): void {
-  if (evaluation.partialAudience !== true) {
-    hint(type, [...extra, ...homeTopic(evaluation)]);
+  if (!evaluation.partialAudience) {
+    hint(type, [...new Set([...extra, ...homeTopic(evaluation)])]);
     return;
   }
-  hint(type, extra);
+  hint(type, [...new Set(extra)]);
   const resolver = audienceResolver;
   if (resolver === null) return;
   void resolver(evaluation)

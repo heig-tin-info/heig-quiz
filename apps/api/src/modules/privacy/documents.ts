@@ -8,9 +8,11 @@
  *
  * Reached only behind `ownSessionGuard` (the caller's own portal session).
  */
+import { admits } from "@quiz/domain";
+
 import type { SessionAuth } from "../../auth/session.js";
 import type { Db } from "../../db/client.js";
-import { byId, pastSeriesPrintable, type EvaluationRecord } from "../evaluation/service.js";
+import { audienceSets, byId, pastSeriesPrintable, type EvaluationRecord } from "../evaluation/service.js";
 import { findReadableClassroom, type Caller } from "../guards.js";
 
 /**
@@ -19,6 +21,13 @@ import { findReadableClassroom, type Caller } from "../guards.js";
  * locks that one (ADR-112 amendment of 2026-11-03).
  */
 export const STUDENT_DOCUMENTS_PER_HOUR = 20;
+
+/** Whether the caller's seat (none for a staff member in the student view) is in the evaluation's audience (ADR-152). */
+async function seatAdmitted(db: Db, evaluation: EvaluationRecord, seat: { id: string; staff: boolean } | null): Promise<boolean> {
+  if (!evaluation.partialAudience) return true;
+  const audience = (await audienceSets(db, [evaluation])).get(evaluation.id) ?? new Set<string>();
+  return seat !== null && admits(audience, { enrollmentId: seat.id, staff: seat.staff });
+}
 
 /**
  * The evaluation whose blank series `caller` may print, or null for the 404
@@ -38,6 +47,8 @@ export async function findPastSeries(
   if (!evaluation?.classroomId) return null;
   // The student payload asked for: a staff member reads as in the student view.
   const room = await findReadableClassroom(db, caller, auth, evaluation.classroomId, { studentView: true });
+  // ADR-152: the seat predicate's audience — a seat outside it reads no series of it, as no other page.
+  if (room !== null && !(await seatAdmitted(db, evaluation, room.seat))) return null;
   if (room === null || !pastSeriesPrintable(evaluation, room.room.archivedAt)) return null;
   return evaluation;
 }

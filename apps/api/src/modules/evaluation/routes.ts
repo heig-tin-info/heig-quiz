@@ -43,7 +43,7 @@ import {
   type TemplatePullResult,
 } from "@quiz/contracts";
 import type { Document } from "@quiz/docexport";
-import type { Locale } from "@quiz/domain";
+import { type Audience, audienceAllowedFor, requestedAudience, type Locale } from "@quiz/domain";
 
 import type { AppConfig } from "../../config.js";
 import { actorOf, tracer, type AuditAction } from "../../audit.js";
@@ -71,7 +71,7 @@ import {
   handoutTree,
   type Found,
 } from "./document.js";
-import { evaluationChanged } from "./events.js";
+import { evaluationChanged, priorTopics } from "./events.js";
 import { resolveAudiencesWith } from "../realtime/bus.js";
 import * as service from "./service.js";
 import * as templates from "./templates.js";
@@ -153,7 +153,10 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
   /**
    * One write of the evaluation's content (B-09): what is legal depends on
    * whether an attempt exists, so the count is read first and handed to the
-   * service; then the audit entry and the SSE refresh, in that order.
+   * service; then the audit entry and the SSE refresh, in that order. The
+   * refresh reaches who listed it before the write and who lists the row
+   * the write left (`rowOf`, the patch's: its audience may have moved,
+   * ADR-152).
    */
   async function contentWrite<T>(
     req: FastifyRequest,
@@ -161,12 +164,40 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
     action: AuditAction,
     payload: unknown,
     write: (ctx: { attemptCount: number }) => Promise<T>,
+    rowOf: (result: T) => service.EvaluationRecord = () => evaluation,
   ): Promise<T> {
     const attemptCount = await service.attemptCount(app.db, evaluation.id);
+    const before = await priorTopics(app.db, evaluation);
     const result = await write({ attemptCount });
     await trace(req, action, "evaluation", evaluation.id, payload);
-    evaluationChanged(evaluation);
+    evaluationChanged(rowOf(result), before);
     return result;
+  }
+
+  /**
+   * A copy of `source` into `room` (a duplicate, a make-up): the copy, its
+   * audit entries — the audience it is sat by when partial (ADR-152) —, its
+   * gradebook column's settings carried (ADR-131 §13), its hint.
+   */
+  async function copyInto(
+    req: FastifyRequest,
+    now: Date,
+    from: { evaluation: service.EvaluationRecord; classroom: { courseId: string } },
+    room: { id: string; courseId: string; archivedAt: Date | null },
+    title: string,
+    makeup?: { audience: Audience; of: string },
+  ): Promise<service.EvaluationRecord> {
+    const { row, audience } = await service.copyWithAudience(app.db, from.evaluation, {
+      home: { classroomId: room.id },
+      title,
+      createdBy: callerOf(req).id,
+      ...(makeup ? { makeup } : {}),
+    });
+    await trace(req, makeup ? "evaluation.makeup" : "evaluation.duplicate", "evaluation", row.id, { from: from.evaluation.id });
+    if (audience !== null) await trace(req, "evaluation.audience", "evaluation", row.id, { before: null, after: audience });
+    await carryColumn(req, now, from.evaluation.id, from.classroom.courseId, { room, courseId: room.courseId, activityId: row.id });
+    evaluationChanged(row);
+    return row;
   }
 
   /**
@@ -233,9 +264,9 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
           title: row.title,
           mode: row.mode,
         });
-        if (row.partialAudience) {
-          await trace(req, "evaluation.audience", "evaluation", row.id, { before: null, after: await service.audienceOf(app.db, row) });
-        }
+        // The lines the writer validated and wrote (ADR-152), never read back.
+        const audience = requestedAudience(body.audience ?? []);
+        if (audience !== null) await trace(req, "evaluation.audience", "evaluation", row.id, { before: null, after: [...audience].sort() });
         evaluationChanged(row);
         return reply.code(201).send(service.toEvaluation(row));
       },
@@ -368,6 +399,7 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
             // A transaction: a change of mode, or the settings of a run, lock
             // the row and decide on it (ADR-092; ADR-025 §2, amended 2026-11-27).
             app.db.transaction((tx) => service.applyEvaluationPatch(tx, scope.evaluation, body, { ...ctx, now, kioskAvailable })),
+          (patched) => patched.row,
         );
         // ADR-025 §2 (amended 2026-11-27): a retake rule widened while
         // students sit the exercise has an entry of its own — the update's
@@ -419,11 +451,13 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
         if (body.confirmTitle !== scope.evaluation.title) {
           return reply.code(409).send({ error: "confirm_mismatch" });
         }
+        // ADR-152: who lists it, resolved while its audience still exists.
+        const before = await priorTopics(app.db, scope.evaluation);
         await service.deleteEvaluation(app.db, scope.evaluation, scope.role);
         await trace(req, "evaluation.delete", "evaluation", scope.evaluation.id, {
           title: scope.evaluation.title,
         });
-        evaluationChanged(scope.evaluation);
+        evaluationChanged(scope.evaluation, before);
         return reply.code(204).send();
       },
     ),
@@ -443,14 +477,7 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
           if (!other) return notFound(reply);
           room = other.room;
         }
-        const row = await service.copyEvaluation(app.db, scope.evaluation, {
-          home: { classroomId: room.id },
-          title: body.title,
-          createdBy: callerOf(req).id,
-        });
-        await trace(req, "evaluation.duplicate", "evaluation", row.id, { from: scope.evaluation.id });
-        await carryColumn(req, now, scope.evaluation.id, scope.classroom.courseId, { room, courseId: room.courseId, activityId: row.id });
-        evaluationChanged(row);
+        const row = await copyInto(req, now, scope, room, body.title);
         return reply.code(201).send(service.toEvaluation(row));
       },
     ),
@@ -463,11 +490,8 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
     "/app/api/evaluations/:id/makeup/candidates",
     { preHandler: requireTeacher },
     teacher({ params: IdParam, load: staffEvaluation }, async ({ scope }) => {
-      if (scope.evaluation.mode !== "exam") throw new service.EvaluationError("audience_exam_only");
-      const answer: MakeupCandidates = {
-        sourceId: scope.evaluation.id,
-        candidates: await service.makeupCandidates(app.db, scope.evaluation),
-      };
+      if (!audienceAllowedFor(scope.evaluation.mode)) throw new service.EvaluationError("audience_exam_only");
+      const answer: MakeupCandidates = { candidates: await service.makeupCandidates(app.db, scope.evaluation) };
       return answer;
     }),
   );
@@ -483,18 +507,9 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
     teacher(
       { params: IdParam, body: EvaluationMakeup, load: staffEvaluation },
       async ({ req, reply, now, body, scope }) => {
-        if (scope.evaluation.mode !== "exam") throw new service.EvaluationError("audience_exam_only");
-        const room = scope.classroom;
-        const row = await service.copyEvaluation(app.db, scope.evaluation, {
-          home: { classroomId: room.id },
-          title: body.title,
-          createdBy: callerOf(req).id,
-          makeup: { audience: [...new Set(body.audience)], of: scope.evaluation.id },
-        });
-        const audience = await service.audienceOf(app.db, row);
-        await trace(req, "evaluation.makeup", "evaluation", row.id, { from: scope.evaluation.id, audience });
-        await carryColumn(req, now, scope.evaluation.id, room.courseId, { room, courseId: room.courseId, activityId: row.id });
-        evaluationChanged(row);
+        if (!audienceAllowedFor(scope.evaluation.mode)) throw new service.EvaluationError("audience_exam_only");
+        const makeup = { audience: requestedAudience(body.audience), of: scope.evaluation.id };
+        const row = await copyInto(req, now, scope, scope.classroom, body.title, makeup);
         return reply.code(201).send(service.toEvaluation(row));
       },
     ),

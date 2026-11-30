@@ -157,7 +157,9 @@ export const evaluationActivity: ActivityKind<"evaluation"> = {
   },
   async columnFacts(db, home, activityId) {
     const found = await columnEvaluation(db, home, activityId);
-    return found === undefined ? null : { ...facts(found.evaluation), listed: found.listed };
+    if (found === undefined) return null;
+    const audiences = await audienceSets(db, [found.evaluation]);
+    return { ...facts(found.evaluation), listed: found.listed, audience: audiences.get(found.evaluation.id) ?? null };
   },
   /** An evaluation the student has no Grades row for (open, or not theirs yet) has no column for them. */
   async studentGradebookEntries(db, userId, classroomId, now) {

@@ -15,9 +15,6 @@ import type { EvaluationModeName } from "./evaluationConfig.js";
 import type { EvaluationStateName } from "./itemList.js";
 import { isEvaluationOver } from "./itemList.js";
 
-/** The largest audience a request may name: a classroom's roster, generously. */
-export const AUDIENCE_MAX = 1000;
-
 /** The whole classroom (`null`), or the ids of the roster lines that sit it. */
 export type Audience = readonly string[] | null;
 
@@ -28,6 +25,17 @@ export function requestedAudience(ids: readonly string[]): Audience {
 
 /** Whether the mode takes a partial audience: an exam only in v1 (ADR-152 §1). */
 export const audienceAllowedFor = (mode: EvaluationModeName): boolean => mode === "exam";
+
+/**
+ * THE seat rule of a partial audience (ADR-152, invariant 6): a staff seat
+ * (ADR-018) always, a student line when the audience is the whole classroom
+ * (`null`) or names it. The API's SQL form of the same rule is
+ * `audienceAdmits` (`apps/api/src/db/evaluation.ts`), which every roster
+ * query reads; `audience.db.test.ts` pins both on the same seats.
+ */
+export function admits(audience: ReadonlySet<string> | null, seat: { enrollmentId: string; staff: boolean }): boolean {
+  return seat.staff || audience === null || audience.has(seat.enrollmentId);
+}
 
 /**
  * Why an audience change is refused, in the order the rule checks it:
@@ -78,14 +86,6 @@ export function audienceRefusal(input: {
   return widens(before, after) ? null : "audience_narrowed";
 }
 
-/**
- * Whether a change of mode keeps the audience legal (ADR-152 §1): an
- * evaluation with a partial audience stays an exam.
- */
-export function modeKeepsAudience(mode: EvaluationModeName, audience: Audience): boolean {
-  return audience === null || audienceAllowedFor(mode);
-}
-
 // --- Make-up candidates (ADR-152 §3) -------------------------------------------
 
 /**
@@ -113,15 +113,16 @@ export interface MakeupSourceFacts {
 /**
  * Whether a student seat is a make-up candidate, and in which state: every
  * seat that did not hand the source in, and every excused one whatever it
- * handed in. Null: not a candidate. Only the excused are ticked by default.
+ * handed in. Null: not a candidate.
  */
-export function makeupCandidate(facts: MakeupSourceFacts): { state: MakeupSourceState; preselected: boolean } | null {
-  if (facts.mark === "excused") return { state: "excused", preselected: true };
+export function makeupCandidate(facts: MakeupSourceFacts): MakeupSourceState | null {
+  if (facts.mark === "excused") return "excused";
   if (facts.handedIn) return null;
-  if (facts.mark === "absent") return { state: "absent", preselected: false };
-  if (facts.mark === "score") return { state: "score", preselected: false };
-  return { state: "not_taken", preselected: false };
+  return facts.mark === "absent" || facts.mark === "score" ? facts.mark : "not_taken";
 }
+
+/** Whether the dialog ticks a candidate of this state by default: the excused only. */
+export const makeupPreselected = (state: MakeupSourceState): boolean => state === "excused";
 
 /**
  * Whether ticking a candidate of this state deserves a warning in the

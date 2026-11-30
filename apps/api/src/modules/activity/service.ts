@@ -54,10 +54,12 @@ export async function statsForTeacher(db: Db, caller: Caller, now: Date): Promis
     (a) => activityBucket(a.state) === "open" && a.classroom !== null,
   );
   if (open.length === 0) return { studentsInProgress: 0, classSizes: [] };
-  const partialOf = (a: ActivitySummary) => a.kind === "evaluation" && a.audienceCount !== null;
-  const classroomIds = [...new Set(open.filter((a) => !partialOf(a)).map((a) => a.classroom!.id))];
-  const partialIds = open.filter(partialOf).map((a) => a.id);
+  // ADR-152: an evaluation of partial audience counts its audience, never its classroom.
+  const audienceOf = (a: ActivitySummary) => (a.kind === "evaluation" ? a.audienceCount : null);
+  const classroomIds = [...new Set(open.filter((a) => audienceOf(a) === null).map((a) => a.classroom!.id))];
+  const partialIds = open.filter((a) => audienceOf(a) !== null).map((a) => a.id);
   const student = eq(enrollments.staff, false);
+  // Distinct by e-mail across classrooms and audiences: a student in two of them counts once.
   const [inRooms, inAudiences] = await Promise.all([
     classroomIds.length === 0
       ? []
@@ -68,18 +70,16 @@ export async function statsForTeacher(db: Db, caller: Caller, now: Date): Promis
     partialIds.length === 0
       ? []
       : db
-          .selectDistinct({ evaluationId: evaluationAudience.evaluationId, email: enrollments.email })
+          .selectDistinct({ email: enrollments.email })
           .from(evaluationAudience)
           .innerJoin(enrollments, eq(enrollments.id, evaluationAudience.enrollmentId))
           .where(and(inArray(evaluationAudience.evaluationId, partialIds), student)),
   ]);
-  const sizes = new Map<string, number>();
-  const count = (key: string) => sizes.set(key, (sizes.get(key) ?? 0) + 1);
-  for (const row of inRooms) count(row.classroomId);
-  for (const row of inAudiences) count(row.evaluationId);
+  const roomSize = new Map<string, number>();
+  for (const row of inRooms) roomSize.set(row.classroomId, (roomSize.get(row.classroomId) ?? 0) + 1);
   return {
     studentsInProgress: new Set([...inRooms, ...inAudiences].map((row) => row.email)).size,
-    classSizes: open.map((a) => sizes.get(partialOf(a) ? a.id : a.classroom!.id) ?? 0),
+    classSizes: open.map((a) => audienceOf(a) ?? roomSize.get(a.classroom!.id) ?? 0),
   };
 }
 

@@ -90,6 +90,8 @@ export interface GradebookEntryFacts {
  */
 export interface GradebookColumnFacts extends GradebookEntryFacts {
   listed: boolean;
+  /** As {@link GradebookEntry}: the students the column concerns (ADR-152), null for every seat. */
+  audience: ReadonlySet<string> | null;
 }
 
 /** What the activity itself gives a seat, under any staff mark: read, never recomputed. */

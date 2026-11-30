@@ -47,6 +47,7 @@ import type { Db } from "../../db/client.js";
 import {
   attempts,
   audienceAdmits,
+  audienceCountOf,
   classrooms,
   courseHasComponents,
   courses,
@@ -71,7 +72,7 @@ import { poolRolesOf } from "../pool/service.js";
 import { exportsOf, printRefusal } from "./print.js";
 import { paperVariantsState } from "./variants.js";
 import { providedDocumentsOf } from "./providedDocuments.js";
-import { audienceCounts, audienceOf, openMakeupsOf } from "./audience.js";
+import { audienceOf, openMakeupsOf } from "./audience.js";
 import type { EvaluationHome, EvaluationRecord, ItemRecord, DbOrTx } from "./shared.js";
 import type { Caller } from "../guards.js";
 
@@ -874,6 +875,12 @@ async function rosterOf(
   };
 }
 
+/** ADR-152: who sits it, and its make-ups that may still sit its questions. */
+async function audienceFacts(db: Db, row: EvaluationRecord): Promise<Pick<EvaluationDetail, "audience" | "openMakeups">> {
+  const [audience, openMakeups] = await Promise.all([audienceOf(db, row), openMakeupsOf(db, row)]);
+  return { audience, openMakeups };
+}
+
 export async function evaluationDetail(
   db: Db,
   row: EvaluationRecord,
@@ -903,8 +910,7 @@ export async function evaluationDetail(
     courseId,
     exports: exportsOf(row, joined, await paperVariantsState(db, row, joined)),
     documents: await providedDocumentsOf(db, row.id),
-    audience: await audienceOf(db, row),
-    openMakeups: await openMakeupsOf(db, row),
+    ...(await audienceFacts(db, row)),
   };
 }
 
@@ -912,12 +918,15 @@ export async function listEvaluations(
   db: Db,
   classroomId: string,
 ): Promise<EvaluationSummary[]> {
-  const rows = await db
-    .select()
+  const listed = await db
+    .select({ row: evaluations, audienceCount: audienceCountOf() })
     .from(evaluations)
     .where(eq(evaluations.classroomId, classroomId))
     .orderBy(desc(evaluations.createdAt));
-  if (rows.length === 0) return [];
+  if (listed.length === 0) return [];
+  const rows = listed.map((l) => l.row);
+  // ADR-152: a partial audience's student count, null for the whole classroom.
+  const audiences = new Map(listed.map((l) => [l.row.id, l.audienceCount]));
   const ids = rows.map((r) => r.id);
   // The same total as everywhere else, bonus items left out (ADR-052).
   const [itemCounts, totals] = await Promise.all([
@@ -944,7 +953,6 @@ export async function listEvaluations(
   const tries = new Map(attemptStats.map((s) => [s.evaluationId, s]));
   const templateRevisions = await templateRevisionsOf(db, rows);
   const marks = await scoreMarksOf(db, "evaluationId", ids, { lock: false });
-  const audiences = await audienceCounts(db, rows);
   return rows.map((r) => ({
     id: r.id,
     classroomId,

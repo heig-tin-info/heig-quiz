@@ -134,4 +134,5 @@ export {
   reorderItems,
   updateVersions,
   copyEvaluation,
+  copyWithAudience,
 } from "./items.js";

@@ -80,7 +80,7 @@ import {
 } from "./reads.js";
 import { latestPublished } from "./items.js";
 import { setProvidedDocuments } from "./providedDocuments.js";
-import { assertModeKeepsAudience, setAudience, writeAudience } from "./audience.js";
+import { setAudience, writeAudience } from "./audience.js";
 
 /**
  * The two presets of §4.3. An exam is timed, forward-only-ish and silent
@@ -438,9 +438,11 @@ export async function applyEvaluationPatch(
   }
 
   if (patch.documents !== undefined) await setProvidedDocuments(db, row, patch.documents);
-  // ADR-152: the audience the patch leaves is judged against the mode it leaves.
-  const audience = patch.audience !== undefined ? await setAudience(db, row, mode, requestedAudience(patch.audience)) : null;
-  if (modeChanged && patch.audience === undefined) await assertModeKeepsAudience(db, row, mode);
+  // ADR-152: the audience the patch leaves — sent, or kept across a change of mode — is judged against the mode it leaves.
+  const audience =
+    patch.audience !== undefined || modeChanged
+      ? await setAudience(db, row, mode, patch.audience === undefined ? undefined : requestedAudience(patch.audience))
+      : null;
   await db.update(evaluations).set(next).where(eq(evaluations.id, row.id));
   const written = (await byId(db, row.id))!;
   const from = retakesOf(settingsOf(row));

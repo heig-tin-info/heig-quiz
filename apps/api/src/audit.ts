@@ -257,13 +257,15 @@ export type AuditAction =
    * ADR-152: who may sit an exam changed — its partial audience set,
    * widened, narrowed or given back to the whole classroom; subject the
    * evaluation, `payload.before` and `payload.after` (enrollment ids, null
-   * for the whole classroom). Beside the `evaluation.update` or
-   * `evaluation.create` of the same request. Never a name.
+   * for the whole classroom). Beside the `evaluation.update`,
+   * `evaluation.create`, `evaluation.duplicate` or `evaluation.makeup` of
+   * the same request. Never a name.
    */
   | "evaluation.audience"
   /**
    * ADR-152: a make-up organised from an exam; subject the new evaluation,
-   * `payload.from` (the source) and `payload.audience` (enrollment ids).
+   * `payload.from` (the source). Its audience is the `evaluation.audience`
+   * entry beside it.
    */
   | "evaluation.makeup"
   | "evaluation.close"

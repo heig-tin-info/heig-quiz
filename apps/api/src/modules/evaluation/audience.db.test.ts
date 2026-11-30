@@ -164,10 +164,10 @@ describe("the make-up dialog's candidates (ADR-152 §3)", () => {
   it("lists who did not hand the exam in, and the excused, each with its source state", async () => {
     const res = await ok("GET", `/app/api/evaluations/${te1}/makeup/candidates`, teacher.headers);
     const { candidates } = MakeupCandidates.parse(res.json());
-    expect(candidates.map((c) => [c.enrollmentId, c.state, c.preselected, c.warn, c.claimed])).toEqual([
-      [lines[1], "excused", true, false, true],
-      [lines[2], "absent", false, true, true],
-      [lateLine, "not_taken", false, false, false],
+    expect(candidates.map((c) => [c.enrollmentId, c.state, c.claimed])).toEqual([
+      [lines[1], "excused", true],
+      [lines[2], "absent", true],
+      [lateLine, "not_taken", false],
     ]);
     // Whoever handed it in is no candidate, nor the staff seat.
     expect(res.body).not.toContain(lines[0]);
@@ -210,6 +210,7 @@ describe("organising a make-up (ADR-152 §2, §4)", () => {
     expect(source.evaluation.partialAudience).toBe(false);
     const audit = await db().select().from(auditLog).where(eq(auditLog.subjectId, makeupId));
     expect(audit.map((a) => a.action)).toContain("evaluation.makeup");
+    expect(audit.find((a) => a.action === "evaluation.audience")?.payload).toEqual({ before: null, after: [lines[1], lateLine].sort() });
   });
 
   it("tells the source of an open make-up that shares its questions, until the make-up is over", async () => {
@@ -293,8 +294,29 @@ describe("editing the audience (ADR-152 §6)", () => {
     expect((await patch([lines[2]!, lines[1]!, lateLine])).statusCode).toBe(200);
     const audit = await db().select().from(auditLog).where(eq(auditLog.subjectId, makeupId));
     const changes = audit.filter((a) => a.action === "evaluation.audience");
-    expect(changes).toHaveLength(1);
-    expect(changes[0]!.payload).toEqual({ before: [lines[1], lateLine].sort(), after: [lines[1], lateLine, lines[2]].sort() });
+    // The make-up's own entry (from no audience), and the one widening.
+    expect(changes).toHaveLength(2);
+    expect(changes.find((c) => (c.payload as { before: unknown }).before !== null)!.payload).toEqual({ before: [lines[1], lateLine].sort(), after: [lines[1], lateLine, lines[2]].sort() });
+  });
+
+  it("never hints the classroom when a draft becomes partial, and hints it again when it is back to the whole class", async () => {
+    const draft = await makeExam("Hinted draft");
+    const topicsOf = async (audience: string[]) => {
+      const heard: BusMessage[] = [];
+      const stop = subscribe((message) => heard.push(message));
+      try {
+        await ok("PATCH", `/app/api/evaluations/${draft}`, teacher.headers, { audience });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      } finally {
+        stop();
+      }
+      return heard.flatMap((m) => ("topics" in m ? m.topics : []));
+    };
+    const toList = await topicsOf([lines[1]!]);
+    expect(toList).not.toContain(`classroom:${seed.classroomId}`);
+    expect(toList).toContain(`user:${s[1]!.id}`);
+    const toWhole = await topicsOf([]);
+    expect(toWhole).toContain(`classroom:${seed.classroomId}`);
   });
 
   it("is free in draft, and refuses a partial audience on anything but an exam", async () => {
@@ -386,6 +408,8 @@ describe("the copies (ADR-152, F-EVAL-18)", () => {
   it("keep the audience in its classroom, drop it in another and in a template", async () => {
     const same = Evaluation.parse((await ok("POST", `/app/api/evaluations/${makeupId}/duplicate`, teacher.headers, { title: "Copy" })).json());
     expect(same).toMatchObject({ partialAudience: true, makeupOf: te1 });
+    const copied = await db().select().from(auditLog).where(eq(auditLog.subjectId, same.id));
+    expect(copied.find((a) => a.action === "evaluation.audience")?.payload).toEqual({ before: null, after: (await detailOf(makeupId)).audience });
     expect((await detailOf(same.id)).audience).toEqual((await detailOf(makeupId)).audience);
 
     const otherRoom = randomUUID();

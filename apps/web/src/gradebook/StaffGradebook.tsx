@@ -381,7 +381,7 @@ function Matrix({ classroomId, data }: { classroomId: string; data: GradebookSta
                     <td
                       key={column.activityId}
                       // ADR-152: a student outside the column's partial audience — greyed, out of every mean.
-                      className={cx(GRADE_TD, columnFill(column, lit), cell?.kind === "not_concerned" && "bg-surface-2 text-fg-faint")}
+                      className={cx(GRADE_TD, columnFill(column, lit), cell?.kind === "not_concerned" && "!bg-surface-2 !text-fg-faint")}
                     >
                       {cell ? (
                         <CellButton
@@ -707,6 +707,14 @@ function CellFace({ cell, t }: { cell: GradebookStaffCell; t: TFunction }) {
         <AbsentSigil why={t(marked ? "gbook.absent.marked" : "gbook.absent.derived")} />
       ) : cell.kind === "excused" ? (
         <ExcusedSigil why={t("gbook.excused")} />
+      ) : cell.kind === "not_concerned" ? (
+        // ADR-152: outside the exam's partial audience — a faint dash, named.
+        <Tip label={t("gbook.notConcerned")}>
+          <span className="text-fg-faint">
+            <span aria-hidden>–</span>
+            <span className="sr-only">{t("gbook.notConcerned")}</span>
+          </span>
+        </Tip>
       ) : (
         <Dash />
       )}

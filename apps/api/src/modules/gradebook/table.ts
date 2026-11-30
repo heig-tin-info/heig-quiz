@@ -30,7 +30,18 @@ import type {
   GradebookStudent,
   GradebookStudentCell,
 } from "@quiz/contracts";
-import { cellGrade, classMean, gradebookMeans, NOT_CONCERNED, resolveCell, studentCounting, type CellOutcome, type MeanColumn } from "@quiz/domain";
+import {
+  admits,
+  cellGrade,
+  classMean,
+  gradebookMeans,
+  NOT_CONCERNED,
+  resolveCell,
+  studentCounting,
+  type CellOutcome,
+  type ConcernedOutcome,
+  type MeanColumn,
+} from "@quiz/domain";
 
 import { iso } from "../../clock.js";
 import type { Db } from "../../db/client.js";
@@ -42,7 +53,6 @@ import type { GradebookBeneath } from "../activity/kind.js";
 import type { ReadableClassroom } from "../guards.js";
 import {
   cellKey,
-  concerns,
   columnFactsOf,
   columnOf,
   inOrder,
@@ -136,7 +146,7 @@ export async function staffGradebook(db: Db, room: typeof classrooms.$inferSelec
     const counted: MeanColumn[] = [];
     for (const { entry, settings } of columns) {
       // ADR-152: outside a partial audience, nothing beneath and no mark — not concerned, in no mean.
-      if (!concerns(entry, seat)) {
+      if (!admits(entry.audience, seat)) {
         cells[entry.activityId] = staffCell(NOT_CONCERNED_BENEATH, undefined, NOT_CONCERNED);
         continue;
       }
@@ -191,7 +201,7 @@ export async function staffGradebook(db: Db, room: typeof classrooms.$inferSelec
 }
 
 /** What a student's displayed cell counts as in their mean: a grade, an absence, an excuse, or nothing. */
-function outcomeOf(cell: GradebookStudentCell): CellOutcome {
+function outcomeOf(cell: GradebookStudentCell): ConcernedOutcome {
   if (cell.kind === "grade" && cell.grade !== null) return { kind: "grade", grade: cell.grade };
   return cell.kind === "absent" || cell.kind === "excused" ? { kind: cell.kind } : { kind: "empty" };
 }
@@ -231,9 +241,7 @@ export async function studentGradebook(db: Db, scope: ReadableClassroom, userId:
     const mark = entry.markShown ? marks.get(cellKey(entry.activityId, seat.id)) : undefined;
     const shown = outcomeOf(entry.cell);
     const outcome = mark ? resolveCell(markOutcome(mark, entry), shown) : shown;
-    // `shown` is never "not concerned": a student reads no column outside their audience (ADR-152).
-    const cell: GradebookStudentCell =
-      mark && outcome.kind !== "not_concerned" ? { kind: outcome.kind, grade: cellGrade(outcome), points: null, max: null } : entry.cell;
+    const cell: GradebookStudentCell = mark ? { kind: outcome.kind, grade: cellGrade(outcome), points: null, max: null } : entry.cell;
     cells[entry.activityId] = cell;
     counted.push({ weight: settings.weight, counts: settings.counts, componentId: settings.componentId, cell: outcome });
   }

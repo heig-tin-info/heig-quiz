@@ -10,6 +10,7 @@ import {
   itemListLock,
   lacksGradedPoints,
   textOnRemoval,
+  type Audience,
   type ItemCounting,
 } from "@quiz/domain";
 
@@ -448,19 +449,29 @@ export async function copyItems(
  * `audience` and `makeupOf` a make-up hands it. One transaction: a copy is
  * never half-made.
  */
-export async function copyEvaluation(
-  db: DbOrTx,
-  row: EvaluationRecord,
-  target: {
+export async function copyEvaluation(db: DbOrTx, row: EvaluationRecord, target: CopyTarget): Promise<EvaluationRecord> {
+  return (await copyWithAudience(db, row, target)).row;
+}
+
+interface CopyTarget {
     home: EvaluationHome;
     title: string;
     createdBy: string;
     /** An instance records the template and the revision it came from. */
     origin?: { templateId: string; revision: number };
     /** A make-up (ADR-152): the audience it is sat by, and the exam it makes up for. */
-    makeup?: { audience: readonly string[]; of: string };
-  },
-): Promise<EvaluationRecord> {
+    makeup?: { audience: Audience; of: string };
+}
+
+/**
+ * {@link copyEvaluation}, with the partial audience it wrote (ADR-152): null
+ * for the whole classroom — the make-up's and the duplicate's audit read it.
+ */
+export async function copyWithAudience(
+  db: DbOrTx,
+  row: EvaluationRecord,
+  target: CopyTarget,
+): Promise<{ row: EvaluationRecord; audience: Audience }> {
   const id = randomUUID();
   const joined = await joinedItems(db, row.id);
   // ADR-152: who sits the copy — the make-up's audience, the source's own in its own classroom, else the whole classroom.
@@ -482,6 +493,7 @@ export async function copyEvaluation(
           originRevision: target.origin?.revision ?? null,
           makeupOf,
         };
+  let written: Audience = null;
   await db.transaction(async (tx) => {
     await tx.insert(evaluations).values({
       id,
@@ -500,7 +512,7 @@ export async function copyEvaluation(
     // ADR-144 §7: the documents of the copy's course — all of them within
     // the course, none into another.
     await copyProvidedDocuments(tx, row.id, id, target.home);
-    if (audience !== null && "classroomId" in target.home) await writeAudience(tx, id, target.home.classroomId, audience);
+    if (audience !== null && "classroomId" in target.home) written = await writeAudience(tx, id, target.home.classroomId, audience);
   });
-  return (await byId(db, id))!;
+  return { row: (await byId(db, id))!, audience: written };
 }

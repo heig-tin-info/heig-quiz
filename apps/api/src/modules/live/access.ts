@@ -6,7 +6,7 @@
 import { and, count, desc, eq, inArray } from "drizzle-orm";
 
 import type { Db, Tx } from "../../db/client.js";
-import { answers, attempts, enrollments, evaluationAudience, evaluations, officialAttempt } from "../../db/schema.js";
+import { answers, attempts, audienceCountOf, enrollments, evaluations, officialAttempt } from "../../db/schema.js";
 import { first } from "../../db/query.js";
 import { isLatestAttempt, seatsOf, trustedClients, type EvaluationRecord } from "../evaluation/service.js";
 import * as events from "./events.js";
@@ -195,14 +195,9 @@ export async function enrolledCounts(
   const audience =
     partial.length === 0
       ? []
-      : await db
-          .select({ evaluationId: evaluationAudience.evaluationId, n: count() })
-          .from(evaluationAudience)
-          .innerJoin(enrollments, eq(enrollments.id, evaluationAudience.enrollmentId))
-          .where(and(inArray(evaluationAudience.evaluationId, partial), eq(enrollments.staff, false)))
-          .groupBy(evaluationAudience.evaluationId);
+      : await db.select({ id: evaluations.id, n: audienceCountOf() }).from(evaluations).where(inArray(evaluations.id, partial));
   const byClassroom = new Map(klass.map((k) => [k.classroomId, k.n]));
-  const byAudience = new Map(audience.map((a) => [a.evaluationId, a.n]));
+  const byAudience = new Map(audience.map((a) => [a.id, a.n ?? 0]));
   const byEvaluation = new Map(staff.map((s) => [s.evaluationId, s.n]));
   const seated = (r: EvaluationRecord) => (r.partialAudience ? (byAudience.get(r.id) ?? 0) : (byClassroom.get(r.classroomId ?? "") ?? 0));
   return new Map(rows.map((r) => [r.id, seated(r) + (byEvaluation.get(r.id) ?? 0)]));

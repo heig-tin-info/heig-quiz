@@ -2,10 +2,10 @@
 
 ## Status
 
-Proposed (2026-11-30). Decisions 1 to 6 are the product owner's (2026-11-30);
-the values of §7 were stated during the specification challenge and not
-objected to; §8 lists the choices the implementer made within them, which the
-product owner may revisit.
+Proposed (2026-11-30). Decisions 1 to 6 are the product owner's; §7 was not
+objected to in the specification challenge; §8 are the implementer's, open to
+revision. The web client (the make-up dialog, the audience editor, the
+release and practice warnings) ships in a following pull request.
 
 Scope: who may sit, read and be graded on an evaluation of a classroom — the
 one seat predicate of invariant 6 and every reader of the roster beside it —,
@@ -59,9 +59,10 @@ read the audience through one predicate.
    every line carrying the `excused` mark on the source's column. Each
    carries its state on the source: `excused`, `absent` (a staff mark),
    `score` (a staff mark) or `not_taken`; only the excused are ticked by
-   default, and a ticked `absent` or `score` line is flagged (`warn`), since
-   the make-up will not replace what stands in its source cell
-   (`makeupCandidate`, `@quiz/domain`).
+   default, and a ticked `absent` or `score` line is flagged, since the
+   make-up will not replace what stands in its source cell — rules of the
+   state the web reads from `@quiz/domain` (`makeupCandidate`,
+   `makeupPreselected`, `makeupStateWarns`), never fields of the reply.
 4. **The leak of questions is a warning only.** A make-up records the exam
    it makes up for (`makeup_of`, a nullable reference, `on delete set
    null`). The staff's read of an exam lists its make-ups that share at
@@ -94,7 +95,10 @@ read the audience through one predicate.
      it; an impersonation session (ADR-034) is the impersonated seat;
    - the audience is in **the one seat predicate** (`audienceAdmits`, read
      by `seatsOf`, the student loader `findReachableEvaluation` and the
-     student rows `studentEvaluationRows`): a student outside it gets the
+     student rows `studentEvaluationRows`; its pure form `admits`,
+     `@quiz/domain`, is what the gradebook, its marks' hints and the blank
+     print of a past series read, pinned on the same seats by
+     `audience.db.test.ts`): a student outside it gets the
      `404` of a missing evaluation everywhere. The readers that bypass
      `seatsOf` read it too: the gradebook's rows, the lobby ring
      (`enrolledCounts`), the Activities' class sizes, the deadline
@@ -106,7 +110,7 @@ read the audience through one predicate.
    - the refresh hints of a partial evaluation's listing go to its
      course's staff (`course:<id>`) and to its audience's own `user:`
      topics, never to `classroom:<id>` (the scope of N-SEC-20 widens to
-     them);
+     them); a gradebook column's hints reach its audience only;
    - "Organise a make-up" (`POST /evaluations/:id/makeup`, a title and the
      lines) is a duplicate of the exam in the same classroom with the
      audience set: it carries the items and the column's settings (weight,
@@ -131,7 +135,19 @@ read the audience through one predicate.
    - the lobby and the pause take the widen-only rule of the run: students
      may be in the room from the lobby on;
    - a change of audience is audited (`evaluation.audience`, before and
-     after as enrollment ids), a make-up's creation too (`evaluation.makeup`);
+     after as enrollment ids), beside a creation, a duplicate or a make-up
+     (`evaluation.makeup`) that writes one;
+   - a write that may move the audience (a patch, a delete) hints who
+     listed the evaluation BEFORE it too, resolved before the write, and
+     who lists it after: a student a narrowing or a deletion removes
+     refreshes. A draft is listed by its staff alone, so a draft made
+     partial never hints its classroom; a scheduled whole-class exam made
+     partial hints it once, a bare refresh with no id, so the students left
+     out drop its card;
+   - the create route publishes its own hint (`ownHints`), so the generic
+     mutation hint of `app.ts` stays silent for EVERY creation, partial or
+     not: the route's own hint reaches the same classroom for a whole-class
+     one;
    - a duplicate into the same classroom keeps the make-up link with the
      audience, so the source still warns of it;
    - the candidates read and the make-up are refused on a source that is

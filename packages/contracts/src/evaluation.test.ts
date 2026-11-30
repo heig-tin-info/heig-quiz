@@ -240,8 +240,8 @@ describe("the partial audience (ADR-152)", () => {
   });
 
   it("lists the dialog's candidates with their source state", () => {
-    const candidate = { enrollmentId: LINE, nom: "Doe", prenom: "Ada", email: "ada@heig.test", claimed: false, state: "excused", preselected: true, warn: false };
-    expect(MakeupCandidates.parse({ sourceId: LINE, candidates: [candidate] }).candidates).toHaveLength(1);
-    expect(MakeupCandidates.safeParse({ sourceId: LINE, candidates: [{ ...candidate, state: "graded" }] }).success).toBe(false);
+    const candidate = { enrollmentId: LINE, nom: "Doe", prenom: "Ada", email: "ada@heig.test", claimed: false, state: "excused" };
+    expect(MakeupCandidates.parse({ candidates: [candidate] }).candidates).toHaveLength(1);
+    expect(MakeupCandidates.safeParse({ candidates: [{ ...candidate, state: "graded" }] }).success).toBe(false);
   });
 });

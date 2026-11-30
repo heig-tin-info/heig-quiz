@@ -26,9 +26,10 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 
 import type { GradebookColumnPatch, GradebookMarkParams, GradebookMarkPut, GradebookSettingsPatch } from "@quiz/contracts";
+import { admits } from "@quiz/domain";
 
 import { audit } from "../../audit.js";
 import type { Db, Tx } from "../../db/client.js";
@@ -41,7 +42,6 @@ import {
   columnFactsOf,
   columnOf,
   defaultSettings,
-  concerns,
   entryOf,
   meanPublished,
   settingsOf,
@@ -73,8 +73,18 @@ async function ensureColumn(tx: Tx, classroomId: string | null, entry: Gradebook
   return row!;
 }
 
-/** The student seat a mark is on (404 otherwise); `claimed`: the line must hold an account, as a new mark's does. */
-async function seatOf(db: Db, classroomId: string, enrollmentId: string, { claimed }: { claimed: boolean }) {
+/**
+ * The student seat a mark is on (404 otherwise); `claimed`: the line must
+ * hold an account, as a new mark's does; `audience`: the column's partial
+ * audience (ADR-152), outside which a student is no seat of it — the 404 of
+ * a staff seat's line.
+ */
+async function seatOf(
+  db: Db,
+  classroomId: string,
+  enrollmentId: string,
+  { claimed, audience = null }: { claimed: boolean; audience?: ReadonlySet<string> | null },
+) {
   const [seat] = await db
     .select({ id: enrollments.id, userId: enrollments.userId })
     .from(enrollments)
@@ -84,14 +94,19 @@ async function seatOf(db: Db, classroomId: string, enrollmentId: string, { claim
         eq(enrollments.classroomId, classroomId),
         eq(enrollments.staff, false),
         claimed ? isNotNull(enrollments.userId) : undefined,
+        audience === null ? undefined : audience.size === 0 ? sql`false` : inArray(enrollments.id, [...audience]),
       ),
     );
   if (!seat) throw notFoundError("student");
   return seat;
 }
 
-/** The accounts of the classroom's claimed students, whom a change may reach. */
-const studentUserIds = async (db: Db | Tx, classroomId: string) => (await claimedSeats(db, classroomId)).map((s) => s.userId);
+/**
+ * The accounts of the classroom's claimed students, whom a change may reach;
+ * of a column's partial audience only (ADR-152): the others never read it.
+ */
+const studentUserIds = async (db: Db | Tx, classroomId: string, audience: ReadonlySet<string> | null = null) =>
+  (await claimedSeats(db, classroomId)).filter((s) => admits(audience, { ...s, staff: false })).map((s) => s.userId);
 
 /**
  * A mark over a real grade is deliberate (`grade_exists` without `override`
@@ -132,9 +147,7 @@ const markFacts = (mark: { kind: string; points: number | null; max: number | nu
  */
 export async function setMark(db: Db, scope: RoomScope, params: GradebookMarkParams, body: GradebookMarkPut, ctx: WriteContext): Promise<void> {
   const entry = await entryOf(db, scope.room.id, params.kind, params.activityId);
-  const seat = await seatOf(db, scope.room.id, params.eid, { claimed: true });
-  // ADR-152: a student outside the column's partial audience is no seat of it — the 404 of a staff seat's line.
-  if (!concerns(entry, { enrollmentId: seat.id, staff: false })) throw notFoundError("student");
+  const seat = await seatOf(db, scope.room.id, params.eid, { claimed: true, audience: entry.audience });
   if (body.kind === "score" && body.points > body.max) throw new GradebookError("score_above_max", "The score is above its maximum");
 
   // A grade lies beneath unless a mark already stands: the staff meant to replace it, or did not. (A grade
@@ -244,7 +257,7 @@ export async function patchColumn(
   const { lock, hint } = room
     ? {
         lock: (tx: Tx) => lockClassroom(tx, room.id),
-        hint: async () => gradebookChanged(scope.course.id, entry.listed ? await studentUserIds(db, room.id) : []),
+        hint: async () => gradebookChanged(scope.course.id, entry.listed ? await studentUserIds(db, room.id, entry.audience) : []),
       }
     : { lock: async () => {}, hint: async () => {} };
   // A template's trail is the template's own, beside its `template.*` entries.

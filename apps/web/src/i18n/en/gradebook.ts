@@ -66,6 +66,7 @@ export const gradebook = {
   "gbook.absent.student": "Absent. Counts as 1.0.",
   "gbook.cell.excuse": "Excuse (no mean)",
   "gbook.excused": "Excused. Counts in no mean.",
+  "gbook.notConcerned": "Not concerned: outside this exam's audience. Counts in no mean.",
   "gbook.excused.student": "Excused",
   "gbook.mark.score": "Score set by the teacher: {points} / {max}",
   "gbook.changedAfterRelease": "Changed since the release.",

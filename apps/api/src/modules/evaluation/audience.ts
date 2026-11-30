@@ -6,7 +6,8 @@
  * student loader and the student rows): this file only keeps the list it
  * reads.
  */
-import { and, asc, count, eq, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, exists, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 import type { MakeupCandidate, Topic } from "@quiz/contracts";
 import {
@@ -14,8 +15,6 @@ import {
   audienceRefusal,
   FINISHED_ATTEMPT_STATES,
   makeupCandidate,
-  makeupStateWarns,
-  modeKeepsAudience,
   OVER_STATES,
   sameAudience,
 } from "@quiz/domain";
@@ -59,20 +58,6 @@ export async function audienceSets(db: DbOrTx, rows: readonly Pick<EvaluationRec
   return sets;
 }
 
-/** How many students each partial audience holds, by evaluation (staff seats never counted); absent for the whole classroom. */
-export async function audienceCounts(db: DbOrTx, rows: readonly Pick<EvaluationRecord, "id" | "partialAudience">[]): Promise<Map<string, number>> {
-  const ids = rows.filter((r) => r.partialAudience).map((r) => r.id);
-  if (ids.length === 0) return new Map();
-  const counted = await db
-    .select({ id: evaluationAudience.evaluationId, n: count() })
-    .from(evaluationAudience)
-    .innerJoin(enrollments, eq(enrollments.id, evaluationAudience.enrollmentId))
-    .where(and(inArray(evaluationAudience.evaluationId, ids), eq(enrollments.staff, false)))
-    .groupBy(evaluationAudience.evaluationId);
-  const byId = new Map(counted.map((c) => [c.id, c.n]));
-  return new Map(ids.map((id) => [id, byId.get(id) ?? 0]));
-}
-
 /**
  * Writes `audience` on an evaluation of `classroomId`, replacing what it had:
  * every id must be a student line of that classroom — a staff seat is always
@@ -80,7 +65,7 @@ export async function audienceCounts(db: DbOrTx, rows: readonly Pick<EvaluationR
  * (`422 audience_unknown`). The rule of WHEN it may change is the caller's
  * ({@link setAudience}); this is the write alone.
  */
-export async function writeAudience(db: DbOrTx, evaluationId: string, classroomId: string, audience: Audience): Promise<void> {
+export async function writeAudience(db: DbOrTx, evaluationId: string, classroomId: string, audience: Audience): Promise<Audience> {
   if (audience !== null && audience.length > 0) {
     const [found] = await db
       .select({ n: count() })
@@ -93,32 +78,31 @@ export async function writeAudience(db: DbOrTx, evaluationId: string, classroomI
     await db.insert(evaluationAudience).values(audience.map((enrollmentId) => ({ evaluationId, enrollmentId })));
   }
   await db.update(evaluations).set({ partialAudience: audience !== null, updatedAt: new Date() }).where(eq(evaluations.id, evaluationId));
+  // What was written, in the order `audienceOf` reads it: the audit's and the caller's, never read back.
+  return audience === null ? null : [...audience].sort();
 }
 
 /**
  * The patch of an evaluation's audience (ADR-152 §6), on the row LOCKED by
  * the caller's transaction — a ticker's move to the lobby or to the close
  * between the route's read and this write must not let a narrowing land on
- * a sat evaluation. `mode` is the mode the patch leaves behind. Returns the
- * audience before and after, for the audit; null when nothing moved.
+ * a sat evaluation. `mode` is the mode the patch leaves behind, so a change
+ * of mode alone is judged here too (`after` undefined: the audience kept).
+ * Returns the audience before and after, for the audit and the hints; null
+ * when nothing moved.
  */
 export async function setAudience(
   db: DbOrTx,
   locked: EvaluationRecord,
   mode: EvaluationRecord["mode"],
-  after: Audience,
+  requested: Audience | undefined,
 ): Promise<{ before: Audience; after: Audience } | null> {
   const before = await audienceOf(db, locked);
+  const after = requested === undefined ? before : requested;
   const refusal = audienceRefusal({ mode, state: locked.state, before, after });
   if (refusal) throw new EvaluationError(refusal);
   if (sameAudience(before, after)) return null;
-  await writeAudience(db, locked.id, locked.classroomId!, after);
-  return { before, after: after === null ? null : [...after].sort() };
-}
-
-/** A change of mode that would leave a partial audience on anything but an exam (`422 audience_exam_only`). */
-export async function assertModeKeepsAudience(db: DbOrTx, row: EvaluationRecord, mode: EvaluationRecord["mode"]): Promise<void> {
-  if (!modeKeepsAudience(mode, await audienceOf(db, row))) throw new EvaluationError("audience_exam_only");
+  return { before, after: await writeAudience(db, locked.id, locked.classroomId!, after) };
 }
 
 /**
@@ -149,20 +133,8 @@ export async function makeupCandidates(db: DbOrTx, source: EvaluationRecord): Pr
     .where(and(eq(enrollments.classroomId, source.classroomId!), audienceAdmits(source), eq(enrollments.staff, false)))
     .orderBy(asc(enrollments.nom), asc(enrollments.prenom), asc(enrollments.email));
   return rows.flatMap((r): MakeupCandidate[] => {
-    const candidate = makeupCandidate({ handedIn: r.handedIn, mark: r.mark });
-    if (candidate === null) return [];
-    return [
-      {
-        enrollmentId: r.enrollmentId,
-        nom: r.nom,
-        prenom: r.prenom,
-        email: r.email,
-        claimed: r.userId !== null,
-        state: candidate.state,
-        preselected: candidate.preselected,
-        warn: makeupStateWarns(candidate.state),
-      },
-    ];
+    const state = makeupCandidate({ handedIn: r.handedIn, mark: r.mark });
+    return state === null ? [] : [{ enrollmentId: r.enrollmentId, nom: r.nom, prenom: r.prenom, email: r.email, claimed: r.userId !== null, state }];
   });
 }
 
@@ -172,22 +144,23 @@ export async function makeupCandidates(db: DbOrTx, source: EvaluationRecord): Pr
  * (ADR-142), would show early to students who may still sit them.
  */
 export async function openMakeupsOf(db: DbOrTx, row: Pick<EvaluationRecord, "id">): Promise<{ id: string; title: string; state: EvaluationRecord["state"] }[]> {
-  const makeups = await db
+  const theirs = alias(evaluationItems, "makeup_items");
+  const theirVersion = alias(questionVersions, "makeup_versions");
+  const ownQuestions = db
+    .select({ id: questionVersions.questionId })
+    .from(evaluationItems)
+    .innerJoin(questionVersions, eq(questionVersions.id, evaluationItems.questionVersionId))
+    .where(eq(evaluationItems.evaluationId, row.id));
+  const shares = db
+    .select({ one: sql`1` })
+    .from(theirs)
+    .innerJoin(theirVersion, eq(theirVersion.id, theirs.questionVersionId))
+    .where(and(eq(theirs.evaluationId, evaluations.id), inArray(theirVersion.questionId, ownQuestions)));
+  return db
     .select({ id: evaluations.id, title: evaluations.title, state: evaluations.state })
     .from(evaluations)
-    .where(and(eq(evaluations.makeupOf, row.id), notInArray(evaluations.state, [...OVER_STATES])))
+    .where(and(eq(evaluations.makeupOf, row.id), notInArray(evaluations.state, [...OVER_STATES]), exists(shares)))
     .orderBy(asc(evaluations.createdAt));
-  if (makeups.length === 0) return [];
-  const questionsOf = (ids: string[]) =>
-    db
-      .selectDistinct({ evaluationId: evaluationItems.evaluationId, questionId: questionVersions.questionId })
-      .from(evaluationItems)
-      .innerJoin(questionVersions, eq(questionVersions.id, evaluationItems.questionVersionId))
-      .where(inArray(evaluationItems.evaluationId, ids));
-  const [own, theirs] = await Promise.all([questionsOf([row.id]), questionsOf(makeups.map((m) => m.id))]);
-  const shared = new Set(own.map((q) => q.questionId));
-  const sharing = new Set(theirs.filter((q) => shared.has(q.questionId)).map((q) => q.evaluationId));
-  return makeups.filter((m) => sharing.has(m.id));
 }
 
 /**

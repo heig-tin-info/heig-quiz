@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   audienceAllowedFor,
   audienceRefusal,
+  admits,
   makeupCandidate,
+  makeupPreselected,
   makeupStateWarns,
-  modeKeepsAudience,
   requestedAudience,
   sameAudience,
 } from "./audience.js";
@@ -29,10 +30,8 @@ describe("who takes a partial audience (ADR-152 §1)", () => {
     expect(audienceRefusal({ mode: "poll", state: "running", before: null, after: null })).toBeNull();
   });
 
-  it("keeps a partial evaluation an exam across a change of mode", () => {
-    expect(modeKeepsAudience("exercise", ["a"])).toBe(false);
-    expect(modeKeepsAudience("exercise", null)).toBe(true);
-    expect(modeKeepsAudience("exam", ["a"])).toBe(true);
+  it("keeps a partial evaluation an exam across a change of mode, even unchanged", () => {
+    expect(audienceRefusal({ mode: "exercise", state: "draft", before: ["a"], after: ["a"] })).toBe("audience_exam_only");
   });
 });
 
@@ -74,11 +73,13 @@ describe("an audience change by state (ADR-152 §6)", () => {
 
 describe("make-up candidates (ADR-152 §3)", () => {
   it("are the excused, ticked, and those who did not hand in", () => {
-    expect(makeupCandidate({ handedIn: true, mark: "excused" })).toEqual({ state: "excused", preselected: true });
-    expect(makeupCandidate({ handedIn: false, mark: "excused" })).toEqual({ state: "excused", preselected: true });
-    expect(makeupCandidate({ handedIn: false, mark: null })).toEqual({ state: "not_taken", preselected: false });
-    expect(makeupCandidate({ handedIn: false, mark: "absent" })).toEqual({ state: "absent", preselected: false });
-    expect(makeupCandidate({ handedIn: false, mark: "score" })).toEqual({ state: "score", preselected: false });
+    expect(makeupCandidate({ handedIn: true, mark: "excused" })).toBe("excused");
+    expect(makeupCandidate({ handedIn: false, mark: "excused" })).toBe("excused");
+    expect(makeupCandidate({ handedIn: false, mark: null })).toBe("not_taken");
+    expect(makeupCandidate({ handedIn: false, mark: "absent" })).toBe("absent");
+    expect(makeupCandidate({ handedIn: false, mark: "score" })).toBe("score");
+    expect(makeupPreselected("excused")).toBe(true);
+    expect(makeupPreselected("not_taken")).toBe(false);
   });
 
   it("leave out whoever handed it in, unless excused", () => {
@@ -92,5 +93,16 @@ describe("make-up candidates (ADR-152 §3)", () => {
     expect(makeupStateWarns("score")).toBe(true);
     expect(makeupStateWarns("excused")).toBe(false);
     expect(makeupStateWarns("not_taken")).toBe(false);
+  });
+});
+
+describe("the seat rule (ADR-152, invariant 6)", () => {
+  it("admits a staff seat always, a student in the audience or of a whole classroom", () => {
+    const audience = new Set(["a"]);
+    expect(admits(audience, { enrollmentId: "a", staff: false })).toBe(true);
+    expect(admits(audience, { enrollmentId: "b", staff: false })).toBe(false);
+    expect(admits(audience, { enrollmentId: "b", staff: true })).toBe(true);
+    expect(admits(null, { enrollmentId: "b", staff: false })).toBe(true);
+    expect(admits(new Set(), { enrollmentId: "b", staff: false })).toBe(false);
   });
 });
