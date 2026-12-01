@@ -46,7 +46,6 @@ const ROWS: Row[] = [
   [P, "exitCode", ["code"], (code: string) => `exit ${code}`, [["0"], ["1"]]],
   [R, "score", ["points", "max"], (points: number, max: number) => `${points} / ${max} points`, [[2, 3], [0, 1.5]]],
   [R, "exitMismatch", ["got", "want"], (got: string, want: number) => `exit ${got} ≠ ${want}`, [["1", 0], ["139", 2]]],
-  [R, "hiddenSummary", ["passed", "count"], (passed: number, count: number) => `Hidden cases: ${passed} of ${count} passed.`, [[1, 2], [0, 5]]],
 ];
 
 describe("the parameterised strings of the code type", () => {

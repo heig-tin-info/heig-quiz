@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { finalizeRunnerCode, studentDetails } from "./grade.js";
@@ -35,11 +35,12 @@ function setup(details: CodeReviewDetails | null, props: Partial<React.Component
 }
 
 describe("CodeReview", () => {
-  it("shows the score and one row per visible case", () => {
+  it("shows the score and one row per case", () => {
     setup(studentDetails(graded.details));
     expect(screen.getByText("7.5 / 10 points")).toBeInTheDocument();
     expect(screen.getByText("three items")).toBeInTheDocument();
-    expect(screen.getByText("Passed")).toBeInTheDocument();
+    // The first visible case and the hidden one passed; the second failed.
+    expect(screen.getAllByText("Passed")).toHaveLength(2);
     expect(screen.getByText("Failed")).toBeInTheDocument();
   });
 
@@ -60,21 +61,28 @@ describe("CodeReview", () => {
     expect(screen.getByText("--secret-hidden-arg")).toBeInTheDocument();
   });
 
-  it("counts the hidden cases instead of naming them", () => {
+  it("shows each hidden case as a row, named #n while the names are closed (ADR-096 §5)", () => {
     setup(studentDetails(graded.details));
-    expect(screen.getByText("Hidden cases: 1 of 1 passed.")).toBeInTheDocument();
+    // The third case, hidden: its masked name, its badge, its verdict, its points.
+    const row = screen.getByText("#3").closest("tr")!;
+    expect(within(row).getByText("Hidden case")).toBeInTheDocument();
+    expect(within(row).getByText("Passed")).toBeInTheDocument();
+    expect(within(row).getByText("2 / 2")).toBeInTheDocument();
+    // Its command line is a neutral dash: closed, never read from a key.
+    expect(row.querySelectorAll("td")[1]?.textContent).toBe("—");
+    // Never its name, its arguments nor its expected output.
     expect(screen.queryByText("negative-values")).toBeNull();
+    expect(screen.queryByText("--secret-hidden-arg")).toBeNull();
     expect(screen.queryByText("5 (hidden-expected-marker)")).toBeNull();
   });
 
   it("names them once the feedback policy opens them (docs/06 Q8)", () => {
-    setup(studentDetails(graded.details, { showHiddenCaseNames: true }), {
-      showHiddenCaseNames: true,
-    });
+    setup(studentDetails(graded.details, { showHiddenCaseNames: true }));
     expect(screen.getByText("negative-values")).toBeInTheDocument();
     expect(screen.getByText("Hidden case")).toBeInTheDocument();
     // Even then, the expected output of a hidden case stays closed.
     expect(screen.queryByText("5 (hidden-expected-marker)")).toBeNull();
+    expect(screen.queryByText("--secret-hidden-arg")).toBeNull();
   });
 
   it("words a hidden case by its coarse category, and never reads no exit code as a crash (ADR-096)", () => {
@@ -88,7 +96,7 @@ describe("CodeReview", () => {
         ).details,
         { showHiddenCaseNames: true },
       );
-    setup(hiddenFailing({ exitCode: 1 }), { showHiddenCaseNames: true });
+    setup(hiddenFailing({ exitCode: 1 }));
     // The visible failure and the hidden one both read "Failed"; no "Crashed".
     expect(screen.getAllByText("Failed")).toHaveLength(2);
     expect(screen.queryByText("Crashed")).toBeNull();
@@ -112,7 +120,7 @@ describe("CodeReview", () => {
       ).details,
       { showHiddenCaseNames: true },
     );
-    setup(details, { showHiddenCaseNames: true });
+    setup(details);
     expect(screen.getByText("Timed out")).toBeInTheDocument();
   });
 
@@ -126,7 +134,6 @@ describe("CodeReview", () => {
         points={graded.points}
         maxPoints={10}
         audience="student"
-        showHiddenCaseNames
       />,
     );
     try {

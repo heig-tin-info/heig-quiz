@@ -688,7 +688,6 @@ export const qt: Record<keyof typeof en, string> = {
   "qt.code.r.showWhitespace": "Mostra gli spazi",
   "qt.code.r.outputDiffHeader": "Atteso (−) e ottenuto (+)",
   "qt.code.r.noFinalNewline": "Nessun a capo finale",
-  "qt.code.r.hiddenSummary": "Casi nascosti: {passed} superati su {count}.",
   "qt.code.r.hiddenCase": "Caso nascosto",
   "qt.code.r.runnerUnavailable": "Esecutore non disponibile: questa risposta attende una correzione manuale.",
   "qt.code.r.runnerBusy": "Esecutore occupato: questa risposta attende una correzione manuale.",

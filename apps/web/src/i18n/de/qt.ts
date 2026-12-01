@@ -687,7 +687,6 @@ export const qt: Record<keyof typeof en, string> = {
   "qt.code.r.showWhitespace": "Leerzeichen anzeigen",
   "qt.code.r.outputDiffHeader": "Erwartet (−) und erhalten (+)",
   "qt.code.r.noFinalNewline": "Kein Zeilenumbruch am Ende",
-  "qt.code.r.hiddenSummary": "Verborgene Fälle: {passed} von {count} bestanden.",
   "qt.code.r.hiddenCase": "Verborgener Fall",
   "qt.code.r.runnerUnavailable": "Runner nicht verfügbar: Diese Antwort wartet auf eine Korrektur von Hand.",
   "qt.code.r.runnerBusy": "Runner ausgelastet: Diese Antwort wartet auf eine Korrektur von Hand.",

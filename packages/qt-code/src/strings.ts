@@ -205,7 +205,6 @@ export const REVIEW_STRINGS = {
   outputDiffHeader: "Expected (−) and got (+)",
   noFinalNewline: "No newline at the end",
   points: "Points",
-  hiddenSummary: "Hidden cases: {passed} of {count} passed.",
   hiddenCase: "Hidden case",
   runnerUnavailable: "The runner was unavailable; this answer is waiting for a manual grade.",
   runnerBusy: "The runner was busy; this answer is waiting for a manual grade.",
