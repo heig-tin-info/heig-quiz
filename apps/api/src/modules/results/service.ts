@@ -1285,6 +1285,16 @@ export function filterDetails(
 }
 
 /**
+ * A grading's details as a student reads them under the most open feedback
+ * policy: the teacher's preview of the correction (ADR-018), which shows
+ * what a student would see, not the grading table. A hidden case keeps its
+ * verdict only, as under every student policy (ADR-096, #998).
+ */
+export function openStudentDetails(type: string, details: unknown): unknown {
+  return filterDetails(type, details, STAFF_POLICY, "student");
+}
+
+/**
  * A teacher's override (`manualOverride`, `grading/teacherWrites.ts`) replaces
  * the type's details with `{ manual: true }` and, for a type graded by
  * criteria, the validated breakdown: not the shape the type's

@@ -77,10 +77,14 @@ describe("CodeReview", () => {
   });
 
   it("names them once the feedback policy opens them (docs/06 Q8)", () => {
-    setup(studentDetails(graded.details, { showHiddenCaseNames: true }));
+    // The teacher's FULL key beside them, hidden case included: a verdict
+    // alone never reads its command line from it, even by its open name.
+    setup(studentDetails(graded.details, { showHiddenCaseNames: true }), {
+      solution: codeServer.toSolution(config, { seed: 0, itemId: "i", shuffle: false }),
+    });
     expect(screen.getByText("negative-values")).toBeInTheDocument();
     expect(screen.getByText("Hidden case")).toBeInTheDocument();
-    // Even then, the expected output of a hidden case stays closed.
+    // Even then, the expected output and the arguments of a hidden case stay closed.
     expect(screen.queryByText("5 (hidden-expected-marker)")).toBeNull();
     expect(screen.queryByText("--secret-hidden-arg")).toBeNull();
   });

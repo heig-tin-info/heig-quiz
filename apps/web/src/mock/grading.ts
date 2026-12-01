@@ -1871,7 +1871,7 @@ function feedbackPage(attemptId: string) {
  * its server half needs Node, and the mock's runs never crash, so a hidden
  * failure is the coarse "failed".
  */
-function studentDetailsOf(type: string, details: unknown, policy: StudentDetailsPolicy): unknown {
+export function studentDetailsOf(type: string, details: unknown, policy: StudentDetailsPolicy): unknown {
   if (details === null || typeof details !== "object") return details ?? null;
   const stripped = Object.fromEntries(
     Object.entries(details).filter(([key]) => !TEACHER_ONLY_DETAIL_KEYS.includes(key)),
