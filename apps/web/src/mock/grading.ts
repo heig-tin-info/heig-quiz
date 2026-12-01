@@ -35,7 +35,7 @@ import {
 } from "@quiz/domain";
 import { AI_KEY, aiOf, BREAKDOWN_KEY, FeedbackPolicy, JUSTIFICATION_KEY, TEACHER_ONLY_DETAIL_KEYS } from "@quiz/contracts";
 import type { ContestationProposalView, GradingConfidence, GradingSource, GradingState, ItemCounting } from "@quiz/contracts";
-import type { AnyQuestionTypeServer, ItemAggregate, StudentDetailsPolicy } from "@quiz/core/server";
+import { maskHiddenCases, type AnyQuestionTypeServer, type ItemAggregate, type StudentDetailsPolicy } from "@quiz/core/server";
 import { blocksServer } from "@quiz/qt-blocks/server";
 import { categorizeServer } from "@quiz/qt-categorize/server";
 import { clozeServer } from "@quiz/qt-cloze/server";
@@ -1866,13 +1866,21 @@ function feedbackPage(attemptId: string) {
  * A grading's details as the server's `filterDetails` hands them to a
  * student, its rules borrowed, none of its own: the teacher-only keys
  * stripped, then, without the key, the essay's own hook (which drops the
- * validated points per criterion, ADR-118 §5).
+ * validated points per criterion, ADR-118 §5). A `code` case goes through the
+ * shared hidden-case rule its hook applies under every policy (ADR-096, #998):
+ * its server half needs Node, and the mock's runs never crash, so a hidden
+ * failure is the coarse "failed".
  */
-function studentDetailsOf(type: string, details: unknown, policy: StudentDetailsPolicy): unknown {
+export function studentDetailsOf(type: string, details: unknown, policy: StudentDetailsPolicy): unknown {
   if (details === null || typeof details !== "object") return details ?? null;
   const stripped = Object.fromEntries(
     Object.entries(details).filter(([key]) => !TEACHER_ONLY_DETAIL_KEYS.includes(key)),
   );
+  const cases = (stripped as { cases?: { name: string; visible: boolean; points: number; ok: boolean }[] }).cases;
+  if (type === "code" && cases !== undefined) {
+    const coarse = (c: { ok: boolean }) => (c.ok ? {} : { failure: "failed" as const });
+    return { ...stripped, cases: maskHiddenCases(cases, policy.showHiddenCaseNames, coarse) };
+  }
   return type === "rich" && !policy.showKey
     ? richServer.studentDetails!(stripped as Parameters<NonNullable<typeof richServer.studentDetails>>[0], policy)
     : stripped;

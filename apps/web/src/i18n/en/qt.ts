@@ -686,7 +686,6 @@ export const qt = {
   "qt.code.r.showWhitespace": "Show whitespace",
   "qt.code.r.outputDiffHeader": "Expected (−) and got (+)",
   "qt.code.r.noFinalNewline": "No newline at the end",
-  "qt.code.r.hiddenSummary": "Hidden cases: {passed} of {count} passed.",
   "qt.code.r.hiddenCase": "Hidden case",
   "qt.code.r.runnerUnavailable": "Runner unavailable: this answer is waiting for a manual grade.",
   "qt.code.r.runnerBusy": "Runner busy: this answer is waiting for a manual grade.",

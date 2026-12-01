@@ -73,6 +73,7 @@ import {
 } from "../evaluation/service.js";
 import { verdictOf } from "../grading/service.js";
 import * as live from "../live/service.js";
+import { openStudentDetails } from "../results/service.js";
 import {
   runButton,
   runnableView,
@@ -441,7 +442,8 @@ async function gradeItem(
 /**
  * `POST /evaluations/:id/preview/grade`: every item of the evaluation graded
  * under its settings, and the full correction — whatever the feedback policy
- * says, because the reader is the teacher who wrote the key.
+ * says, because the reader is the teacher who wrote the key — as a student
+ * would read it: a hidden case's run stays closed (ADR-096).
  *
  * The items come back in the order the preview was played in, which the seed
  * alone determines. Grading is sequential: a real grading pass runs the
@@ -518,7 +520,9 @@ export async function gradePreview(
       // In the view the answer names its choices in (ADR-097).
       solution: outcome.status === "no_key" ? null : live.studentSolutionViewOf(item.question.type, served.config, served.view),
       explanation: explanationOrNull(instance.explanation),
-      details: outcome.details ?? null,
+      // As a student reads them under the most open policy: a hidden case
+      // is its verdict alone, never its input nor its output (ADR-096).
+      details: openStudentDetails(item.question.type, outcome.details ?? null),
       ...(outcome.comment === undefined ? {} : { comment: outcome.comment }),
     });
   }

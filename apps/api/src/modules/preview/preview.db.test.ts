@@ -94,6 +94,8 @@ const SECRETS = {
   explanation: "EXPLANATION-MARKER-7f3a",
   hiddenCase: "hidden-case-marker-91c2",
   hiddenExpected: "HIDDEN-EXPECTED-5b8e",
+  hiddenStdin: "HIDDEN-STDIN-2d4a",
+  hiddenActual: "HIDDEN-ACTUAL-c07e",
   internalName: "internal-name-marker",
 };
 
@@ -496,65 +498,105 @@ describe("the Run button of a preview", () => {
 
 // --- Grading --------------------------------------------------------------------
 
+/**
+ * A preview of one REAL `code` question with these cases, graded once by a
+ * runner that prints `stdout(case)` for each case; answers the request the
+ * runner got and the grading reply.
+ */
+async function gradeRealCode(cases: unknown[], stdout: (c: RunnerRequest["cases"][number]) => string) {
+  const restore = registerForTests(codeServer as unknown as AnyQuestionTypeServer);
+  try {
+    const seed = await seedLive(db, { teacherId: teacher.id, studentIds: [student.id], questions: 0 });
+    const code = await publish(seed.poolId, teacher.id, "code", {
+      configVersion: 1,
+      prompt: "Echo stdin.",
+      language: "c",
+      template: "int main(void) { return 0; }\n",
+      tests: { mode: "io", cases },
+    });
+    const evaluation = await reload(db, seed.evaluationId);
+    const [item] = await evaluationService.addItems(
+      db,
+      evaluation,
+      [code],
+      (type, version) => typeOf(type).defaultPoints(loadConfig(type, version)),
+      { attemptCount: 0 },
+    );
+    const sent: string[][] = [];
+    setRunner({
+      run: async (request: RunnerRequest): Promise<RunnerOutcome> => {
+        sent.push(request.cases.map((c) => c.name));
+        return {
+          compile: { ok: true, stdout: "", stderr: "", ms: 1 },
+          cases: request.cases.map((c) => ({
+            exitCode: 0, stdout: stdout(c), stderr: "", ms: 1, timedOut: false, oom: false, truncated: false,
+          })),
+        };
+      },
+      health: async () => ({ ok: true, languages: ["c"], queued: 0, avgMs: 1 }),
+    });
+    const url = `/app/api/evaluations/${seed.evaluationId}/preview`;
+    const started = (await post(url, teacher.headers)).json() as EvaluationPreview;
+    const res = await post(`${url}/grade`, teacher.headers, {
+      seed: started.seed,
+      answers: { [item!.id]: { regions: ["int main(void) { return 0; }\n"] } },
+    });
+    return { sent, res };
+  } finally {
+    restore();
+  }
+}
+
 describe("grading a preview", () => {
   it("pairs a real code question's runs through the order its request sent (ADR-096)", async () => {
     // The real `code` type sends the visible case first; the preview must
     // hand its `finalizeState` back, or the runs land on the wrong cases.
-    const restore = registerForTests(codeServer as unknown as AnyQuestionTypeServer);
-    try {
-      const seed = await seedLive(db, { teacherId: teacher.id, studentIds: [student.id], questions: 0 });
-      const code = await publish(seed.poolId, teacher.id, "code", {
-        configVersion: 1,
-        prompt: "Echo stdin.",
-        language: "c",
-        template: "int main(void) { return 0; }\n",
-        tests: {
-          mode: "io",
-          cases: [
-            { name: "hidden-first", stdin: "H\n", expected: "H\n", visible: false, points: 1 },
-            { name: "visible-second", stdin: "V\n", expected: "V\n", visible: true, points: 1 },
-          ],
+    // An echo: each case prints the stdin it was given, so a run paired with
+    // the wrong case fails it.
+    const { sent, res } = await gradeRealCode(
+      [
+        { name: "hidden-first", stdin: "H\n", expected: "H\n", visible: false, points: 1 },
+        { name: "visible-second", stdin: "V\n", expected: "V\n", visible: true, points: 1 },
+      ],
+      (c) => c.stdin,
+    );
+    expect(res.statusCode).toBe(200);
+    const graded = (res.json() as PreviewCorrection).items[0]!;
+    expect(sent).toEqual([["visible-second", "hidden-first"]]);
+    expect(graded).toMatchObject({ status: "graded", points: 2, maxPoints: 2 });
+    expect((graded.details as { cases: { name: string; actual?: string }[] }).cases).toMatchObject([
+      { name: "hidden-first", visible: false, ok: true },
+      { name: "visible-second", ok: true, actual: "V\n" },
+    ]);
+  });
+
+  it("closes a hidden case's input and output, as every student policy does (ADR-096)", async () => {
+    const { res } = await gradeRealCode(
+      [
+        { name: "visible-1", stdin: "V\n", expected: "V\n", visible: true, points: 1 },
+        {
+          name: SECRETS.hiddenCase,
+          stdin: `${SECRETS.hiddenStdin}\n`,
+          expected: `${SECRETS.hiddenExpected}\n`,
+          visible: false,
+          points: 1,
         },
-      });
-      const evaluation = await reload(db, seed.evaluationId);
-      const [item] = await evaluationService.addItems(
-        db,
-        evaluation,
-        [code],
-        (type, version) => typeOf(type).defaultPoints(loadConfig(type, version)),
-        { attemptCount: 0 },
-      );
-      const sent: string[][] = [];
-      setRunner({
-        // An echo: each case prints the stdin it was given.
-        run: async (request: RunnerRequest): Promise<RunnerOutcome> => {
-          sent.push(request.cases.map((c) => c.name));
-          return {
-            compile: { ok: true, stdout: "", stderr: "", ms: 1 },
-            cases: request.cases.map((c) => ({
-              exitCode: 0, stdout: c.stdin, stderr: "", ms: 1, timedOut: false, oom: false, truncated: false,
-            })),
-          };
-        },
-        health: async () => ({ ok: true, languages: ["c"], queued: 0, avgMs: 1 }),
-      });
-      const url = `/app/api/evaluations/${seed.evaluationId}/preview`;
-      const started = (await post(url, teacher.headers)).json() as EvaluationPreview;
-      const res = await post(`${url}/grade`, teacher.headers, {
-        seed: started.seed,
-        answers: { [item!.id]: { regions: ["int main(void) { return 0; }\n"] } },
-      });
-      expect(res.statusCode).toBe(200);
-      const graded = (res.json() as PreviewCorrection).items[0]!;
-      expect(sent).toEqual([["visible-second", "hidden-first"]]);
-      expect(graded).toMatchObject({ status: "graded", points: 2, maxPoints: 2 });
-      expect((graded.details as { cases: { name: string; actual: string }[] }).cases).toMatchObject([
-        { name: "hidden-first", ok: true, actual: "H\n" },
-        { name: "visible-second", ok: true, actual: "V\n" },
-      ]);
-    } finally {
-      restore();
+      ],
+      (c) => (c.name === SECRETS.hiddenCase ? `${SECRETS.hiddenActual}\n` : c.stdin),
+    );
+    expect(res.statusCode).toBe(200);
+    for (const secret of [SECRETS.hiddenStdin, SECRETS.hiddenExpected, SECRETS.hiddenActual]) {
+      expect(res.body, secret).not.toContain(secret);
     }
+    // Its verdict, its points and, under the most open policy, its name.
+    const graded = (res.json() as PreviewCorrection).items[0]!;
+    expect((graded.details as { cases: unknown[] }).cases[1]).toEqual({
+      name: SECRETS.hiddenCase,
+      visible: false,
+      points: 1,
+      ok: false,
+      failure: "failed",
+    });
   });
 
   it("grades every item under the evaluation's settings and returns the full correction", async () => {

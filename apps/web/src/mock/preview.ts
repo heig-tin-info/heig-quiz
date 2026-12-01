@@ -24,6 +24,7 @@ import { AI_KEY, JUSTIFICATION_KEY, evaluationConditionsOf } from "@quiz/contrac
 import { evaluationTotal, gradeFromPoints, placeIntros, round2, sectionedOrder } from "@quiz/domain";
 
 import { evaluationOr404, itemQuestion, mockCourseOf, templateOr404, type MockEvaluation } from "./evaluation";
+import { studentDetailsOf } from "./grading";
 import { mockProvided } from "./library";
 import { frozenConfig, solutionOf, studentSolutionOf, studentView, tryAnswer } from "./pool";
 import { MockError, flags, on } from "./runtime";
@@ -237,7 +238,12 @@ function gradePreview(e: MockEvaluation, body: Record<string, unknown>): Preview
       answer: answer ?? null,
       solution: studentSolutionOf(q, tried?.solution ?? solutionOf(q)),
       explanation: q.versions.at(-1)?.explanation || null,
-      details: tried?.status === "graded" ? (tried.details ?? null) : null,
+      // As a student reads them under the most open policy, like the API:
+      // a hidden case is its verdict alone (ADR-096).
+      details:
+        tried?.status === "graded"
+          ? studentDetailsOf(shown.type, tried.details ?? null, { showKey: true, showHiddenCaseNames: true })
+          : null,
     });
   }
   const totalPoints = evaluationTotal(e.items);

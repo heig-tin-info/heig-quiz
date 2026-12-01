@@ -1,11 +1,13 @@
 /**
  * The feedback view of a `code` answer.
  *
- * Hidden cases are the whole point of this component: a student may see that
- * they exist and how many passed, but their names, inputs and expected outputs
- * stay closed unless the feedback policy opens them (decision D15). The
- * filtering itself happened server-side in `studentDetails`; this component
- * renders what it was given and never reconstructs a key.
+ * Hidden cases are the whole point of this component. Every case is a row,
+ * for a student as for a teacher: a student reads each hidden case's name as
+ * the server sent it (`#n` unless the feedback policy opens the names), its
+ * verdict, its coarse failure category and its points — never its inputs nor
+ * its outputs, which stay closed (decision D15, ADR-096 §5). The filtering
+ * itself happened server-side in `studentDetails`; this component renders
+ * what it was given and never reconstructs a key.
  */
 import { useId, useState } from "react";
 
@@ -28,7 +30,6 @@ import {
   breakdownOf,
   cx,
   HeadRow,
-  hint,
   OutputCells,
   OutputControls,
   OutputHeads,
@@ -43,8 +44,6 @@ import { caseVerdict, NO_CHECK, runOf } from "./verdict.js";
 
 interface CodeReviewProps
   extends ReviewProps<CodeStudent, CodeAnswer, CodeSolution, CodeReviewDetails> {
-  /** docs/06 Q8: the policy may name the hidden cases once the results are out. */
-  showHiddenCaseNames?: boolean | undefined;
   strings?: Partial<CodeReviewStrings> | undefined;
 }
 
@@ -109,14 +108,11 @@ export function CodeReview({
   details,
   points,
   maxPoints,
-  audience,
   sections,
-  showHiddenCaseNames,
   strings,
   renderMarkdown,
 }: CodeReviewProps) {
   const s = resolveStrings(REVIEW_STRINGS, strings);
-  const reveal = audience === "teacher" || showHiddenCaseNames === true;
   /** How the cases' outputs are read: side by side or as a diff (#553). */
   const [outputMode, setOutputMode] = useOutputMode();
   const [showWhitespace, setShowWhitespace] = useState(false);
@@ -149,9 +145,8 @@ export function CodeReview({
 
   // The key, when it travelled: it is what turns "Failed" into "exit 1 ≠ 0".
   const specs = new Map<string, CaseSpec>((solution?.cases ?? []).map((c) => [c.name, c]));
-  const shown = breakdown.cases.filter((c) => c.visible || reveal);
-  const hidden = breakdown.cases.filter((c) => !c.visible && !reveal);
-  const hiddenPassed = hidden.filter((c) => c.ok).length;
+  // Every case is a row: a student's details are already filtered (ADR-096).
+  const { cases } = breakdown;
 
   return (
     <div className="flex flex-col gap-4">
@@ -161,7 +156,7 @@ export function CodeReview({
 
       <CompileFailure compile={breakdown.compile} s={s} />
 
-      {shown.some((c) => ran(c)?.expected !== undefined && ran(c)?.actual !== undefined) ? (
+      {cases.some((c) => ran(c)?.expected !== undefined && ran(c)?.actual !== undefined) ? (
         <div className="flex justify-end">
           <OutputControls
             name={controlsName}
@@ -174,7 +169,7 @@ export function CodeReview({
         </div>
       ) : null}
 
-      {shown.length === 0 ? null : (
+      {cases.length === 0 ? null : (
         <div className="relative overflow-x-auto">
           <table className={table.table}>
             <caption className="sr-only">{s.cases}</caption>
@@ -186,8 +181,11 @@ export function CodeReview({
               <Th right>{s.points}</Th>
             </HeadRow>
             <tbody>
-              {shown.map((detail, i) => {
-                const spec = specs.get(detail.name);
+              {cases.map((detail, i) => {
+                // A hidden case on a student's path is a verdict alone: no
+                // run, so no spec to read, no args, no output (ADR-096).
+                const run = ran(detail);
+                const spec = run === undefined ? undefined : specs.get(detail.name);
                 return (
                 <tr key={i} className={table.row}>
                   <td className={cx(table.td, "font-medium")}>
@@ -203,9 +201,9 @@ export function CodeReview({
                   </td>
                   <OutputCells
                     mode={outputMode}
-                    expected={ran(detail)?.expected ?? null}
+                    expected={run?.expected ?? null}
                     expectedFallback="—"
-                    actual={ran(detail)?.actual ?? null}
+                    actual={run?.actual ?? null}
                     ok={detail.ok}
                     compare={compare}
                     showWhitespace={showWhitespace}
@@ -227,10 +225,6 @@ export function CodeReview({
           </table>
         </div>
       )}
-
-      {hidden.length > 0 ? (
-        <p className={hint}>{fmt(s.hiddenSummary, { passed: hiddenPassed, count: hidden.length })}</p>
-      ) : null}
 
       <ProgramCards student={student} answer={answer} solution={solution} sections={sections} s={s} />
     </div>

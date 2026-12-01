@@ -2491,10 +2491,15 @@ const STUDENT_SOLUTION_HOOKS: Partial<Record<string, AnyQuestionTypeServer>> = {
 
 /**
  * The key as a STUDENT reads it, the API's `studentSolutionView` (ADR-037):
- * the type's own hook, when it has one.
+ * the type's own hook, when it has one. `code`'s hook is written out (its
+ * server half needs Node): the visible cases only, never a hidden one (#998).
  */
 export function studentSolutionOf(q: MockQuestion, solution: unknown): unknown {
   if (solution === null || solution === undefined) return null;
+  if (q.type === "code") {
+    const key = solution as { cases?: { visible: boolean }[] };
+    return key.cases === undefined ? key : { ...key, cases: key.cases.filter((c) => c.visible) };
+  }
   const server = STUDENT_SOLUTION_HOOKS[q.type];
   return server?.studentSolution ? server.studentSolution(solution, frozenConfig(q)) : solution;
 }
