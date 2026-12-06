@@ -37,7 +37,7 @@ import { ASSISTANT_PAGE_CHARS } from "@quiz/domain";
 import { registerForTests } from "@quiz/registry/server";
 
 import { refresh } from "../../auth/oauth/service.js";
-import { hashToken } from "../../auth/session.js";
+import { hashToken } from "../../auth/secret.js";
 import { mintAssistToken } from "../../auth/tokens.js";
 import { auditLog, classrooms, courseStaff, enrollments, evaluations, gradebookComponents, insightsUnlocks, oauthClients, oauthGrants } from "../../db/schema.js";
 import { fakeShort } from "../../test/fakeType.js";

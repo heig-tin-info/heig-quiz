@@ -17,7 +17,7 @@ import type { Clock } from "./clock.js";
 import { registerReadTrace } from "./audit.js";
 import { githubLinkPlugin } from "./auth/githubLink.js";
 import { authPlugin } from "./auth/plugin.js";
-import { sameSecret } from "./auth/session.js";
+import { sameSecret } from "./auth/secret.js";
 import { requestLog } from "./redact.js";
 import { retainAssets } from "./staticHistory.js";
 import { systemClock } from "./clock.js";

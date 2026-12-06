@@ -28,7 +28,7 @@ import { WatchSubject, isStaffOnly, type ServerEvent } from "@quiz/contracts";
 import { iso } from "../../clock.js";
 import { classrooms, courses, enrollments, evaluations, pools } from "../../db/schema.js";
 import { subscribe, type BusMessage } from "../../events.js";
-import { SITTING, confined, delegated } from "../../auth/session.js";
+import { SITTING, confined, delegated } from "../../auth/sessionAuth.js";
 import {
   accessWhere,
   callerOf,

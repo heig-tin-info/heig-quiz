@@ -98,7 +98,6 @@ import {
   type ProjectSummary,
   type ReviewCheckpoint,
   type RosterEntry,
-  type WorkspaceReview,
 } from "@quiz/contracts";
 import {
   adjustGrade,
@@ -134,8 +133,6 @@ import {
   reviewState,
   roundPoints,
   teacherScoreMax,
-  distributionReviewRefusal,
-  staffReviewRefusal,
   weekOf,
   windowExtendRefusal,
   withForcedProtected,
@@ -160,7 +157,6 @@ import {
   setGroupsOf,
   unplacedClaimed,
 } from "./groups";
-import { mockWorkspace } from "./codespace";
 import { classroomRoster, classroomWork, courses, rooms } from "./org";
 import { D, flags, H, iso, MockError, MockPayload, nextId, now, on, refuse, role } from "./runtime";
 
@@ -1005,7 +1001,7 @@ on("GET", "/app/api/classrooms/:id/projects", (m, _b, url) => {
 });
 
 /** One project of the staff persona, or the 404 of a missing one (a student reads the same 404, invariant 6). */
-function projectOr404(id: string): MockProject {
+export function projectOr404(id: string): MockProject {
   seeded();
   const p = PROJECTS.get(id);
   if (role === "student" || !p) throw new MockError(404, "Not found");
@@ -1080,7 +1076,7 @@ function deadlineState(p: MockProject, r: MockRepo): ProjectRepoDeadlineState {
 }
 
 /** GitHub's id once provisioned: a stable number drawn from the mock's own id. */
-const githubRepoIdOf = (r: MockRepo): number | null =>
+export const githubRepoIdOf = (r: MockRepo): number | null =>
   r.provisionStatus === "ok" ? [...r.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 1_000_000_000, 7) + 1 : null;
 
 /**
@@ -2130,46 +2126,6 @@ const setLock = (m: RegExpMatchArray, on: boolean) => {
 };
 on("POST", "/app/api/projects/:id/repos/:rid/lock", (m) => setLock(m, true));
 
-/**
- * The staff's *Open in workspace* (ADR-129 §5, `?codespace=1`): THE rule of
- * `@quiz/domain`, then the portal's address.
- */
-on("POST", "/app/api/projects/:id/repos/:rid/workspace/review", (m): WorkspaceReview => {
-  const ws = mockWorkspace(m.groups!.id!);
-  const p = projectOr404(m.groups!.id!);
-  const r = p.repos.find((x) => x.id === m.groups!.rid);
-  if (!r) throw new MockError(404, "Not found");
-  const refusal = staffReviewRefusal({
-    holderGranted: ws.review,
-    classroomArchived: rooms.find((room) => room.id === p.classroom.id)?.archivedAt != null,
-    projectArchived: p.summary.archivedAt !== null,
-    repo: {
-      provisionStatus: r.provisionStatus,
-      fullName: r.fullName,
-      deletedAt: r.deleted ? iso(0) : null,
-      githubRepoId: githubRepoIdOf(r),
-      deadlineAppliedAt: r.deadlineAppliedAt,
-    },
-    workMode: ws.mode,
-  });
-  if (refusal) throw refuse(409, refusal, refusal);
-  return { url: `https://workspace.heig-vd.example/review?token=mock-${r.id}` };
-});
-
-/** An owner's review session of the distribution (ADR-147 §4): an assistant's 403, then THE rule of `@quiz/domain`. */
-on("POST", "/app/api/projects/:id/workspace/distribution", (m): WorkspaceReview => {
-  const ws = mockWorkspace(m.groups!.id!);
-  const p = projectOr404(m.groups!.id!);
-  if (!ws.distributionReview) throw refuse(403, "owner_required", "Only an owner of this course may do that");
-  const refusal = distributionReviewRefusal({
-    holderGranted: ws.review,
-    classroomArchived: rooms.find((room) => room.id === p.classroom.id)?.archivedAt != null,
-    projectArchived: p.summary.archivedAt !== null,
-    distributionBuilt: p.summary.distribution !== null,
-  });
-  if (refusal) throw refuse(409, refusal, refusal);
-  return { url: `https://workspace.heig-vd.example/review?token=mock-dist-${p.summary.id}` };
-});
 on("POST", "/app/api/projects/:id/repos/:rid/unlock", (m) => setLock(m, false));
 
 /**

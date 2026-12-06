@@ -23,11 +23,13 @@ import {
   type ProjectWorkspaceSessions,
   type ProjectWorkspaceSyncAccepted,
   type WorkMode,
+  type WorkspaceReview,
   type WorkspaceStart,
 } from "@quiz/contracts";
-import { workModeChoices, workModeRefusal, workSettingOf } from "@quiz/domain";
+import { distributionReviewRefusal, staffReviewRefusal, workModeChoices, workModeRefusal, workSettingOf } from "@quiz/domain";
 
-import { classroomRoster } from "./org";
+import { classroomRoster, rooms } from "./org";
+import { githubRepoIdOf, projectOr404 } from "./project";
 import { flags, H, iso, MockError, MockPayload, on, refuse } from "./runtime";
 import { mockProjectImage, setMockProjectImage } from "./workspaceImages";
 
@@ -88,8 +90,46 @@ function view(projectId: string, ws: MockWorkspace): ProjectWorkspace {
 
 on("GET", "/app/api/projects/:id/workspace", (m) => view(m.groups!.id!, workspaceOr404(m.groups!.id!)));
 
-/** The project's workspace as the staff's review launch reads it (ADR-129 §5, `mock/project.ts`); 404 without the portal. */
-export const mockWorkspace = (projectId: string): ProjectWorkspace => view(projectId, workspaceOr404(projectId));
+/**
+ * The staff's *Open in workspace* (ADR-129 §5, `?codespace=1`): THE rule of
+ * `@quiz/domain`, then the portal's address.
+ */
+on("POST", "/app/api/projects/:id/repos/:rid/workspace/review", (m): WorkspaceReview => {
+  const ws = view(m.groups!.id!, workspaceOr404(m.groups!.id!));
+  const p = projectOr404(m.groups!.id!);
+  const r = p.repos.find((x) => x.id === m.groups!.rid);
+  if (!r) throw new MockError(404, "Not found");
+  const refusal = staffReviewRefusal({
+    holderGranted: ws.review,
+    classroomArchived: rooms.find((room) => room.id === p.classroom.id)?.archivedAt != null,
+    projectArchived: p.summary.archivedAt !== null,
+    repo: {
+      provisionStatus: r.provisionStatus,
+      fullName: r.fullName,
+      deletedAt: r.deleted ? iso(0) : null,
+      githubRepoId: githubRepoIdOf(r),
+      deadlineAppliedAt: r.deadlineAppliedAt,
+    },
+    workMode: ws.mode,
+  });
+  if (refusal) throw refuse(409, refusal, refusal);
+  return { url: `https://workspace.heig-vd.example/review?token=mock-${r.id}` };
+});
+
+/** An owner's review session of the distribution (ADR-147 §4): an assistant's 403, then THE rule of `@quiz/domain`. */
+on("POST", "/app/api/projects/:id/workspace/distribution", (m): WorkspaceReview => {
+  const ws = view(m.groups!.id!, workspaceOr404(m.groups!.id!));
+  const p = projectOr404(m.groups!.id!);
+  if (!ws.distributionReview) throw refuse(403, "owner_required", "Only an owner of this course may do that");
+  const refusal = distributionReviewRefusal({
+    holderGranted: ws.review,
+    classroomArchived: rooms.find((room) => room.id === p.classroom.id)?.archivedAt != null,
+    projectArchived: p.summary.archivedAt !== null,
+    distributionBuilt: p.summary.distribution !== null,
+  });
+  if (refusal) throw refuse(409, refusal, refusal);
+  return { url: `https://workspace.heig-vd.example/review?token=mock-dist-${p.summary.id}` };
+});
 
 on("PUT", "/app/api/projects/:id/workspace/mode", (m, raw) => {
   const ws = workspaceOr404(m.groups!.id!);

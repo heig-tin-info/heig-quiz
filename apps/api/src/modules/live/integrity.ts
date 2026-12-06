@@ -18,7 +18,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, lt, lte, type SQLWrapper } f
 import { INTEGRITY_EVENT_KINDS } from "@quiz/contracts";
 import { integrityJournalOn } from "@quiz/domain";
 
-import { delegated, type SessionAuth } from "../../auth/session.js";
+import { delegated, type SessionAuth } from "../../auth/sessionAuth.js";
 import type { Db, Tx } from "../../db/client.js";
 import { attemptEvents, attempts, evaluations } from "../../db/schema.js";
 import { settingsOf, type EvaluationRecord } from "../evaluation/service.js";

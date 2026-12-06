@@ -54,7 +54,7 @@ import type {
 import { renderPage } from "@quiz/docrender";
 import { buildNav, homePage, placePage } from "@quiz/docrender/journalTree";
 
-import { rooms } from "./org";
+import { classroomJournal, rooms } from "./org";
 import { flags, iso, D, MockError, MockPayload, on, role } from "./runtime";
 
 /** The classroom that has a journal under `?journal=1`. */
@@ -110,7 +110,7 @@ export const hasMockGithubJournal = (classroomId: string) => journals.get(classr
  * F-JRN-04, F-ORG-09: a Quiz-mode journal holding pages goes only with the
  * classroom's name typed (`?confirm=`); the refusal the API answers, or null.
  */
-export function journalRemovalRefusal(classroomId: string, url: URL): MockPayload | null {
+function journalRemovalRefusal(classroomId: string, url: URL): MockPayload | null {
   const room = rooms.find((r) => r.id === classroomId);
   if (journals.get(classroomId)?.mode !== "quiz" || PAGES.length === 0 || !room) return null;
   return url.searchParams.get("confirm")?.trim() === room.name.trim() ? null : refusal(409, "confirm_required");
@@ -344,7 +344,7 @@ const hidden = (p: Fixture) => p.draft || (p.visibleInDays !== null && p.visible
  * the page last shown to students (an undated one counts as a month old),
  * the next one a date will show. Null without a journal.
  */
-export function mockJournalSignal(classroomId: string): ClassroomJournalSignal | null {
+function mockJournalSignal(classroomId: string): ClassroomJournalSignal | null {
   if (!journals.has(classroomId)) return null;
   const shownIn = (p: Fixture) => p.visibleInDays ?? -30;
   const last = PAGES.filter((p) => !hidden(p)).sort((a, b) => shownIn(b) - shownIn(a))[0];
@@ -354,6 +354,10 @@ export function mockJournalSignal(classroomId: string): ClassroomJournalSignal |
     nextPage: next ? { title: next.title, at: iso(next.visibleInDays! * D) } : null,
   };
 }
+
+// The classroom mock reads both through its hook (`classroomJournal`, `mock/org.ts`).
+classroomJournal.signal = mockJournalSignal;
+classroomJournal.removalRefusal = journalRemovalRefusal;
 
 /**
  * The navigation of the pages `pages` (F-JRN-06), built by the renderer's own

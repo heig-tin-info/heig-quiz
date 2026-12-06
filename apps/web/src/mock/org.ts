@@ -10,6 +10,7 @@ import type {
   AdminTeacher,
   AdminUser,
   ClassroomDetail,
+  ClassroomJournalSignal,
   CourseCondition,
   CourseRole,
   CourseSummary,
@@ -55,7 +56,6 @@ import {
   refuse,
 } from "./runtime";
 import { courseConceptRefs, setCourseConceptIds } from "./concept";
-import { journalRemovalRefusal, mockJournalSignal } from "./journal";
 import {
   me,
 } from "./session";
@@ -68,6 +68,17 @@ import {
  */
 export type ClassroomWork = { evaluations: number; projects: number; attempts: number; gradedRepos: number; marks: number; released: number };
 export const classroomWork: ((classroomId: string) => ClassroomWork)[] = [];
+
+/**
+ * What the journal mock answers of a classroom (`mock/journal.ts` sets both,
+ * so this file never imports that one): its line on the classroom row
+ * (#805), and the refusal of a removal that would take a Quiz-mode journal's
+ * pages (F-ORG-09). Until then, no journal.
+ */
+export const classroomJournal: {
+  signal: (classroomId: string) => ClassroomJournalSignal | null;
+  removalRefusal: (classroomId: string, url: URL) => MockPayload | null;
+} = { signal: () => null, removalRefusal: () => null };
 
 function refuseStudentWork(classroomIds: string[]): void {
   const per = classroomIds.map((id) =>
@@ -645,7 +656,7 @@ const courseSummary = (c: Course): CourseSummary => ({
       archivedAt: r.archivedAt,
       students: r.roster.filter((s) => !s.staff).length,
       claimed: r.roster.filter((s) => !s.staff && s.status === "claimed").length,
-      journal: mockJournalSignal(r.id),
+      journal: classroomJournal.signal(r.id),
     })),
 });
 
@@ -908,7 +919,7 @@ on("PATCH", "/app/api/classrooms/:id", (m, body) => {
 on("DELETE", "/app/api/classrooms/:id", (m, _body, url) => {
   refuseStudentWork([m.groups!.id!]);
   // A Quiz-mode journal with pages goes with its classroom only by name (F-ORG-09).
-  const refused = journalRemovalRefusal(m.groups!.id!, url);
+  const refused = classroomJournal.removalRefusal(m.groups!.id!, url);
   if (refused) throw refused;
   const i = rooms.findIndex((r) => r.id === m.groups!.id);
   if (i >= 0) rooms.splice(i, 1);

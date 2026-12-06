@@ -14,7 +14,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { defaultProjectGradingScale } from "@quiz/contracts";
 
-import { createSession, PORTAL } from "../auth/session.js";
+import { createSession } from "../auth/session.js";
+import { PORTAL } from "../auth/sessionAuth.js";
 import { testDatabase } from "../test/db.js";
 import { seedLive } from "../test/live.js";
 import { githubOrganizations, kioskDevices, kioskPairings, projects } from "./schema.js";

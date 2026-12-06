@@ -35,7 +35,7 @@ import {
   type TrustedClient,
 } from "@quiz/domain";
 
-import { PORTAL, confined, delegated, type SessionAuth, type SessionState } from "../auth/session.js";
+import { PORTAL, confined, delegated, type SessionAuth, type SessionState } from "../auth/sessionAuth.js";
 import { qualified, type Db } from "../db/client.js";
 import { Unauthenticated } from "./http.js";
 import {

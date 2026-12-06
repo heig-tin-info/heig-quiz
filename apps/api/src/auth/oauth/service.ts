@@ -20,7 +20,7 @@ import { audit } from "../../audit.js";
 import type { Db } from "../../db/client.js";
 import { apiTokens, oauthClients, oauthGrants, oauthRequests } from "../../db/schema.js";
 import { first } from "../../db/query.js";
-import { hashToken, newToken } from "../session.js";
+import { hashToken, newToken } from "../secret.js";
 import { liveGrant, OAUTH_ACCESS_PREFIX } from "../tokens.js";
 import { isLoopback, type OAuthClient } from "./clients.js";
 

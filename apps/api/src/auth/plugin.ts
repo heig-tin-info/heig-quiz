@@ -37,25 +37,27 @@ import { returnToOf, safeReturnTo, withParam } from "./returnTo.js";
 import { MCP_PATH } from "./oauth/service.js";
 import { oauthRoutes } from "./oauth/routes.js";
 import { sebRoutes } from "./seb.js";
+import { sameSecret } from "./secret.js";
 import { trustRefused } from "./trust.js";
 import { apiTokenRoutes } from "./tokenRoutes.js";
 import { ASSIST_AUDIENCE, findTokenUser, isApiToken, type TokenConnection } from "./tokens.js";
 import {
-  PORTAL,
   SESSION_COOKIE,
+  createSession,
+  deleteSession,
+  findSessionUser,
+} from "./session.js";
+import {
+  PORTAL,
   SITTING,
   confined,
   type Activity,
-  createSession,
   delegated,
   serves,
-  deleteSession,
-  findSessionUser,
-  sameSecret,
   type NewSession,
   type SessionAuth,
   type SessionState,
-} from "./session.js";
+} from "./sessionAuth.js";
 import { superPowersRoutes } from "./superPowers.js";
 import { isoOrNull } from "../clock.js";
 import { callerFor, callerOf, mayHoldSuperPowers, ownSessionGuard, type Caller, userOf } from "../modules/guards.js";

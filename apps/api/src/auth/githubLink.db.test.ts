@@ -32,7 +32,8 @@ import { GITHUB_ACCOUNT_STALE, defaultProjectGradingScale, CSRF_COOKIE } from "@
 import { createApiToken } from "./tokens.js";
 import { linkReturn } from "./githubLink.js";
 import { linkedLogin } from "./linkedLogin.js";
-import { SESSION_COOKIE, createSession, type NewSession } from "./session.js";
+import { SESSION_COOKIE, createSession } from "./session.js";
+import type { NewSession } from "./sessionAuth.js";
 
 const CLIENT_ID = "Iv1.quiztest";
 const CLIENT_SECRET = "client-secret-of-the-test-app";

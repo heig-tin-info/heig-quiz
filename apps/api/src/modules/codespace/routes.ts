@@ -52,7 +52,7 @@ import { isOnlineMode, projectIsLive, workSettingOf } from "@quiz/domain";
 
 import { actorOf, audit } from "../../audit.js";
 import { sendLaunchFile } from "../../auth/seb.js";
-import { PROJECT_CONFINED } from "../../auth/session.js";
+import { PROJECT_CONFINED } from "../../auth/sessionAuth.js";
 import { kioskProjectsOn, type AppConfig } from "../../config.js";
 import {
   accessibleProject,

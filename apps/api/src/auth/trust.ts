@@ -14,7 +14,7 @@ import type { AppConfig } from "../config.js";
 import type { Db } from "../db/client.js";
 import { deviceByCredential, stationCredential, type KioskDeviceRow } from "../modules/kiosk/service.js";
 import { configKeyHashMatches } from "./seb.js";
-import { activityOf, type SessionState } from "./session.js";
+import { activityOf, type SessionState } from "./sessionAuth.js";
 
 /**
  * Why a confined session's request is not trusted: SEB's Config Key does not

@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { PORTAL, type SessionAuth } from "../auth/session.js";
+import { PORTAL, type SessionAuth } from "../auth/sessionAuth.js";
 import type { Db } from "../db/client.js";
 import { courseStaff, enrollments, users } from "../db/schema.js";
 import { testDb } from "../test/db.js";

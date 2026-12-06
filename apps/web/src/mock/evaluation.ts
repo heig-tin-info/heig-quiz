@@ -57,8 +57,8 @@ import {
   type IntegrityIncident,
 } from "@quiz/contracts";
 import { MOCK_PROVIDED } from "./documentIds";
-// A cycle of functions only: `library.ts` reads the selections back (`usedBy`).
-import { mockProvided } from "./library";
+// This module fills `documentHolders`, so `library.ts` reads the selections without importing it.
+import { documentHolders, mockProvided } from "./library";
 import {
   D,
   H,
@@ -1595,7 +1595,7 @@ function assertDocuments(courseId: string, body: Record<string, unknown>): void 
  * ADR-144 §7: the evaluations and templates that provide a document — what
  * the library mock's `usedBy` and its delete refusal read.
  */
-export function mockDocumentUses(documentId: string): DocumentUse[] {
+function mockDocumentUses(documentId: string): DocumentUse[] {
   return [
     ...evaluations
       .filter((e) => e.documents.includes(documentId))
@@ -1607,11 +1607,15 @@ export function mockDocumentUses(documentId: string): DocumentUse[] {
 }
 
 /** A deleted document leaves every selection, by the database's cascade. */
-export function dropMockDocument(documentId: string): void {
+function dropMockDocument(documentId: string): void {
   for (const e of [...evaluations, ...templates.map((x) => x.shell)]) {
     e.documents = e.documents.filter((id) => id !== documentId);
   }
 }
+
+// The library mock reads both through its hook (`documentHolders`, `mock/library.ts`).
+documentHolders.uses = mockDocumentUses;
+documentHolders.drop = dropMockDocument;
 
 /** The fields an evaluation and a template share, written. */
 function applyConfigPatch(e: MockEvaluation, body: Record<string, unknown>): void {

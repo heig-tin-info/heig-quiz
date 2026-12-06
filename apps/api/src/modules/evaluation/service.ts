@@ -48,7 +48,7 @@ export {
 export type { JoinedItem } from "./reads.js";
 export { listActivities } from "./activities.js";
 export { declares, paperRefusal, printRefusal } from "./print.js";
-export { paperVariant, paperVariantCount, redrawPaperVariants, setPaperVariantCount } from "./variants.js";
+export { paperVariant, redrawPaperVariants, setPaperVariantCount } from "./variants.js";
 export { sebUnlockPasswordOf } from "./sebUnlock.js";
 // The hand-out, for the student's blank print of a past series (the `privacy` module).
 export { handout, handoutTree } from "./document.js";
@@ -91,6 +91,7 @@ export {
   staffAttemptIds,
   staffRosterWithAttempt,
   evaluationDetail,
+  paperVariantCount,
   listEvaluations,
   byId,
   peopleOf,

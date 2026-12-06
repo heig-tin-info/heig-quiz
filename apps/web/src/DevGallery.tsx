@@ -14,6 +14,7 @@ import { Pencil, Trash2, UserMinus, Users } from "lucide-react";
 import { useState } from "react";
 
 import { ControlsGallery } from "./devgallery/ControlsGallery";
+import { Row } from "./devgallery/Row";
 import { useT } from "./i18n";
 import { MarkdownField } from "./markdown/MarkdownField";
 import { MarkdownView } from "./markdown/MarkdownView";
@@ -264,16 +265,6 @@ function circuitBode(cornerHz: number): CircuitSeries {
 
 const CIRCUIT_BODE = circuitBode(7000);
 const CIRCUIT_BODE_EXPECTED = circuitBode(10_000);
-
-/** A section of the gallery: a heading and a row of specimens. */
-export function Row({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="space-y-3">
-      <SectionHeading title={title} />
-      <Card className="flex flex-wrap items-center gap-6">{children}</Card>
-    </section>
-  );
-}
 
 /** One specimen with its state name underneath, so a screenshot is readable. */
 function Specimen({ name, children }: { name: string; children: React.ReactNode }) {

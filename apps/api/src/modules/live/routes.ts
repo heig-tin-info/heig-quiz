@@ -46,7 +46,7 @@ import {
 import type { InteractiveOutcome } from "@quiz/core/server";
 
 import { readTracer, tracer, type AuditAction } from "../../audit.js";
-import { SITTING, confined, delegated } from "../../auth/session.js";
+import { SITTING, confined, delegated } from "../../auth/sessionAuth.js";
 import { iso } from "../../clock.js";
 import type { AppConfig } from "../../config.js";
 import {
