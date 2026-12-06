@@ -13,9 +13,14 @@
  * sitting's exam cookies. Seventh since ADR-146: `admitted_images`, the
  * images the portal may run.
  */
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
-import { openDb } from "./client.js";
+import { migrationsFolder, openDb } from "./client.js";
 import { assignments, pushEvents, sessions, users } from "./schema.js";
 
 describe("migrations", () => {
@@ -82,7 +87,6 @@ describe("migrations", () => {
         id: "tp",
         title: "TP",
         mode: "lab",
-        image: "img",
         uploadPack: true,
         beks: ["a", "b"],
         createdAt: now,
@@ -160,6 +164,47 @@ describe("migrations", () => {
     ).toThrow();
 
     handle.close();
+  });
+
+  it("0008 drops the rollback-only assignments.image and keeps every row, its session included", () => {
+    // A database as the portal left it at 0007: the journal cut there.
+    const dir = mkdtempSync(join(tmpdir(), "codespace-0008-"));
+    const at0007 = join(dir, "drizzle");
+    cpSync(migrationsFolder(), at0007, { recursive: true });
+    const journalPath = join(at0007, "meta", "_journal.json");
+    const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { entries: { tag: string }[] };
+    const cut = journal.entries.findIndex((e) => e.tag === "0008_drop_assignment_image");
+    expect(cut).toBeGreaterThan(0);
+    writeFileSync(journalPath, JSON.stringify({ ...journal, entries: journal.entries.slice(0, cut) }));
+    const path = join(dir, "codespace.sqlite");
+    const imageRef = `ghcr.io/heig/lab@sha256:${"c".repeat(64)}`;
+    try {
+      const before = openDb(path, { migrationsFolder: at0007 });
+      before.db.run(sql`INSERT INTO users (id, oidc_sub, login, email, role, created_at) VALUES ('u1', 'sub', 'student', 's@x', 'student', 0)`);
+      before.db.run(
+        sql`INSERT INTO assignments (id, title, mode, image, image_ref, upload_pack, beks, refresh_on_open, created_at)
+            VALUES ('tp', 'TP', 'lab', 'codespace/c-dev:4.137.0', ${imageRef}, 1, '["k"]', 1, 0)`,
+      );
+      before.db.run(
+        sql`INSERT INTO sessions (id, user_id, student, assignment_id, volume_dir, state, created_at, last_seen, cookie_token, image)
+            VALUES ('s1', 'u1', 'student', 'tp', '/v', 'running', 0, 0, 't', 'codespace/c-dev:4.137.0')`,
+      );
+      before.close();
+
+      const after = openDb(path);
+      const columns = after.db.all<{ name: string }>("PRAGMA table_info(assignments)").map((c) => c.name);
+      expect(columns).not.toContain("image");
+      expect(columns).toContain("image_ref");
+      expect(after.db.select().from(assignments).get()).toMatchObject({ id: "tp", imageRef, beks: ["k"], refreshOnOpen: true });
+      // The session's own image is another column, untouched; its foreign key still holds.
+      expect(after.db.select().from(sessions).get()).toMatchObject({ id: "s1", assignmentId: "tp", image: "codespace/c-dev:4.137.0" });
+      expect(after.db.all("PRAGMA foreign_key_check")).toEqual([]);
+      // A new assignment needs no image.
+      after.db.insert(assignments).values({ id: "tp2", title: "TP2", createdAt: new Date() }).run();
+      after.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("is replayable: opening twice does not replay the migrations", () => {

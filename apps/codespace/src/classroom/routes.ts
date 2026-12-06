@@ -345,8 +345,6 @@ async function classroomRoutesImpl(
           id: body.id,
           title: body.name,
           mode,
-          // Legacy, never read: what an older portal would run after a rollback.
-          image: body.image ?? config.CODESPACE_DEFAULT_IMAGE,
           // ADR-146: null runs the default as it is at each start, never
           // frozen here; a reference not admitted is stored, and refused at
           // session start, never at the sync (its deadline still applies).
@@ -611,7 +609,6 @@ async function classroomRoutesImpl(
         id,
         title: repo.fullName,
         mode: "lab",
-        image: config.CODESPACE_DEFAULT_IMAGE,
         // The project's image, as Quiz names it in the token; null the default
         // (ADR-147 §6, reversing ADR-146 §3 for reviews). Not admitted: the
         // start refuses it, like a student's.

@@ -141,7 +141,7 @@ beforeEach(async () => {
   upstream = await startUpstream();
   handle = openDb(":memory:");
   config = loadConfig({ CODESPACE_LAUNCH_SECRET: SECRET, EXAM_COOKIE_SECRET: EXAM_SECRET, SEB_VERIFIER: "simulated", LOG_LEVEL: "fatal" });
-  handle.db.insert(assignments).values({ id: "ex", title: "ex", mode: "exam", image: "codespace/c-dev:4.137.0", uploadPack: true, beks: [], createdAt: new Date() }).run();
+  handle.db.insert(assignments).values({ id: "ex", title: "ex", mode: "exam", uploadPack: true, beks: [], createdAt: new Date() }).run();
   await startPortal();
 });
 

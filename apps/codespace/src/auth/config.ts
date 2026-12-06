@@ -181,7 +181,7 @@ const EnvSchema = z.object({
    */
   PLATFORM_URL: z.string().default("http://localhost:3000"),
   /**
-   * The platform's own image (ADR-146 §3): what an assignment whose `image`
+   * The platform's own image (ADR-146 §3): what an assignment whose `imageRef`
    * is null runs — resolved at each container start, never frozen at the
    * sync —, the collection's confined reader and the staff's review
    * sessions. The current `quiz-base` release pinned by digest
