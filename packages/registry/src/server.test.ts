@@ -339,7 +339,8 @@ describe.each(REGISTERED)("the contract of %s", (id) => {
     });
   } else {
     it("reparses a version it never emitted into a valid config of its own version", () => {
-      const migrated = type.migrate(fixture.config, 0) as Record<string, unknown>;
+      const { configVersion: _dropped, ...unstamped } = fixture.config as Record<string, unknown>;
+      const migrated = type.migrate(unstamped, 0) as Record<string, unknown>;
       expect(migrated["configVersion"]).toBe(type.configVersion);
       expect(type.configSchema.safeParse(migrated).success).toBe(true);
     });
