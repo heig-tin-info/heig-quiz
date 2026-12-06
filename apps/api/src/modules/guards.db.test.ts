@@ -102,7 +102,7 @@ describe("sitRefusal (ADR-051 §2)", () => {
 
   it("holds the room restriction for a kiosk session too (F-EVAL-12)", async () => {
     const { evaluationId, student } = await running({ kiosk: true });
-    await server.app.db.update(evaluations).set({ ipAllowlist: ["10.20."] }).where(eq(evaluations.id, evaluationId));
+    await server.app.db.update(evaluations).set({ ipAllowlist: ["10.20.0.0/16"] }).where(eq(evaluations.id, evaluationId));
     const kiosk = await headersOf(student.id, "kiosk", evaluationId);
     const outside = await enter(evaluationId, { ...kiosk, "x-forwarded-for": "203.0.113.9" });
     expect(outside.statusCode).toBe(403);
