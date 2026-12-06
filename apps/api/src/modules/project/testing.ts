@@ -36,8 +36,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { gzipSync } from "node:zlib";
 
-import { CODELOAD_HOST, json, type Route } from "../../github/testing.js";
-import { dispatch, type Endpoint } from "../../test/endpoints.js";
+import { CODELOAD_HOST, dispatch, json, type Endpoint, type Route } from "../../github/testing.js";
 
 /** The `token=` of the fake `codeload` URLs: a test asserts it is nowhere it should not be. */
 export const CODELOAD_TOKEN = "CODELOADSECRET0123456789";

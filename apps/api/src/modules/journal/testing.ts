@@ -8,8 +8,7 @@
  */
 import { createHash } from "node:crypto";
 
-import { json, type Route } from "../../github/testing.js";
-import { dispatch, type Endpoint } from "../../test/endpoints.js";
+import { dispatch, json, type Endpoint, type Route } from "../../github/testing.js";
 
 export interface FakeFile {
   path: string;
