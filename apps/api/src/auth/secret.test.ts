@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { hashToken, newToken } from "./session.js";
+import { hashToken, newToken } from "./secret.js";
 
-describe("sessions (AU-06)", () => {
+describe("opaque secrets (AU-06)", () => {
   it("tokens are unique and 256 bits long", () => {
     const a = newToken();
     const b = newToken();

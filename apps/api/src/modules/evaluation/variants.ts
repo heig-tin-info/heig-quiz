@@ -12,21 +12,21 @@
  *     sheet's two writes, under the evaluation's row lock, refused by the
  *     pure rules of `@quiz/domain/paperVariants` once the evaluation opened,
  *     when a printed stack may be in a student's hands;
- *   - {@link paperVariantsState}: what the sheet reads, never a seed.
+ *   - `paperVariantsState` (`reads.ts`): what the sheet reads, never a seed.
  *
  * The seeds never leave this module but to the `live` module's builders.
  */
 import { randomInt } from "node:crypto";
 
-import { and, count, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 
-import type { PaperVariantRef, PaperVariantsState } from "@quiz/contracts";
-import { itemListLock, paperVariantsLocked, variantCountRefusal, variantLetter, variesOnPaper } from "@quiz/domain";
+import type { PaperVariantRef } from "@quiz/contracts";
+import { itemListLock, paperVariantsLocked, variantCountRefusal, variantLetter } from "@quiz/domain";
 
 import type { Db } from "../../db/client.js";
 import { evaluations, paperVariants } from "../../db/schema.js";
-import { completeInstances, isParameterized, replays, sameVersion, type InstanceAttempt } from "../pool/service.js";
-import { joinedItems, settingsOf, type JoinedItem } from "./reads.js";
+import { completeInstances, replays, sameVersion, type InstanceAttempt } from "../pool/service.js";
+import { joinedItems, paperVariantCount, variesOf, type JoinedItem } from "./reads.js";
 import { EvaluationError, type DbOrTx, type EvaluationRecord } from "./shared.js";
 
 /** A seed in the range of an attempt's (`drawSeed`), from the CSPRNG: a printed order must not be predictable. */
@@ -35,30 +35,8 @@ const drawPaperSeed = (): number => randomInt(0, 0x7fffffff);
 const variantWhere = (evaluationId: string, number: number) =>
   and(eq(paperVariants.evaluationId, evaluationId), eq(paperVariants.number, number));
 
-/** How many variants the paper has: 1 while none was printed (variant 1 is made by the first print). */
-export async function paperVariantCount(db: DbOrTx, evaluationId: string): Promise<number> {
-  const [row] = await db.select({ n: count() }).from(paperVariants).where(eq(paperVariants.evaluationId, evaluationId));
-  return Math.max(1, row?.n ?? 0);
-}
-
 /** Variant `number` of a paper of `of` variants, as the documents and a paper copy name it. */
 export const variantRef = (number: number, of: number): PaperVariantRef => ({ number, letter: variantLetter(number), of });
-
-const variesOf = (evaluation: EvaluationRecord, items: readonly Pick<JoinedItem, "version">[]): boolean =>
-  variesOnPaper(settingsOf(evaluation), items.some((i) => isParameterized(i.version)));
-
-/** The export sheet's view of the variants (`EvaluationDetail.exports.variants`): never a seed. */
-export async function paperVariantsState(
-  db: DbOrTx,
-  evaluation: EvaluationRecord,
-  items: readonly Pick<JoinedItem, "version">[],
-): Promise<PaperVariantsState> {
-  return {
-    count: await paperVariantCount(db, evaluation.id),
-    varies: variesOf(evaluation, items),
-    locked: paperVariantsLocked(evaluation.state),
-  };
-}
 
 /**
  * Variant `number` of `evaluation`'s paper: its name (`ref`: number, letter,

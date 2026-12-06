@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { sessions } from "../db/schema.js";
 import { testServer, type TestServer } from "../test/http.js";
-import { hashToken } from "./session.js";
+import { hashToken } from "./secret.js";
 
 type Res = { headers: Record<string, unknown> };
 

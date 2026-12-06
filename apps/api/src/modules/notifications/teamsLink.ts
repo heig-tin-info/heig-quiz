@@ -17,7 +17,7 @@ import { and, eq, gt, inArray, isNull, lt, ne, sql, type SQL } from "drizzle-orm
 
 import { displayName } from "@quiz/domain";
 
-import { hashToken } from "../../auth/session.js";
+import { hashToken } from "../../auth/secret.js";
 import type { Db } from "../../db/client.js";
 import { teamsLinks, teamsLinkTokens, users } from "../../db/schema.js";
 import { first } from "../../db/query.js";

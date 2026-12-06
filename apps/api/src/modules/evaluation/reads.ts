@@ -16,6 +16,7 @@ import {
   type EvaluationSummary,
   type ItemRow,
   type McqPolicy,
+  type PaperVariantsState,
   negativeMarkingOf,
   retakesOf,
   type RetakeSettings,
@@ -40,6 +41,8 @@ import {
   practiceRefusal,
   type MaskedPerson,
   clockChoiceOf,
+  paperVariantsLocked,
+  variesOnPaper,
 } from "@quiz/domain";
 
 import { iso, isoOrNull } from "../../clock.js";
@@ -60,6 +63,7 @@ import {
   gradebookMarks,
   isStaffAttempt,
   officialAttempt,
+  paperVariants,
   pools,
   scoreMarksOf,
   questionVersions,
@@ -68,9 +72,8 @@ import {
 } from "../../db/schema.js";
 import { first } from "../../db/query.js";
 import { conceptsOf } from "../concept/service.js";
-import { poolRolesOf } from "../pool/service.js";
+import { isParameterized, poolRolesOf } from "../pool/service.js";
 import { exportsOf, printRefusal } from "./print.js";
-import { paperVariantsState } from "./variants.js";
 import { providedDocumentsOf } from "./providedDocuments.js";
 import { audienceOf, openMakeupsOf } from "./audience.js";
 import type { EvaluationHome, EvaluationRecord, ItemRecord, DbOrTx } from "./shared.js";
@@ -872,6 +875,29 @@ async function rosterOf(
     enrolled,
     unlinked: counts?.unlinked ?? 0,
     conflicts: counts?.conflicts ?? 0,
+  };
+}
+
+/** How many variants the paper has: 1 while none was printed (variant 1 is made by the first print, `variants.ts`). */
+export async function paperVariantCount(db: DbOrTx, evaluationId: string): Promise<number> {
+  const [row] = await db.select({ n: count() }).from(paperVariants).where(eq(paperVariants.evaluationId, evaluationId));
+  return Math.max(1, row?.n ?? 0);
+}
+
+/** Whether two variants of the evaluation's paper can differ (`variesOnPaper`), its items being `items`. */
+export const variesOf = (evaluation: EvaluationRecord, items: readonly Pick<JoinedItem, "version">[]): boolean =>
+  variesOnPaper(settingsOf(evaluation), items.some((i) => isParameterized(i.version)));
+
+/** The export sheet's view of the variants (`EvaluationDetail.exports.variants`): never a seed. */
+async function paperVariantsState(
+  db: DbOrTx,
+  evaluation: EvaluationRecord,
+  items: readonly Pick<JoinedItem, "version">[],
+): Promise<PaperVariantsState> {
+  return {
+    count: await paperVariantCount(db, evaluation.id),
+    varies: variesOf(evaluation, items),
+    locked: paperVariantsLocked(evaluation.state),
   };
 }
 

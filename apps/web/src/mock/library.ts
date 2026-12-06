@@ -21,6 +21,7 @@ import {
   type CourseDocument,
   type CourseLibrary,
   type DocumentHtml,
+  type DocumentUse,
   type ProvidedDocument,
 } from "@quiz/contracts";
 import { isEvaluationOver } from "@quiz/domain";
@@ -28,12 +29,22 @@ import { isEvaluationOver } from "@quiz/domain";
 import { renderStandalone } from "@quiz/docrender";
 
 import { AIDE_MEMOIRE_ID, FORMULAIRE_ID } from "./documentIds";
-import { dropMockDocument, mockDocumentUses } from "./evaluation";
 import { courseOr404, ME_TEACHER, myRoleOn } from "./org";
 import { D, flags, H, iso, MockError, on, refuse } from "./runtime";
 import markdownSample from "./samples/aide-memoire.md?raw";
 import pdfSample from "./samples/formulaire.pdf?url";
 
+
+/**
+ * What the evaluation mock answers of a document (`mock/evaluation.ts` sets
+ * both, so this file never imports that one): the evaluations and templates
+ * that provide it (ADR-144 §7), and the cascade of its deletion. Until then,
+ * none.
+ */
+export const documentHolders: {
+  uses: (documentId: string) => DocumentUse[];
+  drop: (documentId: string) => void;
+} = { uses: () => [], drop: () => {} };
 
 const me = { id: ME_TEACHER.userId, name: `${ME_TEACHER.givenName} ${ME_TEACHER.familyName}` };
 const colleague = { id: "u2", name: "Pierre Roulet" };
@@ -112,7 +123,7 @@ const libraryOf = (courseId: string): MockLibrary =>
 const asRead = (courseId: string, d: CourseDocument): CourseDocument => ({
   ...d,
   canDelete: myRoleOn(courseId) === "owner" || d.uploadedBy.id === me.id,
-  usedBy: mockDocumentUses(d.id),
+  usedBy: documentHolders.uses(d.id),
 });
 
 /** ADR-144 §7: the course's documents of a selection, in its order; an id of no document of the course is left out. */
@@ -178,12 +189,12 @@ on("DELETE", "/app/api/courses/:id/documents/:documentId", (m) => {
     throw refuse(403, "owner_required", "Only an owner of this course may do that");
   }
   // ADR-144 §7: a template or an evaluation not yet over holds it.
-  const holding = mockDocumentUses(document.id).filter((use) => use.template || !isEvaluationOver(use.state));
+  const holding = documentHolders.uses(document.id).filter((use) => use.template || !isEvaluationOver(use.state));
   if (holding.length > 0) {
     throw refuse(409, "document_in_use", "an evaluation or a template still provides this document", { evaluations: holding });
   }
   library.documents.splice(library.documents.indexOf(document), 1);
-  dropMockDocument(document.id);
+  documentHolders.drop(document.id);
   return undefined;
 });
 

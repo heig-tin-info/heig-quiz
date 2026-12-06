@@ -44,6 +44,7 @@ import type { AppConfig } from "../../config.js";
 import type { Db } from "../../db/client.js";
 import { errorClass } from "../../serviceHealth.js";
 import {
+  courseStaff,
   enrollments,
   foldKindLiteral,
   NOTIFICATION_FOLD_TARGETS,
@@ -52,7 +53,6 @@ import {
   users,
   type FoldedKind,
 } from "../../db/schema.js";
-import { holdsCourseSeat } from "../guards.js";
 import { hint, userTopic } from "../realtime/bus.js";
 import { notificationAddress } from "./address.js";
 import { createMailer } from "./mailer.js";
@@ -471,7 +471,7 @@ export async function notificationSettings(
   teamsAvailable: boolean,
   githubAvailable: boolean,
 ): Promise<NotificationSettings> {
-  const [matrix, link, [user], seats, courseSeat, email] = await Promise.all([
+  const [matrix, link, [user], seats, [courseSeat], email] = await Promise.all([
     preferenceMatrix(db, userId),
     teamsLinkOf(db, { userId }),
     db
@@ -482,7 +482,8 @@ export async function notificationSettings(
     // A claimed seat of each sort: a student seat is what the seat kinds are
     // sent to, whatever the role; a staff seat, the kinds of its own attempts.
     db.selectDistinct({ staff: enrollments.staff }).from(enrollments).where(eq(enrollments.userId, userId)),
-    holdsCourseSeat(db, userId),
+    // A seat on a course staff: what the course kinds are sent to.
+    db.select({ courseId: courseStaff.courseId }).from(courseStaff).where(eq(courseStaff.userId, userId)).limit(1),
     notificationAddress(db, userId),
   ]);
   // A link made while Teams was configured means nothing once it is not.
@@ -493,7 +494,7 @@ export async function notificationSettings(
       role: user?.role ?? "student",
       studentSeat: seats.some((s) => !s.staff),
       staffSeat: seats.some((s) => s.staff),
-      courseSeat,
+      courseSeat: courseSeat !== undefined,
       github: githubAvailable,
     }),
     email: email ?? { address: "", defaultAddress: "", options: [] },

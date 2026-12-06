@@ -3,8 +3,6 @@
  * the browser, only its SHA-256 is persisted; a leak of the table does not
  * allow replaying a session. Invalidation = DELETE.
  */
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-
 import { and, eq, inArray, isNotNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 
 import type { NotificationPayload, SessionKind } from "@quiz/contracts";
@@ -16,25 +14,9 @@ import { kioskDevices, sessions, users } from "../db/schema.js";
 import { requestSittingCloses, type SittingCloseCause } from "../modules/kiosk/sittings.js";
 import { notifyUsers } from "../modules/notifications/service.js";
 import * as bus from "../modules/realtime/bus.js";
+import { hashToken, newToken } from "./secret.js";
 
 export const SESSION_COOKIE = "quiz_session";
-
-export function hashToken(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
-}
-
-/**
- * Whether a presented secret is the expected one, in constant time whatever
- * their lengths (audit L19): their SHA-256 digests are compared, never the
- * strings, so neither the content nor the length leaks through the timing.
- */
-export function sameSecret(presented: string, expected: string): boolean {
-  return timingSafeEqual(Buffer.from(hashToken(presented)), Buffer.from(hashToken(expected)));
-}
-
-export function newToken(): string {
-  return randomBytes(32).toString("base64url");
-}
 
 /**
  * What a session is, as the rest of the API sees it (ADR-027); modules read

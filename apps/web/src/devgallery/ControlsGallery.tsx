@@ -11,10 +11,10 @@ import { useState } from "react";
 
 import type { ControlSize } from "@quiz/ui";
 
-import { Row } from "../DevGallery";
 import { useT } from "../i18n";
 import { Button, Card, Field, SearchInput, Segmented, Select, Textarea, ToggleChip } from "../ui";
 import { Measure } from "./Measure";
+import { Row } from "./Row";
 
 const SIZES: ControlSize[] = ["sm", "md", "lg"];
 const ROLES = [

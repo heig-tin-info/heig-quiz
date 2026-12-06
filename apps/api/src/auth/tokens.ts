@@ -18,7 +18,7 @@ import { consentRecorded, scopeOfGrant } from "@quiz/domain";
 import type { Db } from "../db/client.js";
 import { apiTokens, oauthClients, oauthGrants, users } from "../db/schema.js";
 import { first } from "../db/query.js";
-import { hashToken, newToken } from "./session.js";
+import { hashToken, newToken } from "./secret.js";
 
 /** Characters of the plaintext kept for display: the prefix and a few more. */
 const DISPLAY_LENGTH = API_TOKEN_PREFIX.length + 6;

@@ -37,6 +37,7 @@ import { returnToOf, safeReturnTo, withParam } from "./returnTo.js";
 import { MCP_PATH } from "./oauth/service.js";
 import { oauthRoutes } from "./oauth/routes.js";
 import { sebRoutes } from "./seb.js";
+import { sameSecret } from "./secret.js";
 import { trustRefused } from "./trust.js";
 import { apiTokenRoutes } from "./tokenRoutes.js";
 import { ASSIST_AUDIENCE, findTokenUser, isApiToken, type TokenConnection } from "./tokens.js";
@@ -51,7 +52,6 @@ import {
   serves,
   deleteSession,
   findSessionUser,
-  sameSecret,
   type NewSession,
   type SessionAuth,
   type SessionState,
