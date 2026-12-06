@@ -73,12 +73,3 @@ export function openDb(path: string, options: OpenDbOptions = {}): DbHandle {
     },
   };
 }
-
-/**
- * Compatibility with the `git/` tests written before V1: same signature as the
- * old `openGitDb`, but the database is the portal's, migrations included.
- */
-export function openGitDb(path: string): { db: Db; close: () => void } {
-  const handle = openDb(path);
-  return { db: handle.db, close: handle.close };
-}

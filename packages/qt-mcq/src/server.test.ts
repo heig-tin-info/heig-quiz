@@ -3,7 +3,6 @@
  * write and every publication.
  */
 import { readFileSync } from "node:fs";
-import { ConfigMigrationError } from "@quiz/core/server";
 import { describe, expect, it } from "vitest";
 import { toCanonical } from "./canonical.js";
 import { multipleConfig, SECRET_CONFIG } from "./test/fixtures.js";
@@ -11,10 +10,6 @@ import { MCQ_CONFIG_VERSION, McqConfigSchema, emptyMcqDraft } from "./schema.js"
 import { choiceOrder, mcqServer } from "./server.js";
 
 describe("the contract", () => {
-  it("refuses a version it never emitted", () => {
-    expect(() => mcqServer.migrate(emptyMcqDraft(), 0)).toThrow(ConfigMigrationError);
-  });
-
   it("defaults an item to one point", () => {
     expect(mcqServer.defaultPoints(emptyMcqDraft())).toBe(1);
   });

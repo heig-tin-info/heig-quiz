@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { openGitDb } from "../db/client.js";
+import { openDb } from "../db/client.js";
 import { FIXTURE_ENV, makeSourceRepo, tempDir } from "./fixtures.js";
 import { git } from "./gitRunner.js";
 import {
@@ -184,7 +184,7 @@ async function harness(overrides: Partial<StagingSession> = {}) {
     ...(overrides.readOnly === undefined ? {} : { readOnly: overrides.readOnly }),
   });
 
-  const { db, close } = openGitDb(":memory:");
+  const { db, close } = openDb(":memory:");
   const store: PushEventStore = createPushEventStore(db);
   const relayed: PushEventRow[][] = [];
   const sessions: SessionLookup = {

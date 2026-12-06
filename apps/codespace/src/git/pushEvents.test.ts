@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { openGitDb } from "../db/client.js";
+import { openDb } from "../db/client.js";
 import {
   createPushEventStore,
   diffRefs,
@@ -24,7 +24,7 @@ const A = "a".repeat(40);
 const B = "b".repeat(40);
 
 function store(): { store: PushEventStore; close: () => void } {
-  const { db, close } = openGitDb(":memory:");
+  const { db, close } = openDb(":memory:");
   return { store: createPushEventStore(db), close };
 }
 

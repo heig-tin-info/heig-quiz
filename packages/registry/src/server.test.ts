@@ -63,6 +63,29 @@ const CONFIG_VERSIONS: Record<RegisteredId, number> = {
 };
 
 /**
+ * What `migrate` does with version 0, which no type ever emitted. A type
+ * that migrates by named steps (`versionedMigrate`) refuses it; one that
+ * reparses (`reparseMigrate`) reads any older version as a config to
+ * validate again. A change detector too: moving a type from one to the
+ * other is a decision, so it shows up here.
+ */
+const VERSION_ZERO: Record<RegisteredId, "refused" | "reparsed"> = {
+  mcq: "refused",
+  short: "refused",
+  cloze: "refused",
+  code: "reparsed",
+  circuit: "reparsed",
+  logic: "reparsed",
+  codeimage: "reparsed",
+  rich: "refused",
+  categorize: "refused",
+  diagram: "refused",
+  brainstorm: "refused",
+  math: "refused",
+  blocks: "reparsed",
+};
+
+/**
  * The full configuration of every type, from its package's `./testing` entry
  * point: every secret a config of the type can hold, with the keys and values
  * that must never come out of `toStudent`. The record is keyed by the
@@ -301,13 +324,26 @@ describe.each(REGISTERED)("the contract of %s", (id) => {
   });
 
   /*
-   * What an OLDER version does is the type's own business — a real migration
-   * (`mcq` v1, `short` v1, `cloze` v1), a reparse (`reparseMigrate`), or a
-   * refusal — and is tested in its package.
+   * What a real older version does — a migration (`mcq` v1, `short` v1,
+   * `cloze` v1) or a reparse — is the type's own business and is tested in
+   * its package. Version 0, which no type emitted, is held here.
    */
   it("refuses a config written by a newer platform", () => {
     expect(() => type.migrate(fixture.config, type.configVersion + 1)).toThrow(ConfigMigrationError);
   });
+
+  if (VERSION_ZERO[id] === "refused") {
+    it("refuses a version it never emitted, draft and full config alike", () => {
+      expect(() => type.migrate(type.emptyDraft(), 0)).toThrow(ConfigMigrationError);
+      expect(() => type.migrate(fixture.config, 0)).toThrow(ConfigMigrationError);
+    });
+  } else {
+    it("reparses a version it never emitted into a valid config of its own version", () => {
+      const migrated = type.migrate(fixture.config, 0) as Record<string, unknown>;
+      expect(migrated["configVersion"]).toBe(type.configVersion);
+      expect(type.configSchema.safeParse(migrated).success).toBe(true);
+    });
+  }
 });
 
 /*

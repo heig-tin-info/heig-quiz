@@ -1,6 +1,5 @@
 /** The contract surface of `shortServer`. */
 import { readFileSync } from "node:fs";
-import { ConfigMigrationError } from "@quiz/core/server";
 import { buildClock } from "@quiz/domain/regex";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { toCanonical } from "./canonical.js";
@@ -24,10 +23,6 @@ afterAll(() => {
 });
 
 describe("the contract", () => {
-  it("refuses a version it never emitted", () => {
-    expect(() => shortServer.migrate(emptyShortDraft(), 0)).toThrow(ConfigMigrationError);
-  });
-
   it("defaults an item to one point and is never shuffleable", () => {
     expect(shortServer.defaultPoints(config())).toBe(1);
     expect(shortServer.shuffleable(config())).toBe(false);

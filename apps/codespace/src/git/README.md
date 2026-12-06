@@ -152,8 +152,7 @@ cd apps/codespace && ./node_modules/.bin/tsc --noEmit \
 
 - `db.ts` is gone: the database is the portal's own
   ([`db/client.ts`](../db/client.ts)), with the drizzle-kit migrations of
-  `drizzle/`. `openGitDb` survives there under the same name, for the tests of
-  this module.
+  `drizzle/`. The tests of this module open it with `openDb`.
 - `SessionLookup` is wired to the `sessions` table
   ([`sessions/manager.ts`](../sessions/manager.ts), field `lookup`): the
   container address comes from the session row.

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { openGitDb } from "../db/client.js";
+import { openDb } from "../db/client.js";
 import { strictGitBind } from "../server.js";
 
 import { startGitServer } from "./httpBackend.js";
@@ -17,7 +17,7 @@ const ABSENT_GATEWAY = "192.0.2.1";
 function options(strictBind: boolean) {
   return {
     sessions: { byIp: () => undefined, byId: () => undefined },
-    store: createPushEventStore(openGitDb(":memory:").db),
+    store: createPushEventStore(openDb(":memory:").db),
     volumesRoot: "/nonexistent",
     host: ABSENT_GATEWAY,
     port: 0,
