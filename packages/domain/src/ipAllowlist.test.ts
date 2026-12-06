@@ -31,9 +31,9 @@ describe("ipAllowed (F-EVAL-12)", () => {
     expect(ipAllowed(["2001:db8::/32"], "10.0.0.1")).toBe(false);
   });
 
-  it("matches no text prefix (audit L10), and reads a stored whole-octet one as its range", () => {
+  it("matches no text prefix (audit L10)", () => {
     expect(ipAllowed(["10.2"], "10.20.0.7")).toBe(false);
-    expect(ipAllowed(["10.20."], "10.20.0.7")).toBe(true);
+    expect(ipAllowed(["10.20."], "10.20.0.7")).toBe(false);
     expect(ipAllowed(["10.20."], "10.200.0.7")).toBe(false);
     expect(ipAllowed(["10.20.300."], "10.20.30.1")).toBe(false);
   });

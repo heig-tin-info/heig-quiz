@@ -5,16 +5,9 @@
  * its text, so `10.2` no longer admits `10.200.0.7` (security audit L10). An
  * empty list restricts nothing; an unknown address is outside any non-empty
  * list. An IPv4 address seen through an IPv6 socket (`::ffff:10.20.0.7`) is
- * the IPv4 address it carries, on either side.
- *
- * Stored lists predate the rule: they held text prefixes, which the contract
- * now refuses. Compatibility, without a migration: a legacy entry of one to
- * three whole IPv4 octets ending in a dot (`10.20.`) reads as the range it
- * always meant (`10.20.0.0/16`); any other entry that is not an address or a
- * range matches nothing, so a list never widens.
- * TODO(audit L10): drop {@link legacyPrefix} once no production evaluation
- * holds such an entry (`select id from evaluations where exists (select 1
- * from unnest(ip_allowlist) e where e ~ '\.$')` returns nothing).
+ * the IPv4 address it carries, on either side. An entry that is not an
+ * address or a range (the text prefixes the contract refuses, `10.20.`)
+ * matches nothing, so a list never widens.
  */
 import ipaddr from "ipaddr.js";
 
@@ -40,13 +33,6 @@ function parseRange(text: string): Range | null {
   return [base, length];
 }
 
-/** A legacy text prefix of whole IPv4 octets (`10.`, `10.20.`, `10.20.30.`), as its range. */
-function legacyPrefix(text: string): Range | null {
-  if (!/^(\d{1,3}\.){1,3}$/.test(text)) return null;
-  const octets = text.slice(0, -1).split(".");
-  return parseRange(`${[...octets, "0", "0", "0"].slice(0, 4).join(".")}/${octets.length * 8}`);
-}
-
 /** Whether `text` is what an allowlist entry may be: an IP address or a CIDR range. */
 export function isIpRange(text: string): boolean {
   return parseRange(text) !== null;
@@ -63,7 +49,7 @@ export function ipAllowed(allowlist: readonly string[], ip: string | undefined):
   if (ip === undefined || !ipaddr.isValid(ip)) return false;
   const address = ipaddr.process(ip);
   return allowlist.some((entry) => {
-    const range = parseRange(entry.trim()) ?? legacyPrefix(entry.trim());
+    const range = parseRange(entry.trim());
     return range !== null && inRange(address, range);
   });
 }
