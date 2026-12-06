@@ -75,8 +75,6 @@ const UNINDEXED_FOREIGN_KEYS: readonly { reason: string; keys: readonly ForeignK
       "project_criterion_grades(created_by) -> users",
       "project_repo_grades(grade_adjusted_by) -> users",
       "project_repo_grades(teacher_graded_by) -> users",
-      "project_repos(grade_adjusted_by) -> users",
-      "project_repos(teacher_graded_by) -> users",
       "projects(created_by) -> users",
       "projects(group_resync_by) -> users",
       "projects(released_by) -> users",

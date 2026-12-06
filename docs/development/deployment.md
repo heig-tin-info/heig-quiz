@@ -980,7 +980,12 @@ image reads):
   `project_repos.invitation_reinvited_at` (ADR-070, 2026-11-19);
 - `0153_drop_import_classroom.sql`: drops the schema `import_classroom`
   (`id_map` and `runs`), which an older image's legacy URL resolver reads
-  (2026-11-21).
+  (2026-11-21);
+- `0168_contract_project_repo_grades.sql`: drops the sixteen old grading
+  columns of `project_repos` and the triggers that kept them equal to
+  `project_repo_grades`; every older image's schema still names those
+  columns, so any of them fails on its first read of a repository
+  (2026-12-07).
 
 A rollback to an image older than any of them, or than any other migration
 that is not additive, needs that migration's pre-migration dump restored

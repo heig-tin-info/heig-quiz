@@ -41,13 +41,15 @@ SELECT k AS "total", v AS "value" FROM (
     count(*) || ' ' || coalesce(sum(points), 0) || ' ' || coalesce(sum(max_points), 0) FROM gradings WHERE state = 'validated'
   UNION ALL SELECT 5, 'project criterion grades validated: count, points, max',
     count(*) || ' ' || coalesce(sum(points), 0) || ' ' || coalesce(sum(max), 0) FROM project_criterion_grades WHERE state = 'validated'
+  -- A repository's grading, in `project_repo_grades` since 0151 (the old
+  -- columns of `project_repos` dropped by 0168): same labels, same totals.
   UNION ALL SELECT 6, 'project repos teacher score: count, points, max',
-    count(teacher_points) || ' ' || coalesce(round(sum(teacher_points)::numeric, 6), 0) || ' ' || coalesce(round(sum(teacher_max)::numeric, 6), 0) FROM project_repos
+    count(teacher_points) || ' ' || coalesce(round(sum(teacher_points)::numeric, 6), 0) || ' ' || coalesce(round(sum(teacher_max)::numeric, 6), 0) FROM project_repo_grades
   UNION ALL SELECT 7, 'project repos released: count, points, max, grade',
     count(released_points) || ' ' || coalesce(round(sum(released_points)::numeric, 6), 0) || ' '
-    || coalesce(round(sum(released_max)::numeric, 6), 0) || ' ' || coalesce(round(sum(released_grade)::numeric, 6), 0) FROM project_repos
+    || coalesce(round(sum(released_max)::numeric, 6), 0) || ' ' || coalesce(round(sum(released_grade)::numeric, 6), 0) FROM project_repo_grades
   UNION ALL SELECT 8, 'project repos adjusted: count, value',
-    count(grade_adjust_kind) || ' ' || coalesce(round(sum(grade_adjust_value)::numeric, 6), 0) FROM project_repos
+    count(grade_adjust_kind) || ' ' || coalesce(round(sum(grade_adjust_value)::numeric, 6), 0) FROM project_repo_grades
   UNION ALL SELECT 9, 'project grade runs: count, points, max',
     count(*) || ' ' || coalesce(round(sum(points)::numeric, 6), 0) || ' ' || coalesce(round(sum(max)::numeric, 6), 0) FROM project_grade_runs
   UNION ALL SELECT 10, 'gradebook marks: count, points, max',
