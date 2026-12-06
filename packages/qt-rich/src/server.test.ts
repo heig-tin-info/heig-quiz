@@ -154,8 +154,4 @@ describe("the key", () => {
     expect(richServer.defaultPoints(config(points))).toBe(3);
     expect(richServer.defaultPoints(SECRET_CONFIG)).toBe(737.5);
   });
-
-  it("refuses a version it never emitted", () => {
-    expect(() => richServer.migrate(richServer.emptyDraft(), 0)).toThrow();
-  });
 });

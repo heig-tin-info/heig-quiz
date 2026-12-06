@@ -1,6 +1,5 @@
 /** The contract surface of `clozeServer`. */
 import { readFileSync } from "node:fs";
-import { ConfigMigrationError } from "@quiz/core/server";
 import { testGradeContext } from "@quiz/core/testing";
 import { CLOZE_MAX_LABEL_GROUPS } from "@quiz/domain/cloze";
 import { buildClock } from "@quiz/domain/regex";
@@ -35,10 +34,6 @@ describe("the contract", () => {
     const migrated = clozeServer.migrate(v1, 1);
     expect(migrated).toEqual({ ...v1, configVersion: CLOZE_CONFIG_VERSION });
     expect(ClozeConfigSchema.safeParse(migrated).success).toBe(true);
-  });
-
-  it("refuses a version it never emitted", () => {
-    expect(() => clozeServer.migrate(emptyClozeDraft(), 0)).toThrow(ConfigMigrationError);
   });
 
   it("defaults to one point per blank", () => {

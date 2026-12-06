@@ -30,7 +30,7 @@ import { promisify } from "node:util";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { openGitDb } from "../db/client.js";
+import { openDb } from "../db/client.js";
 import { FIXTURE_ENV, makeSourceRepo, tempDir } from "./fixtures.js";
 import { createForgejoForge, type Forge } from "./forge.js";
 import { git } from "./gitRunner.js";
@@ -223,7 +223,7 @@ beforeAll(async () => {
     });
   }
 
-  const db = openGitDb(":memory:");
+  const db = openDb(":memory:");
   closeDb = db.close;
   store = createPushEventStore(db.db);
   forge = createForgejoForge({ baseUrl: FORGE_URL, token: FORGE_TOKEN });

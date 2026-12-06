@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 import { afterAll, describe, expect, it } from "vitest";
 
-import { openGitDb } from "../db/client.js";
+import { openDb } from "../db/client.js";
 import { FIXTURE_ENV, makeSourceRepo, tempDir } from "./fixtures.js";
 import { ForgeRefusedError, type Forge } from "./forge.js";
 import { git, gitBare } from "./gitRunner.js";
@@ -60,7 +60,7 @@ async function scenario(dbFile?: string) {
   });
   const forgeRepo = join(base, "forge.git");
   await git(["init", "-q", "--bare", forgeRepo], { env: FIXTURE_ENV });
-  const { db, close } = openGitDb(dbFile ? join(base, dbFile) : ":memory:");
+  const { db, close } = openDb(dbFile ? join(base, dbFile) : ":memory:");
   const store = createPushEventStore(db);
   const repoOf = (): RepoRef | undefined => SESSION.targetRepo;
   return { base, volumesRoot, staging, forgeRepo, store, close, src, repoOf };

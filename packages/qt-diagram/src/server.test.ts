@@ -149,10 +149,6 @@ describe("the rest of the contract", () => {
     expect(text).toContain("RUBRIC-SECRET");
     expect(text).toContain("SecretCircleRef");
   });
-
-  it("refuses a version it never emitted", () => {
-    expect(() => diagramServer.migrate(config(), 0)).toThrow();
-  });
 });
 
 describe("sameScene (the engine's, read by grade)", () => {

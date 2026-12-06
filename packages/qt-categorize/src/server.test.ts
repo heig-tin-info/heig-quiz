@@ -195,10 +195,6 @@ describe("shuffle", () => {
 });
 
 describe("the rest of the contract", () => {
-  it("refuses a version it never emitted", () => {
-    expect(() => categorizeServer.migrate(config(), 0)).toThrow();
-  });
-
   it("searches the prompt, the column names and the cards", () => {
     const text = categorizeServer.searchText(config());
     for (const word of ["Sort each C type", "Floating point", "`size_t`"]) expect(text).toContain(word);

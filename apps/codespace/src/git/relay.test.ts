@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterAll, describe, expect, it } from "vitest";
 
-import { openGitDb } from "../db/client.js";
+import { openDb } from "../db/client.js";
 import { FIXTURE_ENV, makeSourceRepo, tempDir } from "./fixtures.js";
 import { createUnconfiguredGithubForge, type Forge } from "./forge.js";
 import { git, gitBare } from "./gitRunner.js";
@@ -96,7 +96,7 @@ describe("createRelayWorker", () => {
     });
     const forgeRepo = join(base, "forge.git");
     await git(["init", "--bare", forgeRepo], { env: FIXTURE_ENV });
-    const { db, close } = openGitDb(":memory:");
+    const { db, close } = openDb(":memory:");
     const store = createPushEventStore(db);
     const repoOf = (): RepoRef | undefined => SESSION.targetRepo;
     return { base, volumesRoot, staging, forgeRepo, store, close, src, repoOf };
@@ -339,7 +339,7 @@ describe("token invisible during a relay", () => {
       assignment: SESSION.assignment,
       source: { mode: "lab", mirrorFrom: src.gitDir },
     });
-    const { db, close } = openGitDb(":memory:");
+    const { db, close } = openDb(":memory:");
     const store = createPushEventStore(db);
 
     // A socket that accepts and never answers: the relay's `git push` is

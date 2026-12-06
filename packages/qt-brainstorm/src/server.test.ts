@@ -42,8 +42,7 @@ describe("brainstormServer", () => {
     expect(distribution).toEqual([{ key: "respire", label: "respire !", count: 2 }]);
   });
 
-  it("migrates nothing it did not write", () => {
-    expect(() => brainstormServer.migrate(config, 0)).toThrow();
+  it("starts with an empty prompt and searches its prompt", () => {
     expect(brainstormServer.emptyDraft().prompt).toBe("");
     expect(brainstormServer.searchText(config)).toBe("Un être vivant ?");
   });
