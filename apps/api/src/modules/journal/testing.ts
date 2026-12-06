@@ -9,6 +9,7 @@
 import { createHash } from "node:crypto";
 
 import { json, type Route } from "../../github/testing.js";
+import { dispatch, type Endpoint } from "../../test/endpoints.js";
 
 export interface FakeFile {
   path: string;
@@ -169,6 +170,10 @@ const repoJson = (r: FakeRepo, status = 200) =>
     status,
   );
 
+/** A request's JSON body (empty without one). */
+type Body = Record<string, unknown>;
+const CONTENTS = /^\/repos\/(?<owner>[^/]+)\/(?<name>[^/]+)\/contents\/(?<file>.+)$/;
+
 /**
  * The routes the writes call, on `world`: a repository by name (following
  * `formerly`), its creation (422 on a name taken), the Contents API's put and
@@ -182,71 +187,72 @@ export function writeRoute(world: FakeWorld): Route {
         r.exists !== false &&
         ((same(r.owner, owner) && same(r.name, name)) || (r.formerly !== undefined && same(r.formerly, `${owner}/${name}`))),
     );
-  return (url, init) => {
-    if (url.host !== "api.github.com") return undefined;
-    const path = decodeURIComponent(url.pathname);
-    const body = typeof init.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {};
-    let m: RegExpExecArray | null;
-    if (init.method === "GET" && (m = /^\/user\/(\d+)$/.exec(path))) {
-      const login = world.accounts.get(Number(m[1]));
-      return login ? json({ id: Number(m[1]), login }) : undefined;
-    }
-    if (init.method === "POST" && (m = /^\/orgs\/([^/]+)\/repos$/.exec(path))) {
-      const org = m[1]!;
-      const name = String(body.name);
-      if (byName(org, name)) return json({ message: "Repository creation failed.", errors: [{ message: "name already exists on this account" }] }, 422);
-      const repo: FakeRepo = { id: world.nextId++, owner: org, ownerId: world.orgIds[org] ?? 0, name, branches: {} };
-      world.repos.push(repo);
-      return repoJson(repo, 201);
-    }
-    if (init.method === "GET" && (m = /^\/repos\/([^/]+)\/([^/]+)$/.exec(path))) {
-      const repo = byName(m[1]!, m[2]!);
-      return repo ? repoJson(repo) : undefined;
-    }
-    if ((m = /^\/repos\/([^/]+)\/([^/]+)\/collaborators\/([^/]+)\/permission$/.exec(path)) && init.method === "GET") {
-      const repo = byName(m[1]!, m[2]!);
-      if (!repo) return undefined;
-      const held = world.collaborators.get(`${repo.owner}/${repo.name}`)?.get(m[3]!);
-      return held ? json({ permission: held, user: { login: m[3]! } }) : undefined;
-    }
-    if ((m = /^\/repos\/([^/]+)\/([^/]+)\/collaborators\/([^/]+)$/.exec(path)) && init.method === "PUT") {
-      const repo = byName(m[1]!, m[2]!);
-      if (!repo) return undefined;
-      const login = m[3]!;
-      if (world.refused.has(login)) return json({ message: "Resource not accessible by integration" }, 403);
-      // GitHub SETS the permission: an existing admin invited with `push` would be lowered.
-      world.invitations.push({ repo: `${repo.owner}/${repo.name}`, login, permission: body.permission });
-      return json({ id: world.invitations.length }, 201);
-    }
-    if (!(m = /^\/repos\/([^/]+)\/([^/]+)\/contents\/(.+)$/.exec(path))) return undefined;
-    if (init.method !== "PUT" && init.method !== "DELETE") return undefined;
-    const repo = byName(m[1]!, m[2]!);
+  /** The Contents API's put or delete of `file`, with GitHub's lock. */
+  const contents = (method: FakeCommit["method"]): Endpoint<Body>[2] => ({ owner, name, file }, body) => {
+    const repo = byName(owner!, name!);
     if (!repo) return undefined;
     if (repo.failWith) return json({ message: "failure" }, repo.failWith);
-    const file = m[3]!;
     const branch = String(body.branch ?? repo.defaultBranch ?? "main");
     const empty = Object.keys(repo.branches).length === 0;
     const head = repo.branches[branch];
-    if (!head && !(empty && init.method === "PUT")) return json({ message: `Branch ${branch} not found` }, 404);
+    if (!head && !(empty && method === "PUT")) return json({ message: `Branch ${branch} not found` }, 404);
     const files = head?.files ?? [];
     const existing = files.find((f) => f.path === file);
-    if (init.method === "DELETE" && !existing) return json({ message: "Not Found" }, 404);
+    if (method === "DELETE" && !existing) return json({ message: "Not Found" }, 404);
     if (existing && !body.sha) return json({ message: '"sha" wasn\'t supplied.' }, 422);
     if (existing && body.sha !== blobSha(existing)) return json({ message: `${file} does not match ${String(body.sha)}` }, 409);
     if (!existing && body.sha) return json({ message: "sha given for a file that does not exist" }, 422);
     const rest = files.filter((f) => f.path !== file);
-    const put = init.method === "PUT" ? { path: file, content: Buffer.from(String(body.content), "base64") } : null;
+    const put = method === "PUT" ? { path: file!, content: Buffer.from(String(body.content), "base64") } : null;
     const commit = pushTo(repo, put ? [...rest, put] : rest, branch);
     world.commits.push({
       repo: `${repo.owner}/${repo.name}`,
-      method: init.method,
-      path: file,
+      method,
+      path: file!,
       branch,
       message: String(body.message),
       author: body.author as FakeCommit["author"],
       committer: body.committer,
     });
     return json({ content: put ? { path: file, sha: blobSha(put) } : null, commit: { sha: commit } }, put && !existing ? 201 : 200);
+  };
+  const endpoints: Endpoint<Body>[] = [
+    ["GET", /^\/user\/(?<id>\d+)$/, ({ id }) => {
+      const login = world.accounts.get(Number(id));
+      return login ? json({ id: Number(id), login }) : undefined;
+    }],
+    ["POST", /^\/orgs\/(?<org>[^/]+)\/repos$/, ({ org }, body) => {
+      const name = String(body.name);
+      if (byName(org!, name)) return json({ message: "Repository creation failed.", errors: [{ message: "name already exists on this account" }] }, 422);
+      const repo: FakeRepo = { id: world.nextId++, owner: org!, ownerId: world.orgIds[org!] ?? 0, name, branches: {} };
+      world.repos.push(repo);
+      return repoJson(repo, 201);
+    }],
+    ["GET", /^\/repos\/(?<owner>[^/]+)\/(?<name>[^/]+)$/, ({ owner, name }) => {
+      const repo = byName(owner!, name!);
+      return repo ? repoJson(repo) : undefined;
+    }],
+    ["GET", /^\/repos\/(?<owner>[^/]+)\/(?<name>[^/]+)\/collaborators\/(?<login>[^/]+)\/permission$/, ({ owner, name, login }) => {
+      const repo = byName(owner!, name!);
+      if (!repo) return undefined;
+      const held = world.collaborators.get(`${repo.owner}/${repo.name}`)?.get(login!);
+      return held ? json({ permission: held, user: { login: login! } }) : undefined;
+    }],
+    ["PUT", /^\/repos\/(?<owner>[^/]+)\/(?<name>[^/]+)\/collaborators\/(?<login>[^/]+)$/, ({ owner, name, login }, body) => {
+      const repo = byName(owner!, name!);
+      if (!repo) return undefined;
+      if (world.refused.has(login!)) return json({ message: "Resource not accessible by integration" }, 403);
+      // GitHub SETS the permission: an existing admin invited with `push` would be lowered.
+      world.invitations.push({ repo: `${repo.owner}/${repo.name}`, login: login!, permission: body.permission });
+      return json({ id: world.invitations.length }, 201);
+    }],
+    ["PUT", CONTENTS, contents("PUT")],
+    ["DELETE", CONTENTS, contents("DELETE")],
+  ];
+  return (url, init) => {
+    if (url.host !== "api.github.com") return undefined;
+    const body = typeof init.body === "string" ? (JSON.parse(init.body) as Body) : {};
+    return dispatch(endpoints, init.method, decodeURIComponent(url.pathname), body);
   };
 }
 
