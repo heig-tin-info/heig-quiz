@@ -36,7 +36,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { gzipSync } from "node:zlib";
 
-import { CODELOAD_HOST, json, type Route } from "../../github/testing.js";
+import { CODELOAD_HOST, dispatch, json, type Endpoint, type Route } from "../../github/testing.js";
 
 /** The `token=` of the fake `codeload` URLs: a test asserts it is nowhere it should not be. */
 export const CODELOAD_TOKEN = "CODELOADSECRET0123456789";
@@ -154,6 +154,19 @@ export interface RepoWorld {
 /** GitHub Free's answer to a ruleset on a private repository. */
 const planRefusal = () => json({ message: "Upgrade to GitHub Pro or make this repository public to enable this feature." }, 403);
 
+type Req = Parameters<Route>[1];
+/** A request to the fake API. */
+interface Call {
+  url: URL;
+  req: Req;
+}
+/** A request to the API of an existing repository. */
+interface RepoCall extends Call {
+  org: string;
+  name: string;
+  fullName: string;
+}
+
 export function repoWorld(): RepoWorld {
   const dir = mkdtempSync(join(tmpdir(), "quiz-remotes-"));
   const pathOf = (fullName: string) => join(dir, `${fullName}.git`);
@@ -250,72 +263,246 @@ export function repoWorld(): RepoWorld {
   let nextRuleset = 1;
   let nextInvitation = 1;
   let nextPull = 1;
-  /** A write on an existing repository: its default branch, a ruleset, an invitation. */
-  const repoWrite = (org: string, name: string, rest: string, req: RequestInit & { method: string }): Response | undefined => {
-    const fullName = `${org}/${name}`;
-    let m: RegExpExecArray | null;
-    if (req.method === "PATCH" && rest === "") {
-      const { default_branch, archived } = JSON.parse(String(req.body)) as { default_branch?: string; archived?: boolean };
+  const bodyOf = <T = Record<string, unknown>>(req: Req) => JSON.parse(String(req.body)) as T;
+  const notFound = () => json({ message: "Not Found" }, 404);
+  const emptyRepository = () => json({ message: "Git Repository is empty." }, 409);
+  const noContent = () => new Response(null, { status: 204 });
+  /** The logins `fullName`'s pending invitations are for. */
+  const inviteesOf = (fullName: string) => [...(world.invitations.get(fullName)?.values() ?? [])];
+  const account = (login: string) => ({ login, id: world.accountIdOf(login) });
+
+  /** The API outside a repository: an organization's repositories (created, listed), a repository by its id. */
+  const apiEndpoints: Endpoint<Call>[] = [
+    ["POST", /^\/orgs\/(?<org>[^/]+)\/repos$/, ({ org }, { req }) => {
+      const name = String(bodyOf<{ name: string }>(req).name);
+      const fullName = `${org}/${name}`;
+      if (world.exists(fullName)) {
+        return json({ message: "Repository creation failed.", errors: [{ message: "name already exists on this account" }] }, 422);
+      }
+      init(fullName);
+      if (world.refusePushes || world.stallPushes) {
+        const hook = join(pathOf(fullName), "hooks", "pre-receive");
+        const release = join(dir, "release");
+        writeFileSync(
+          hook,
+          world.refusePushes
+            ? "#!/bin/sh\necho refused >&2\nexit 1\n"
+            : `#!/bin/sh\nwhile [ ! -f "${release}" ]; do sleep 0.05; done\nexit $(cat "${release}")\n`,
+        );
+        chmodSync(hook, 0o755);
+        refusing.push(hook);
+      }
+      return json(repoJson(org!, name), 201);
+    }],
+    ["GET", /^\/repositories\/(?<id>\d+)$/, ({ id }) => {
+      const fullName = [...world.ids].find(([name, known]) => known === Number(id) && world.exists(name))?.[0];
+      return fullName === undefined ? undefined : json(repoJson(fullName.split("/")[0]!, fullName.split("/")[1]!));
+    }],
+    ["GET", /^\/orgs\/(?<org>[^/]+)\/repos$/, ({ org }, { url }) => {
+      const names = [...world.ids.keys()].filter((f) => f.startsWith(`${org}/`)).map((f) => f.slice(org!.length + 1));
+      return json(pageOf(url, names).map((n) => repoJson(org!, n)));
+    }],
+  ];
+
+  /** The API of one existing repository, by the path after `/repos/<org>/<name>`. */
+  const repoEndpoints: Endpoint<RepoCall>[] = [
+    ["GET", "", (_, { org, name }) => json(repoJson(org, name))],
+    ["GET", /^\/tarball\/(?<sha>[0-9a-f]+)$/, ({ sha }, { org, name }) => {
+      const location = `https://${CODELOAD_HOST}/${org}/${name}/legacy.tar.gz/${sha}?token=${CODELOAD_TOKEN}`;
+      return new Response(null, { status: 302, headers: { location } });
+    }],
+    ["GET", "/commits", (_, { fullName, url }) => {
+      const branches = branchesOf(fullName);
+      if (branches.length === 0) return emptyRepository();
+      const from = url.searchParams.get("sha");
+      if (from === null) return json([{ sha: world.git(fullName, "rev-parse", branches[0]!).trim() }]);
+      return json(commitsOf(fullName, from, Number(url.searchParams.get("per_page") ?? 30), url.searchParams.get("path")));
+    }],
+    // One commit, with the account GitHub names its committer: `web-flow` for its web interface's
+    // address (`noreply@github.com`, an edit or a merge made there), else by the private address.
+    ["GET", /^\/commits\/(?<sha>[0-9a-f]{40})$/, ({ sha }, { fullName }) => {
+      let email: string;
+      try {
+        email = world.git(fullName, "log", "-1", "--format=%ce", sha!).trim();
+      } catch {
+        return notFound();
+      }
+      const login = email === GITHUB_COMMITTER.email ? "web-flow" : /^(?:\d+\+)?([^@]+)@users\.noreply\.github\.com$/.exec(email)?.[1];
+      return json({ sha, committer: login ? { login } : null });
+    }],
+    ["GET", "/branches", (_, { fullName, url }) => json(pageOf(url, branchesOf(fullName)).map((b) => ({ name: b, protected: false })))],
+    ["GET", /^\/git\/matching-refs\/heads\/(?<branch>.+)$/, ({ branch }, { fullName }) => {
+      const branches = branchesOf(fullName);
+      if (branches.length === 0) return emptyRepository();
+      return json(branches.filter((b) => b === branch).map((b) => ({ ref: `refs/heads/${b}` })));
+    }],
+    ["GET", "/rulesets", (_, { fullName }) => (world.freePlan ? planRefusal() : json(world.rulesets.get(fullName) ?? []))],
+    ["GET", "/invitations", (_, { fullName }) => {
+      const listed = [...(world.invitations.get(fullName) ?? new Map<number, string>())];
+      const words: Record<string, string> = { pull: "read", push: "write" };
+      return json(
+        listed.map(([id, login]) => {
+          const held = world.collaborators.get(fullName)?.get(login) ?? "pull";
+          return { id, invitee: account(login), expired: world.expiredInvitations.has(id), permissions: words[held] ?? held };
+        }),
+      );
+    }],
+    // The collaborators (ADR-070, 2026-11-19): those in, a pending invitee is none.
+    ["GET", "/collaborators", (_, { fullName }) => {
+      const pending = inviteesOf(fullName);
+      return json([...(world.collaborators.get(fullName)?.keys() ?? [])].filter((login) => !pending.includes(login)).map(account));
+    }],
+    // A collaborator's permission, in GitHub's legacy words; an invitee still pending, or nobody, is GitHub's 404.
+    ["GET", /^\/collaborators\/(?<login>[^/]+)\/permission$/, ({ login }, { fullName }) => {
+      const held = world.collaborators.get(fullName)?.get(login!);
+      if (held === undefined || inviteesOf(fullName).includes(login!)) return notFound();
+      const legacy: Record<string, string> = { pull: "read", triage: "read", push: "write", maintain: "write", admin: "admin" };
+      return json({ permission: legacy[held] ?? "none", user: { login } });
+    }],
+    ["GET", /^\/contents\/(?<path>.+)$/, ({ path }, { fullName, url }) => {
+      const sha = blobOf(fullName, url.searchParams.get("ref") ?? "HEAD", path!);
+      if (!sha) return undefined;
+      const content = execFileSync("git", ["--git-dir", join(dir, `${fullName}.git`), "cat-file", "blob", sha]).toString("base64");
+      return json({ type: "file", path, sha, content, encoding: "base64" });
+    }],
+    ["GET", /^\/git\/ref\/heads\/(?<branch>.+)$/, ({ branch }, { fullName }) => {
+      if (!branchesOf(fullName).includes(branch!)) return undefined;
+      return json({ ref: `refs/heads/${branch}`, object: { sha: world.git(fullName, "rev-parse", branch!).trim() } });
+    }],
+    // Any other ref (`quiz/collect/…`, ADR-130): GitHub's 404 when it does not exist.
+    ["GET", /^\/git\/ref\/(?<ref>(?!heads\/).+)$/, ({ ref }, { fullName }) => {
+      try {
+        return json({ ref: `refs/${ref}`, object: { sha: world.git(fullName, "rev-parse", "--verify", "--quiet", `refs/${ref}`).trim() } });
+      } catch {
+        return notFound();
+      }
+    }],
+    ["GET", /^\/git\/commits\/(?<sha>[^/]+)$/, ({ sha }, { fullName }) => {
+      // A commit git does not know is GitHub's 404.
+      try {
+        world.git(fullName, "cat-file", "-e", `${sha}^{commit}`);
+      } catch {
+        return notFound();
+      }
+      const parents = world.git(fullName, "rev-list", "--parents", "-n", "1", sha!).trim().split(" ").slice(1);
+      return json({ sha, tree: { sha: world.git(fullName, "rev-parse", `${sha}^{tree}`).trim() }, parents: parents.map((p) => ({ sha: p })) });
+    }],
+    // A tree: by a sha with `recursive`, its blobs only (`-z`); else every entry, trees included (409 when empty).
+    ["GET", /^\/git\/trees\/(?<ref>.+)$/, ({ ref }, { fullName, url }) => {
+      if (url.searchParams.get("recursive") && /^[0-9a-f]+$/.test(ref!)) {
+        const tree = world
+          .git(fullName, "ls-tree", "-r", "-z", ref!)
+          .split("\0")
+          .filter(Boolean)
+          .map((line) => {
+            const [meta, path] = line.split("\t") as [string, string];
+            const [mode, type, sha] = meta.split(" ") as [string, string, string];
+            return { path, mode, type, sha };
+          });
+        return json({ sha: ref, tree, truncated: false });
+      }
+      if (branchesOf(fullName).length === 0) return emptyRepository();
+      const entries = world
+        .git(fullName, "ls-tree", "-r", "-t", ref!)
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => {
+          const [meta, entryPath] = line.split("\t");
+          return { path: entryPath, type: meta!.split(" ")[1], mode: meta!.split(" ")[0], sha: meta!.split(" ")[2] };
+        });
+      return json({ sha: ref, truncated: false, tree: entries });
+    }],
+    ["GET", /^\/compare\/(?<base>.+)\.\.\.(?<head>.+)$/, ({ base: from, head }, { fullName }) => {
+      // Shas or refs (`main...sync/main`); one git does not know is GitHub's 404.
+      try {
+        const base = world.git(fullName, "merge-base", from!, head!).trim();
+        const files = world
+          .git(fullName, "diff", "--name-only", "--no-renames", base, head!)
+          .split("\n")
+          .filter(Boolean)
+          .map((filename) => ({ filename, status: "modified" }));
+        const ahead_by = Number(world.git(fullName, "rev-list", "--count", `${from}..${head}`).trim());
+        const behind_by = Number(world.git(fullName, "rev-list", "--count", `${head}..${from}`).trim());
+        const status = ahead_by === 0 && behind_by === 0 ? "identical" : ahead_by === 0 ? "behind" : behind_by === 0 ? "ahead" : "diverged";
+        return json({ status, ahead_by, behind_by, files });
+      } catch {
+        return undefined;
+      }
+    }],
+    ["GET", "/pulls", (_, { fullName, url }) => {
+      const q = url.searchParams;
+      const head = q.get("head")?.replace(/^[^:]+:/, "");
+      const pulls = (world.pulls.get(fullName) ?? []).filter(
+        (p) =>
+          (q.get("state") ?? "open") === (q.get("state") === "all" ? q.get("state") : p.state) &&
+          (!head || p.head.ref === head) &&
+          (!q.get("base") || p.base.ref === q.get("base")),
+      );
+      return json(pulls);
+    }],
+    ["GET", /^\/pulls\/(?<number>\d+)$/, ({ number }, { fullName }) => {
+      const pull = (world.pulls.get(fullName) ?? []).find((p) => p.number === Number(number));
+      return pull ? json(pull) : undefined;
+    }],
+    // The writes. The repository's own PATCH (its default branch, archived or not) is the only one an archived repository takes.
+    ["PATCH", "", (_, { org, name, fullName, req }) => {
+      const { default_branch, archived } = bodyOf<{ default_branch?: string; archived?: boolean }>(req);
       if (default_branch) world.git(fullName, "symbolic-ref", "HEAD", `refs/heads/${default_branch}`);
       if (archived === true) world.archived.add(fullName);
       if (archived === false) world.archived.delete(fullName);
       return json(repoJson(org, name));
-    }
-    // An archived repository takes no write but its un-archiving (GitHub's 403).
-    if (world.archived.has(fullName)) return json({ message: "Repository was archived so is read-only." }, 403);
-    if (req.method === "DELETE" && (m = /^\/rulesets\/(\d+)$/.exec(rest))) {
-      const id = Number(m[1]);
-      world.rulesets.set(fullName, (world.rulesets.get(fullName) ?? []).filter((r) => r.id !== id));
-      return new Response(null, { status: 204 });
-    }
-    const body = () => JSON.parse(String(req.body)) as Record<string, unknown>;
-    if (req.method === "POST" && rest === "/git/blobs") {
-      const { content, encoding } = body() as { content: string; encoding: string };
+    }],
+    ["DELETE", /^\/rulesets\/(?<id>\d+)$/, ({ id }, { fullName }) => {
+      world.rulesets.set(fullName, (world.rulesets.get(fullName) ?? []).filter((r) => r.id !== Number(id)));
+      return noContent();
+    }],
+    ["POST", "/git/blobs", (_, { fullName, req }) => {
+      const { content, encoding } = bodyOf<{ content: string; encoding: string }>(req);
       return json({ sha: writeBlob(fullName, Buffer.from(content, encoding === "base64" ? "base64" : "utf8")) }, 201);
-    }
-    if (req.method === "POST" && rest === "/git/trees") {
-      const { base_tree, tree } = body() as { base_tree?: string; tree: { path: string; sha: string | null }[] };
+    }],
+    ["POST", "/git/trees", (_, { fullName, req }) => {
+      const { base_tree, tree } = bodyOf<{ base_tree?: string; tree: { path: string; sha: string | null }[] }>(req);
       return json({ sha: buildTree(fullName, base_tree ?? null, tree) }, 201);
-    }
-    if (req.method === "POST" && rest === "/git/commits") {
-      const request = body();
+    }],
+    ["POST", "/git/commits", (_, { fullName, req }) => {
+      const request = bodyOf(req);
       world.apiCommits.push({ repo: fullName, body: request });
       const { tree, parents, message } = request as { tree: string; parents: string[]; message: string };
       // As GitHub signs one made by the App with no identity given (#917): the App's author, GitHub's committer.
       const app = { name: world.botLogin, email: `${APP_ID}+${world.botLogin}@users.noreply.github.com` };
       return json({ sha: commitTree(fullName, tree, parents, message, app, GITHUB_COMMITTER) }, 201);
-    }
-    if (req.method === "DELETE" && (m = /^\/git\/refs\/(.+)$/.exec(rest))) {
+    }],
+    ["DELETE", /^\/git\/refs\/(?<ref>.+)$/, ({ ref }, { fullName }) => {
       try {
-        world.git(fullName, "rev-parse", "--verify", "--quiet", `refs/${m[1]}`);
+        world.git(fullName, "rev-parse", "--verify", "--quiet", `refs/${ref}`);
       } catch {
         return json({ message: "Reference does not exist" }, 422);
       }
-      world.git(fullName, "update-ref", "-d", `refs/${m[1]}`);
-      return new Response(null, { status: 204 });
-    }
-    if (req.method === "POST" && rest === "/git/refs") {
-      const { ref, sha } = body() as { ref: string; sha: string };
+      world.git(fullName, "update-ref", "-d", `refs/${ref}`);
+      return noContent();
+    }],
+    ["POST", "/git/refs", (_, { fullName, req }) => {
+      const { ref, sha } = bodyOf<{ ref: string; sha: string }>(req);
       try {
         world.git(fullName, "update-ref", ref, sha, "");
       } catch {
         return json({ message: "Reference already exists" }, 422);
       }
       return json({ ref, object: { sha } }, 201);
-    }
-    if (req.method === "PATCH" && (m = /^\/git\/refs\/heads\/(.+)$/.exec(rest))) {
-      const { sha, force } = body() as { sha: string; force?: boolean };
-      const current = world.git(fullName, "rev-parse", `refs/heads/${m[1]}`).trim();
+    }],
+    ["PATCH", /^\/git\/refs\/heads\/(?<branch>.+)$/, ({ branch }, { org, fullName, req }) => {
+      const { sha, force } = bodyOf<{ sha: string; force?: boolean }>(req);
+      const current = world.git(fullName, "rev-parse", `refs/heads/${branch}`).trim();
       try {
         if (!force || world.linearOrgs.has(org)) world.git(fullName, "merge-base", "--is-ancestor", current, sha);
       } catch {
         return json({ message: force ? "Repository rule violations found\n\nCannot force-push to this branch" : "Update is not a fast forward" }, 422);
       }
-      world.git(fullName, "update-ref", `refs/heads/${m[1]}`, sha);
-      return json({ ref: `refs/heads/${m[1]}`, object: { sha } });
-    }
-    if (req.method === "POST" && rest === "/pulls") {
-      const { title, body: text, head, base } = body() as { title: string; body: string; head: string; base: string };
+      world.git(fullName, "update-ref", `refs/heads/${branch}`, sha);
+      return json({ ref: `refs/heads/${branch}`, object: { sha } });
+    }],
+    ["POST", "/pulls", (_, { fullName, req }) => {
+      const { title, body: text, head, base } = bodyOf<{ title: string; body: string; head: string; base: string }>(req);
       const pulls = world.pulls.get(fullName) ?? [];
       world.pulls.set(fullName, pulls);
       const pull: FakePull = {
@@ -330,65 +517,73 @@ export function repoWorld(): RepoWorld {
       };
       pulls.push(pull);
       return json(pull, 201);
-    }
-    if (req.method === "POST" && (m = /^\/issues\/(\d+)\/comments$/.exec(rest))) {
-      const number = Number(m[1]);
-      if (!(world.pulls.get(fullName) ?? []).some((p) => p.number === number)) return json({ message: "Not Found" }, 404);
+    }],
+    ["POST", /^\/issues\/(?<number>\d+)\/comments$/, ({ number: n }, { fullName, req }) => {
+      const number = Number(n);
+      if (!(world.pulls.get(fullName) ?? []).some((p) => p.number === number)) return notFound();
       const threads = world.comments.get(fullName) ?? new Map<number, string[]>();
       world.comments.set(fullName, threads);
-      threads.set(number, [...(threads.get(number) ?? []), (body() as { body: string }).body]);
+      threads.set(number, [...(threads.get(number) ?? []), bodyOf<{ body: string }>(req).body]);
       return json({ id: threads.size }, 201);
-    }
-    if (req.method === "POST" && rest === "/rulesets") {
+    }],
+    ["POST", "/rulesets", (_, { fullName, req }) => {
       if (world.freePlan) return planRefusal();
-      const { name } = JSON.parse(String(req.body)) as { name: string };
-      const ruleset = { id: nextRuleset++, name };
+      const ruleset = { id: nextRuleset++, name: bodyOf<{ name: string }>(req).name };
       world.rulesets.set(fullName, [...(world.rulesets.get(fullName) ?? []), ruleset]);
       return json(ruleset, 201);
-    }
-    if (req.method === "PUT" && (m = /^\/collaborators\/([^/]+)$/.exec(rest))) {
-      const login = m[1]!;
-      if (world.uninvitable.has(login)) return json({ message: "Resource not accessible by integration" }, 403);
+    }],
+    ["PUT", /^\/collaborators\/(?<login>[^/]+)$/, ({ login }, { fullName, req }) => {
+      if (world.uninvitable.has(login!)) return json({ message: "Resource not accessible by integration" }, 403);
       const seats = world.collaborators.get(fullName) ?? new Map<string, string>();
       world.collaborators.set(fullName, seats);
-      const invited = seats.has(login);
-      seats.set(login, (JSON.parse(String(req.body)) as { permission: string }).permission);
+      const invited = seats.has(login!);
+      seats.set(login!, bodyOf<{ permission: string }>(req).permission);
       const pending = world.invitations.get(fullName) ?? new Map<number, string>();
       world.invitations.set(fullName, pending);
       // As GitHub: an invitee still pending is answered their invitation again (201), a collaborator 204.
       const outstanding = [...pending].find(([, who]) => who === login);
       if (outstanding) return json({ id: outstanding[0], invitee: { login } }, 201);
-      if (invited) return new Response(null, { status: 204 });
+      if (invited) return noContent();
       const id = nextInvitation++;
-      pending.set(id, login);
+      pending.set(id, login!);
       return json({ id, invitee: { login } }, 201);
-    }
+    }],
     // A collaborator removed (GitHub: a pending invitation is not one, 404), or an invitation cancelled.
-    if (req.method === "DELETE" && (m = /^\/collaborators\/([^/]+)$/.exec(rest))) {
+    ["DELETE", /^\/collaborators\/(?<login>[^/]+)$/, ({ login }, { fullName }) => {
       if (world.unrevokable.has(fullName)) return json({ message: "Must have admin rights to Repository." }, 403);
-      const login = m[1]!;
-      const pending = [...(world.invitations.get(fullName)?.values() ?? [])].includes(login);
-      if (pending || !world.collaborators.get(fullName)?.delete(login)) return json({ message: "Not Found" }, 404);
-      return new Response(null, { status: 204 });
-    }
+      if (inviteesOf(fullName).includes(login!) || !world.collaborators.get(fullName)?.delete(login!)) return notFound();
+      return noContent();
+    }],
     // An invitation's permission changed (GitHub's words: `read`, `write`…), kept as the seat it would give.
-    if (req.method === "PATCH" && (m = /^\/invitations\/(\d+)$/.exec(rest))) {
-      const login = world.invitations.get(fullName)?.get(Number(m[1]));
-      if (login === undefined) return json({ message: "Not Found" }, 404);
-      const { permissions } = JSON.parse(String(req.body)) as { permissions: string };
+    ["PATCH", /^\/invitations\/(?<id>\d+)$/, ({ id }, { fullName, req }) => {
+      const login = world.invitations.get(fullName)?.get(Number(id));
+      if (login === undefined) return notFound();
+      const { permissions } = bodyOf<{ permissions: string }>(req);
       world.collaborators.get(fullName)?.set(login, permissions === "write" ? "push" : permissions === "read" ? "pull" : permissions);
-      return json({ id: Number(m[1]), permissions, invitee: { login } });
-    }
-    if (req.method === "DELETE" && (m = /^\/invitations\/(\d+)$/.exec(rest))) {
+      return json({ id: Number(id), permissions, invitee: { login } });
+    }],
+    ["DELETE", /^\/invitations\/(?<id>\d+)$/, ({ id }, { fullName }) => {
       const pending = world.invitations.get(fullName);
-      const login = pending?.get(Number(m[1]));
-      if (login === undefined) return json({ message: "Not Found" }, 404);
-      pending!.delete(Number(m[1]));
-      world.expiredInvitations.delete(Number(m[1]));
+      const login = pending?.get(Number(id));
+      if (login === undefined) return notFound();
+      pending!.delete(Number(id));
+      world.expiredInvitations.delete(Number(id));
       world.collaborators.get(fullName)?.delete(login);
-      return new Response(null, { status: 204 });
-    }
-    return undefined;
+      return noContent();
+    }],
+  ];
+
+  /** `codeload`'s tarball, as GitHub serves it: only with the token the redirect handed out; the top directory carries the owner, the name and the sha. */
+  const codeload = (url: URL) => {
+    const m = /^\/([^/]+)\/([^/]+)\/legacy\.tar\.gz\/([0-9a-f]+)$/.exec(url.pathname);
+    if (!m) return undefined;
+    const fullName = `${m[1]}/${m[2]}`;
+    if (url.searchParams.get("token") !== CODELOAD_TOKEN || !world.exists(fullName)) return notFound();
+    const prefix = `${m[1]}-${m[2]}-${m[3]!.slice(0, 7)}/`;
+    const tar = execFileSync("git", ["--git-dir", pathOf(fullName), "archive", "--format=tar", `--prefix=${prefix}`, m[3]!]);
+    const padding = world.oversized.get(fullName);
+    const body = padding === undefined ? gzipSync(tar) : Buffer.concat([gzipSync(tar), randomBytes(padding)]);
+    return new Response(body, { status: 200, headers: { "content-type": "application/x-gzip" } });
   };
 
   const world: RepoWorld = {
@@ -466,198 +661,19 @@ export function repoWorld(): RepoWorld {
     },
     remove: () => rmSync(dir, { recursive: true, force: true }),
     route: (url, req) => {
-      let m: RegExpExecArray | null;
-      if (url.host === CODELOAD_HOST && (m = /^\/([^/]+)\/([^/]+)\/legacy\.tar\.gz\/([0-9a-f]+)$/.exec(url.pathname))) {
-        // As GitHub: only with the token the redirect handed out; the top directory carries the owner, the name and the sha.
-        const fullName = `${m[1]}/${m[2]}`;
-        if (url.searchParams.get("token") !== CODELOAD_TOKEN || !world.exists(fullName)) return json({ message: "Not Found" }, 404);
-        const prefix = `${m[1]}-${m[2]}-${m[3]!.slice(0, 7)}/`;
-        const tar = execFileSync("git", ["--git-dir", pathOf(fullName), "archive", "--format=tar", `--prefix=${prefix}`, m[3]!]);
-        const padding = world.oversized.get(fullName);
-        const body = padding === undefined ? gzipSync(tar) : Buffer.concat([gzipSync(tar), randomBytes(padding)]);
-        return new Response(body, { status: 200, headers: { "content-type": "application/x-gzip" } });
-      }
+      if (url.host === CODELOAD_HOST) return codeload(url);
       if (url.host !== "api.github.com") return undefined;
       const path = decodeURIComponent(url.pathname);
-      if (req.method === "GET" && (m = /^\/repos\/([^/]+)\/([^/]+)\/tarball\/([0-9a-f]+)$/.exec(path)) && world.exists(`${m[1]}/${m[2]}`)) {
-        const location = `https://${CODELOAD_HOST}/${m[1]}/${m[2]}/legacy.tar.gz/${m[3]}?token=${CODELOAD_TOKEN}`;
-        return new Response(null, { status: 302, headers: { location } });
-      }
-      if (req.method === "POST" && (m = /^\/orgs\/([^/]+)\/repos$/.exec(path))) {
-        const org = m[1]!;
-        const name = String((JSON.parse(String(req.body)) as { name: string }).name);
-        const fullName = `${org}/${name}`;
-        if (world.exists(fullName)) {
-          return json({ message: "Repository creation failed.", errors: [{ message: "name already exists on this account" }] }, 422);
-        }
-        init(fullName);
-        if (world.refusePushes || world.stallPushes) {
-          const hook = join(pathOf(fullName), "hooks", "pre-receive");
-          const release = join(dir, "release");
-          writeFileSync(
-            hook,
-            world.refusePushes
-              ? "#!/bin/sh\necho refused >&2\nexit 1\n"
-              : `#!/bin/sh\nwhile [ ! -f "${release}" ]; do sleep 0.05; done\nexit $(cat "${release}")\n`,
-          );
-          chmodSync(hook, 0o755);
-          refusing.push(hook);
-        }
-        return json(repoJson(org, name), 201);
-      }
-      if ((m = /^\/repos\/([^/]+)\/([^/]+)(\/.*)?$/.exec(path)) && req.method !== "GET" && world.exists(`${m[1]}/${m[2]}`)) {
-        return repoWrite(m[1]!, m[2]!, m[3] ?? "", req);
-      }
-      if (req.method !== "GET") return undefined;
-      if ((m = /^\/repositories\/(\d+)$/.exec(path))) {
-        const fullName = [...world.ids].find(([name, id]) => id === Number(m![1]) && world.exists(name))?.[0];
-        return fullName === undefined ? undefined : json(repoJson(fullName.split("/")[0]!, fullName.split("/")[1]!));
-      }
-      if ((m = /^\/orgs\/([^/]+)\/repos$/.exec(path))) {
-        const org = m[1]!;
-        const names = [...world.ids.keys()].filter((f) => f.startsWith(`${org}/`)).map((f) => f.slice(org.length + 1));
-        return json(pageOf(url, names).map((n) => repoJson(org, n)));
-      }
-      if (!(m = /^\/repos\/([^/]+)\/([^/]+)(\/.*)?$/.exec(path))) return undefined;
-      const [org, name, rest = ""] = [m[1]!, m[2]!, m[3]];
+      const repo = /^\/repos\/(?<org>[^/]+)\/(?<name>[^/]+)(?<rest>\/.*)?$/.exec(path)?.groups;
+      if (!repo) return dispatch(apiEndpoints, req.method, path, { url, req });
+      const { org, name, rest = "" } = repo;
       const fullName = `${org}/${name}`;
       if (!world.exists(fullName)) return undefined;
-      if (rest === "") return json(repoJson(org, name));
-      const branches = branchesOf(fullName);
-      if (rest === "/commits") {
-        if (branches.length === 0) return json({ message: "Git Repository is empty." }, 409);
-        const from = url.searchParams.get("sha");
-        if (from === null) return json([{ sha: world.git(fullName, "rev-parse", branches[0]!).trim() }]);
-        return json(commitsOf(fullName, from, Number(url.searchParams.get("per_page") ?? 30), url.searchParams.get("path")));
+      // An archived repository takes no write but its un-archiving (GitHub's 403).
+      if (req.method !== "GET" && !(req.method === "PATCH" && rest === "") && world.archived.has(fullName)) {
+        return json({ message: "Repository was archived so is read-only." }, 403);
       }
-      // One commit, with the account GitHub names its committer: `web-flow` for its web interface's
-      // address (`noreply@github.com`, an edit or a merge made there), else by the private address.
-      if ((m = /^\/commits\/([0-9a-f]{40})$/.exec(rest))) {
-        let email: string;
-        try {
-          email = world.git(fullName, "log", "-1", "--format=%ce", m[1]!).trim();
-        } catch {
-          return json({ message: "Not Found" }, 404);
-        }
-        const login = email === GITHUB_COMMITTER.email ? "web-flow" : /^(?:\d+\+)?([^@]+)@users\.noreply\.github\.com$/.exec(email)?.[1];
-        return json({ sha: m[1], committer: login ? { login } : null });
-      }
-      if (rest === "/branches") return json(pageOf(url, branches).map((b) => ({ name: b, protected: false })));
-      if ((m = /^\/git\/matching-refs\/heads\/(.+)$/.exec(rest))) {
-        if (branches.length === 0) return json({ message: "Git Repository is empty." }, 409);
-        return json(branches.filter((b) => b === m![1]).map((b) => ({ ref: `refs/heads/${b}` })));
-      }
-      if (rest === "/rulesets") return world.freePlan ? planRefusal() : json(world.rulesets.get(fullName) ?? []);
-      const account = (login: string) => ({ login, id: world.accountIdOf(login) });
-      if (rest === "/invitations") {
-        const listed = [...(world.invitations.get(fullName) ?? new Map<number, string>())];
-        const words: Record<string, string> = { pull: "read", push: "write" };
-        return json(
-          listed.map(([id, login]) => {
-            const held = world.collaborators.get(fullName)?.get(login) ?? "pull";
-            return { id, invitee: account(login), expired: world.expiredInvitations.has(id), permissions: words[held] ?? held };
-          }),
-        );
-      }
-      // The collaborators (ADR-070, 2026-11-19): those in, a pending invitee is none.
-      if (rest === "/collaborators") {
-        const pending = [...(world.invitations.get(fullName)?.values() ?? [])];
-        return json([...(world.collaborators.get(fullName)?.keys() ?? [])].filter((login) => !pending.includes(login)).map(account));
-      }
-      // A collaborator's permission, in GitHub's legacy words; an invitee still pending, or nobody, is GitHub's 404.
-      if ((m = /^\/collaborators\/([^/]+)\/permission$/.exec(rest))) {
-        const login = m[1]!;
-        const held = world.collaborators.get(fullName)?.get(login);
-        const pending = [...(world.invitations.get(fullName)?.values() ?? [])].includes(login);
-        if (held === undefined || pending) return json({ message: "Not Found" }, 404);
-        const legacy: Record<string, string> = { pull: "read", triage: "read", push: "write", maintain: "write", admin: "admin" };
-        return json({ permission: legacy[held] ?? "none", user: { login } });
-      }
-      if ((m = /^\/contents\/(.+)$/.exec(rest))) {
-        const sha = blobOf(fullName, url.searchParams.get("ref") ?? "HEAD", m[1]!);
-        if (!sha) return undefined;
-        const content = execFileSync("git", ["--git-dir", join(dir, `${fullName}.git`), "cat-file", "blob", sha]).toString("base64");
-        return json({ type: "file", path: m[1], sha, content, encoding: "base64" });
-      }
-      if ((m = /^\/git\/ref\/heads\/(.+)$/.exec(rest))) {
-        if (!branches.includes(m[1]!)) return undefined;
-        return json({ ref: `refs/heads/${m[1]}`, object: { sha: world.git(fullName, "rev-parse", m[1]!).trim() } });
-      }
-      // Any other ref (`quiz/collect/…`, ADR-130): GitHub's 404 when it does not exist.
-      if ((m = /^\/git\/ref\/((?!heads\/).+)$/.exec(rest))) {
-        try {
-          return json({ ref: `refs/${m[1]}`, object: { sha: world.git(fullName, "rev-parse", "--verify", "--quiet", `refs/${m[1]}`).trim() } });
-        } catch {
-          return json({ message: "Not Found" }, 404);
-        }
-      }
-      if ((m = /^\/git\/commits\/([^/]+)$/.exec(rest))) {
-        // A commit git does not know is GitHub's 404.
-        try {
-          world.git(fullName, "cat-file", "-e", `${m[1]}^{commit}`);
-        } catch {
-          return json({ message: "Not Found" }, 404);
-        }
-        const parents = world.git(fullName, "rev-list", "--parents", "-n", "1", m[1]!).trim().split(" ").slice(1);
-        return json({ sha: m[1], tree: { sha: world.git(fullName, "rev-parse", `${m[1]}^{tree}`).trim() }, parents: parents.map((sha) => ({ sha })) });
-      }
-      if ((m = /^\/git\/trees\/([0-9a-f]+)$/.exec(rest)) && url.searchParams.get("recursive")) {
-        const tree = world
-          .git(fullName, "ls-tree", "-r", "-z", m[1]!)
-          .split("\0")
-          .filter(Boolean)
-          .map((line) => {
-            const [meta, path] = line.split("\t") as [string, string];
-            const [mode, type, sha] = meta.split(" ") as [string, string, string];
-            return { path, mode, type, sha };
-          });
-        return json({ sha: m[1], tree, truncated: false });
-      }
-      if ((m = /^\/compare\/(.+)\.\.\.(.+)$/.exec(rest))) {
-        // Shas or refs (`main...sync/main`); one git does not know is GitHub's 404.
-        try {
-          const base = world.git(fullName, "merge-base", m[1]!, m[2]!).trim();
-          const files = world
-            .git(fullName, "diff", "--name-only", "--no-renames", base, m[2]!)
-            .split("\n")
-            .filter(Boolean)
-            .map((filename) => ({ filename, status: "modified" }));
-          const ahead_by = Number(world.git(fullName, "rev-list", "--count", `${m[1]}..${m[2]}`).trim());
-          const behind_by = Number(world.git(fullName, "rev-list", "--count", `${m[2]}..${m[1]}`).trim());
-          const status = ahead_by === 0 && behind_by === 0 ? "identical" : ahead_by === 0 ? "behind" : behind_by === 0 ? "ahead" : "diverged";
-          return json({ status, ahead_by, behind_by, files });
-        } catch {
-          return undefined;
-        }
-      }
-      if (rest === "/pulls") {
-        const q = url.searchParams;
-        const head = q.get("head")?.replace(/^[^:]+:/, "");
-        const pulls = (world.pulls.get(fullName) ?? []).filter(
-          (p) =>
-            (q.get("state") ?? "open") === (q.get("state") === "all" ? q.get("state") : p.state) &&
-            (!head || p.head.ref === head) &&
-            (!q.get("base") || p.base.ref === q.get("base")),
-        );
-        return json(pulls);
-      }
-      if ((m = /^\/pulls\/(\d+)$/.exec(rest))) {
-        const pull = (world.pulls.get(fullName) ?? []).find((p) => p.number === Number(m![1]));
-        return pull ? json(pull) : undefined;
-      }
-      if ((m = /^\/git\/trees\/(.+)$/.exec(rest))) {
-        if (branches.length === 0) return json({ message: "Git Repository is empty." }, 409);
-        const entries = world
-          .git(fullName, "ls-tree", "-r", "-t", m[1]!)
-          .split("\n")
-          .filter(Boolean)
-          .map((line) => {
-            const [meta, entryPath] = line.split("\t");
-            return { path: entryPath, type: meta!.split(" ")[1], mode: meta!.split(" ")[0], sha: meta!.split(" ")[2] };
-          });
-        return json({ sha: m[1], truncated: false, tree: entries });
-      }
-      return undefined;
+      return dispatch(repoEndpoints, req.method, rest, { url, req, org: org!, name: name!, fullName });
     },
   };
   return world;

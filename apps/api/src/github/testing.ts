@@ -44,6 +44,28 @@ export const on =
       ? answer()
       : undefined;
 
+/**
+ * One endpoint of a fake with many (the repositories of `repoWorld`, the
+ * journal's writes): a method, the path it answers (exact, or a RegExp whose
+ * named groups the answer gets), and its answer. `on` is the one-endpoint case.
+ */
+export type Endpoint<C> = readonly [
+  method: string,
+  pattern: string | RegExp,
+  answer: (params: Readonly<Record<string, string>>, context: C) => Response | undefined,
+];
+
+/** The answer of the first endpoint of `table` matching `method` and `path`; undefined when none does. */
+export function dispatch<C>(table: readonly Endpoint<C>[], method: string, path: string, context: C): Response | undefined {
+  for (const [verb, pattern, answer] of table) {
+    if (verb !== method) continue;
+    if (pattern === path) return answer({}, context);
+    const match = typeof pattern === "string" ? null : pattern.exec(path);
+    if (match) return answer(match.groups ?? {}, context);
+  }
+  return undefined;
+}
+
 export const AVATAR_HOST = "avatars.githubusercontent.com";
 /** Where GitHub redirects a tarball request, with a `token=` in the query (ADR-106 §3). */
 export { CODELOAD_HOST };
