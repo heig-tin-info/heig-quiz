@@ -985,3 +985,61 @@ describe("the list's clock (#857)", () => {
     expect(await clockOf()).toBe("scheduled");
   });
 });
+
+/*
+ * The branches of `applyEvaluationPatch` no other test pinned: the row the
+ * decision is taken on when the lock is taken for an audience, a row gone
+ * under the lock, the triggers of the scheduled guard, and the live shift a
+ * timing set from the configuration absorbs.
+ */
+describe("applying a patch", () => {
+  const ctx = () => ({ attemptCount: 0, now: server.clock.now() });
+
+  it("is 404 not_found when the row is gone by the time it is locked", async () => {
+    const seed = await seedLive(db, { questions: 0 });
+    const loaded = await reload(db, seed.evaluationId);
+    await db.delete(evaluations).where(eq(evaluations.id, seed.evaluationId));
+    await expect(service.applyEvaluationPatch(db, loaded, { audience: [] }, ctx())).rejects.toMatchObject({
+      code: "not_found",
+    });
+  });
+
+  it("judges an audience on the locked row, never on the row loaded earlier (ADR-152 §6)", async () => {
+    const seed = await seedLive(db);
+    const loaded = await reload(db, seed.evaluationId);
+    const [line] = await db.select().from(enrollments).where(eq(enrollments.classroomId, seed.classroomId));
+    // Closed between the load and the write: the audience is frozen.
+    await db.update(evaluations).set({ state: "closed" }).where(eq(evaluations.id, seed.evaluationId));
+    await expect(service.applyEvaluationPatch(db, loaded, { audience: [line!.id] }, ctx())).rejects.toMatchObject({
+      code: "audience_frozen",
+    });
+    expect((await reload(db, seed.evaluationId)).partialAudience).toBe(false);
+  });
+
+  it("keeps a scheduled evaluation schedulable when its duration moves, and does not judge a rename", async () => {
+    const now = server.clock.now();
+    const hour = 3_600_000;
+    const seed = await seedLive(db, {
+      settings: { timing: "duration" },
+      opensAt: new Date(now.getTime() + hour),
+    });
+    await service.applyState(db, await reload(db, seed.evaluationId), "scheduled", now);
+    await expect(
+      service.patchEvaluation(db, await reload(db, seed.evaluationId), { durationS: null }, ctx()),
+    ).rejects.toMatchObject({ code: "illegal_transition", details: { reason: "timing_incomplete" } });
+    // An opening already past is not judged by a patch that touches no timing.
+    await db.update(evaluations).set({ opensAt: new Date(now.getTime() - hour) }).where(eq(evaluations.id, seed.evaluationId));
+    const renamed = await service.patchEvaluation(db, await reload(db, seed.evaluationId), { title: "Renamed" }, ctx());
+    expect(renamed.title).toBe("Renamed");
+  });
+
+  it("makes a timing set from the configuration the announced one again, the live shift absorbed (D8, #253)", async () => {
+    const seed = await seedLive(db);
+    await db.update(evaluations).set({ closesAtShiftS: 300 }).where(eq(evaluations.id, seed.evaluationId));
+    // A patch that sets no opening and no close keeps what the live controls added.
+    const renamed = await service.patchEvaluation(db, await reload(db, seed.evaluationId), { title: "Renamed", durationS: 600 }, ctx());
+    expect(renamed.closesAtShiftS).toBe(300);
+    const reopened = await service.patchEvaluation(db, renamed, { opensAt: null }, ctx());
+    expect(reopened.closesAtShiftS).toBe(0);
+  });
+});

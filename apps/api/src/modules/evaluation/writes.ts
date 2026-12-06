@@ -31,6 +31,7 @@ import {
   notepadAllowedFor,
   conditionsAllowedFor,
   CONFIG_LIVE_STATES,
+  type ConfigLock,
   configLock,
   courseRoleAllows,
   type CourseRoleName,
@@ -295,6 +296,12 @@ type PatchContext = {
   kioskAvailable?: boolean;
 };
 
+/** The columns of `evaluations` a patch writes. */
+type Columns = Partial<typeof evaluations.$inferInsert>;
+
+/** The mode a patch leaves behind, and whether it moves the stored one. */
+type ModeChange = { mode: EvaluationMode; changed: boolean };
+
 /**
  * {@link patchEvaluation}, with what the audit needs beside the row: the
  * retake rule a running exercise held and the one the patch left
@@ -312,35 +319,83 @@ export async function applyEvaluationPatch(
   /** ADR-152: the audience before and after, when the patch moved it. */
   audience: { before: Audience; after: Audience } | null;
 }> {
-  // ADR-092: a change of mode is decided on the row LOCKED, its state and
-  // its attempts read again under the lock (as `pullTemplate` does): a
-  // ticker move to the lobby or a first attempt between the load and this
-  // write must not let the mode land on a sat evaluation. The caller hands
-  // a transaction for an evaluation (the template path already holds one).
-  // The ONE place of the exemption: sending the mode the row already has is
-  // no change (an MCP client may), so it is neither locked nor refused.
-  // ADR-025 §2 (amended 2026-11-27): the settings of an evaluation students
-  // are sitting are judged on the locked row too, so two widenings, or a
-  // widening and the ticker's close, are decided one after the other: each
-  // on what the other wrote, never on the route's earlier read.
-  let row = loaded;
-  let attemptTotal = ctx.attemptCount;
-  // ADR-152 §6: an audience is judged on the locked row too — a narrowing
-  // and the ticker's move to the lobby are decided one after the other.
-  if (
+  const { row, attemptTotal } = await decisionRow(db, loaded, patch, ctx.attemptCount);
+  const change = modeChangeOf(row, patch, attemptTotal);
+  const lock = configLock(row.state, attemptTotal);
+  assertPatchWritable(row, patch, lock, change.mode);
+  const settings = patchedSettings(row, patch, change, ctx.kioskAvailable);
+  const feedbackPolicy = patchedFeedback(row, patch, change, settings);
+  const next: Columns = {
+    updatedAt: new Date(),
+    ...columnsOf(patch),
+    ...(change.changed ? { mode: change.mode } : {}),
+    ...(settings === undefined ? {} : { settings }),
+    ...(feedbackPolicy === undefined ? {} : { feedbackPolicy }),
+  };
+  assertStillSchedulable(row, patch, change, next, ctx.now);
+  if (patch.documents !== undefined) await setProvidedDocuments(db, row, patch.documents);
+  const audience = await patchedAudience(db, row, patch, change);
+  await db.update(evaluations).set(next).where(eq(evaluations.id, row.id));
+  const written = (await byId(db, row.id))!;
+  const from = retakesOf(settingsOf(row));
+  const to = retakesOf(settingsOf(written));
+  return { row: written, retakesWidened: lock === "running" && !sameRetakeRule(from, to) ? { from, to } : null, audience };
+}
+
+/**
+ * The row a patch is judged on, with its attempt count: the route's read, or
+ * the row LOCKED `FOR UPDATE` with its attempts counted again, when the patch
+ * touches what a concurrent write could move between the read and the write.
+ * The one place the lock is decided. The caller hands a transaction for an
+ * evaluation (the template path already holds one).
+ *
+ * - ADR-092: a change of mode, its state and its attempts read again under
+ *   the lock (as `pullTemplate` does): a ticker move to the lobby or a first
+ *   attempt between the load and this write must not let the mode land on a
+ *   sat evaluation. The ONE place of the exemption: sending the mode the row
+ *   already has is no change (an MCP client may), so it is neither locked
+ *   nor refused.
+ * - ADR-025 §2 (amended 2026-11-27): the settings of an evaluation students
+ *   are sitting, so two widenings, or a widening and the ticker's close, are
+ *   decided one after the other: each on what the other wrote, never on the
+ *   route's earlier read.
+ * - ADR-152 §6: an audience — a narrowing and the ticker's move to the lobby
+ *   are decided one after the other.
+ */
+async function decisionRow(
+  db: DbOrTx,
+  loaded: EvaluationRecord,
+  patch: EvaluationPatch,
+  attemptCount: number,
+): Promise<{ row: EvaluationRecord; attemptTotal: number }> {
+  const mustLock =
     (patch.mode !== undefined && patch.mode !== loaded.mode) ||
     (patch.settings !== undefined && isLiveState(loaded.state)) ||
-    patch.audience !== undefined
-  ) {
-    const [locked] = await db.select().from(evaluations).where(eq(evaluations.id, loaded.id)).for("update");
-    if (!locked) throw new EvaluationError("not_found");
-    row = locked;
-    attemptTotal = await countAttempts(db, locked.id);
-  }
-  const modeChanged = patch.mode !== undefined && patch.mode !== row.mode;
-  if (modeChanged && !modeChangeable(row.mode, row.state, attemptTotal)) throw new EvaluationError("mode_frozen");
-  const mode: EvaluationMode = patch.mode ?? row.mode;
-  const lock = configLock(row.state, attemptTotal);
+    patch.audience !== undefined;
+  if (!mustLock) return { row: loaded, attemptTotal: attemptCount };
+  const [locked] = await db.select().from(evaluations).where(eq(evaluations.id, loaded.id)).for("update");
+  if (!locked) throw new EvaluationError("not_found");
+  return { row: locked, attemptTotal: await countAttempts(db, locked.id) };
+}
+
+/**
+ * ADR-092: the mode the patch leaves, frozen once students may be in
+ * (`modeChangeable`, `409 mode_frozen`). The mode the row already has is no
+ * change.
+ */
+function modeChangeOf(row: EvaluationRecord, patch: EvaluationPatch, attemptTotal: number): ModeChange {
+  const changed = patch.mode !== undefined && patch.mode !== row.mode;
+  if (changed && !modeChangeable(row.mode, row.state, attemptTotal)) throw new EvaluationError("mode_frozen");
+  return { mode: patch.mode ?? row.mode, changed };
+}
+
+/**
+ * What the configuration's lock leaves a patch (`patchFieldWritable`:
+ * `409 locked`, or `running_locked` while it runs), a poll's feedback (never
+ * patched: it moves with the reveal), and the mode gate of the provided
+ * documents.
+ */
+function assertPatchWritable(row: EvaluationRecord, patch: EvaluationPatch, lock: ConfigLock | null, mode: EvaluationMode): void {
   const merged = () => ({ stored: settingsOf(row), next: EvaluationSettings.parse({ ...settingsOf(row), ...patch.settings }) });
   // The mode and the audience have rules of their own (ADR-092, ADR-152), not the configuration's lock.
   if (Object.keys(patch).some((k) => k !== "mode" && k !== "audience" && !patchFieldWritable(lock, row.mode, k, merged))) {
@@ -353,101 +408,130 @@ export async function applyEvaluationPatch(
   if (patch.documents !== undefined && patch.documents.length > 0 && !providedDocumentsAllowedFor(mode)) {
     throw new EvaluationError("documents_not_allowed");
   }
-  const next: Partial<typeof evaluations.$inferInsert> = { updatedAt: new Date() };
-  if (patch.title !== undefined) next.title = patch.title;
-  if (modeChanged) next.mode = mode;
-  if (patch.settings !== undefined || modeChanged) {
-    const settings = EvaluationSettings.parse({ ...settingsOf(row), ...patch.settings });
+}
+
+/**
+ * The settings the patch leaves — the stored ones with the patch's merged
+ * over them — or undefined when neither the settings nor the mode move. They
+ * are judged against the mode the write leaves behind: a change of mode runs
+ * every gate against the new one.
+ */
+function patchedSettings(
+  row: EvaluationRecord,
+  patch: EvaluationPatch,
+  { mode, changed }: ModeChange,
+  kioskAvailable: boolean | undefined,
+): EvaluationSettings | undefined {
+  if (patch.settings === undefined && !changed) return undefined;
+  const settings = EvaluationSettings.parse({ ...settingsOf(row), ...patch.settings });
+  if (changed) {
     // ADR-041 §2: the drill is frozen at what the old mode gave it, so the
     // change does not silently flip it.
-    if (modeChanged) settings.allowDrill = drillAllowedOn(row.mode, settings.allowDrill);
+    settings.allowDrill = drillAllowedOn(row.mode, settings.allowDrill);
     // ADR-142 §1: the practice switch does not cross a change of mode — an
     // exercise's open default must not become an exam's opened practice.
-    if (modeChanged) delete settings.afterDue;
-    // The settings the write leaves behind are judged against the mode it
-    // leaves behind: a change of mode runs every gate against the new one.
-    for (const { code, on, allowedFor, why } of MODE_SETTINGS) {
-      if (on(settings) && !allowedFor(mode)) throw new EvaluationError(code, `an evaluation of mode "${mode}" ${why}`);
-    }
-    // ADR-091: a partial retake needs free navigation; leaving either half
-    // inconsistent is refused, whichever moved.
-    if (!retakeScopeFits(mode, retakesOf(settings), settings.navigation)) {
-      throw new EvaluationError("retake_scope_navigation");
-    }
-    // No kiosk path, no kiosk exam (ADR-051 §2): switching it on is refused,
-    // switching it off — or patching anything else — always passes, so an
-    // exam left on after the platform turned the kiosk off can be fixed.
-    // A stored kiosk becoming an exam is a kiosk exam switched on.
-    const kioskOn = patch.settings?.kiosk === true || (modeChanged && mode === "exam" && settings.kiosk === true);
-    if (kioskOn && ctx.kioskAvailable !== true) throw new EvaluationError("kiosk_unavailable");
-    next.settings = settings;
+    delete settings.afterDue;
   }
-  if (patch.gradingScale !== undefined) next.gradingScale = patch.gradingScale;
-  if (patch.mcqPolicy !== undefined) next.mcqPolicy = patch.mcqPolicy;
-  if (patch.feedbackPolicy !== undefined || modeChanged) {
+  for (const { code, on, allowedFor, why } of MODE_SETTINGS) {
+    if (on(settings) && !allowedFor(mode)) throw new EvaluationError(code, `an evaluation of mode "${mode}" ${why}`);
+  }
+  // ADR-091: a partial retake needs free navigation; leaving either half
+  // inconsistent is refused, whichever moved.
+  if (!retakeScopeFits(mode, retakesOf(settings), settings.navigation)) {
+    throw new EvaluationError("retake_scope_navigation");
+  }
+  // No kiosk path, no kiosk exam (ADR-051 §2): switching it on is refused,
+  // switching it off — or patching anything else — always passes, so an
+  // exam left on after the platform turned the kiosk off can be fixed.
+  // A stored kiosk becoming an exam is a kiosk exam switched on.
+  const kioskOn = patch.settings?.kiosk === true || (changed && mode === "exam" && settings.kiosk === true);
+  if (kioskOn && kioskAvailable !== true) throw new EvaluationError("kiosk_unavailable");
+  return settings;
+}
+
+/**
+ * The feedback policy the patch leaves — the stored one with the patch's
+ * merged over it — or undefined when neither the policy nor the mode move.
+ * `settings` is what {@link patchedSettings} returned.
+ */
+function patchedFeedback(
+  row: EvaluationRecord,
+  patch: EvaluationPatch,
+  { mode, changed }: ModeChange,
+  settings: EvaluationSettings | undefined,
+): FeedbackPolicy | undefined {
+  const lobby = () => (settings ?? settingsOf(row)).lobby;
+  let policy: FeedbackPolicy | undefined;
+  if (patch.feedbackPolicy !== undefined || changed) {
     const merged = FeedbackPolicy.parse({ ...storedFeedbackOf(row), ...patch.feedbackPolicy });
     // ADR-092: the one forced consequence of a change of mode on feedback.
     // `immediate` falls back where the new mode refuses it, unless the patch
     // chose a `when` itself (then the check below judges it). Nothing is
     // ever turned on. SEB and kiosk stay stored, inert outside an exam.
-    const lobby = ((next.settings ?? settingsOf(row)) as EvaluationSettings).lobby;
-    next.feedbackPolicy =
-      modeChanged && patch.feedbackPolicy?.when === undefined
-        ? { ...merged, when: feedbackWhenFor({ mode, lobby }, merged.when) }
-        : merged;
+    const fallback = feedbackWhenFor({ mode, lobby: lobby() }, merged.when);
+    policy = changed && patch.feedbackPolicy?.when === undefined ? { ...merged, when: fallback } : merged;
   }
-  if (patch.opensAt !== undefined) next.opensAt = patch.opensAt === null ? null : new Date(patch.opensAt);
-  if (patch.closesAt !== undefined) {
-    next.closesAt = patch.closesAt === null ? null : new Date(patch.closesAt);
-  }
-  // A timing set from the configuration is the announced one again (D8, #253):
-  // whatever the live controls had added is now part of it.
-  if (patch.opensAt !== undefined || patch.closesAt !== undefined) next.closesAtShiftS = 0;
-  if (patch.durationS !== undefined) next.durationS = patch.durationS;
-  if (patch.ipAllowlist !== undefined) next.ipAllowlist = patch.ipAllowlist;
-
   // The pair the patch LEAVES behind is checked against `isFeedbackAllowed`
   // (F-EVAL-11): `immediate` is refused on an exam (open question 5); an
   // exercise's stored policy is accepted, never read (ADR-124). For a change
   // of mode the server applies the fallback itself (above, ADR-092). A patch
   // that touches neither half passes, so a row stored before the rule can
   // still be renamed.
-  if (patch.feedbackPolicy?.when !== undefined || patch.settings?.lobby !== undefined || modeChanged) {
-    const when = ((next.feedbackPolicy ?? storedFeedbackOf(row)) as FeedbackPolicy).when;
-    const lobby = ((next.settings ?? settingsOf(row)) as EvaluationSettings).lobby;
-    if (!isFeedbackAllowed({ mode, lobby }, when)) {
-      throw new EvaluationError(
-        "feedback_not_allowed",
-        `feedback "${when}" is not allowed for an exam (F-EVAL-11)`,
-      );
+  if (patch.feedbackPolicy?.when !== undefined || patch.settings?.lobby !== undefined || changed) {
+    const when = (policy ?? storedFeedbackOf(row)).when;
+    if (!isFeedbackAllowed({ mode, lobby: lobby() }, when)) {
+      throw new EvaluationError("feedback_not_allowed", `feedback "${when}" is not allowed for an exam (F-EVAL-11)`);
     }
   }
+  return policy;
+}
 
-  // A scheduled evaluation stays one the guard would schedule (#178, #254):
-  // cleared, the ticker would never open it; moved into the past, it would
-  // open it, or close it, at its next pass.
-  if (
-    row.state === "scheduled" &&
-    (modeChanged ||
-      patch.opensAt !== undefined ||
-      patch.closesAt !== undefined ||
-      patch.durationS !== undefined ||
-      patch.settings?.timing !== undefined)
-  ) {
-    assertStaysScheduled({ ...row, ...next } as EvaluationRecord, ctx.now);
-  }
+/** The columns a patch writes as sent; {@link assertStillSchedulable} judges the timing ones on a scheduled row. */
+function columnsOf(patch: EvaluationPatch): Columns {
+  const next: Columns = {};
+  if (patch.title !== undefined) next.title = patch.title;
+  if (patch.gradingScale !== undefined) next.gradingScale = patch.gradingScale;
+  if (patch.mcqPolicy !== undefined) next.mcqPolicy = patch.mcqPolicy;
+  if (patch.ipAllowlist !== undefined) next.ipAllowlist = patch.ipAllowlist;
+  if (patch.opensAt !== undefined) next.opensAt = patch.opensAt === null ? null : new Date(patch.opensAt);
+  if (patch.closesAt !== undefined) next.closesAt = patch.closesAt === null ? null : new Date(patch.closesAt);
+  // A timing set from the configuration is the announced one again (D8, #253):
+  // whatever the live controls had added is now part of it.
+  if (patch.opensAt !== undefined || patch.closesAt !== undefined) next.closesAtShiftS = 0;
+  if (patch.durationS !== undefined) next.durationS = patch.durationS;
+  return next;
+}
 
-  if (patch.documents !== undefined) await setProvidedDocuments(db, row, patch.documents);
-  // ADR-152: the audience the patch leaves — sent, or kept across a change of mode — is judged against the mode it leaves.
-  const audience =
-    patch.audience !== undefined || modeChanged
-      ? await setAudience(db, row, mode, patch.audience === undefined ? undefined : requestedAudience(patch.audience))
-      : null;
-  await db.update(evaluations).set(next).where(eq(evaluations.id, row.id));
-  const written = (await byId(db, row.id))!;
-  const from = retakesOf(settingsOf(row));
-  const to = retakesOf(settingsOf(written));
-  return { row: written, retakesWidened: lock === "running" && !sameRetakeRule(from, to) ? { from, to } : null, audience };
+/**
+ * A scheduled evaluation stays one the guard would schedule (#178, #254):
+ * cleared, the ticker would never open it; moved into the past, it would
+ * open it, or close it, at its next pass. Judged on the row as `next` leaves
+ * it, when the patch moves its mode or its timing.
+ */
+function assertStillSchedulable(row: EvaluationRecord, patch: EvaluationPatch, { changed }: ModeChange, next: Columns, now: Date): void {
+  if (row.state !== "scheduled") return;
+  const timingMoved =
+    changed ||
+    patch.opensAt !== undefined ||
+    patch.closesAt !== undefined ||
+    patch.durationS !== undefined ||
+    patch.settings?.timing !== undefined;
+  if (timingMoved) assertStaysScheduled({ ...row, ...next } as EvaluationRecord, now);
+}
+
+/**
+ * ADR-152 §6: the audience the patch leaves — sent, or kept across a change
+ * of mode — judged against the mode it leaves, on the decision row; null
+ * when neither moves, or when it is the audience already stored.
+ */
+async function patchedAudience(
+  db: DbOrTx,
+  row: EvaluationRecord,
+  patch: EvaluationPatch,
+  { mode, changed }: ModeChange,
+): Promise<{ before: Audience; after: Audience } | null> {
+  if (patch.audience === undefined && !changed) return null;
+  return setAudience(db, row, mode, patch.audience === undefined ? undefined : requestedAudience(patch.audience));
 }
 
 /**
