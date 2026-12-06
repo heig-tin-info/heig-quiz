@@ -989,7 +989,8 @@ describe("the list's clock (#857)", () => {
 /*
  * The branches of `applyEvaluationPatch` no other test pinned: the row the
  * decision is taken on when the lock is taken for an audience, a row gone
- * under the lock, the triggers of the scheduled guard, and the plain columns.
+ * under the lock, the triggers of the scheduled guard, and the live shift a
+ * timing set from the configuration absorbs.
  */
 describe("applying a patch", () => {
   const ctx = () => ({ attemptCount: 0, now: server.clock.now() });
@@ -1032,16 +1033,13 @@ describe("applying a patch", () => {
     expect(renamed.title).toBe("Renamed");
   });
 
-  it("writes the grading scale and clears the opening and the close", async () => {
-    const now = server.clock.now();
-    const seed = await seedLive(db, { opensAt: now, closesAt: new Date(now.getTime() + 3_600_000) });
-    const next = await service.patchEvaluation(
-      db,
-      await reload(db, seed.evaluationId),
-      { gradingScale: { kind: "linear", rounding: "nearest" }, opensAt: null, closesAt: null },
-      ctx(),
-    );
-    expect(next.gradingScale).toMatchObject({ kind: "linear", rounding: "nearest" });
-    expect([next.opensAt, next.closesAt]).toEqual([null, null]);
+  it("makes a timing set from the configuration the announced one again, the live shift absorbed (D8, #253)", async () => {
+    const seed = await seedLive(db);
+    await db.update(evaluations).set({ closesAtShiftS: 300 }).where(eq(evaluations.id, seed.evaluationId));
+    // A patch that sets no opening and no close keeps what the live controls added.
+    const renamed = await service.patchEvaluation(db, await reload(db, seed.evaluationId), { title: "Renamed", durationS: 600 }, ctx());
+    expect(renamed.closesAtShiftS).toBe(300);
+    const reopened = await service.patchEvaluation(db, renamed, { opensAt: null }, ctx());
+    expect(reopened.closesAtShiftS).toBe(0);
   });
 });

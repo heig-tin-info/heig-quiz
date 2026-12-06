@@ -307,11 +307,6 @@ type ModeChange = { mode: EvaluationMode; changed: boolean };
  * retake rule a running exercise held and the one the patch left
  * (ADR-025 §2, amended 2026-11-27), both read on the row the decision was
  * made on; null when the rule did not move under the lock.
- *
- * The row is locked or not ONCE ({@link decisionRow}); every rule below
- * judges the row that returns, in this order — the first refusal wins:
- * the mode, the configuration's lock, the settings, the feedback, the
- * schedule, then the documents and the audience, written before the row.
  */
 export async function applyEvaluationPatch(
   db: DbOrTx,
@@ -330,11 +325,9 @@ export async function applyEvaluationPatch(
   assertPatchWritable(row, patch, lock, change.mode);
   const settings = patchedSettings(row, patch, change, ctx.kioskAvailable);
   const feedbackPolicy = patchedFeedback(row, patch, change, settings);
-  assertFeedbackAllowed(row, patch, change, settings, feedbackPolicy);
   const next: Columns = {
     updatedAt: new Date(),
-    ...plainColumns(patch),
-    ...timingColumns(patch),
+    ...columnsOf(patch),
     ...(change.changed ? { mode: change.mode } : {}),
     ...(settings === undefined ? {} : { settings }),
     ...(feedbackPolicy === undefined ? {} : { feedbackPolicy }),
@@ -467,53 +460,39 @@ function patchedFeedback(
   { mode, changed }: ModeChange,
   settings: EvaluationSettings | undefined,
 ): FeedbackPolicy | undefined {
-  if (patch.feedbackPolicy === undefined && !changed) return undefined;
-  const merged = FeedbackPolicy.parse({ ...storedFeedbackOf(row), ...patch.feedbackPolicy });
-  // ADR-092: the one forced consequence of a change of mode on feedback.
-  // `immediate` falls back where the new mode refuses it, unless the patch
-  // chose a `when` itself (then {@link assertFeedbackAllowed} judges it).
-  // Nothing is ever turned on. SEB and kiosk stay stored, inert outside an exam.
-  const lobby = (settings ?? settingsOf(row)).lobby;
-  if (!changed || patch.feedbackPolicy?.when !== undefined) return merged;
-  return { ...merged, when: feedbackWhenFor({ mode, lobby }, merged.when) };
-}
-
-/**
- * The pair the patch LEAVES behind is checked against `isFeedbackAllowed`
- * (F-EVAL-11): `immediate` is refused on an exam (open question 5); an
- * exercise's stored policy is accepted, never read (ADR-124). For a change
- * of mode the server applies the fallback itself ({@link patchedFeedback},
- * ADR-092). A patch that touches neither half passes, so a row stored before
- * the rule can still be renamed.
- */
-function assertFeedbackAllowed(
-  row: EvaluationRecord,
-  patch: EvaluationPatch,
-  { mode, changed }: ModeChange,
-  settings: EvaluationSettings | undefined,
-  feedbackPolicy: FeedbackPolicy | undefined,
-): void {
-  if (patch.feedbackPolicy?.when === undefined && patch.settings?.lobby === undefined && !changed) return;
-  const when = (feedbackPolicy ?? storedFeedbackOf(row)).when;
-  const lobby = (settings ?? settingsOf(row)).lobby;
-  if (!isFeedbackAllowed({ mode, lobby }, when)) {
-    throw new EvaluationError("feedback_not_allowed", `feedback "${when}" is not allowed for an exam (F-EVAL-11)`);
+  const lobby = () => (settings ?? settingsOf(row)).lobby;
+  let policy: FeedbackPolicy | undefined;
+  if (patch.feedbackPolicy !== undefined || changed) {
+    const merged = FeedbackPolicy.parse({ ...storedFeedbackOf(row), ...patch.feedbackPolicy });
+    // ADR-092: the one forced consequence of a change of mode on feedback.
+    // `immediate` falls back where the new mode refuses it, unless the patch
+    // chose a `when` itself (then the check below judges it). Nothing is
+    // ever turned on. SEB and kiosk stay stored, inert outside an exam.
+    const fallback = feedbackWhenFor({ mode, lobby: lobby() }, merged.when);
+    policy = changed && patch.feedbackPolicy?.when === undefined ? { ...merged, when: fallback } : merged;
   }
+  // The pair the patch LEAVES behind is checked against `isFeedbackAllowed`
+  // (F-EVAL-11): `immediate` is refused on an exam (open question 5); an
+  // exercise's stored policy is accepted, never read (ADR-124). For a change
+  // of mode the server applies the fallback itself (above, ADR-092). A patch
+  // that touches neither half passes, so a row stored before the rule can
+  // still be renamed.
+  if (patch.feedbackPolicy?.when !== undefined || patch.settings?.lobby !== undefined || changed) {
+    const when = (policy ?? storedFeedbackOf(row)).when;
+    if (!isFeedbackAllowed({ mode, lobby: lobby() }, when)) {
+      throw new EvaluationError("feedback_not_allowed", `feedback "${when}" is not allowed for an exam (F-EVAL-11)`);
+    }
+  }
+  return policy;
 }
 
-/** The columns a patch writes as sent: no rule beyond the configuration's lock. */
-function plainColumns(patch: EvaluationPatch): Columns {
+/** The columns a patch writes as sent; {@link assertStillSchedulable} judges the timing ones on a scheduled row. */
+function columnsOf(patch: EvaluationPatch): Columns {
   const next: Columns = {};
   if (patch.title !== undefined) next.title = patch.title;
   if (patch.gradingScale !== undefined) next.gradingScale = patch.gradingScale;
   if (patch.mcqPolicy !== undefined) next.mcqPolicy = patch.mcqPolicy;
   if (patch.ipAllowlist !== undefined) next.ipAllowlist = patch.ipAllowlist;
-  return next;
-}
-
-/** The timing columns a patch writes; {@link assertStillSchedulable} judges them on a scheduled row. */
-function timingColumns(patch: EvaluationPatch): Columns {
-  const next: Columns = {};
   if (patch.opensAt !== undefined) next.opensAt = patch.opensAt === null ? null : new Date(patch.opensAt);
   if (patch.closesAt !== undefined) next.closesAt = patch.closesAt === null ? null : new Date(patch.closesAt);
   // A timing set from the configuration is the announced one again (D8, #253):
