@@ -133,12 +133,6 @@ export const assignments = sqliteTable("assignments", {
     .notNull()
     .default("lab"),
   /**
-   * Legacy: the image the sync froze into the row before ADR-146 (the
-   * default at that time when the platform sent none). Still written, for a
-   * rollback to an older portal; never read. `imageRef` is what runs.
-   */
-  image: text("image").notNull(),
-  /**
    * The course image the platform's sync names, pinned by digest (ADR-146
    * §4); null = the portal's default, resolved at each container start. A
    * reference the portal has not admitted is stored and refused at session

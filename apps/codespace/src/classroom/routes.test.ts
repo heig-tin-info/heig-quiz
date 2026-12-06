@@ -367,7 +367,6 @@ describe("PUT /api/assignments/:id", () => {
     expect(row?.targetRepoPattern).toBeNull();
     // ADR-146: no image named, the default resolved at each start, never frozen here.
     expect(row?.imageRef).toBeNull();
-    expect(row?.image).toBe(h.config.CODESPACE_DEFAULT_IMAGE);
   });
 
   it("stores a course image by digest, canonical, admitted or not; refuses a tag", async () => {
@@ -1034,7 +1033,7 @@ describe("GET /review", () => {
       closesAt: null,
       beks: [],
       templateRepo: null,
-      image: h.config.CODESPACE_DEFAULT_IMAGE,
+      imageRef: null,
       reviewOf: { projectId: PROJECT, projectRepoId: REPO_A },
     });
     expect(h.starts).toEqual([

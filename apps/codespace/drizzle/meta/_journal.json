@@ -57,6 +57,13 @@
       "when": 1795727298768,
       "tag": "0007_refresh_on_open",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796594680366,
+      "tag": "0008_drop_assignment_image",
+      "breakpoints": true
     }
   ]
 }

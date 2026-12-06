@@ -69,8 +69,8 @@ async function harness(collect?: Collect): Promise<void> {
   } as NodeJS.ProcessEnv);
   handle = openDb(":memory:");
   const at = new Date();
-  upsertAssignment(handle.db, { id: PROJECT, title: "Lab 3", image: "img", createdAt: at });
-  upsertAssignment(handle.db, { id: "review-r1", title: "Review", image: "img", createdAt: at, reviewOf: { projectId: PROJECT, projectRepoId: "r1" } });
+  upsertAssignment(handle.db, { id: PROJECT, title: "Lab 3", createdAt: at });
+  upsertAssignment(handle.db, { id: "review-r1", title: "Review", createdAt: at, reviewOf: { projectId: PROJECT, projectRepoId: "r1" } });
   app = Fastify({ logger: false });
   await app.register(cookie);
   await app.register(classroomRoutes, {

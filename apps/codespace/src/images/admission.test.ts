@@ -454,7 +454,7 @@ describe("startup", () => {
 describe("the store's list and the un-admission", () => {
   async function withSession(reference: string, state: "running" | "closed" = "running") {
     db.insert(users).values({ id: "u1", oidcSub: "classroom:u1", login: "u1", email: "u1@x", role: "student", createdAt: new Date() }).onConflictDoNothing().run();
-    db.insert(assignments).values({ id: "lab", title: "Lab", mode: "lab", image: BASE, imageRef: reference, createdAt: new Date() }).onConflictDoNothing().run();
+    db.insert(assignments).values({ id: "lab", title: "Lab", mode: "lab", imageRef: reference, createdAt: new Date() }).onConflictDoNothing().run();
     const at = new Date();
     db.insert(sessions).values({ id: "s1", userId: "u1", student: "u1", assignmentId: "lab", volumeDir: "/v", state, createdAt: at, lastSeen: at, cookieToken: "t", image: reference }).run();
   }

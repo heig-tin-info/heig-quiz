@@ -91,7 +91,6 @@ beforeEach(async () => {
         id,
         title: id,
         mode,
-        image: "codespace/c-dev:4.137.0",
         uploadPack: true,
         beks: ["0".repeat(64)],
         createdAt: now,
@@ -266,7 +265,7 @@ describe("proxy refusals", () => {
     const now = new Date();
     handle.db
       .insert(assignments)
-      .values({ id: "go", title: "go", mode: "lab", image: "x", imageRef: `ghcr.io/heig/lab-go@sha256:${"c".repeat(64)}`, createdAt: now })
+      .values({ id: "go", title: "go", mode: "lab", imageRef: `ghcr.io/heig/lab-go@sha256:${"c".repeat(64)}`, createdAt: now })
       .run();
     handle.db
       .insert(sessions)
