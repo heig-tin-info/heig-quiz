@@ -57,7 +57,7 @@ import {
   type IntegrityIncident,
 } from "@quiz/contracts";
 import { MOCK_PROVIDED } from "./documentIds";
-// A cycle of functions only: `library.ts` reads the selections back (`usedBy`).
+// This module fills `documentHolders`, so `library.ts` reads the selections without importing it.
 import { documentHolders, mockProvided } from "./library";
 import {
   D,

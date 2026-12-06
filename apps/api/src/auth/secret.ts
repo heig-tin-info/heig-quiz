@@ -1,9 +1,8 @@
 /**
  * The opaque secrets of AU-06: a random 256-bit token handed out once, only
  * its SHA-256 persisted, so a leak of a table does not allow replaying one.
- * Sessions (`session.ts`), API tokens (`tokens.ts`), OAuth (`oauth/`), launch
- * tickets (`launch.ts`) and the Teams link (`modules/notifications/teamsLink.ts`)
- * mint and hash theirs here: a leaf, so none of them imports another for it.
+ * Every opaque secret of the API is minted and hashed here: a leaf, so no
+ * holder of one imports another for it.
  */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
