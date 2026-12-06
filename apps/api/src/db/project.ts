@@ -631,29 +631,6 @@ export const projectRepos = pgTable(
       onDelete: "set null",
     }),
     /**
-     * The grading columns before `project_repo_grades` (Phase 4 of the
-     * database remediation), which documents their meaning. Kept in sync
-     * by trigger until the contract step (migration 0151), so that an
-     * older image (a rollback) reads and writes current values and the next
-     * roll-forward finds them; never read or written by the code.
-     */
-    legacyTeacherPoints: doublePrecision("teacher_points"),
-    legacyTeacherMax: doublePrecision("teacher_max"),
-    legacyTeacherComment: text("teacher_comment"),
-    legacyTeacherGradedBy: uuid("teacher_graded_by").references(() => users.id),
-    legacyTeacherGradedAt: timestamp("teacher_graded_at", { withTimezone: true }),
-    legacyGradeAdjustKind: text("grade_adjust_kind", { enum: GRADE_ADJUSTMENT_KINDS }),
-    legacyGradeAdjustValue: doublePrecision("grade_adjust_value"),
-    legacyGradeAdjustBase: doublePrecision("grade_adjust_base"),
-    legacyGradeAdjustComment: text("grade_adjust_comment"),
-    legacyGradeAdjustedBy: uuid("grade_adjusted_by").references(() => users.id),
-    legacyGradeAdjustedAt: timestamp("grade_adjusted_at", { withTimezone: true }),
-    legacyReleasedPoints: doublePrecision("released_points"),
-    legacyReleasedMax: doublePrecision("released_max"),
-    legacyReleasedGrade: doublePrecision("released_grade"),
-    legacyReleasedComment: text("released_comment"),
-    legacyReleasedAdjustmentComment: text("released_adjustment_comment"),
-    /**
      * Restoring protected files stopped: five restores in an hour
      * (F-PROJ-08). The staff re-enable it by hand, which clears it.
      */
@@ -699,11 +676,6 @@ export const projectRepos = pgTable(
     index("project_repos_freeze_due_idx")
       .on(t.projectId)
       .where(sql`${t.deadlineAppliedAt} IS NOT NULL AND ${t.frozenAt} IS NULL`),
-    // The legacy twin of `project_repo_grades_adjust_whole`, dropped with its columns.
-    check(
-      "project_repos_grade_adjust_whole",
-      sql`num_nonnulls(${t.legacyGradeAdjustKind}, ${t.legacyGradeAdjustValue}, ${t.legacyGradeAdjustBase}, ${t.legacyGradeAdjustComment}, ${t.legacyGradeAdjustedBy}, ${t.legacyGradeAdjustedAt}) IN (0, 6)`,
-    ),
   ],
 );
 
@@ -722,10 +694,6 @@ export const projectRepos = pgTable(
  * rounded — a `numeric(6,2)` would round a computed value silently. A float8
  * becomes one through its shortest round-trip text (`x::text::numeric`),
  * never a plain `::numeric`, which keeps 15 significant digits only.
- *
- * Until the contract step, two triggers (migration 0151) keep this row and
- * the old columns of `project_repos` equal, both ways, so that a rollback to
- * an older image and the roll-forward after it lose nothing.
  */
 export const projectRepoGrades = pgTable(
   "project_repo_grades",

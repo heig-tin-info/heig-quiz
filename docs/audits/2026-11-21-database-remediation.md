@@ -1,7 +1,8 @@
 # Database audit and remediation plan (2026-11-21)
 
 Status: **accepted by the product owner on 2026-11-21; Phases 0, 1 and the
-expand step of Phase 4 in production** (§7 tracks what is done; §6 holds
+expand step of Phase 4 in production, its contract step for
+`project_repo_grades` written on 2026-12-07** (§7 tracks what is done; §6 holds
 the owner's decisions). Audited state: `origin/main` at
 migration `0150` (111 tables, 1036 columns, 215 foreign keys, 294 indexes),
 plus production's catalog statistics and, for Phase 0, counts only (no
@@ -326,3 +327,28 @@ at the latest).
   linked as the daily one), the off-site copy every hour at :15, prune
   keeping 48 hourly archives, the backup checks warning after 3 h (ADR-055
   amended). The timer unit is a copy on the VM: re-installed by hand.
+
+### Phase 4, contract of `project_repo_grades` (2026-12-07)
+
+- **Verified in production** before the contract, read-only, by the
+  owner: the verification query of `0151` returned 0 rows, and
+  `project_repo_grades` held 283 rows, after more than two weeks of the
+  expand step in production. The owner also confirmed on 2026-12-07 that
+  no project deadline falls this week (rule 7), and production already ran
+  every API migration up to `0167` (last production deploy `85debfff4`), so
+  `0168` is the only schema change of the next promotion.
+- **Migration `0168_contract_project_repo_grades`** drops the two triggers
+  and their functions first, then the legacy check
+  `project_repos_grade_adjust_whole`, the two foreign keys to `users` and the
+  sixteen old columns of `project_repos`. It is not additive: it joins the
+  deployment guide's rollback list, and a rollback to any older image needs
+  its pre-migration dump restored (every older image's schema still names
+  the dropped columns).
+- `scripts/db-fingerprint.sql` and `scripts/db-audit.sql` read the grading
+  from `project_repo_grades`; the fingerprint keeps its labels, so its
+  output before and after the contract compares line for line.
+- The tests of `0151` (backfill, the two-way triggers) and of `0122` (the
+  `score_is_grade` scale, replayed through `0151`) are gone with the columns
+  they rebuilt; a test of `0168` proves the contract keeps every value of
+  `project_repo_grades` and leaves no column, trigger, function or
+  constraint behind.

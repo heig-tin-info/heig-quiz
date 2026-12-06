@@ -31,7 +31,7 @@ import { json, orgsRoute, type Route } from "../../github/testing.js";
 import { seedLive } from "../../test/live.js";
 import { patchRepo, repoGradesRow, setRepoGrades, splitRepoPatch, type RepoPatch } from "../../test/project.js";
 import { accessibleProject, accessibleProjectRepo } from "../guards.js";
-import { projectLiveScores } from "./gradebook.js";
+import { projectLiveScores, studentProjectGrades } from "./gradebook.js";
 import { adjustRepoGrade, overrideScore } from "./grades.js";
 import { NO_GRADES } from "./repoGrades.js";
 import { call, newOrg, server, teacher, useProjectWorld, type Headers } from "../../test/projectWorld.js";
@@ -447,6 +447,22 @@ describe("the release (F-PROJ-14, D05)", () => {
     const res = await release(w);
     expect(res.statusCode, res.body).toBe(200);
     expect(ProjectReleaseResult.parse(res.json())).toMatchObject({ repos: 1 });
+  });
+
+  it("freezes the released grade: a rounding edited afterwards moves the live grade, never the student's (ADR-119 §11)", async () => {
+    const w = await world();
+    const [student] = w.students;
+    const repo = await repoOf(w, student!.id);
+    // 7.5 / 10 is 4.75: 4.8 to the nearest tenth, 4.7 rounded down.
+    await setRepo(repo, { frozenGradeRunId: await run(repo, { points: 7.5 }) });
+    expect((await release(w)).statusCode).toBe(200);
+    await server.app.db.update(projects).set({ gradingScale: { kind: "linear", rounding: "down" } }).where(eq(projects.id, w.projectId));
+
+    const [seat] = await server.app.db.select().from(enrollments).where(and(eq(enrollments.classroomId, w.classroomId), eq(enrollments.userId, student!.id)));
+    const live = await projectLiveScores(server.app.db, await projectRow(w.projectId), [seat!.id]);
+    expect(live.get(seat!.id)?.grade).toBe(4.7);
+    const [released] = await studentProjectGrades(server.app.db, student!.id, w.classroomId);
+    expect(released?.score).toEqual({ points: 7.5, max: 10, grade: 4.8 });
   });
 });
 

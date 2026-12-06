@@ -33,7 +33,7 @@ UNION ALL SELECT 'projects.publish_mode', publish_mode, count(*) FROM projects G
 UNION ALL SELECT 'project_repos.provision_status', provision_status, count(*) FROM project_repos GROUP BY 2
 UNION ALL SELECT 'project_repos.invitation_status', invitation_status, count(*) FROM project_repos GROUP BY 2
 UNION ALL SELECT 'project_repos.ci_status', ci_status, count(*) FROM project_repos GROUP BY 2
-UNION ALL SELECT 'project_repos.grade_adjust_kind', grade_adjust_kind, count(*) FROM project_repos GROUP BY 2
+UNION ALL SELECT 'project_repo_grades.grade_adjust_kind', grade_adjust_kind, count(*) FROM project_repo_grades GROUP BY 2
 UNION ALL SELECT 'kiosk_pairings.state', state, count(*) FROM kiosk_pairings GROUP BY 2
 UNION ALL SELECT 'kiosk_devices.status', status, count(*) FROM kiosk_devices GROUP BY 2
 UNION ALL SELECT 'launch_tickets.kind', kind, count(*) FROM launch_tickets GROUP BY 2
@@ -57,16 +57,10 @@ UNION ALL SELECT 'teacher_grants collisions', count(*) FROM (
   SELECT 1 FROM teacher_grants GROUP BY lower(btrim(email)) HAVING count(*) > 1) s;
 
 \echo == 4 float8 points: values with more than two decimals, and the largest magnitude (column | non-null | over 2 decimals | max abs)
+-- `project_repos`' points are exact `numeric` in `project_repo_grades` since 0151 (their float8 columns dropped by 0168).
 SELECT col, n, over2, maxabs FROM (
-  SELECT 'project_repos.teacher_points' AS col, count(v) AS n, count(*) FILTER (WHERE v::numeric <> round(v::numeric, 2)) AS over2, max(abs(v)) AS maxabs
-    FROM (SELECT teacher_points AS v FROM project_repos) s
-  UNION ALL SELECT 'project_repos.teacher_max', count(v), count(*) FILTER (WHERE v::numeric <> round(v::numeric, 2)), max(abs(v)) FROM (SELECT teacher_max AS v FROM project_repos) s
-  UNION ALL SELECT 'project_repos.released_points', count(v), count(*) FILTER (WHERE v::numeric <> round(v::numeric, 2)), max(abs(v)) FROM (SELECT released_points AS v FROM project_repos) s
-  UNION ALL SELECT 'project_repos.released_max', count(v), count(*) FILTER (WHERE v::numeric <> round(v::numeric, 2)), max(abs(v)) FROM (SELECT released_max AS v FROM project_repos) s
-  UNION ALL SELECT 'project_repos.released_grade', count(v), count(*) FILTER (WHERE v::numeric <> round(v::numeric, 2)), max(abs(v)) FROM (SELECT released_grade AS v FROM project_repos) s
-  UNION ALL SELECT 'project_repos.grade_adjust_value', count(v), count(*) FILTER (WHERE v::numeric <> round(v::numeric, 2)), max(abs(v)) FROM (SELECT grade_adjust_value AS v FROM project_repos) s
-  UNION ALL SELECT 'project_repos.grade_adjust_base', count(v), count(*) FILTER (WHERE v::numeric <> round(v::numeric, 2)), max(abs(v)) FROM (SELECT grade_adjust_base AS v FROM project_repos) s
-  UNION ALL SELECT 'project_grade_runs.points', count(v), count(*) FILTER (WHERE v::numeric <> round(v::numeric, 2)), max(abs(v)) FROM (SELECT points AS v FROM project_grade_runs) s
+  SELECT 'project_grade_runs.points' AS col, count(v) AS n, count(*) FILTER (WHERE v::numeric <> round(v::numeric, 2)) AS over2, max(abs(v)) AS maxabs
+    FROM (SELECT points AS v FROM project_grade_runs) s
   UNION ALL SELECT 'project_grade_runs.max', count(v), count(*) FILTER (WHERE v::numeric <> round(v::numeric, 2)), max(abs(v)) FROM (SELECT max AS v FROM project_grade_runs) s
 ) t
 ORDER BY col;
@@ -114,10 +108,10 @@ UNION ALL SELECT 'project_group_members whose group is of another project', coun
 UNION ALL SELECT 'project_repos whose group is of another project', count(*) FROM project_repos r
   JOIN project_groups g ON g.id = r.group_id WHERE g.project_id <> r.project_id;
 
-\echo == 4 project_repos: the grading columns in use (column group | rows with a value)
-SELECT 'teacher score' AS "group", count(*) FILTER (WHERE teacher_points IS NOT NULL OR teacher_comment IS NOT NULL) AS n FROM project_repos
-UNION ALL SELECT 'adjustment', count(*) FILTER (WHERE grade_adjust_kind IS NOT NULL) FROM project_repos
-UNION ALL SELECT 'released snapshot', count(*) FILTER (WHERE released_points IS NOT NULL OR released_grade IS NOT NULL OR released_comment IS NOT NULL) FROM project_repos
+\echo == 4 project_repo_grades: the grading columns in use (column group | rows with a value)
+SELECT 'teacher score' AS "group", count(*) FILTER (WHERE teacher_points IS NOT NULL OR teacher_comment IS NOT NULL) AS n FROM project_repo_grades
+UNION ALL SELECT 'adjustment', count(*) FILTER (WHERE grade_adjust_kind IS NOT NULL) FROM project_repo_grades
+UNION ALL SELECT 'released snapshot', count(*) FILTER (WHERE released_points IS NOT NULL OR released_grade IS NOT NULL OR released_comment IS NOT NULL) FROM project_repo_grades
 UNION ALL SELECT 'all rows', count(*) FROM project_repos;
 
 COMMIT;
