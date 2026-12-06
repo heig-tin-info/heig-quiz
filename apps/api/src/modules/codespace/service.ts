@@ -102,7 +102,7 @@ import {
 } from "../../db/schema.js";
 import { knownEmails, normalizeEmail } from "../../identity.js";
 import { CODESPACE_SYNC_QUEUE } from "../../jobs.js";
-import { PORTAL } from "../../auth/session.js";
+import { PORTAL } from "../../auth/sessionAuth.js";
 import { findStudentProjectView, type Caller, type Reach } from "../guards.js";
 import { portalCall, PORTAL_TIMEOUT_MS } from "./portal.js";
 

@@ -12,8 +12,8 @@
  * `find…` FINDER returns the entity or null and never touches the reply, and
  * the reply-aware loader is that finder plus the 404. One query, two doors.
  *
- * `classroomStaffIds` lives here too: this file owns the `course_staff`
- * predicate, and it reads the same seats.
+ * `holdsCourseSeat` and `classroomStaffIds` live here too: this file owns the
+ * `course_staff` predicate, and they read the same seats.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { and, eq, isNull, ne, sql, type AnyColumn, type SQL } from "drizzle-orm";
@@ -35,7 +35,7 @@ import {
   type TrustedClient,
 } from "@quiz/domain";
 
-import { PORTAL, confined, delegated, type SessionAuth, type SessionState } from "../auth/session.js";
+import { PORTAL, confined, delegated, type SessionAuth, type SessionState } from "../auth/sessionAuth.js";
 import { qualified, type Db } from "../db/client.js";
 import { Unauthenticated } from "./http.js";
 import {
@@ -276,6 +276,20 @@ export async function requireCourseRole(
     .code(403)
     .send({ error: "owner_required", message: "Only an owner of this course may do that" });
   return null;
+}
+
+/**
+ * The account holds a seat on at least one course staff: what makes a
+ * teacher (`decideRole`) and what the course kinds of notification are sent
+ * to (`tellStaff`, `staffOf`).
+ */
+export async function holdsCourseSeat(db: Db, userId: string): Promise<boolean> {
+  const [seat] = await db
+    .select({ courseId: courseStaff.courseId })
+    .from(courseStaff)
+    .where(eq(courseStaff.userId, userId))
+    .limit(1);
+  return seat !== undefined;
 }
 
 /**

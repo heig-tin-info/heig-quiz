@@ -27,7 +27,8 @@ import {
 import { gradeFromPoints } from "@quiz/domain";
 import { registerForTests } from "@quiz/registry/server";
 
-import { PORTAL, SESSION_COOKIE, createSession } from "../../auth/session.js";
+import { SESSION_COOKIE, createSession } from "../../auth/session.js";
+import { PORTAL } from "../../auth/sessionAuth.js";
 import {
   classrooms,
   enrollments,

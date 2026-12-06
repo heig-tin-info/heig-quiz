@@ -10,7 +10,7 @@
  */
 import { admits } from "@quiz/domain";
 
-import type { SessionAuth } from "../../auth/session.js";
+import type { SessionAuth } from "../../auth/sessionAuth.js";
 import type { Db } from "../../db/client.js";
 import { audienceSets, byId, pastSeriesPrintable, type EvaluationRecord } from "../evaluation/service.js";
 import { findReadableClassroom, type Caller, type ReadableClassroom } from "../guards.js";

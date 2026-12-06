@@ -44,7 +44,8 @@ import { kioskCheckFresh } from "@quiz/domain";
 
 import { audit, tracer, type AuditAction } from "../../audit.js";
 import type { AppConfig } from "../../config.js";
-import { STATION_PROJECT, delegated, endRestartedSitting, endStationSessions, leaveStation } from "../../auth/session.js";
+import { endRestartedSitting, endStationSessions, leaveStation } from "../../auth/session.js";
+import { STATION_PROJECT, delegated } from "../../auth/sessionAuth.js";
 import { users } from "../../db/schema.js";
 import { adminGuard, callerOf, loadEvaluation, teacherGuard } from "../guards.js";
 import { emptyBody, invalid, notFound, rateLimited, sendFailure, teacherRoute } from "../http.js";

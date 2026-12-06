@@ -36,7 +36,8 @@ import {
   projects,
   pushReceipts,
 } from "../../db/schema.js";
-import { createSession, SESSION_COOKIE, type NewSession } from "../../auth/session.js";
+import { createSession, SESSION_COOKIE } from "../../auth/session.js";
+import type { NewSession } from "../../auth/sessionAuth.js";
 import { forgetRepoLiveState, LIVE_STATE_TTL_MS, resetLiveStateCache } from "../../github/metrics.js";
 import { json, orgsRoute, type Route } from "../../github/testing.js";
 import { seedLive } from "../../test/live.js";

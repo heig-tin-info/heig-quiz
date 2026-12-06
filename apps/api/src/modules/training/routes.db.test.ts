@@ -15,7 +15,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { CSRF_COOKIE, type TrainingStatus } from "@quiz/contracts";
 
-import { SESSION_COOKIE, createSession, type NewSession } from "../../auth/session.js";
+import { SESSION_COOKIE, createSession } from "../../auth/session.js";
+import type { NewSession } from "../../auth/sessionAuth.js";
 import { evaluations, oauthClients, userEmails } from "../../db/schema.js";
 import { testServer, type TestServer } from "../../test/http.js";
 import { evaluationRows } from "../../test/grades.js";

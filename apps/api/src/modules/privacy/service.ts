@@ -27,7 +27,7 @@ import {
 
 import { accountOf } from "../../auth/account.js";
 import { githubAccountOf } from "../../auth/githubLink.js";
-import { PORTAL } from "../../auth/session.js";
+import { PORTAL } from "../../auth/sessionAuth.js";
 import { iso } from "../../clock.js";
 import type { Db } from "../../db/client.js";
 import type { users } from "../../db/schema.js";

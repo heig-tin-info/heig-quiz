@@ -42,20 +42,22 @@ import { trustRefused } from "./trust.js";
 import { apiTokenRoutes } from "./tokenRoutes.js";
 import { ASSIST_AUDIENCE, findTokenUser, isApiToken, type TokenConnection } from "./tokens.js";
 import {
-  PORTAL,
   SESSION_COOKIE,
+  createSession,
+  deleteSession,
+  findSessionUser,
+} from "./session.js";
+import {
+  PORTAL,
   SITTING,
   confined,
   type Activity,
-  createSession,
   delegated,
   serves,
-  deleteSession,
-  findSessionUser,
   type NewSession,
   type SessionAuth,
   type SessionState,
-} from "./session.js";
+} from "./sessionAuth.js";
 import { superPowersRoutes } from "./superPowers.js";
 import { isoOrNull } from "../clock.js";
 import { callerFor, callerOf, mayHoldSuperPowers, ownSessionGuard, type Caller, userOf } from "../modules/guards.js";

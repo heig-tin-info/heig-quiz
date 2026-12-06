@@ -19,7 +19,7 @@ import type {
 } from "@quiz/contracts";
 import { activityBucket } from "@quiz/domain";
 
-import { confined, type SessionAuth } from "../../auth/session.js";
+import { confined, type SessionAuth } from "../../auth/sessionAuth.js";
 import { iso } from "../../clock.js";
 import type { Db } from "../../db/client.js";
 import { enrollments, evaluationAudience } from "../../db/schema.js";

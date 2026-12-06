@@ -87,7 +87,7 @@ import {
 
 import { actorOf, audit } from "../../audit.js";
 import { iso } from "../../clock.js";
-import { PROJECT_CONFINED } from "../../auth/session.js";
+import { PROJECT_CONFINED } from "../../auth/sessionAuth.js";
 import type { AppConfig } from "../../config.js";
 import {
   ASSISTANT_REACH,

@@ -13,7 +13,7 @@ import type { SessionKind } from "@quiz/contracts";
 import type { Db } from "../db/client.js";
 import { launchTickets } from "../db/schema.js";
 import { hashToken, newToken } from "./secret.js";
-import type { SessionAuth } from "./session.js";
+import type { SessionAuth } from "./sessionAuth.js";
 
 /** Long enough to download a file and start Safe Exam Browser, no longer. */
 const LAUNCH_TICKET_TTL_MS = 5 * 60_000;

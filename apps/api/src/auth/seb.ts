@@ -35,7 +35,7 @@ import { byId, sebUnlockPasswordOf } from "../modules/evaluation/service.js";
 import { callerFor, callerOf } from "../modules/guards.js";
 import { sebSeat } from "../modules/live/service.js";
 import { consumeLaunchTicket, issueLaunchTicket, pendingLaunchTicket } from "./launch.js";
-import { activityOf, delegated, type Activity, type SessionAuth } from "./session.js";
+import { activityOf, delegated, type Activity, type SessionAuth } from "./sessionAuth.js";
 // Where the `.seb` starts; the ticket secret is the last segment, which the
 // request log masks (`redact.ts`).
 import { LAUNCH_PATH } from "./paths.js";

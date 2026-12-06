@@ -9,7 +9,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { ChangelogList, CSRF_COOKIE, type ChangelogSource } from "@quiz/contracts";
 
-import { SESSION_COOKIE, createSession, type NewSession } from "../../auth/session.js";
+import { SESSION_COOKIE, createSession } from "../../auth/session.js";
+import type { NewSession } from "../../auth/sessionAuth.js";
 import { changelogEntries, users } from "../../db/schema.js";
 import { testServer, type TestServer } from "../../test/http.js";
 import { syncChangelog } from "./service.js";

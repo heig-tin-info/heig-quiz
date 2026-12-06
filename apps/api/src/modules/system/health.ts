@@ -71,6 +71,7 @@ import { overdueAttempts, overdueEvaluations } from "../live/service.js";
 import { todayBudget } from "../llm/service.js";
 import { openStreamCount } from "../realtime/bus.js";
 import { runnerCheck } from "../runner/index.js";
+import { listScheduledTasks } from "./service.js";
 
 export interface CheckResult {
   status: CheckStatus;
@@ -136,10 +137,6 @@ async function overdueEvaluationsCheck({ app, now }: CheckContext): Promise<Chec
 }
 
 async function tasksCheck({ app, now }: CheckContext): Promise<CheckResult> {
-  // Loaded when the check runs, not with this file: the catalog it lists
-  // holds `health.checks`, whose run is these checks (`alerts.ts`), so a
-  // static import would close a cycle through `catalog.ts`.
-  const { listScheduledTasks } = await import("./service.js");
   const details: CheckDetail[] = [];
   for (const task of await listScheduledTasks(app.db)) {
     const lastOkAt = task.lastOkAt ? new Date(task.lastOkAt) : null;
