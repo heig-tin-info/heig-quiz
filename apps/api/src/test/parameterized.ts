@@ -9,7 +9,7 @@
  * never reach a student: the `[[`, each name as a reference, every
  * expression, the condition and the table's own vocabulary.
  */
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 import type { ParametersDraft } from "@quiz/contracts";
 import { formatValue, type Values } from "@quiz/domain/parameters";
@@ -115,10 +115,20 @@ export async function publishParameterized(
 }
 
 /**
+ * Sets the seed of an evaluation's paper variant `number` behind the API's
+ * back (ADR-148), its values cleared: variant 1 made before the first print,
+ * which then keeps it; a variant beyond the count is created, which raises it.
+ */
+export async function presetVariantSeed(db: Db, evaluationId: string, seed: number, number = 1): Promise<void> {
+  await db
+    .insert(paperVariants)
+    .values({ evaluationId, number, seed })
+    .onConflictDoUpdate({ target: [paperVariants.evaluationId, paperVariants.number], set: { seed, instances: {} } });
+}
+
+/**
  * Sets, before an evaluation's first print, the seed of its paper variant
- * `variant` (variant 1 through `paper_seed`, which it takes when created;
- * another one, made by raising the count, directly, its values cleared,
- * ADR-148) — a large one, as a drawn seed is — under which each parameterized short and cloze key is a
+ * `variant` ({@link presetVariantSeed}) — a large one, as a drawn seed is — under which each parameterized short and cloze key is a
  * number no statement of the paper prints: not an integer (a question's
  * number), not a gravity, not a value of another item, an mcq's choices
  * included. `showsKey` then finds a key in a document only if it leaked.
@@ -134,14 +144,7 @@ export async function legibleSeed(db: Db, evaluationId: string, now: Date, varia
     const printed = JSON.stringify(view.items.map((i) => i.student));
     const keys = keyed.map((j) => poolService.instanceOf(j.question.type, j.version, { seed, itemId: j.item.id }).values!);
     if (keys.every(legible(printed))) {
-      // Variant 1 takes `paper_seed` when it is created; another one exists already (ADR-148).
-      if (variant === 1) await db.update(evaluations).set({ paperSeed: seed }).where(eq(evaluations.id, evaluationId));
-      else {
-        await db
-          .update(paperVariants)
-          .set({ seed, instances: {} })
-          .where(and(eq(paperVariants.evaluationId, evaluationId), eq(paperVariants.number, variant)));
-      }
+      await presetVariantSeed(db, evaluationId, seed, variant);
       return keys;
     }
   }

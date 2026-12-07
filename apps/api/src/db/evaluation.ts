@@ -186,17 +186,6 @@ export const evaluations = pgTable(
     contestationClosesAt: timestamp("contestation_closes_at", { withTimezone: true }),
     modifiedAfterRelease: boolean("modified_after_release").notNull().default(false),
     /**
-     * The seed of the printed paper before paper variants (ADR-125 §8),
-     * superseded by {@link paperVariants} (ADR-148): migration 0164 copied
-     * every value into variant 1. Read and written only where variant 1 is
-     * created, in one statement: its seed is a value found here (one an
-     * older server wrote during the deploy), and a new seed is written back
-     * where this is null, so a rolled-back image prints the same order.
-     * Expand, then contract: the contract migration removes this column,
-     * that write-back and that read together. A SECRET, like a variant's seed.
-     */
-    paperSeed: integer("paper_seed"),
-    /**
      * The unlock password of the evaluation's Safe Exam Browser (ADR-027,
      * addendum of 2026-11-06): every `.seb` of the evaluation carries its
      * SHA-256 as `hashedQuitPassword`, and the staff read it on the live

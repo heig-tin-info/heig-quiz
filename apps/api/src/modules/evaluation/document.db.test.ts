@@ -24,7 +24,7 @@ import { LOCALES } from "@quiz/domain";
 import { auditLog, evaluationItems, evaluations, paperVariants, questions } from "../../db/schema.js";
 import { sessionOf, type TestServer, testServer } from "../../test/http.js";
 import { reload, seedLive } from "../../test/live.js";
-import { fallOf, legibleSeed, markersIn, publishParameterized, showsKey, VARIABLES } from "../../test/parameterized.js";
+import { fallOf, legibleSeed, markersIn, presetVariantSeed, publishParameterized, showsKey, VARIABLES } from "../../test/parameterized.js";
 import { pdfText, pdfTools } from "../../test/pdf.js";
 import * as live from "../live/service.js";
 import { typeOf } from "../pool/config.js";
@@ -150,9 +150,6 @@ const storedVariant = async (id: string) =>
   (await server.app.db.select().from(paperVariants).where(eq(paperVariants.evaluationId, id)))[0] ?? null;
 /** Its seed. */
 const storedSeed = async (id: string) => (await storedVariant(id))?.seed ?? null;
-/** A seed an older server stored on the evaluation, which variant 1 takes when it is created. */
-const olderSeed = (id: string, seed: number) =>
-  server.app.db.update(evaluations).set({ paperSeed: seed }).where(eq(evaluations.id, id));
 
 /** Whether `text` shows `seed` as a number of its own (never a digit run inside an id). */
 const showsSeed = (text: string, seed: number) => new RegExp(`(?<![\\w-])${seed}(?![\\w])`).test(text);
@@ -251,7 +248,6 @@ describe("the hand-out (ADR-125)", () => {
     await get(url(evaluation.id, "handout.json"), teacher.headers);
     expect(await storedSeed(evaluation.id)).toBe(seed);
     const detail = await get(`/app/api/evaluations/${evaluation.id}`, teacher.headers);
-    expect(detail.body).not.toMatch(/paperSeed|paper_seed/);
     expect(showsSeed(detail.body, seed)).toBe(false);
   });
 
@@ -289,13 +285,12 @@ describe("the hand-out (ADR-125)", () => {
     const evaluation = await exam();
     const items = await joinedItems(db, evaluation.id);
     const base = items.map((i) => i.item.id);
-    // A seed whose order is not the base order, set before the first print by
-    // an older server (`paper_seed`): variant 1 takes it (ADR-148).
+    // A seed whose order is not the base order, variant 1's before the first print (ADR-148).
     let seed = 1;
     while (live.orderItems(items, settingsOf(evaluation), seed, evaluation.id).every((o, i) => o.item.id === base[i])) {
       seed += 1;
     }
-    await olderSeed(evaluation.id, seed);
+    await presetVariantSeed(server.app.db, evaluation.id, seed);
 
     const first = HandoutRecord.parse((await get(url(evaluation.id, "handout.json"), teacher.headers)).json());
     const second = HandoutRecord.parse((await get(url(evaluation.id, "handout.json"), teacher.headers)).json());
@@ -320,7 +315,7 @@ describe("the hand-out (ADR-125)", () => {
     let seed = 1;
     const sectioned = await joinedItems(db, evaluation.id);
     while (live.orderItems(sectioned, settingsOf(evaluation), seed, evaluation.id)[1]!.item.id === head) seed += 1;
-    await olderSeed(evaluation.id, seed);
+    await presetVariantSeed(server.app.db, evaluation.id, seed);
 
     const record = HandoutRecord.parse((await get(url(evaluation.id, "handout.json"), teacher.headers)).json());
     expect(record.items[0]!.id).toBe(items[0]!.item.id);
@@ -364,15 +359,12 @@ describe("a parameterized evaluation on paper (ADR-148)", () => {
     (await joinedItems(server.app.db, id)).filter((j) => j.version.variables !== null);
 
   it("prints a hand-out and a key whose values agree, stored once and stable across prints", async () => {
-    const db = server.app.db;
     const evaluation = await parameterizedExam();
     const detail = EvaluationDetail.parse((await get(`/app/api/evaluations/${evaluation.id}`, teacher.headers)).json());
     expect(detail.exports).toEqual({ document: null, handout: null, paper: "paper_not_started", variants: expect.anything() });
 
     const first = HandoutRecord.parse((await get(url(evaluation.id, "handout.json"), teacher.headers)).json());
     const stored = (await storedVariant(evaluation.id))!;
-    // Written back for a rolled-back image, which prints from `paper_seed` (ADR-148 §2).
-    expect((await reload(db, evaluation.id)).paperSeed).toBe(stored.seed);
     const ids = (await parameterizedItems(evaluation.id)).map((j) => j.item.id);
     expect(Object.keys(stored.instances).sort()).toEqual([...ids].sort());
     server.clock.advance(60_000);
@@ -675,8 +667,7 @@ describe("paper variants (ADR-148)", () => {
     }
   });
 
-  it("redraws every variant: new seeds, values cleared, the rollback seed following variant 1", async () => {
-    const db = server.app.db;
+  it("redraws every variant: new seeds, values cleared", async () => {
     const evaluation = await variedExam();
     // Nothing printed yet: nothing to draw again, nothing audited.
     expect((await redraw(evaluation.id)).statusCode).toBe(200);
@@ -690,7 +681,6 @@ describe("paper variants (ADR-148)", () => {
     const after = await rows(evaluation.id);
     expect(after.map((r) => r.instances)).toEqual([{}, {}]);
     for (const [at, row] of after.entries()) expect(row.seed).not.toBe(before[at]!.seed);
-    expect((await reload(db, evaluation.id)).paperSeed).toBe(after[0]!.seed);
     expect((await auditOf(evaluation.id)).filter((r) => r.action === "evaluation.paper_redraw").map((r) => r.payload)).toEqual([{ count: 2 }]);
   });
 

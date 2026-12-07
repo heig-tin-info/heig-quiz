@@ -1,22 +1,21 @@
 /**
- * The backfill of `0164_paper_variants` (ADR-148, decision 2), read from the
- * shipped SQL: its last statement, run on evaluations printed before paper
- * variants. Every stored `paper_seed` becomes variant 1 with no values (a
- * parameterized evaluation did not print before); an evaluation never
- * printed gets nothing; a variant already there is kept, so the statement
- * may run twice.
+ * The contract step of paper variants, `0169_drop_evaluation_paper_seed`
+ * (ADR-148, decision 2), read from the shipped SQL on a database where the
+ * column is back. Its backfill is `0164`'s statement: every `paper_seed`
+ * without its variant 1 becomes one with no values; a variant 1 already
+ * there is kept; an evaluation never printed gets nothing. Then the column
+ * is gone.
  */
 import { readFileSync } from "node:fs";
 
 import type { PGlite } from "@electric-sql/pglite";
-import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { testDatabase } from "../test/db.js";
 import { seedLive } from "../test/live.js";
-import { evaluations, paperVariants } from "./schema.js";
+import { paperVariants } from "./schema.js";
 
-const MIGRATION = new URL("../../drizzle/0164_paper_variants.sql", import.meta.url);
+const MIGRATION = new URL("../../drizzle/0169_drop_evaluation_paper_seed.sql", import.meta.url);
 
 let client: PGlite;
 const ids = { printed: "", never: "", already: "" };
@@ -28,17 +27,16 @@ beforeAll(async () => {
   for (const key of Object.keys(ids) as (keyof typeof ids)[]) {
     ids[key] = (await seedLive(db, { students: 0, questions: 0 })).evaluationId;
   }
-  await db.update(evaluations).set({ paperSeed: 1234567 }).where(eq(evaluations.id, ids.printed));
-  await db.update(evaluations).set({ paperSeed: 7654321 }).where(eq(evaluations.id, ids.already));
+  // `0169` undone: the column as the migration finds it.
+  await client.exec(`ALTER TABLE "evaluations" ADD COLUMN "paper_seed" integer`);
+  await client.query(`UPDATE "evaluations" SET "paper_seed" = 1234567 WHERE "id" = $1`, [ids.printed]);
+  await client.query(`UPDATE "evaluations" SET "paper_seed" = 7654321 WHERE "id" = $1`, [ids.already]);
   await db.insert(paperVariants).values({ evaluationId: ids.already, number: 1, seed: 42 });
-  // The backfill alone, as shipped: the last statement of the migration, twice.
-  const statements = readFileSync(MIGRATION, "utf8").split("--> statement-breakpoint");
-  await client.exec(statements.at(-1)!);
-  await client.exec(statements.at(-1)!);
+  await client.exec(readFileSync(MIGRATION, "utf8"));
 });
 
-describe("0164_paper_variants' backfill", () => {
-  it("makes every stored paper seed variant 1, with no values, and touches nothing else", async () => {
+describe("0169_drop_evaluation_paper_seed", () => {
+  it("makes every seed still without its variant 1 one, with no values, then drops the column", async () => {
     const { rows } = await client.query<{ evaluation_id: string; number: number; seed: number; instances: unknown }>(
       `SELECT "evaluation_id", "number", "seed", "instances" FROM "paper_variants" WHERE "evaluation_id" = ANY($1)`,
       [Object.values(ids)],
@@ -48,5 +46,9 @@ describe("0164_paper_variants' backfill", () => {
     expect(byId.get(ids.printed)).toEqual({ evaluation_id: ids.printed, number: 1, seed: 1234567, instances: {} });
     expect(byId.get(ids.already)).toMatchObject({ number: 1, seed: 42 });
     expect(byId.has(ids.never)).toBe(false);
+    const columns = await client.query(
+      `SELECT 1 FROM information_schema.columns WHERE table_name = 'evaluations' AND column_name = 'paper_seed'`,
+    );
+    expect(columns.rows).toEqual([]);
   });
 });

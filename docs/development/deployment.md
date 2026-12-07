@@ -985,7 +985,11 @@ image reads):
   columns of `project_repos` and the triggers that kept them equal to
   `project_repo_grades`; every older image's schema still names those
   columns, so any of them fails on its first read of a repository
-  (2026-12-07).
+  (2026-12-07);
+- `0169_drop_evaluation_paper_seed.sql`: drops `evaluations.paper_seed`,
+  after copying any seed still without its variant 1 into
+  `paper_variants` (ADR-148); every older image's schema names the column,
+  so any of them fails on its first read of an evaluation (2026-12-07).
 
 A rollback to an image older than any of them, or than any other migration
 that is not additive, needs that migration's pre-migration dump restored
