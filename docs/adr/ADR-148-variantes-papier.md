@@ -8,6 +8,13 @@ anonymity limit under Consequences). Its first step delivered variant 1
 only; its second (the owner's decisions of the same day, 9 to 14) delivers N
 variants, their page label, Redraw and the variant of a paper copy.
 
+Amended 2026-12-07 (decision 2's contract step, scope: storage only):
+migration `0169_drop_evaluation_paper_seed` drops `evaluations.paper_seed`,
+after repeating `0164`'s backfill for any seed an older image wrote since.
+Variant 1 is read from `paper_variants` alone, a new one drawn when absent;
+the write-backs of decisions 2 and 11 and the `coalesce` read are gone, and
+an image older than `0169` needs its pre-migration dump restored to run.
+
 Scope: what a printed paper of an evaluation is drawn from — the hand-out,
 the staff statement with key, the student's blank print of a past series,
 the paper attempt typed in from it — and where that draw is stored.
@@ -66,7 +73,7 @@ different papers in one room, so that neighbours do not share their numbers.
    a rollback ([deployment](../development/deployment.md) §5); Redraw moves
    it to variant 1's new seed (decision 11). The contract migration removes
    four things together: the column, the write-back of the creation, that of
-   Redraw, and the `coalesce` read.
+   Redraw, and the `coalesce` read (done by `0169`, see Status).
 
 3. **What a variant freezes: the values only.** The item and choice orders
    are recomputed from the seed (D19, ADR-097), never stored. At each print
@@ -166,7 +173,8 @@ different papers in one room, so that neighbours do not share their numbers.
 
 11. **Redraw** gives every variant a new seed and clears its stored values,
     so the next print draws them again; `evaluations.paper_seed` follows
-    variant 1's new seed (the rollback write-back of decision 2). Redraw and
+    variant 1's new seed (the rollback write-back of decision 2, removed by
+    `0169`). Redraw and
     fewer variants are refused once the evaluation has opened (`409
     variants_locked`, `paperVariantsLocked`) — variant 1 included: the
     server cannot know a stack was printed. "Opened" is the window in which
@@ -213,7 +221,7 @@ different papers in one room, so that neighbours do not share their numbers.
   teacher grading paper copies by hand follows the paper; a script that read
   the record's order as the base order must read `position`.
 - One table more, a row per variant of a printed evaluation; the column it
-  replaces waits for its contract migration.
+  replaces waited for its contract migration (`0169`, 2026-12-07).
 - Neighbours in a room can hold different papers; a key, a paper entry and
   a reprint follow one variant, named by its letter on every page.
 - A teacher who edits a question after printing and before the opening must

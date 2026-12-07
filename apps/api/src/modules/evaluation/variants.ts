@@ -18,7 +18,7 @@
  */
 import { randomInt } from "node:crypto";
 
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 
 import type { PaperVariantRef } from "@quiz/contracts";
 import { itemListLock, paperVariantsLocked, variantCountRefusal, variantLetter } from "@quiz/domain";
@@ -95,29 +95,14 @@ async function variantRow(db: DbOrTx, evaluationId: string, number: number) {
   return row ?? null;
 }
 
-/**
- * Variant 1, created by the first caller in ONE statement: its seed is the
- * one an older server stored on the evaluation (`paper_seed`), else a new
- * one; and that seed is written back to `paper_seed` where it is null, so a
- * rolled-back image prints the same order. A concurrent first call keeps the
- * row that landed first. The contract migration removes the column, this
- * write-back, the `coalesce` read and Redraw's write-back together (ADR-148
- * §2).
- */
+/** Variant 1, created with a new seed by the first caller; a concurrent first call keeps the row that landed first. */
 async function firstVariant(db: DbOrTx, evaluationId: string, now: Date) {
   const found = await variantRow(db, evaluationId, 1);
   if (found) return found;
-  const at = now.toISOString();
-  await db.execute(sql`
-    with created as (
-      insert into ${paperVariants} ("evaluation_id", "number", "seed", "created_at", "updated_at")
-      select "id", 1, coalesce("paper_seed", ${drawPaperSeed()}), ${at}::timestamptz, ${at}::timestamptz
-      from ${evaluations} where "id" = ${evaluationId}
-      on conflict do nothing
-      returning "evaluation_id", "seed"
-    )
-    update ${evaluations} set "paper_seed" = coalesce(${evaluations}."paper_seed", created."seed")
-    from created where ${evaluations}."id" = created."evaluation_id"`);
+  await db
+    .insert(paperVariants)
+    .values({ evaluationId, number: 1, seed: drawPaperSeed(), createdAt: now, updatedAt: now })
+    .onConflictDoNothing();
   return variantRow(db, evaluationId, 1);
 }
 
@@ -167,10 +152,9 @@ export function setPaperVariantCount(
 
 /**
  * Redraw (ADR-148 §2): every variant gets a new seed and loses its stored
- * values, so the next print draws them again; `paper_seed` follows variant
- * 1's (the rollback write-back). Refused like fewer variants (`409
- * variants_locked`): a paper already printed would no longer match. Answers
- * how many variants were drawn again, none before the first print.
+ * values, so the next print draws them again. Refused like fewer variants
+ * (`409 variants_locked`): a paper already printed would no longer match.
+ * Answers how many variants were drawn again, none before the first print.
  */
 export function redrawPaperVariants(db: Db, evaluation: EvaluationRecord, now: Date): Promise<number> {
   return db.transaction(async (tx) => {
@@ -181,9 +165,10 @@ export function redrawPaperVariants(db: Db, evaluation: EvaluationRecord, now: D
       .from(paperVariants)
       .where(eq(paperVariants.evaluationId, row.id));
     for (const { number } of variants) {
-      const seed = drawPaperSeed();
-      await tx.update(paperVariants).set({ seed, instances: {}, updatedAt: now }).where(variantWhere(row.id, number));
-      if (number === 1) await tx.update(evaluations).set({ paperSeed: seed }).where(eq(evaluations.id, row.id));
+      await tx
+        .update(paperVariants)
+        .set({ seed: drawPaperSeed(), instances: {}, updatedAt: now })
+        .where(variantWhere(row.id, number));
     }
     return variants.length;
   });
