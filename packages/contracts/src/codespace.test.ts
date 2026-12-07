@@ -60,28 +60,8 @@ import {
   WorkspaceStartRefusal,
 } from "./codespace.js";
 
-/**
- * Signed by heig-classroom's own `signHs256` (apps/server's launch path),
- * `node gen.ts` against its checkout, on 2026-10-05. Not a real secret.
- * Classroom is retired: what it signed is refused now.
- */
-const FIXTURE = {
-  secret: "fixture-secret-shared-with-classroom-0123456789",
-  launch:
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJoZWlnLWNsYXNzcm9vbSIsImF1ZCI6ImhlaWctY29kZXNwYWNlIiwiaWF0IjoxNzkwMDAwMDAwLCJleHAiOjE3OTAwMDAzMDAsImp0aSI6IjBiOWQ2ZDBlLTVjMWYtNGI3ZS05YTU3LTZmM2YxYzJkOGExMSIsInN1YiI6InUtc3R1ZGVudC0xIiwiZW1haWwiOiJhZGFAaGVpZy12ZC5jaCIsImRpc3BsYXlOYW1lIjoiQWRhIExvdmVsYWNlIiwiZ2l0aHViTG9naW4iOiJhZGEiLCJhc3NpZ25tZW50SWQiOiJhc2ctMSIsInJlcG8iOnsiZnVsbE5hbWUiOiJoZ2MtdGVzdC9sYWIxLWFkYSIsImRlZmF1bHRCcmFuY2giOiJtYWluIn19.g3WLoCAD3ORuHsNiFfWs3BKHe5KwvUtGyOqaQP-6SmU",
-};
-const NOW = () => 1790000100;
-
-describe("tokens signed by heig-classroom, retired", () => {
-  it("a launch token is refused for its issuer, and its claims no longer parse", async () => {
-    const options = { audience: LAUNCH_AUDIENCE, requireJti: true, now: NOW };
-    expect(await verifyHs256(FIXTURE.launch, FIXTURE.secret, { ...options, issuer: QUIZ_CODESPACE_ISSUER })).toEqual({ ok: false, reason: "bad-issuer" });
-    // Its signature and frame are still sound: only the issuer is refused.
-    const r = await verifyHs256(FIXTURE.launch, FIXTURE.secret, { ...options, issuer: "heig-classroom" });
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(LaunchTokenClaims.safeParse(r.claims).success).toBe(false);
-  });
-});
+/** A test secret for the signing round-trip; not a real one. */
+const SECRET = "fixture-secret-0123456789-0123456789";
 
 describe("ReviewLaunchTokenClaims (ADR-129 §7, ADR-147 §4)", () => {
   const claims = {
@@ -266,8 +246,8 @@ describe("assignment sync", () => {
 
 describe("signing", () => {
   it("a token signed here round-trips", async () => {
-    const t = await signHs256({ iss: "heig-quiz", aud: LAUNCH_AUDIENCE, iat: 1, exp: 301, jti: "j" }, FIXTURE.secret);
-    expect(await verifyHs256(t, FIXTURE.secret, { audience: LAUNCH_AUDIENCE, issuer: QUIZ_CODESPACE_ISSUER, now: () => 10 })).toMatchObject({ ok: true });
+    const t = await signHs256({ iss: "heig-quiz", aud: LAUNCH_AUDIENCE, iat: 1, exp: 301, jti: "j" }, SECRET);
+    expect(await verifyHs256(t, SECRET, { audience: LAUNCH_AUDIENCE, issuer: QUIZ_CODESPACE_ISSUER, now: () => 10 })).toMatchObject({ ok: true });
   });
 });
 

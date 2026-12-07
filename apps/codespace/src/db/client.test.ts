@@ -23,6 +23,23 @@ import { describe, expect, it } from "vitest";
 import { migrationsFolder, openDb } from "./client.js";
 import { assignments, pushEvents, sessions, users } from "./schema.js";
 
+/**
+ * A database as the portal left it just before the migration `tag`: the
+ * journal cut there, opened in a temporary directory the caller removes.
+ */
+function dbBefore(tag: string): { dir: string; path: string; before: ReturnType<typeof openDb> } {
+  const dir = mkdtempSync(join(tmpdir(), `codespace-${tag.slice(0, 4)}-`));
+  const folder = join(dir, "drizzle");
+  cpSync(migrationsFolder(), folder, { recursive: true });
+  const journalPath = join(folder, "meta", "_journal.json");
+  const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { entries: { tag: string }[] };
+  const cut = journal.entries.findIndex((e) => e.tag === tag);
+  expect(cut).toBeGreaterThan(0);
+  writeFileSync(journalPath, JSON.stringify({ ...journal, entries: journal.entries.slice(0, cut) }));
+  const path = join(dir, "codespace.sqlite");
+  return { dir, path, before: openDb(path, { migrationsFolder: folder }) };
+}
+
 describe("migrations", () => {
   it("creates exactly the four entities of the framing document, plus the token register, the closed sittings and the admitted images", () => {
     const handle = openDb(":memory:");
@@ -166,19 +183,9 @@ describe("migrations", () => {
   });
 
   it("0008 drops the rollback-only assignments.image and keeps every row, its session included", () => {
-    // A database as the portal left it at 0007: the journal cut there.
-    const dir = mkdtempSync(join(tmpdir(), "codespace-0008-"));
-    const at0007 = join(dir, "drizzle");
-    cpSync(migrationsFolder(), at0007, { recursive: true });
-    const journalPath = join(at0007, "meta", "_journal.json");
-    const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { entries: { tag: string }[] };
-    const cut = journal.entries.findIndex((e) => e.tag === "0008_drop_assignment_image");
-    expect(cut).toBeGreaterThan(0);
-    writeFileSync(journalPath, JSON.stringify({ ...journal, entries: journal.entries.slice(0, cut) }));
-    const path = join(dir, "codespace.sqlite");
+    const { dir, path, before } = dbBefore("0008_drop_assignment_image");
     const imageRef = `ghcr.io/heig/lab@sha256:${"c".repeat(64)}`;
     try {
-      const before = openDb(path, { migrationsFolder: at0007 });
       before.db.run(sql`INSERT INTO users (id, oidc_sub, login, email, role, created_at) VALUES ('u1', 'sub', 'student', 's@x', 'student', 0)`);
       before.db.run(
         sql`INSERT INTO assignments (id, title, mode, image, image_ref, upload_pack, beks, refresh_on_open, created_at)
@@ -207,19 +214,9 @@ describe("migrations", () => {
   });
 
   it("0009 drops heig-classroom's assignment columns and keeps every row, the session's own target repository included", () => {
-    // A database as the portal left it at 0008: the journal cut there.
-    const dir = mkdtempSync(join(tmpdir(), "codespace-0009-"));
-    const at0008 = join(dir, "drizzle");
-    cpSync(migrationsFolder(), at0008, { recursive: true });
-    const journalPath = join(at0008, "meta", "_journal.json");
-    const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { entries: { tag: string }[] };
-    const cut = journal.entries.findIndex((e) => e.tag === "0009_drop_assignment_compat");
-    expect(cut).toBeGreaterThan(0);
-    writeFileSync(journalPath, JSON.stringify({ ...journal, entries: journal.entries.slice(0, cut) }));
-    const path = join(dir, "codespace.sqlite");
+    const { dir, path, before } = dbBefore("0009_drop_assignment_compat");
     const targetRepo = { fullName: "org/tp-student", defaultBranch: "main" };
     try {
-      const before = openDb(path, { migrationsFolder: at0008 });
       before.db.run(sql`INSERT INTO users (id, oidc_sub, login, email, role, created_at) VALUES ('u1', 'sub', 'student', 's@x', 'student', 0)`);
       // What Quiz's sync wrote: upload-pack on, no target on the assignment.
       before.db.run(

@@ -74,7 +74,8 @@ A separate deployable, as today: it imports only `packages/*` and talks to
 the platform through two signed HTTP messages. `@hgc/codespace` ⇒
 `@quiz/codespace`; `hs256.ts` ⇒ `@quiz/domain`; contracts ⇒
 `@quiz/contracts`; `CLASSROOM_URL` ⇒ `PLATFORM_URL` (alias kept); both
-`heig-classroom` and `heig-quiz` accepted as `iss` during the transition;
+`heig-classroom` and `heig-quiz` accepted as `iss` during the transition
+(ended 2026-12-07, #1255);
 SQLite stays (the portal must survive an app-VM outage); Node 22 ⇒ 24,
 `better-sqlite3` built in CI on the target glibc; integration tests out of
 CI.

@@ -37,6 +37,9 @@ Amended 2026-11-26 by [ADR-147](ADR-147-depot-de-distribution-dans-l-espace-de-t
 Extended 2026-11-26 by [ADR-149](ADR-149-mode-de-travail-au-choix.md) §2:
 a `hybrid` project's workspace relays as an `online` one's, and §11 applies
 to it too; no rule changed.
+Amended 2026-12-07 (#1255): the transition ended, heig-classroom's launch
+tokens are refused and Quiz is the only issuer,
+[§16](#16-amendment-2026-12-07-quiz-the-only-issuer).
 
 Scope: how the online workspace portal (`apps/codespace`, on the engine VM)
 reaches a student's GitHub repository — seeding a workspace from it and
@@ -494,7 +497,8 @@ and the lifetime of every HS256 token of the boundary.
   portal has been stopped since the M6-04 switch and never served a real
   class (`apps/codespace/deploy/RUNBOOK.md`, The switch, step 4); its launch tokens
   stay accepted for the transition (docs/merge/06 §6.2), its service tokens
-  are refused.
+  are refused. *Superseded by [§16](#16-amendment-2026-12-07-quiz-the-only-issuer):
+  its launch tokens are refused too.*
 - **Single use.** Once the binding holds, the portal consumes the `jti` in
   `launch_tokens_used`, the launch tokens' table (the primary key is the
   guarantee); a replay is a 401. Quiz signs a fresh token for every call,
@@ -683,6 +687,16 @@ here.
   launched a session on it, while that ownership holds; small, since every
   student of a published project already reads it, and in a draft or
   scheduled project the handout before publication.
+
+### 16. Amendment 2026-12-07: Quiz, the only issuer
+
+heig-classroom is retired (product owner, 2026-12-07; #1255), and Quiz's
+portal instances started on fresh databases (`apps/codespace/deploy/RUNBOOK.md`,
+The switch). The transition of docs/merge/06 §6.2 has ended: Quiz
+(`heig-quiz`, `QUIZ_CODESPACE_ISSUER` of `@quiz/contracts`) is the only
+issuer of launch, review and service tokens, and the portal refuses
+heig-classroom's launch tokens like its service tokens. §10's sentence on
+heig-classroom's launch tokens no longer holds.
 
 ## Consequences
 

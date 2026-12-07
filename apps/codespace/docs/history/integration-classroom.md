@@ -2,8 +2,8 @@
 
 > **In Quiz (M6-03).** This page describes the boundary as heig-classroom
 > built it; Quiz keeps the wire format. Read *classroom* as the platform
-> (Quiz, `apps/api`), `CLASSROOM_URL` as `PLATFORM_URL` (the old name is an
-> alias), and accept both issuers `heig-classroom` and `heig-quiz`. The
+> (Quiz, `apps/api`), and `CLASSROOM_URL` as `PLATFORM_URL` (the old name is
+> no longer read); `heig-quiz` is the only issuer (ADR-078 §16). The
 > schemas are `@quiz/contracts` (`codespace.ts`), the signature
 > `@quiz/domain` (`hs256.ts`). The portal's own OIDC login, Start button,
 > teacher dashboard, YAML seed and `scripts/e2e.sh` are gone (ADR-047,
