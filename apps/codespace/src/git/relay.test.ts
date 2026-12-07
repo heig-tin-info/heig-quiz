@@ -34,7 +34,6 @@ const SESSION: StagingSession = {
   student: "e1234567",
   assignment: "tp-pointeurs",
   containerIp: "10.77.0.7",
-  uploadPack: true,
   targetRepo: { owner: "codespace", name: "tp" },
 };
 

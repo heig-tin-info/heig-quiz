@@ -11,8 +11,8 @@
  *   - the same push from the host is 403;
  *   - Forgejo down: the student's push still succeeds, the event stays
  *     `pending`, and turns `relayed` when Forgejo comes back;
- *   - an assignment with `uploadpack: false` refuses fetch cleanly and
- *     accepts push.
+ *   - an exam session with no relay target clones its staging repository
+ *     and accepts push.
  *
  * Network filtering is *not* tested here: that is P2 (`infra/net/test.sh`).
  * This test only needs the bridge to exist, and creates it idempotently
@@ -124,7 +124,6 @@ const LAB: StagingSession = {
   student: STUDENT,
   assignment: "tp-pointeurs",
   containerIp: CONTAINER_IP,
-  uploadPack: true,
   targetRepo: { owner: FORGE_USER, name: `p3-lab-${run}` },
 };
 const EXAM: StagingSession = {
@@ -132,7 +131,6 @@ const EXAM: StagingSession = {
   student: STUDENT,
   assignment: "exam-final",
   containerIp: CONTAINER_IP,
-  uploadPack: false,
 };
 
 let base = "";
@@ -219,7 +217,6 @@ beforeAll(async () => {
       student: session.student,
       assignment: session.assignment,
       source: { mode: "exam", templateFrom: template.gitDir },
-      uploadPack: session.uploadPack,
     });
   }
 
@@ -415,13 +412,13 @@ describe("Git channel, container on the codespace network", () => {
     expect(relayed.state).toBe("relayed");
   }, 240_000);
 
-  it("assignment with uploadpack:false: the clone is refused cleanly, the push works", async () => {
+  it("an exam session with no relay target: the clone works, the push works", async () => {
     if (!available) return;
     const fetchAttempt = await inContainer(
-      `git clone http://portal.internal:${GIT_PORT}/git/${EXAM.sessionId} /tmp/exam 2>&1 || true`,
-      `p3-fetch-refused-${run}`,
+      `git clone -q http://portal.internal:${GIT_PORT}/git/${EXAM.sessionId} /tmp/exam && echo CLONED`,
+      `p3-fetch-${run}`,
     );
-    expect(fetchAttempt).toMatch(/disabled for this assignment|403/);
+    expect(fetchAttempt).toContain("CLONED");
 
     // The push, which is the submission, is never refused.
     const out = await inContainer(

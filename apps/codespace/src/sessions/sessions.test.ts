@@ -20,7 +20,7 @@ import {
   stagingSourceFor,
   type ManagerDeps,
 } from "./manager.js";
-import { findAnySession, isOpen, targetRepoFor } from "./store.js";
+import { findAnySession, isOpen, targetRepoOfSession } from "./store.js";
 import { remoteUrl } from "./workspace.js";
 
 // --- fake engine ------------------------------------------------------------
@@ -108,10 +108,7 @@ async function insertAssignment(patch: Partial<AssignmentRow> = {}): Promise<Ass
     title: "TP",
     mode: "lab" as const,
     image: "codespace/c-dev:4.137.0",
-    uploadPack: true,
     templateRepo: null,
-    targetRepo: null,
-    targetRepoPattern: null,
     opensAt: null,
     closesAt: null,
     beks: [],
@@ -176,18 +173,14 @@ describe("invariant 6 — the source of the staging repository", () => {
 });
 
 describe("target repository", () => {
-  it("substitutes the convention", () => {
-    expect(targetRepoFor({ targetRepo: null, targetRepoPattern: "org/tp-{student}" }, "sacha")).toEqual(
-      { owner: "org", name: "tp-sacha" },
-    );
-  });
-  it("prefers the fixed value", () => {
-    expect(
-      targetRepoFor({ targetRepo: "org/fixe", targetRepoPattern: "org/tp-{student}" }, "sacha"),
-    ).toEqual({ owner: "org", name: "fixe" });
+  it("is the session's, as the launch token brought it", () => {
+    expect(targetRepoOfSession({ targetRepo: { fullName: "org/tp-sacha", defaultBranch: "main" } })).toEqual({
+      owner: "org",
+      name: "tp-sacha",
+    });
   });
   it("returns undefined without a destination: the staging repository is the terminus", () => {
-    expect(targetRepoFor({ targetRepo: null, targetRepoPattern: null }, "sacha")).toBeUndefined();
+    expect(targetRepoOfSession({ targetRepo: null })).toBeUndefined();
   });
 });
 
@@ -435,15 +428,16 @@ describe("reconciliation at portal start-up", () => {
 
 describe("SessionLookup for the Git channel", () => {
   it("returns the container address, which is the whole authentication", async () => {
-    const assignment = await insertAssignment({ targetRepoPattern: "org/tp-{student}" });
+    const assignment = await insertAssignment();
     const manager = makeManager();
-    const { session } = await manager.start(user, assignment);
+    const { session } = await manager.start(user, assignment, {
+      targetRepo: { fullName: "org/tp-student", defaultBranch: "main" },
+    });
     const found = await manager.lookup.bySessionId(session.id);
     expect(found).toMatchObject({
       student: "student",
       assignment: "tp",
       containerIp: session.containerIp,
-      uploadPack: true,
       targetRepo: { owner: "org", name: "tp-student" },
     });
   });

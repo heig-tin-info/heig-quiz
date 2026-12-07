@@ -37,8 +37,6 @@ export interface StagingOptions {
   student: string;
   assignment: string;
   source: StagingSource;
-  /** `http.uploadpack`; true by default (analyse.md 3.2). */
-  uploadPack?: boolean;
   /** Default branch of a fresh repository. */
   defaultBranch?: string;
   /**
@@ -135,9 +133,11 @@ async function pickHead(gitDir: string, preferred: string): Promise<void> {
  * teacher pushes a fix to the exam template.
  *
  * `http.receivepack` is true for every student — the student must be able to
- * push even when the forge is down — and false for a review session. `http.uploadpack` follows the assignment, and is
- * also enforced per request in httpBackend.ts, because the repository config
- * is not the authority on a policy that can change mid-session.
+ * push even when the forge is down — and false for a review session; the
+ * per-request check of httpBackend.ts is the authority behind it.
+ * `http.uploadpack` is always true: refusing fetch protects nothing
+ * (analyse.md 3.2), what protects an exam is what the portal *puts* in the
+ * staging repository.
  */
 export interface StagingResult extends StagingPaths {
   /** The bare repository did not exist before this call. */
@@ -165,11 +165,7 @@ export async function ensureStagingRepo(opts: StagingOptions): Promise<StagingRe
     await git(["init", "--bare", `--initial-branch=${defaultBranch}`, paths.gitDir]);
   }
   await gitBare(paths.gitDir, ["config", "http.receivepack", String(opts.readOnly !== true)]);
-  await gitBare(paths.gitDir, [
-    "config",
-    "http.uploadpack",
-    String(opts.uploadPack ?? true),
-  ]);
+  await gitBare(paths.gitDir, ["config", "http.uploadpack", "true"]);
   // The relay reads the reflog to bound its work; a bare repo has none by
   // default and `for-each-ref` snapshots would be the only history.
   await gitBare(paths.gitDir, ["config", "core.logAllRefUpdates", "true"]);

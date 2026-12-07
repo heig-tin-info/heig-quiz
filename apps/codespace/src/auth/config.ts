@@ -95,9 +95,9 @@ const EnvSchema = z.object({
    */
   CODESPACE_APPARMOR_PROFILE: z.string().default("codespace"),
   /**
-   * The former name of the platform's own image (ADR-146 §3: the default,
-   * the collection's reader and the review sessions run one image, so the
-   * two variables move together). Read as an alias of
+   * The former name of the platform's own image (ADR-146 §3: the default
+   * and the platform's own runs use one image, so the two variables move
+   * together). Read as an alias of
    * `CODESPACE_DEFAULT_IMAGE` when that one is unset; ignored, with a
    * warning at startup, when both are set and differ.
    */
@@ -176,15 +176,17 @@ const EnvSchema = z.object({
       message: "CODESPACE_LAUNCH_SECRET must be at least 32 characters long",
     }),
   /**
-   * Public origin of the platform (Quiz): `startURL` of the `.seb` files and
-   * return link. `CLASSROOM_URL` is still read as an alias (`loadConfig`).
+   * Public origin of the platform (Quiz): the return link, and where the
+   * `quiz` forge asks for its tokens.
    */
   PLATFORM_URL: z.string().default("http://localhost:3000"),
   /**
-   * The platform's own image (ADR-146 §3): what an assignment whose `imageRef`
-   * is null runs — resolved at each container start, never frozen at the
-   * sync —, the collection's confined reader and the staff's review
-   * sessions. The current `quiz-base` release pinned by digest
+   * The platform's own image (ADR-146 §3): what a session runs when its image
+   * is null — a student's whose assignment has no `imageRef`, resolved at
+   * each container start, never frozen at the sync; a staff member's review
+   * whose token's `image` claim is null (a review runs the project's image
+   * otherwise, ADR-147 §6) — and what the platform's own runs always use: the
+   * collection's confined reader, the review wipe and the admission. The current `quiz-base` release pinned by digest
    * (`ghcr.io/…@sha256:…`), which a deploy pulled first; until the first
    * release, the local tag the engine VM built (`codespace/c-dev:4.137.0`).
    * Either form is admitted at startup without a check: it is the
@@ -293,7 +295,7 @@ export type AppConfig = Omit<z.infer<typeof EnvSchema>, "FORGE_KIND" | "CODESPAC
    */
   baseReleases: string[];
   /**
-   * `PLATFORM_URL` (or its alias) when it was set, else undefined: the link
+   * `PLATFORM_URL` when it was set, else undefined: the link
    * back from a refusal page. The schema's localhost default never counts.
    */
   platformReturnUrl: string | undefined;
@@ -305,7 +307,7 @@ export type AppConfig = Omit<z.infer<typeof EnvSchema>, "FORGE_KIND" | "CODESPAC
 
 /**
  * `FORGE_KIND` left unset (ADR-078 §3): `quiz` once the platform
- * integration is configured — `PLATFORM_URL` (or its alias) given and the
+ * integration is configured — `PLATFORM_URL` given and the
  * shared secret set —, `none` otherwise. The URL's built-in default does not
  * count: a portal that never named its platform relays nothing.
  */
@@ -333,13 +335,7 @@ export function imageConfigWarnings(config: Pick<AppConfig, "CODESPACE_DEFAULT_I
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  // `PLATFORM_URL` replaced `CLASSROOM_URL` (M6-03); the old name is still
-  // read when the new one is absent, so an existing env file keeps working.
-  const aliased =
-    env["PLATFORM_URL"] === undefined && env["CLASSROOM_URL"] !== undefined
-      ? { ...env, PLATFORM_URL: env["CLASSROOM_URL"] }
-      : env;
-  const parsed = EnvSchema.safeParse(aliased);
+  const parsed = EnvSchema.safeParse(env);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join(" ; ");
     throw new Error(`Invalid configuration: ${issues}`);
@@ -357,7 +353,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       );
     }
   }
-  const FORGE_KIND = data.FORGE_KIND ?? defaultForgeKind(aliased, data.CODESPACE_LAUNCH_SECRET);
+  const FORGE_KIND = data.FORGE_KIND ?? defaultForgeKind(env, data.CODESPACE_LAUNCH_SECRET);
   if (data.NODE_ENV === "production") {
     // A development secret in production is a deployment mistake, not a
     // setting.
@@ -408,7 +404,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (FORGE_KIND === "quiz" && data.CODESPACE_LAUNCH_SECRET === "") {
     throw new Error("Invalid configuration: FORGE_KIND=quiz requires CODESPACE_LAUNCH_SECRET (it signs the token requests)");
   }
-  // ADR-146 §3: one image for the default, the reader and the reviews. A
+  // ADR-146 §3: one image for the default and the platform's own runs. A
   // tag-only default is not refused in production yet: it is what every
   // portal runs until the first `quiz-base` release is pinned (the deploy
   // switches both variables to a digest then); `buildPortal` logs it.
@@ -421,7 +417,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     FORGE_KIND,
     CODESPACE_DEFAULT_IMAGE,
     baseReleases,
-    platformReturnUrl: (aliased["PLATFORM_URL"] ?? "").trim() !== "" ? data.PLATFORM_URL : undefined,
+    platformReturnUrl: (env["PLATFORM_URL"] ?? "").trim() !== "" ? data.PLATFORM_URL : undefined,
     volumesRoot: fromRepoRoot(data.VOLUMES_ROOT),
     seccompProfile: fromRepoRoot(data.SECCOMP_PROFILE),
     databasePath: fromRepoRoot(data.DATABASE_PATH),

@@ -520,7 +520,7 @@ portal may set at `podman run` time (`src/sessions/manager.ts`, then
 | Variable | Contents | Absent |
 | --- | --- | --- |
 | `CODESPACE_DEADLINE` | ISO 8601 deadline (`deadlineAt` from classroom, column `assignments.closes_at`) | no countdown |
-| `CODESPACE_RETURN_URL` | `${CLASSROOM_URL}/` for a session born from a launch token, `${PUBLIC_URL}/` otherwise; never in a SEB session | no "Close" button |
+| `CODESPACE_RETURN_URL` | `${PLATFORM_URL}/` for a session born from a launch token, `${PUBLIC_URL}/` otherwise; never in a SEB session | no "Close" button |
 | `CODESPACE_SEB` | `1` when the session is SEB-verified (`sessions.seb_verified`, kept once a SEB launch opened the session or relaunched its container; a container still running when a SEB launch resumes it keeps its old environment, "Close" included, until its next relaunch) | the "Close" button, if a return URL was passed |
 | `CODESPACE_ASSIGNMENT_NAME` | title of the assignment | tooltip without the title |
 

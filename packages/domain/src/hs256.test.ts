@@ -64,12 +64,8 @@ describe("HS256", () => {
     const token = await signHs256(base, secret);
     expect(await verifyHs256(token, secret, { audience: "other", issuer: "heig-classroom", now: () => 1100 })).toEqual({ ok: false, reason: "bad-audience" });
     expect(await verifyHs256(token, secret, { audience: "heig-codespace", issuer: "x", now: () => 1100 })).toEqual({ ok: false, reason: "bad-issuer" });
-    const quiz = await signHs256({ ...base, iss: "heig-quiz" }, secret);
-    const both = { audience: "heig-codespace", issuer: ["heig-classroom", "heig-quiz"], now: () => 1100 };
-    expect(await verifyHs256(token, secret, both)).toMatchObject({ ok: true });
-    expect(await verifyHs256(quiz, secret, both)).toMatchObject({ ok: true });
     const noIss = await signHs256({ ...base, iss: undefined }, secret);
-    expect(await verifyHs256(noIss, secret, both)).toEqual({ ok: false, reason: "bad-issuer" });
+    expect(await verifyHs256(noIss, secret, at(1100))).toEqual({ ok: false, reason: "bad-issuer" });
   });
 
   it("requires a jti when asked", async () => {

@@ -133,7 +133,7 @@ export interface StartOptions {
   teacherId?: string | null;
   /** `jti` of the launch token, for the audit trail. */
   launchJti?: string | null;
-  /** Student repository brought by the token; replaces the assignment's convention. */
+  /** Student repository brought by the token: the relay's target and a `lab` mirror's source. */
   targetRepo?: AssignmentRepoRef | null;
   /**
    * The kiosk sitting of a station's launch (ADR-089), null for any other
@@ -163,8 +163,8 @@ export interface SessionManager {
   /** For `git/httpBackend.ts`: the container's address authenticates the session. */
   readonly lookup: SessionLookup;
   /**
-   * For `git/relay.ts`: where to relay an event's pushes. The session decides
-   * (it carries the token's repository); the assignment is only a fallback.
+   * For `git/relay.ts`: where to relay an event's pushes. The session decides:
+   * it carries the token's repository.
    */
   repoOfEvent(row: { sessionId?: string; student: string; assignment: string }): RepoRef | undefined;
   /**
@@ -562,7 +562,7 @@ export function createSessionManager(opts: ManagerDeps): SessionManager {
     assignment: AssignmentRow,
   ): Promise<StagingResult> {
     const paths = stagingPaths(opts.volumesRoot, session.student, assignment.id);
-    const repo = targetRepoOfSession(session, assignment);
+    const repo = targetRepoOfSession(session);
     const targetUrl = repo && opts.forgeUrlOf ? opts.forgeUrlOf(repo) : undefined;
     const wanted = stagingSourceFor(assignment, targetUrl);
 
@@ -590,7 +590,6 @@ export function createSessionManager(opts: ManagerDeps): SessionManager {
         student: session.student,
         assignment: assignment.id,
         source,
-        uploadPack: assignment.uploadPack,
         readOnly: isReview(assignment),
         defaultBranch: defaultBranchOf(session, assignment),
         ...(authorization ? { authorization } : {}),
@@ -644,7 +643,7 @@ export function createSessionManager(opts: ManagerDeps): SessionManager {
    */
   async function refreshUpdate(session: SessionRow, assignment: AssignmentRow): Promise<void> {
     const head = sessionUpdateOf(session, assignment);
-    const repo = targetRepoOfSession(session, assignment);
+    const repo = targetRepoOfSession(session);
     const url = repo && opts.forgeUrlOf ? opts.forgeUrlOf(repo) : undefined;
     if (!head || !repo || !url) return;
     const owner = forgeOwnerOf(session, assignment);
@@ -689,7 +688,7 @@ export function createSessionManager(opts: ManagerDeps): SessionManager {
    */
   async function refreshFromForge(session: SessionRow, assignment: AssignmentRow): Promise<void> {
     if (assignment.mode !== "lab" || !assignment.refreshOnOpen || isReview(assignment) || !opts.pendingRelay) return;
-    const repo = targetRepoOfSession(session, assignment);
+    const repo = targetRepoOfSession(session);
     const url = repo && opts.forgeUrlOf ? opts.forgeUrlOf(repo) : undefined;
     if (!repo || !url) return;
     const owner = forgeOwnerOf(session, assignment);
@@ -1192,14 +1191,13 @@ export function createSessionManager(opts: ManagerDeps): SessionManager {
         if (session.state !== "running" && session.state !== "starting") return undefined;
         const assignment = findAssignment(db, session.assignmentId);
         if (!assignment) return undefined;
-        const repo = targetRepoOfSession(session, assignment);
+        const repo = targetRepoOfSession(session);
         const update = sessionUpdateOf(session, assignment);
         return {
           sessionId: session.id,
           student: session.student,
           assignment: session.assignmentId,
           containerIp: session.containerIp,
-          uploadPack: assignment.uploadPack,
           readOnly: isReview(assignment),
           ...(repo ? { targetRepo: repo } : {}),
           ...(update ? { update } : {}),
@@ -1220,14 +1218,12 @@ export function createSessionManager(opts: ManagerDeps): SessionManager {
       // (`serviceAllowed` refuses it), and should a row ever name one, it has
       // no relay destination, so nothing reaches the forge.
       if (assignment && isReview(assignment)) return undefined;
-      // The launch token's repository, when the session carries one; the
-      // assignment's convention otherwise. The session is looked up by its id,
-      // not by the pair, because it survives its own closing: the relay must
-      // stay correct right after the container has been destroyed.
+      // The launch token's repository, which the session carries. The session
+      // is looked up by its id, not by the pair, because it survives its own
+      // closing: the relay must stay correct right after the container has
+      // been destroyed. No session, no destination.
       const session = row.sessionId ? findSession(db, row.sessionId) : undefined;
-      if (session) return targetRepoOfSession(session, assignment);
-      if (!assignment) return undefined;
-      return targetRepoOfSession({ targetRepo: null, student: row.student }, assignment);
+      return session ? targetRepoOfSession(session) : undefined;
     },
   };
 

@@ -159,8 +159,8 @@ no deploy and nothing on this VM builds it. A `:<VERSION>` tag the CI
 pushes from `main` is a **candidate**; it becomes a **release** once this
 procedure has pinned, tested and switched to it (ADR-146, amendment of
 2026-11-25). Both instances run the release `deploy/quiz-base.ref` pins,
-by digest: the quadlet's `CODESPACE_DEFAULT_IMAGE` (the sessions' and the
-staff's review sessions') and `CODESPACE_IMAGE` (the deadline collection's
+by digest: the quadlet's `CODESPACE_DEFAULT_IMAGE` (a session's, a staff
+review's included, whose project names no course image; ADR-147 §6) and `CODESPACE_IMAGE` (the deadline collection's
 reader) name it, together, over whatever the env file still says. One
 store, one release for both.
 

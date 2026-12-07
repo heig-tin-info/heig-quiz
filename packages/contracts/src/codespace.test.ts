@@ -13,7 +13,6 @@ import {
   ProjectWorkspaceImageBody,
   WORKSPACE_IMAGE_NAME_MAX,
   ADMISSION_STATES,
-  CODESPACE_ISSUERS,
   CodespaceAssignmentSync,
   CodespaceBaseImage,
   CodespaceEngineImage,
@@ -43,6 +42,7 @@ import {
   GitTokenGrant,
   GitTokenRequestClaims,
   PORTAL_ISSUER,
+  QUIZ_CODESPACE_ISSUER,
   RELAY_HEADS_AUDIENCE,
   RelayHeadsClaims,
   LAUNCH_AUDIENCE,
@@ -60,49 +60,8 @@ import {
   WorkspaceStartRefusal,
 } from "./codespace.js";
 
-/**
- * Signed by heig-classroom's own `signHs256` (apps/server's launch path),
- * `node gen.ts` against its checkout, on 2026-10-05. Not a real secret.
- * M6-01 acceptance: what classroom signs today verifies here.
- */
-const FIXTURE = {
-  secret: "fixture-secret-shared-with-classroom-0123456789",
-  launch:
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJoZWlnLWNsYXNzcm9vbSIsImF1ZCI6ImhlaWctY29kZXNwYWNlIiwiaWF0IjoxNzkwMDAwMDAwLCJleHAiOjE3OTAwMDAzMDAsImp0aSI6IjBiOWQ2ZDBlLTVjMWYtNGI3ZS05YTU3LTZmM2YxYzJkOGExMSIsInN1YiI6InUtc3R1ZGVudC0xIiwiZW1haWwiOiJhZGFAaGVpZy12ZC5jaCIsImRpc3BsYXlOYW1lIjoiQWRhIExvdmVsYWNlIiwiZ2l0aHViTG9naW4iOiJhZGEiLCJhc3NpZ25tZW50SWQiOiJhc2ctMSIsInJlcG8iOnsiZnVsbE5hbWUiOiJoZ2MtdGVzdC9sYWIxLWFkYSIsImRlZmF1bHRCcmFuY2giOiJtYWluIn19.g3WLoCAD3ORuHsNiFfWs3BKHe5KwvUtGyOqaQP-6SmU",
-  service:
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJoZWlnLWNsYXNzcm9vbSIsImF1ZCI6ImhlaWctY29kZXNwYWNlLWFwaSIsImlhdCI6MTc5MDAwMDAwMCwiZXhwIjoxNzkwMDAwMTIwfQ.Nyt-PLM6jbXX93tbEGsZa4-ElzUmYov6skb1WCJI1WI",
-};
-const NOW = () => 1790000100;
-
-describe("tokens signed by heig-classroom", () => {
-  it("a launch token verifies and parses", async () => {
-    const r = await verifyHs256(FIXTURE.launch, FIXTURE.secret, {
-      audience: LAUNCH_AUDIENCE,
-      issuer: CODESPACE_ISSUERS,
-      requireJti: true,
-      now: NOW,
-    });
-    expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    const claims = LaunchTokenClaims.parse(r.claims);
-    expect(claims).toMatchObject({ iss: "heig-classroom", sub: "u-student-1", assignmentId: "asg-1" });
-    expect(claims.seb).toBeUndefined();
-  });
-
-  it("a service token verifies, but no longer parses: it binds no request (audit L25)", async () => {
-    const r = await verifyHs256(FIXTURE.service, FIXTURE.secret, { audience: SERVICE_AUDIENCE, issuer: CODESPACE_ISSUERS, now: NOW });
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(ServiceTokenClaims.safeParse(r.claims).success).toBe(false);
-  });
-
-  it("refuses the wrong secret, the wrong audience and an expired token", async () => {
-    const o = { audience: LAUNCH_AUDIENCE, issuer: CODESPACE_ISSUERS, now: NOW };
-    expect(await verifyHs256(FIXTURE.launch, `${FIXTURE.secret}x`, o)).toEqual({ ok: false, reason: "bad-signature" });
-    expect(await verifyHs256(FIXTURE.launch, FIXTURE.secret, { ...o, audience: SERVICE_AUDIENCE })).toEqual({ ok: false, reason: "bad-audience" });
-    expect(await verifyHs256(FIXTURE.launch, FIXTURE.secret, { ...o, issuer: "heig-quiz" })).toEqual({ ok: false, reason: "bad-issuer" });
-    expect(await verifyHs256(FIXTURE.launch, FIXTURE.secret, { ...o, now: () => 1790000400 })).toEqual({ ok: false, reason: "expired" });
-  });
-});
+/** A test secret for the signing round-trip; not a real one. */
+const SECRET = "fixture-secret-0123456789-0123456789";
 
 describe("ReviewLaunchTokenClaims (ADR-129 §7, ADR-147 §4)", () => {
   const claims = {
@@ -152,9 +111,9 @@ describe("LaunchTokenClaims", () => {
     repo: null,
   };
 
-  it("accepts both issuers and the optional seb claim", () => {
+  it("accepts Quiz's issuer only, and the optional seb claim", () => {
     expect(LaunchTokenClaims.safeParse(claims).success).toBe(true);
-    expect(LaunchTokenClaims.safeParse({ ...claims, iss: "heig-classroom" }).success).toBe(true);
+    expect(LaunchTokenClaims.safeParse({ ...claims, iss: "heig-classroom" }).success).toBe(false);
     expect(LaunchTokenClaims.safeParse({ ...claims, seb: { configKey: "a".repeat(64) } }).success).toBe(true);
   });
 
@@ -287,8 +246,8 @@ describe("assignment sync", () => {
 
 describe("signing", () => {
   it("a token signed here round-trips", async () => {
-    const t = await signHs256({ iss: "heig-quiz", aud: LAUNCH_AUDIENCE, iat: 1, exp: 301, jti: "j" }, FIXTURE.secret);
-    expect(await verifyHs256(t, FIXTURE.secret, { audience: LAUNCH_AUDIENCE, issuer: CODESPACE_ISSUERS, now: () => 10 })).toMatchObject({ ok: true });
+    const t = await signHs256({ iss: "heig-quiz", aud: LAUNCH_AUDIENCE, iat: 1, exp: 301, jti: "j" }, SECRET);
+    expect(await verifyHs256(t, SECRET, { audience: LAUNCH_AUDIENCE, issuer: QUIZ_CODESPACE_ISSUER, now: () => 10 })).toMatchObject({ ok: true });
   });
 });
 

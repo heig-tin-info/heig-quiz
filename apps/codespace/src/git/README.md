@@ -157,10 +157,9 @@ cd apps/codespace && ./node_modules/.bin/tsc --noEmit \
   ([`sessions/manager.ts`](../sessions/manager.ts), field `lookup`): the
   container address comes from the session row.
 - `stagingTargets` receives the target repository **of the session**, through
-  `manager.repoOfEvent`: the repository the classroom launch token brought
-  along (`sessions.targetRepo`) and, failing that, the convention of the
-  assignment (`targetRepo` or `targetRepoPattern`) for the standalone YAML
-  seed. The session is found by the identifier the event carries, not by the
+  `manager.repoOfEvent`: the repository the platform's launch token brought
+  along (`sessions.targetRepo`); an event without its session has no
+  destination. The session is found by the identifier the event carries, not by the
   pair, because it outlives the destruction of the container — the relay has to
   stay correct during a long forge outage.
 - `startGitServer` is bound to `CODESPACE_GATEWAY:9418` by `server.ts`; the

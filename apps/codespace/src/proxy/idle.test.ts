@@ -147,7 +147,7 @@ beforeEach(async () => {
   ] as const) {
     handle.db
       .insert(assignments)
-      .values({ id, title: id, mode, uploadPack: true, beks: [], createdAt: now })
+      .values({ id, title: id, mode, beks: [], createdAt: now })
       .run();
   }
   for (const [id, assignmentId] of [

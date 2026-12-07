@@ -17,9 +17,9 @@
  *
  * The plugin is **not registered** when `CODESPACE_LAUNCH_SECRET` is empty: the
  * four routes then answer 404 and the portal opens no session at all (it has
- * no login of its own). A launch token from either issuer of the transition,
- * `heig-classroom` or `heig-quiz` (`CODESPACE_ISSUERS`), is accepted; a
- * service token from Quiz only.
+ * no login of its own). Every token, launch or service, comes from Quiz
+ * (`QUIZ_CODESPACE_ISSUER`); heig-classroom's issuer is refused since the
+ * platform was retired.
  *
  * Two invariants play out here and nowhere else:
  *
@@ -41,7 +41,6 @@
 import { randomUUID } from "node:crypto";
 
 import {
-  CODESPACE_ISSUERS,
   CodespaceAssignmentSync,
   CodespaceCollectionRequest,
   LAUNCH_AUDIENCE,
@@ -117,15 +116,11 @@ import { sessionCookieOptions } from "../web/routes.js";
 
 /**
  * Prefix of the subject of an account born from a launch token (see
- * `upsertLaunchUser`). The value stays `classroom:` for both issuers, so a
- * portal database carried over keeps its accounts.
+ * `upsertLaunchUser`). The name is historical (the portal came from
+ * heig-classroom); every account an instance holds carries it, so it stays.
  *
- * Both issuers share this one namespace, and the volume directory named by
- * the bare subject. That is safe only because heig-classroom and Quiz both
- * use random UUID user ids, and only as long
- * as a production portal does not share its `CODESPACE_LAUNCH_SECRET` with
- * both platforms at once. Open for M6-04/M6-06: one issuer per portal in
- * production, or a prefix per issuer.
+ * The portal accepts one issuer, Quiz, so the namespace is Quiz's user ids
+ * alone, and so is the volume directory named by the bare subject.
  */
 export const CLASSROOM_SUB_PREFIX = "classroom:";
 
@@ -349,15 +344,10 @@ async function classroomRoutesImpl(
           // frozen here; a reference not admitted is stored, and refused at
           // session start, never at the sync (its deadline still applies).
           imageRef: body.image,
-          uploadPack: true,
           // Invariant 6: the clone URL of the teacher's template, and nothing
-          // else, bootstraps an exam staging repository.
+          // else, bootstraps an exam staging repository. The student's
+          // repository arrives with each launch token (`sessions.targetRepo`).
           templateRepo: opts.repoUrl ? opts.repoUrl(sourceRef) : null,
-          // The target repository is no longer an attribute of the assignment:
-          // it arrives through the launch token, student by student
-          // (`sessions.targetRepo`).
-          targetRepo: null,
-          targetRepoPattern: null,
           teacherId: body.teacher.id,
           teacherEmail: body.teacher.email,
           maxActiveSessions: body.quota.maxActiveSessions,
@@ -507,7 +497,7 @@ async function classroomRoutesImpl(
     // `requireJti`, as before: the schema requires the `jti` itself.
     const read = await tokenRefusal(token, secret, LaunchTokenClaims, {
       audience: LAUNCH_AUDIENCE,
-      issuer: CODESPACE_ISSUERS,
+      issuer: QUIZ_CODESPACE_ISSUER,
     });
     if ("reason" in read) {
       const detail = read.reason === "bad-claims" ? "launchIncomplete" : read.reason === "expired" ? "launchExpired" : "launchInvalid";
@@ -613,10 +603,7 @@ async function classroomRoutesImpl(
         // (ADR-147 §6, reversing ADR-146 §3 for reviews). Not admitted: the
         // start refuses it, like a student's.
         imageRef: claims.image,
-        uploadPack: true,
         templateRepo: null,
-        targetRepo: null,
-        targetRepoPattern: null,
         // The project's quota holder carries the session (ADR-129 §3).
         teacherId: claims.holder.id,
         teacherEmail: claims.holder.email,

@@ -131,16 +131,12 @@ export function requestedService(
  * able to submit even when the forge is down, and even in exam mode. A
  * staff member's review session is read-only (ADR-129 §10): this check, per
  * request, is the authority; the staging repository's `http.receivepack
- * false` is the second lock. `upload-pack` follows the assignment — and
- * refusing it protects nothing by itself (analyse.md 3.2); what protects the
- * exam is what the portal *put* in the staging repository.
+ * false` is the second lock. `upload-pack` is allowed to every session, a
+ * review's included: refusing it protects nothing (analyse.md 3.2); what
+ * protects the exam is what the portal *put* in the staging repository.
  */
-export function serviceAllowed(
-  service: GitService,
-  session: Pick<StagingSession, "uploadPack" | "readOnly">,
-): boolean {
-  if (service === "git-receive-pack") return session.readOnly !== true;
-  return session.uploadPack;
+export function serviceAllowed(service: GitService, session: Pick<StagingSession, "readOnly">): boolean {
+  return service === "git-receive-pack" ? session.readOnly !== true : true;
 }
 
 // ---------------------------------------------------------------------------
@@ -266,17 +262,10 @@ export const gitBackendPlugin: FastifyPluginAsync<GitBackendOptions> = async (ap
         return deny(reply, 403, "source address not allowed for this session");
       }
       const service = requestedService(request.method, rest, request.query as Record<string, unknown>);
+      // Only a review session's push is ever refused.
       if (!serviceAllowed(service, session)) {
-        if (service === "git-receive-pack") {
-          request.log.info({ sessionId, service }, "push refused: a review session is read-only");
-          return deny(reply, 403, "this workspace is read-only: nothing is pushed from it");
-        }
-        request.log.info({ sessionId, service }, "upload-pack disabled for this assignment");
-        return deny(
-          reply,
-          403,
-          "fetch/clone is disabled for this assignment; push is still allowed",
-        );
+        request.log.info({ sessionId, service }, "push refused: a review session is read-only");
+        return deny(reply, 403, "this workspace is read-only: nothing is pushed from it");
       }
 
       return serve(request, reply, opts, session, rest, service);

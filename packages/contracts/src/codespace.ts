@@ -51,14 +51,11 @@ export const SupervisedDeviceLevel = z.enum(SUPERVISED_DEVICE_LEVELS);
 export type SupervisedDeviceLevel = z.infer<typeof SupervisedDeviceLevel>;
 
 /**
- * The two issuers of a launch token accepted during the transition
- * (docs/merge/06 §6.2): heig-classroom's own, and Quiz's. Quiz signs with
- * its own, and a service token comes from Quiz only (ADR-078, amendment of
- * 2026-10-11).
+ * The issuer of every token the portal receives, launch, review or service:
+ * Quiz (ADR-078, amendment of 2026-10-11). heig-classroom's, accepted during
+ * the transition (docs/merge/06 §6.2), went with the retired platform.
  */
-export const CODESPACE_ISSUERS = ["heig-classroom", "heig-quiz"] as const;
-export type CodespaceIssuer = (typeof CODESPACE_ISSUERS)[number];
-export const QUIZ_CODESPACE_ISSUER = "heig-quiz" satisfies CodespaceIssuer;
+export const QUIZ_CODESPACE_ISSUER = "heig-quiz";
 
 /** The portal's own issuer: its service calls, and the two git relay routes it calls on Quiz (ADR-078). */
 export const PORTAL_ISSUER = "heig-codespace";
@@ -244,7 +241,7 @@ export type CodespaceSessionSummary = z.infer<typeof CodespaceSessionSummary>;
  */
 const launchIdentityClaims = <A extends string>(aud: A) =>
   z.object({
-    iss: z.enum(CODESPACE_ISSUERS),
+    iss: z.literal(QUIZ_CODESPACE_ISSUER),
     aud: z.literal(aud),
     iat: z.number(),
     exp: z.number(),

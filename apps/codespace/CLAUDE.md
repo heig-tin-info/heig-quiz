@@ -53,9 +53,10 @@ Start button, its teacher dashboard and its YAML seed (all removed, below).
   Quiz's workspace list. `none` (also the default without the platform)
   relays nothing; `github` is the unconfigured forge (public clone URLs,
   no relay) and `forgejo` the development one, both refused in production.
-- `PLATFORM_URL` replaces `CLASSROOM_URL` (still read as an alias); launch
-  tokens are accepted from both issuers, `heig-classroom` and `heig-quiz`,
-  service tokens from `heig-quiz` only (ADR-078, amendment of 2026-10-11).
+- The platform is `PLATFORM_URL` only. Every token, launch, review or
+  service, comes from one issuer, `heig-quiz` (ADR-078 §16). A session
+  carries its repository, the one its launch token brought
+  (`sessions.targetRepo`).
 - `src/seb/` moved onto `packages/seb` at M6-07 (D21): the platform builds
   every `.seb`; the portal keeps the `/launch` check (`verify.ts`, the
   Config Key from the token's `seb` claim, Browser Exam Keys optional) and

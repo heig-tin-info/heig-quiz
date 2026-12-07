@@ -86,7 +86,7 @@ function launchToken(over: Record<string, unknown> = {}, secret = SECRET): Promi
   jtiCounter += 1;
   return signHs256(
     {
-      iss: "heig-classroom",
+      iss: "heig-quiz",
       aud: "heig-codespace",
       iat: now(),
       exp: now() + 300,
@@ -361,10 +361,6 @@ describe("PUT /api/assignments/:id", () => {
     expect(row?.sourceRepo).toEqual({ fullName: "codespace/tp-modele", defaultBranch: "main" });
     // Invariant 6: the teacher's template, in its clonable form.
     expect(row?.templateRepo).toBe("http://forge.test/codespace/tp-modele.git");
-    // The target repository is no longer an attribute of the assignment: it
-    // comes from the token.
-    expect(row?.targetRepo).toBeNull();
-    expect(row?.targetRepoPattern).toBeNull();
     // ADR-146: no image named, the default resolved at each start, never frozen here.
     expect(row?.imageRef).toBeNull();
   });
@@ -612,19 +608,10 @@ describe("GET /launch", () => {
     expect(h.starts).toHaveLength(0);
   });
 
-  it("accepts a launch token issued by heig-quiz", async () => {
+  it.each(["heig-classroom", "heig-codespace"])("403 on a launch token issued by %s: Quiz is the only issuer", async (iss) => {
     await syncedAssignment();
     const reply = await h.app.inject({
-      url: `/launch?token=${await launchToken({ iss: "heig-quiz" })}`,
-    });
-    expect(reply.statusCode).toBe(303);
-    expect(h.starts).toHaveLength(1);
-  });
-
-  it("403 on a launch token from another issuer", async () => {
-    await syncedAssignment();
-    const reply = await h.app.inject({
-      url: `/launch?token=${await launchToken({ iss: "heig-codespace" })}`,
+      url: `/launch?token=${await launchToken({ iss })}`,
     });
     expect(reply.statusCode).toBe(403);
     expect(h.starts).toHaveLength(0);
@@ -1025,7 +1012,6 @@ describe("GET /review", () => {
     const row = findAssignment(h.db, `review-${REPO_A}`);
     expect(row).toMatchObject({
       mode: "lab",
-      uploadPack: true,
       teacherId: "t-tania",
       teacherEmail: "tania@heig-vd.ch",
       maxActiveSessions: 10,
