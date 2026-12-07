@@ -1,7 +1,7 @@
 /**
- * The startup refusals and renames of M6-03: `PLATFORM_URL` with its
- * `CLASSROOM_URL` alias, the GitHub relay off by default, and no GitHub App
- * credential accepted at all (root invariant 15: never heig-classroom's App).
+ * The startup refusals of M6-03: `PLATFORM_URL`, the GitHub relay off by
+ * default, and no GitHub App credential accepted at all (root invariant 15:
+ * never heig-classroom's App).
  */
 import { describe, expect, it } from "vitest";
 
@@ -22,25 +22,17 @@ describe("PLATFORM_URL", () => {
     );
   });
 
-  it("falls back on the old CLASSROOM_URL", () => {
-    expect(loadConfig({ CLASSROOM_URL: "https://classroom.example" }).PLATFORM_URL).toBe(
-      "https://classroom.example",
-    );
-  });
-
-  it("the new name wins when both are set", () => {
-    const config = loadConfig({
-      PLATFORM_URL: "https://quiz.example",
-      CLASSROOM_URL: "https://classroom.example",
-    });
-    expect(config.PLATFORM_URL).toBe("https://quiz.example");
+  it("no longer reads heig-classroom's CLASSROOM_URL: no platform, no relay, no link back", () => {
+    const config = loadConfig({ CLASSROOM_URL: "https://classroom.example", CODESPACE_LAUNCH_SECRET: "x".repeat(40) });
+    expect(config.PLATFORM_URL).toBe("http://localhost:3000");
+    expect(config.platformReturnUrl).toBeUndefined();
+    expect(config.FORGE_KIND).toBe("none");
   });
 
   it("is a refusal page's link back only when it was set: its localhost default never is (#1101)", () => {
     expect(loadConfig({}).platformReturnUrl).toBeUndefined();
     expect(loadConfig({ PLATFORM_URL: " " }).platformReturnUrl).toBeUndefined();
     expect(loadConfig({ PLATFORM_URL: "https://quiz.example" }).platformReturnUrl).toBe("https://quiz.example");
-    expect(loadConfig({ CLASSROOM_URL: "https://classroom.example" }).platformReturnUrl).toBe("https://classroom.example");
   });
 });
 
@@ -53,7 +45,6 @@ describe("GitHub relay", () => {
 
   it("defaults to Quiz's forge once the platform is configured (ADR-078 §3)", () => {
     expect(loadConfig({ PLATFORM_URL: "https://quiz.example", CODESPACE_LAUNCH_SECRET: SECRET }).FORGE_KIND).toBe("quiz");
-    expect(loadConfig({ CLASSROOM_URL: "https://quiz.example", CODESPACE_LAUNCH_SECRET: SECRET }).FORGE_KIND).toBe("quiz");
     // Either one missing: off. The URL's built-in default does not count.
     expect(loadConfig({ CODESPACE_LAUNCH_SECRET: SECRET }).FORGE_KIND).toBe("none");
     expect(loadConfig({ PLATFORM_URL: "https://quiz.example" }).FORGE_KIND).toBe("none");

@@ -33,7 +33,6 @@ const SESSION: StagingSession = {
   student: "22222222-2222-4222-8222-222222222222",
   assignment: "11111111-1111-4111-8111-111111111111",
   containerIp: "10.77.0.8",
-  uploadPack: true,
   targetRepo: { owner: "org", name: "lab-kid" },
 };
 const TOKEN = "forgejo-tok-0c9e1a";

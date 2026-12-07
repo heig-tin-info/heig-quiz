@@ -64,6 +64,13 @@
       "when": 1796594680366,
       "tag": "0008_drop_assignment_image",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796629487346,
+      "tag": "0009_drop_assignment_compat",
+      "breakpoints": true
     }
   ]
 }

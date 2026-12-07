@@ -6,10 +6,11 @@
  * (its OIDC login was removed at M6-03): a user exists through the platform's
  * launch token only.
  *
- * The schema and its migrations are unchanged from heig-classroom's portal, so
- * a database carried over opens as is; a column that only served the removed
- * login (`users.role`, the `oidc_sub` name) stays until a migration is worth
- * it.
+ * The schema began as heig-classroom's portal's; Quiz's instances started on
+ * fresh databases (deploy/RUNBOOK.md, the switch from heig-classroom's
+ * portal), so no row was ever written by classroom. A column that only served
+ * the removed login (`users.role`, the `oidc_sub` name) stays until a
+ * migration is worth it.
  *
  * Timestamps are stored as epoch milliseconds (`timestamp_ms`), UTC, like
  * heig-classroom stores `timestamptz`. SQLite has no timestamp type and a
@@ -117,13 +118,13 @@ export type UserRow = typeof users.$inferSelect;
 export type NewUserRow = typeof users.$inferInsert;
 
 /**
- * Assignment, pushed by the platform (`PUT /api/assignments/:id`). The columns
- * that mention a standalone YAML seed served heig-classroom's portal v0; that
- * seed was not imported into Quiz (M6-03), so they are null in practice.
+ * Assignment, pushed by the platform (`PUT /api/assignments/:id`), or a staff
+ * member's review upserted by `GET /review` (ADR-129 §10).
  *
- * `templateRepo` / `targetRepo` carry invariant 6: in exam mode the staging
- * repository is seeded from the **template**, and the target repository is only
- * a relay destination.
+ * `templateRepo` carries invariant 6: in exam mode the staging repository is
+ * seeded from the **template**. The student's repository is not an attribute
+ * of the assignment: it arrives with each launch token (`sessions.targetRepo`)
+ * and is, in exam mode, only a relay destination.
  */
 export const assignments = sqliteTable("assignments", {
   /** Short identifier, also names the volume subdirectory. */
@@ -139,23 +140,9 @@ export const assignments = sqliteTable("assignments", {
    * start (`sessions/manager.ts`).
    */
   imageRef: text("image_ref"),
-  /** `http.uploadpack` of the staging repository; true by default (analyse.md 3.2). */
-  uploadPack: integer("upload_pack", { mode: "boolean" }).notNull().default(true),
   /** The teacher's template repository: URL or path of a local repository. */
   templateRepo: text("template_repo"),
-  /** Fixed target repository `<owner>/<name>`. Exclusive with `targetRepoPattern`. */
-  targetRepo: text("target_repo"),
-  /**
-   * Convention, e.g. `codespace/{student}-tp-pointeurs`. `{student}` is
-   * substituted. **Fallback**: an assignment synchronised from classroom
-   * receives the student's repository through the launch token, and
-   * `sessions.targetRepo` is what is authoritative. These two columns remain for
-   * the standalone YAML seed (`seed/assignments.yaml`).
-   */
-  targetRepoPattern: text("target_repo_pattern"),
 
-  // --- Assignment synchronised from heig-classroom ------------------------
-  // All null for an assignment coming from the standalone YAML seed.
   /** Owning teacher: carrier of the quota (`sessions.teacherId`). */
   teacherId: text("teacher_id"),
   teacherEmail: text("teacher_email"),
@@ -278,8 +265,9 @@ export const sessions = sqliteTable(
     launchJti: text("launch_jti"),
     /**
      * The student's repository, brought by the launch token. It is the relay's
-     * target and, in lab mode, the mirror's source. Null for a session born from
-     * the YAML seed: the assignment then carries the convention.
+     * target and, in lab mode, the mirror's source; a review's, the reviewed
+     * repository. `/launch` and `/review` refuse a token without one, so a
+     * session row always has it; the column stays nullable from its origin.
      */
     targetRepo: text("target_repo", { mode: "json" }).$type<AssignmentRepoRef>(),
     /**

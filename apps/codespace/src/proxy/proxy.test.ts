@@ -91,7 +91,6 @@ beforeEach(async () => {
         id,
         title: id,
         mode,
-        uploadPack: true,
         beks: ["0".repeat(64)],
         createdAt: now,
       })

@@ -233,18 +233,6 @@ describe("ensureStagingRepo", () => {
     expect(argv).not.toContain("ghs_");
     expect(argv).not.toContain("Authorization");
   });
-
-  it("uploadPack: false becomes http.uploadpack=false in the repository", async () => {
-    const base = await root();
-    const staging = await ensureStagingRepo({
-      volumesRoot: join(base, "volumes"),
-      student: "e1234567",
-      assignment: "exam-final",
-      source: { mode: "empty" },
-      uploadPack: false,
-    });
-    expect((await gitBare(staging.gitDir, ["config", "http.uploadpack"])).trim()).toBe("false");
-  });
 });
 
 describe("refreshStagingRepo (ADR-149 §7)", () => {

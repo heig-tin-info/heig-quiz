@@ -145,10 +145,7 @@ async function insertAssignment(patch: Partial<AssignmentRow> = {}): Promise<Ass
     title: "TP",
     mode: "lab" as const,
     image: "codespace/c-dev:4.137.0",
-    uploadPack: true,
     templateRepo: null,
-    targetRepo: null,
-    targetRepoPattern: null,
     opensAt: null,
     closesAt: null,
     beks: [],
@@ -158,6 +155,9 @@ async function insertAssignment(patch: Partial<AssignmentRow> = {}): Promise<Ass
   db.insert(assignments).values(row).run();
   return row as AssignmentRow;
 }
+
+/** The student's repository, as every launch token brings it (`sessions.targetRepo`). */
+const TP = { fullName: "org/tp-student", defaultBranch: "main" };
 
 beforeEach(async () => {
   handle = openDb(":memory:");
@@ -194,7 +194,7 @@ const localForgeUrl = (repo: { owner: string; name: string }): string =>
 
 describe("loud failure of the seeding", () => {
   it("an unreachable target repository refuses the session, without launching a container", async () => {
-    const assignment = await insertAssignment({ targetRepoPattern: "org/tp-{student}" });
+    const assignment = await insertAssignment();
     const seen: Array<{ owner: string; name: string }> = [];
     const manager = makeManager({
       // Port 1: connection refused immediately, no real network access.
@@ -205,7 +205,7 @@ describe("loud failure of the seeding", () => {
       },
     });
 
-    await expect(manager.start(user, assignment)).rejects.toBeInstanceOf(WorkspaceBootstrapError);
+    await expect(manager.start(user, assignment, { targetRepo: TP })).rejects.toBeInstanceOf(WorkspaceBootstrapError);
     expect(engine.runs).toBe(0);
     expect(findAnySession(db, "student", "tp")?.state).toBe("failed");
     // The authorization was indeed requested for the **source** repository.
@@ -213,14 +213,14 @@ describe("loud failure of the seeding", () => {
   });
 
   it("an unconfigured forge stays a named cause for the student", async () => {
-    const assignment = await insertAssignment({ targetRepoPattern: "org/tp-{student}" });
+    const assignment = await insertAssignment();
     const manager = makeManager({
       forgeUrlOf: (repo) => `http://127.0.0.1:1/${repo.owner}/${repo.name}.git`,
       forgeAuthorization: async () => {
         throw new ForgeUnconfiguredError("no App");
       },
     });
-    const err = await manager.start(user, assignment).catch((e: unknown) => e);
+    const err = await manager.start(user, assignment, { targetRepo: TP }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(WorkspaceBootstrapError);
     expect((err as WorkspaceBootstrapError).shortCause).toEqual({
       key: "causeNoAccess",
@@ -230,12 +230,12 @@ describe("loud failure of the seeding", () => {
   });
 
   it("a target repository with no branch at all is allowed in lab mode", async () => {
-    const assignment = await insertAssignment({ targetRepoPattern: "org/tp-{student}" });
+    const assignment = await insertAssignment();
     // What classroom has just provisioned: a bare repository, without a commit.
     await git(["init", "--bare", "-q", forgePath("org", "tp-student")]);
     const manager = makeManager({ forgeUrlOf: localForgeUrl });
 
-    const { session } = await manager.start(user, assignment);
+    const { session } = await manager.start(user, assignment, { targetRepo: TP });
     expect(engine.runs).toBe(1);
     expect(await refSnapshot(join(session.volumeDir, "staging.git"))).toEqual(new Map());
   });
@@ -262,10 +262,10 @@ describe("resumption: empty staging repository, workspace to be completed", () =
     sessionId: string;
     volumeDir: string;
   }> {
-    const assignment = await insertAssignment({ targetRepoPattern: "org/tp-{student}" });
+    const assignment = await insertAssignment();
     await git(["init", "--bare", "-q", forgePath("org", "tp-student")]);
     const manager = makeManager({ forgeUrlOf: localForgeUrl });
-    const { session } = await manager.start(user, assignment);
+    const { session } = await manager.start(user, assignment, { targetRepo: TP });
     // The student wrote a file into an empty workspace.
     await writeFile(join(session.volumeDir, "work", "test"), "Excellent", "utf8");
     return { assignment, sessionId: session.id, volumeDir: session.volumeDir };
@@ -290,7 +290,7 @@ describe("resumption: empty staging repository, workspace to be completed", () =
     engine.kill(engine.containerName(sessionId));
 
     const manager = makeManager({ forgeUrlOf: localForgeUrl });
-    await manager.start(user, assignment);
+    await manager.start(user, assignment, { targetRepo: TP });
 
     const work = join(volumeDir, "work");
     const staging = join(volumeDir, "staging.git");
@@ -324,7 +324,7 @@ describe("resumption: empty staging repository, workspace to be completed", () =
     await fillTheForge("master");
 
     const manager = makeManager({ forgeUrlOf: localForgeUrl });
-    const again = await manager.start(user, assignment);
+    const again = await manager.start(user, assignment, { targetRepo: TP });
     expect(again.launched).toBe(false);
     expect(engine.runs).toBe(1);
     expect([...(await refSnapshot(join(volumeDir, "staging.git"))).keys()]).toEqual([
@@ -343,7 +343,7 @@ describe("resumption: empty staging repository, workspace to be completed", () =
     await gitBare(staging, ["fetch", "-q", forgePath("org", "tp-student"), `+${sha}:refs/quiz/update/master`]);
     if (resumed) engine.kill(engine.containerName(sessionId));
 
-    await makeManager({ forgeUrlOf: localForgeUrl }).start(user, assignment);
+    await makeManager({ forgeUrlOf: localForgeUrl }).start(user, assignment, { targetRepo: TP });
     expect((await refSnapshot(staging)).get("refs/heads/master")).toBe(sha);
   });
 
@@ -357,7 +357,7 @@ describe("resumption: empty staging repository, workspace to be completed", () =
     try {
       engine.kill(engine.containerName(findAnySession(db, "student", "tp")!.id));
       const manager = makeManager({ forgeUrlOf: localForgeUrl });
-      await manager.start(user, assignment);
+      await manager.start(user, assignment, { targetRepo: TP });
     } finally {
       await chmod(work, 0o755);
     }
@@ -383,7 +383,7 @@ describe("resumption: empty staging repository, workspace to be completed", () =
     await fillTheForge("master");
     engine.kill(engine.containerName(findAnySession(db, "student", "tp")!.id));
     const manager = makeManager({ forgeUrlOf: localForgeUrl });
-    await manager.start(user, assignment);
+    await manager.start(user, assignment, { targetRepo: TP });
 
     expect((await git(["-C", work, "rev-parse", "HEAD"])).trim()).toBe(sha);
     // The container's completion sees the commit and stops there.
@@ -570,7 +570,6 @@ describe("default branch", () => {
 
   it("the repository has `grading` before `master`: it is `master` that is set, with its tracking", async () => {
     const assignment = await insertAssignment({
-      targetRepoPattern: "org/tp-{student}",
       sourceRepo: { fullName: "org/tp-student", defaultBranch: "master" },
     });
     // What classroom's CI leaves in a student repository: a `grading` branch
@@ -588,7 +587,7 @@ describe("default branch", () => {
     });
 
     const manager = makeManager({ forgeUrlOf: localForgeUrl });
-    const { session } = await manager.start(user, assignment);
+    const { session } = await manager.start(user, assignment, { targetRepo: { ...TP, defaultBranch: "master" } });
     const work = join(session.volumeDir, "work");
 
     expect(
@@ -778,7 +777,7 @@ describe("the teacher's update (ADR-132 §11)", () => {
   it("is fetched at the start, at a sync for a running session, and at the next opening of a closed one — never moving a branch; the lookup announces it", async () => {
     const forge = await studentRepo();
     const first = await forge.sync("v2\n");
-    await insertAssignment({ targetRepoPattern: "org/tp-{student}" });
+    await insertAssignment();
     setUpdate(first);
     const owners: ForgeOwner[] = [];
     const manager = makeManager({
@@ -789,7 +788,7 @@ describe("the teacher's update (ADR-132 §11)", () => {
       },
     });
 
-    const { session } = await manager.start(user, theAssignment());
+    const { session } = await manager.start(user, theAssignment(), { targetRepo: TP });
     await vi.waitFor(async () => expect(await updateRefOf(session.volumeDir)).toBe(first));
     const branches = await branchesOf(session.volumeDir);
     expect(await manager.lookup.bySessionId(session.id)).toMatchObject({ update: { branch: "main", sha: first, message: MESSAGE } });
@@ -811,14 +810,14 @@ describe("the teacher's update (ADR-132 §11)", () => {
     setUpdate(third);
     await manager.refreshUpdates("tp");
     expect(await updateRefOf(session.volumeDir)).toBe(second);
-    await manager.start(user, theAssignment());
+    await manager.start(user, theAssignment(), { targetRepo: TP });
     await vi.waitFor(async () => expect(await updateRefOf(session.volumeDir)).toBe(third));
     expect(await branchesOf(session.volumeDir)).toEqual(branches);
   });
 
   it("never holds a start: Quiz's refusal (closed) or GitHub down leaves the session usable, nothing fetched, and the next occasion tries again", async () => {
     const forge = await studentRepo();
-    await insertAssignment({ targetRepoPattern: "org/tp-{student}" });
+    await insertAssignment();
     const warnings: string[] = [];
     let refuse = false;
     const manager = makeManager({
@@ -830,7 +829,7 @@ describe("the teacher's update (ADR-132 §11)", () => {
       },
     });
     // Seeded before the sync: the staging repository does not hold its commit.
-    const { session } = await manager.start(user, theAssignment());
+    const { session } = await manager.start(user, theAssignment(), { targetRepo: TP });
     const sha = await forge.sync("v2\n");
     setUpdate(sha);
 
@@ -846,7 +845,7 @@ describe("the teacher's update (ADR-132 §11)", () => {
     await rm(forgePath("org", "tp-student"), { recursive: true, force: true });
     warnings.length = 0;
     await manager.close(session.id, "test");
-    await manager.start(user, theAssignment());
+    await manager.start(user, theAssignment(), { targetRepo: TP });
     expect(engine.runs).toBe(2);
     await vi.waitFor(() => expect(warnings).toContain(NOT_FETCHED));
     expect(await updateRefOf(session.volumeDir)).toBeUndefined();
@@ -855,7 +854,7 @@ describe("the teacher's update (ADR-132 §11)", () => {
   it("needs no GitHub nor a grant when the staging repository already holds the commit (a seeding after the sync mirrored sync/main)", async () => {
     const forge = await studentRepo();
     const sha = await forge.sync("v2\n");
-    await insertAssignment({ targetRepoPattern: "org/tp-{student}" });
+    await insertAssignment();
     setUpdate(sha);
     let asked = 0;
     const manager = makeManager({
@@ -865,7 +864,7 @@ describe("the teacher's update (ADR-132 §11)", () => {
         throw new ForgeRefusedError("closed");
       },
     });
-    const { session } = await manager.start(user, theAssignment());
+    const { session } = await manager.start(user, theAssignment(), { targetRepo: TP });
     await vi.waitFor(async () => expect(await updateRefOf(session.volumeDir)).toBe(sha));
     // GitHub down, the grant closed: still set from the staging repository's own objects.
     await rm(forgePath("org", "tp-student"), { recursive: true, force: true });
@@ -878,7 +877,7 @@ describe("the teacher's update (ADR-132 §11)", () => {
 
   it("forgets a credential GitHub refused, and asks nothing of a forge that refuses the origin", async () => {
     const forge = await studentRepo();
-    await insertAssignment({ targetRepoPattern: "org/tp-{student}" });
+    await insertAssignment();
     // A forge that refuses every credential, as GitHub a revoked token.
     let requests = 0;
     const refusing = createServer((_req, res) => {
@@ -899,7 +898,7 @@ describe("the teacher's update (ADR-132 §11)", () => {
       forgeInvalidate: (_repo, owner) => void invalidated.push(owner),
     });
     try {
-      const { session } = await manager.start(user, theAssignment());
+      const { session } = await manager.start(user, theAssignment(), { targetRepo: TP });
       setUpdate(await forge.sync("v2\n"));
       http = true;
       await manager.refreshUpdates("tp");
@@ -931,11 +930,11 @@ describe("the teacher's update (ADR-132 §11)", () => {
 describe("a workspace its students may also push to from their own machines (ADR-149 §7)", () => {
   /** A forge repository with one commit, and a session seeded from it. */
   async function seeded(patch: Partial<AssignmentRow>): Promise<{ assignment: AssignmentRow; sessionId: string; staging: string; first: string }> {
-    const assignment = await insertAssignment({ targetRepoPattern: "org/tp-{student}", ...patch });
+    const assignment = await insertAssignment(patch);
     const src = await makeSourceRepo({ dir: join(root, "amont"), files: { "main.c": "v1\n" }, message: "handout" });
     await git(["init", "--bare", "-q", forgePath("org", "tp-student")]);
     await git(["push", "--mirror", forgePath("org", "tp-student")], { env: { GIT_DIR: src.gitDir } });
-    const { session } = await makeManager({ forgeUrlOf: localForgeUrl }).start(user, assignment);
+    const { session } = await makeManager({ forgeUrlOf: localForgeUrl }).start(user, assignment, { targetRepo: TP });
     return { assignment, sessionId: session.id, staging: join(session.volumeDir, "staging.git"), first: src.sha };
   }
 
@@ -957,7 +956,7 @@ describe("a workspace its students may also push to from their own machines (ADR
     const second = await pushedFromMachine();
     if (resumed) engine.kill(engine.containerName(sessionId));
     const pendingRelay = vi.fn(async () => false);
-    await makeManager({ forgeUrlOf: localForgeUrl, pendingRelay }).start(user, assignment);
+    await makeManager({ forgeUrlOf: localForgeUrl, pendingRelay }).start(user, assignment, { targetRepo: TP });
     await vi.waitFor(async () => expect((await refSnapshot(staging)).get("refs/heads/main")).toBe(second));
     expect(pendingRelay).toHaveBeenCalledWith("student", "tp");
     // The portal's scratch refs are gone.
@@ -978,7 +977,7 @@ describe("a workspace its students may also push to from their own machines (ADR
     const withUpdate = { ...assignment, workspaceUpdate: { heads: [{ branch: "main", sha: update }], message: null } };
     db.update(assignments).set({ workspaceUpdate: withUpdate.workspaceUpdate }).run();
 
-    const again = await makeManager({ forgeUrlOf: localForgeUrl, pendingRelay: async () => false }).start(user, withUpdate);
+    const again = await makeManager({ forgeUrlOf: localForgeUrl, pendingRelay: async () => false }).start(user, withUpdate, { targetRepo: TP });
     expect(again.launched).toBe(false);
     await vi.waitFor(async () => {
       const refs = await refSnapshot(staging);
@@ -992,7 +991,7 @@ describe("a workspace its students may also push to from their own machines (ADR
     await pushedFromMachine();
     const reopen = async (deps: Partial<ManagerDeps>, row: AssignmentRow = assignment) => {
       engine.kill(engine.containerName(sessionId));
-      await makeManager({ forgeUrlOf: localForgeUrl, ...deps }).start(user, row);
+      await makeManager({ forgeUrlOf: localForgeUrl, ...deps }).start(user, row, { targetRepo: TP });
       expect((await refSnapshot(staging)).get("refs/heads/main")).toBe(first);
     };
     await reopen({ pendingRelay: async () => true });

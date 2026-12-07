@@ -87,7 +87,6 @@ describe("migrations", () => {
         id: "tp",
         title: "TP",
         mode: "lab",
-        uploadPack: true,
         beks: ["a", "b"],
         createdAt: now,
       })
@@ -201,6 +200,45 @@ describe("migrations", () => {
       expect(after.db.all("PRAGMA foreign_key_check")).toEqual([]);
       // A new assignment needs no image.
       after.db.insert(assignments).values({ id: "tp2", title: "TP2", createdAt: new Date() }).run();
+      after.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("0009 drops heig-classroom's assignment columns and keeps every row, the session's own target repository included", () => {
+    // A database as the portal left it at 0008: the journal cut there.
+    const dir = mkdtempSync(join(tmpdir(), "codespace-0009-"));
+    const at0008 = join(dir, "drizzle");
+    cpSync(migrationsFolder(), at0008, { recursive: true });
+    const journalPath = join(at0008, "meta", "_journal.json");
+    const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { entries: { tag: string }[] };
+    const cut = journal.entries.findIndex((e) => e.tag === "0009_drop_assignment_compat");
+    expect(cut).toBeGreaterThan(0);
+    writeFileSync(journalPath, JSON.stringify({ ...journal, entries: journal.entries.slice(0, cut) }));
+    const path = join(dir, "codespace.sqlite");
+    const targetRepo = { fullName: "org/tp-student", defaultBranch: "main" };
+    try {
+      const before = openDb(path, { migrationsFolder: at0008 });
+      before.db.run(sql`INSERT INTO users (id, oidc_sub, login, email, role, created_at) VALUES ('u1', 'sub', 'student', 's@x', 'student', 0)`);
+      // What Quiz's sync wrote: upload-pack on, no target on the assignment.
+      before.db.run(
+        sql`INSERT INTO assignments (id, title, mode, upload_pack, target_repo, target_repo_pattern, beks, refresh_on_open, created_at)
+            VALUES ('tp', 'TP', 'lab', 1, NULL, NULL, '["k"]', 1, 0)`,
+      );
+      before.db.run(
+        sql`INSERT INTO sessions (id, user_id, student, assignment_id, volume_dir, state, created_at, last_seen, cookie_token, target_repo)
+            VALUES ('s1', 'u1', 'student', 'tp', '/v', 'running', 0, 0, 't', ${JSON.stringify(targetRepo)})`,
+      );
+      before.close();
+
+      const after = openDb(path);
+      const columns = after.db.all<{ name: string }>("PRAGMA table_info(assignments)").map((c) => c.name);
+      for (const gone of ["upload_pack", "target_repo", "target_repo_pattern"]) expect(columns).not.toContain(gone);
+      expect(after.db.select().from(assignments).get()).toMatchObject({ id: "tp", beks: ["k"], refreshOnOpen: true });
+      // The session's target repository is another column, untouched; its foreign key still holds.
+      expect(after.db.select().from(sessions).get()).toMatchObject({ id: "s1", assignmentId: "tp", targetRepo });
+      expect(after.db.all("PRAGMA foreign_key_check")).toEqual([]);
       after.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });

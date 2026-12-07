@@ -34,7 +34,6 @@ const CONTAINER: StagingSession = {
   student: "e1234567",
   assignment: "tp-pointeurs",
   containerIp: "10.77.0.7",
-  uploadPack: true,
 };
 
 // ---------------------------------------------------------------------------
@@ -91,16 +90,15 @@ describe("requested service and policy", () => {
     expect(requestedService("GET", "objects/ab/cdef", {})).toBe("git-upload-pack");
   });
 
-  it("always allows a student's receive-pack, and upload-pack according to the assignment", () => {
-    expect(serviceAllowed("git-receive-pack", { uploadPack: false })).toBe(true);
-    expect(serviceAllowed("git-receive-pack", { uploadPack: true, readOnly: false })).toBe(true);
-    expect(serviceAllowed("git-upload-pack", { uploadPack: true })).toBe(true);
-    expect(serviceAllowed("git-upload-pack", { uploadPack: false })).toBe(false);
+  it("always allows a student's receive-pack, and upload-pack to every session", () => {
+    expect(serviceAllowed("git-receive-pack", {})).toBe(true);
+    expect(serviceAllowed("git-receive-pack", { readOnly: false })).toBe(true);
+    expect(serviceAllowed("git-upload-pack", {})).toBe(true);
   });
 
   it("refuses receive-pack to a review session, which still fetches (ADR-129 §10)", () => {
-    expect(serviceAllowed("git-receive-pack", { uploadPack: true, readOnly: true })).toBe(false);
-    expect(serviceAllowed("git-upload-pack", { uploadPack: true, readOnly: true })).toBe(true);
+    expect(serviceAllowed("git-receive-pack", { readOnly: true })).toBe(false);
+    expect(serviceAllowed("git-upload-pack", { readOnly: true })).toBe(true);
   });
 });
 
@@ -180,7 +178,6 @@ async function harness(overrides: Partial<StagingSession> = {}) {
     student: session.student,
     assignment: session.assignment,
     source: { mode: "lab", mirrorFrom: src.gitDir },
-    ...(overrides.uploadPack === undefined ? {} : { uploadPack: overrides.uploadPack }),
     ...(overrides.readOnly === undefined ? {} : { readOnly: overrides.readOnly }),
   });
 
@@ -306,29 +303,6 @@ describe("Git channel end to end (loopback)", () => {
     );
     expect(response.status).toBe(404);
     h.close();
-  });
-
-  it("assignment with uploadpack:false: the fetch is refused cleanly, the push goes through", async () => {
-    const open = await harness();
-    const clone = join(open.base, "clone");
-    await git(["clone", open.remote, clone], { env: FIXTURE_ENV });
-
-    const closed = await harness({ sessionId: "s-exam", assignment: "exam-final", uploadPack: false });
-    const failure = await git(["clone", closed.remote, join(closed.base, "clone")], {
-      env: FIXTURE_ENV,
-    }).catch((err: Error) => err.message);
-    expect(String(failure)).toMatch(/disabled for this assignment|403/);
-
-    // …while the push, which is the submission, still works.
-    await git(["-C", clone, "commit", "--allow-empty", "-m", "exam submission"], {
-      env: FIXTURE_ENV,
-    });
-    await git(["-C", clone, "remote", "set-url", "origin", closed.remote], { env: FIXTURE_ENV });
-    await git(["-C", clone, "push", "origin", "HEAD:refs/heads/submission"], { env: FIXTURE_ENV });
-    const rows = await waitForEvents(closed.store, "s-exam", 1);
-    expect(rows.map((r) => r.ref)).toContain("refs/heads/submission");
-    open.close();
-    closed.close();
   });
 
   it("a review session clones, and its push is refused: no PushEvent, nothing relayed (ADR-129 §10)", async () => {

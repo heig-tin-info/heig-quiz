@@ -27,12 +27,6 @@ export interface StagingSession {
   /** Address the portal handed to this container on the `codespace` bridge. */
   containerIp: string;
   /**
-   * `http.uploadpack` for this assignment. True by default (analyse.md 3.2:
-   * refusing fetch protects nothing; what changes between modes is what the
-   * portal *puts* in the staging repository).
-   */
-  uploadPack: boolean;
-  /**
    * A staff member's review session (ADR-129 §10): `receive-pack` is
    * refused, so no push lands, no `PushEvent` is written and nothing is
    * relayed. Absent or false: a student's session, which may always push.

@@ -163,28 +163,13 @@ export function splitRepoRef(full: string): RepoRef | undefined {
   return { owner: full.slice(0, slash), name: full.slice(slash + 1) };
 }
 
-/** Target repository of the relay: fixed value, or `{student}` convention. */
-export function targetRepoFor(
-  assignment: Pick<AssignmentRow, "targetRepo" | "targetRepoPattern">,
-  student: string,
-): RepoRef | undefined {
-  const raw = assignment.targetRepo ?? assignment.targetRepoPattern;
-  if (!raw) return undefined;
-  return splitRepoRef(raw.replace(/\{student\}/g, student));
-}
-
 /**
- * Target repository **of the session**. The platform's launch token brings the
- * student's repository, which is authoritative; the assignment's convention is
- * no more than a fallback for an assignment that carries one (the former
- * standalone YAML seed, not imported into Quiz).
+ * Target repository **of the session**: the student's repository, which the
+ * platform's launch token brings (`/launch` and `/review` refuse a token
+ * without one). Undefined only for a session row that never had one.
  */
-export function targetRepoOfSession(
-  session: Pick<SessionRow, "targetRepo" | "student">,
-  assignment: Pick<AssignmentRow, "targetRepo" | "targetRepoPattern"> | undefined,
-): RepoRef | undefined {
-  if (session.targetRepo) return splitRepoRef(session.targetRepo.fullName);
-  return assignment ? targetRepoFor(assignment, session.student) : undefined;
+export function targetRepoOfSession(session: Pick<SessionRow, "targetRepo">): RepoRef | undefined {
+  return session.targetRepo ? splitRepoRef(session.targetRepo.fullName) : undefined;
 }
 
 /**
