@@ -172,9 +172,8 @@ different papers in one room, so that neighbours do not share their numbers.
     label never reaches the anonymised grading table (ADR-125 §17).
 
 11. **Redraw** gives every variant a new seed and clears its stored values,
-    so the next print draws them again; `evaluations.paper_seed` follows
-    variant 1's new seed (the rollback write-back of decision 2, removed by
-    `0169`). Redraw and
+    so the next print draws them again. Until `0169`, `evaluations.paper_seed`
+    followed variant 1's new seed (the rollback write-back of decision 2). Redraw and
     fewer variants are refused once the evaluation has opened (`409
     variants_locked`, `paperVariantsLocked`) — variant 1 included: the
     server cannot know a stack was printed. "Opened" is the window in which

@@ -150,8 +150,6 @@ const storedVariant = async (id: string) =>
   (await server.app.db.select().from(paperVariants).where(eq(paperVariants.evaluationId, id)))[0] ?? null;
 /** Its seed. */
 const storedSeed = async (id: string) => (await storedVariant(id))?.seed ?? null;
-/** Variant 1 made with `seed` before the first print, which then keeps it. */
-const presetSeed = (id: string, seed: number) => presetVariantSeed(server.app.db, id, seed);
 
 /** Whether `text` shows `seed` as a number of its own (never a digit run inside an id). */
 const showsSeed = (text: string, seed: number) => new RegExp(`(?<![\\w-])${seed}(?![\\w])`).test(text);
@@ -292,7 +290,7 @@ describe("the hand-out (ADR-125)", () => {
     while (live.orderItems(items, settingsOf(evaluation), seed, evaluation.id).every((o, i) => o.item.id === base[i])) {
       seed += 1;
     }
-    await presetSeed(evaluation.id, seed);
+    await presetVariantSeed(server.app.db, evaluation.id, seed);
 
     const first = HandoutRecord.parse((await get(url(evaluation.id, "handout.json"), teacher.headers)).json());
     const second = HandoutRecord.parse((await get(url(evaluation.id, "handout.json"), teacher.headers)).json());
@@ -317,7 +315,7 @@ describe("the hand-out (ADR-125)", () => {
     let seed = 1;
     const sectioned = await joinedItems(db, evaluation.id);
     while (live.orderItems(sectioned, settingsOf(evaluation), seed, evaluation.id)[1]!.item.id === head) seed += 1;
-    await presetSeed(evaluation.id, seed);
+    await presetVariantSeed(server.app.db, evaluation.id, seed);
 
     const record = HandoutRecord.parse((await get(url(evaluation.id, "handout.json"), teacher.headers)).json());
     expect(record.items[0]!.id).toBe(items[0]!.item.id);

@@ -117,7 +117,7 @@ export async function publishParameterized(
 /**
  * Sets the seed of an evaluation's paper variant `number` behind the API's
  * back (ADR-148), its values cleared: variant 1 made before the first print,
- * which then keeps it; another one, made by raising the count, overwritten.
+ * which then keeps it; a variant beyond the count is created, which raises it.
  */
 export async function presetVariantSeed(db: Db, evaluationId: string, seed: number, number = 1): Promise<void> {
   await db
