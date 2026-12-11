@@ -1,4 +1,5 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { WandSparkles } from "lucide-react";
 import { useId, useState } from "react";
 
 import {
@@ -11,13 +12,15 @@ import {
 } from "@quiz/contracts";
 import { formatPoints } from "@quiz/domain";
 
-import { api } from "../../api";
+import { api, refusalCodeOf, wordedRefusal } from "../../api";
+import { useConfirm } from "../../confirm";
 import { ContestationRecord, contestationStateId, ContestedCriterionHeading } from "../../contestation/Contestation";
 import { ContestationResponse, type ProposedContestation } from "../../contestation/Proposal";
 import { useT, type Dict } from "../../i18n";
 import { projectContestationsKey, projectKey } from "../../queryKeys";
 import { ContestationLine, type WindowWords } from "../../contestation/ContestationLine";
-import { numberOf, PointsField, pointsBounds, pointsMax, pointsRange, SectionHeading, Textarea } from "../../ui";
+import { Button, FormError, numberOf, PointsField, pointsBounds, pointsMax, pointsRange, SectionHeading, Textarea } from "../../ui";
+import { REASON_KEY } from "./CriteriaTable";
 import type { MatrixColumn } from "./matrix";
 
 /*
@@ -29,11 +32,15 @@ import type { MatrixColumn } from "./matrix";
  * screen each contestation of the repository with the owner's one answer.
  */
 
+/** While an analysis runs, how often the contestations are read again, in case the job's hint is missed. */
+const ANALYSIS_POLL_MS = 5_000;
+
 /** The project's contestations: the window, the open counts, every contestation (open first). */
 export function useProjectContestations(projectId: string) {
   return useQuery<ProjectContestations>({
     queryKey: projectContestationsKey(projectId),
     queryFn: () => api(`/app/api/projects/${projectId}/contestations`),
+    refetchInterval: (query) => (query.state.data?.contestations.some((c) => c.analysis.runningSince !== null) ? ANALYSIS_POLL_MS : false),
   });
 }
 
@@ -114,12 +121,15 @@ export function RepoContestations({
   repo,
   contestations,
   isOwner,
+  analysis = false,
 }: {
   projectId: string;
   repo: ProjectGradingRepo;
   contestations: readonly ProjectStaffContestation[];
   /** The answer is offered on `true`, the sentence saying who answers on `false`; neither while the role is unknown. */
   isOwner: boolean | null;
+  /** The platform's analysis is offered (`ProjectContestations.analysis`). */
+  analysis?: boolean;
 }) {
   const t = useT();
   const headingId = useId();
@@ -134,6 +144,7 @@ export function RepoContestations({
           contestation={c}
           row={repo.table.find((r) => r.criterionId === c.criterionId)}
           isOwner={isOwner}
+          analysis={analysis}
         />
       ))}
     </section>
@@ -145,15 +156,18 @@ function CriterionContestation({
   contestation,
   row,
   isOwner,
+  analysis,
 }: {
   projectId: string;
   contestation: ProjectStaffContestation;
   row: CriteriaTableRow | undefined;
   isOwner: boolean | null;
+  analysis: boolean;
 }) {
   const t = useT();
   const refresh = useProjectRefresh(projectId);
   const open = contestation.state === "open";
+  const path = projectContestationPath(projectId)(contestation);
   const points = useNewPoints(contestation.inSnapshot ? row : undefined);
   return (
     <section
@@ -170,10 +184,11 @@ function CriterionContestation({
         {contestation.counted ? null : <p className="text-xs text-fg-muted">{t("project.contest.notCounted")}</p>}
         {open && isOwner === false ? <p className="text-xs text-fg-muted">{t("grading.contest.ownerAnswers")}</p> : null}
       </ContestationRecord>
+      {open && analysis ? <ContestationAnalysis path={path} contestation={contestation} onChanged={refresh} /> : null}
       <ContestationResponse
         contestation={contestation}
         isOwner={isOwner}
-        path={projectContestationPath(projectId)(contestation)}
+        path={path}
         onChanged={refresh}
         schema={ProjectContestationResolveBody}
         acceptable={contestation.inSnapshot}
@@ -182,6 +197,73 @@ function CriterionContestation({
         outOf={pointsMax(pointsBounds({ max: contestation.maxAtFiling, bonus: contestation.bonusAtFiling ?? undefined }))}
       />
     </section>
+  );
+}
+
+/** The refusals of a launch the screen words; any other is the generic failure. */
+const ANALYSIS_REFUSAL: Partial<Record<string, keyof Dict>> = {
+  analysis_running: "project.contest.analysis.refusal.running",
+  not_open: "contest.answer.refusal.not_open",
+  llm_not_configured: "project.grading.reason.llm_not_configured",
+};
+
+/**
+ * "Analyze with AI" (ADR-139 §14, amendment of 2026-12-11), offered to any
+ * member of the staff on an open contestation of a schema-3 project with a
+ * model: the platform asks the model to check the reason against the
+ * repository, and its answer stands as the proposal above the owner's
+ * answer — never applied, never shown to the student, until the owner
+ * confirms it. A secondary act: the screen's primary stays the owner's
+ * answer. While it runs, the button waits with its spinner and a line says
+ * so; a failure is said with its reason; replacing a proposal that stands
+ * asks first.
+ */
+function ContestationAnalysis({
+  path,
+  contestation,
+  onChanged,
+}: {
+  path: string;
+  contestation: ProjectStaffContestation;
+  onChanged: () => void;
+}) {
+  const t = useT();
+  const confirm = useConfirm();
+  const launch = useMutation<unknown, unknown, void>({
+    mutationFn: () => api(`${path}/analysis`, { method: "POST" }),
+    onSuccess: onChanged,
+    onError: (error) => {
+      if (refusalCodeOf(error) === "analysis_running") onChanged();
+    },
+  });
+  const running = contestation.analysis.runningSince !== null || launch.isPending;
+  const failure = contestation.analysis.failure;
+  const start = async () => {
+    const replace =
+      contestation.proposal === null ||
+      (await confirm({
+        title: t("project.contest.analysis.replace.title"),
+        message: t("project.contest.analysis.replace.body"),
+        confirmLabel: t("project.contest.analysis.run"),
+      }));
+    if (replace) launch.mutate();
+  };
+  return (
+    <div className="space-y-2" data-testid="contestation-analysis">
+      <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+        <p role="status" className="mr-auto text-xs text-fg-muted">
+          {running
+            ? t("project.contest.analysis.running")
+            : failure !== null
+              ? t("project.contest.analysis.failed", { reason: t(REASON_KEY[failure]) })
+              : null}
+        </p>
+        <Button size="sm" variant="secondary" loading={running} disabled={running} onClick={() => void start()}>
+          {running ? null : <WandSparkles />} {t("project.contest.analysis.run")}
+        </Button>
+      </div>
+      <FormError error={launch.error} describe={(e) => wordedRefusal(e, ANALYSIS_REFUSAL, t)} />
+    </div>
   );
 }
 

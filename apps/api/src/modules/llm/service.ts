@@ -30,12 +30,14 @@ import { decryptKey, encryptKey } from "./crypto.js";
 import type { LlmGateway } from "./gateway.js";
 import { gatewayGrader } from "./grader.js";
 import { settingsRow, todayBudget, type SettingsRow } from "./ledger.js";
+import { stubContestationAnalysis, type ContestationAnalysisOutcome, type ContestationAnalysisRequest } from "./contestationAnalyst.js";
 import { stubProjectReview, type ProjectReviewOutcome, type ProjectReviewRequest } from "./projectReviewer.js";
 import { LlmError } from "./provider.js";
 import { STUB_MODEL, StubLlm } from "./stub.js";
 
 export { LlmError, type ConverseTurn, type ReadOnlyTool } from "./provider.js";
 export { type ProjectReviewCriterion, type ProjectReviewOutcome, type ProjectReviewRequest } from "./projectReviewer.js";
+export { type ContestationAnalysisOutcome, type ContestationAnalysisRequest, type ContestedCriterion } from "./contestationAnalyst.js";
 export { LlmGateway, type CompleteRequest, type Completion } from "./gateway.js";
 export { STUB_MODEL } from "./stub.js";
 export { monthUsage, settingsRow, spentToday, startOfDay, todayBudget } from "./ledger.js";
@@ -67,6 +69,12 @@ export interface GradingLlm {
   grade(req: LlmGradeRequest, billedTo: string | null, purpose: GradePurpose): Promise<LlmGradeOutcome>;
   /** A project's pass for one repository (ADR-106 §4): `req` masked by the caller, `billedTo` the project's creator. */
   reviewProject(req: ProjectReviewRequest, billedTo: string | null): Promise<ProjectReviewOutcome>;
+  /**
+   * The analysis of a project criterion's contestation (ADR-139 §14,
+   * amendment of 2026-12-11): `req` masked by the caller, `billedTo` the
+   * member of the staff who asked, within their daily share.
+   */
+  analyseContestation(req: ContestationAnalysisRequest, billedTo: string): Promise<ContestationAnalysisOutcome>;
 }
 
 /**
@@ -81,6 +89,7 @@ export function createLlm(config: Pick<AppConfig, "LLM_PROVIDER">, gateway: LlmG
       ready: () => Promise.resolve(true),
       grade: (req) => tracked("llm", () => stub.grade(req)),
       reviewProject: (req) => tracked("llm", () => Promise.resolve(stubProjectReview(req, STUB_MODEL))),
+      analyseContestation: (req) => tracked("llm", () => Promise.resolve(stubContestationAnalysis(req, STUB_MODEL))),
     };
   }
   return gateway?.enabled ? gatewayGrader(gateway) : null;

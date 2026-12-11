@@ -115,6 +115,9 @@ const STATUS: Record<Code, number> = {
   proposal_stale: 409,
   no_proposal: 404,
   criterion_contested: 409,
+  // ADR-139 §14, amendment of 2026-12-11: the platform's analysis of a contestation.
+  analysis_running: 409,
+  analysis_unavailable: 409,
   // ADR-141: a delete of a project holding a graded repository or released.
   holds_student_work: 409,
   // Access to the distribution repository (#899): only a staff seat asks.

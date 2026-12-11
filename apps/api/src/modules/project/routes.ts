@@ -45,6 +45,7 @@ import {
   AssistantGradingRepo,
   AssistantProjectContestations,
   AssistantProjectGrading,
+  ContestationAnalysisStarted,
   ContestationConfirmBody,
   ContestationProposed,
   OpenContestationsQuery,
@@ -336,7 +337,14 @@ export async function projectPlugin(app: FastifyInstance, opts: { config: AppCon
   app.get(
     "/app/api/projects/:id/contestations",
     session,
-    teacher(onProject, async ({ scope }) => ProjectContestations.parse(await service.projectContestationsView(app.db, scope.project))),
+    teacher(onProject, async ({ now, scope }) =>
+      ProjectContestations.parse(
+        await service.projectContestationsView(app.db, scope.project, {
+          analysis: app.llm !== null && (await service.analysisApplies(app.db, scope.project)),
+          now,
+        }),
+      ),
+    ),
   );
 
   /**
@@ -510,6 +518,29 @@ export async function projectPlugin(app: FastifyInstance, opts: { config: AppCon
       await service.discardProjectProposal(app.db, contestation.id);
       service.projectsChanged([scope.course.id]);
       return reply.code(204).send();
+    }),
+  );
+
+  /**
+   * ADR-139 §14, amendment of 2026-12-11: a member of the course's staff
+   * asks the platform to analyse an open contestation; the model's answer
+   * is stored as the proposal an assistant's would be, for the owner to
+   * confirm. `503 llm_not_configured` without a model, `409
+   * analysis_unavailable` on a project not graded by a schema-3 snapshot,
+   * `409 analysis_running`, `409 not_open`. Answered 202 once the lease is
+   * taken; the staff's screens are told when it is and when the job ends.
+   * Billed to the caller; audited only when a proposal is stored.
+   */
+  app.post(
+    "/app/api/projects/:id/contestations/:cid/analysis",
+    session,
+    teacher({ params: ProjectContestationParams, load: accessibleProject.bind(null, app) }, async ({ req, reply, now, params, scope }) => {
+      if (!app.llm) return reply.code(503).send({ error: "llm_not_configured" });
+      const { contestation } = await service.contestationOfProject(app.db, scope.project, params.cid);
+      const job = await service.launchContestationAnalysis(app.db, { project: scope.project, contestation, userId: callerOf(req).id, now });
+      service.projectsChanged([scope.course.id]);
+      await service.sendContestationAnalysis(app, config, job);
+      return reply.code(202).send(ContestationAnalysisStarted.parse({ id: contestation.id, analysis: { runningSince: job.lease, failure: null } }));
     }),
   );
 

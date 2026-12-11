@@ -120,7 +120,9 @@ export type AuditAction =
    * (`payload.kind` `exam`, with `evaluationId`) or the project's (`kind`
    * `project`, with `projectId`, `repoId`, `criterionId`), `verdict`,
    * `points` (whether new points were proposed) and `accepted` (an accepted
-   * answer, exams only). Never
+   * answer, exams only). The platform's own analysis of a project's
+   * contestation (amendment of 2026-12-11) is stored with the staff member
+   * who asked as the `user` actor, `analysis: true` and the `model`. Never
    * the reply nor the rationale. Its confirmation is the owner's
    * `contestation.resolve` / `project_contestation.resolve`, with
    * `payload.proposal: true`. A discard is not audited: nothing a student

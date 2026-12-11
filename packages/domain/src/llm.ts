@@ -13,9 +13,11 @@
  * question being edited, ADR-081 sixth addendum §6; `try`, the editor's
  * Try tab asking the model to grade the teacher's own trial answer, ADR-063
  * amendment of 2026-10-23: the grading prompt of `grade`, billed to the
- * teacher and within their share).
+ * teacher and within their share; `contestation`, the analysis of a project
+ * criterion's contestation a member of the staff asks for, ADR-139 §14
+ * amendment of 2026-12-11: billed to them and within their share).
  */
-export const LLM_PURPOSES = ["test", "grade", "generate", "review", "poll", "assist", "describe", "domain", "concepts", "suggest", "project", "try"] as const;
+export const LLM_PURPOSES = ["test", "grade", "generate", "review", "poll", "assist", "describe", "domain", "concepts", "suggest", "project", "try", "contestation"] as const;
 export type LlmPurpose = (typeof LLM_PURPOSES)[number];
 
 export interface LlmModel {
@@ -105,7 +107,8 @@ export function isParis(answer: string): boolean {
  * ADR-106 §4) likewise: billed to the project's creator, one call per
  * repository, its regrades capped per project and per repository
  * ({@link PROJECT_REGRADES_PER_DAY}). A `try` is NOT exempt: it is bounded
- * by nothing but the teacher's clicks, so it spends their own share.
+ * by nothing but the teacher's clicks, so it spends their own share; a
+ * contestation's analysis (`contestation`) likewise.
  */
 export const USER_SHARE_EXEMPT: readonly LlmPurpose[] = ["grade", "project"];
 

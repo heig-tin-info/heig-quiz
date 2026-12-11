@@ -26,7 +26,8 @@ const SOURCE_HELP: Record<Source, keyof Dict> = {
   llm: "project.grading.source.help.llm",
   manual: "project.grading.source.help.manual",
 };
-const REASON_KEY: Record<CriterionReason, keyof Dict> = {
+/** Why a criterion's row is a 0-point proposal, or an analysis failed, as the staff read it. */
+export const REASON_KEY: Record<CriterionReason, keyof Dict> = {
   no_commit: "project.grading.reason.no_commit",
   archive_too_large: "project.grading.reason.archive_too_large",
   repo_missing: "project.grading.reason.repo_missing",

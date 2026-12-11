@@ -69,6 +69,7 @@ const UNINDEXED_FOREIGN_KEYS: readonly { reason: string; keys: readonly ForeignK
       "oauth_requests(user_id) -> users",
       "paper_sheets(entered_by) -> users",
       "paper_sheets(scan_uploaded_by) -> users",
+      "project_contestations(analysis_started_by) -> users",
       "project_contestations(filed_by) -> users",
       "project_contestations(proposed_by) -> users",
       "project_contestations(resolved_by) -> users",

@@ -97,6 +97,7 @@ export {
   discardProjectProposal,
   proposeProjectResolution,
 } from "./proposals.js";
+export { analysisApplies, launchContestationAnalysis, sendContestationAnalysis } from "./contestationAnalysis.js";
 export { repoCommitGraph } from "./commitGraph.js";
 export { regrade } from "./regrade.js";
 export { projectDetail, repoRuns } from "./detail.js";

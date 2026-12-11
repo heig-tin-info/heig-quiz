@@ -1250,6 +1250,16 @@ export const projectContestations = pgTable(
     proposedAt: timestamp("proposed_at", { withTimezone: true }),
     /** The criterion's row in force when it was proposed; its confirmation is refused once another is (`proposal_stale`). */
     gradeAtProposalId: uuid("grade_at_proposal_id").references(() => projectCriterionGrades.id, { onDelete: "set null" }),
+    /*
+     * ADR-139 §14, amendment of 2026-12-11: the platform's own analysis of
+     * the contestation, asked by a member of the staff. `analysis_started_at`
+     * is its lease (live for `ANALYSIS_LEASE_MS`, the job's to clear) and
+     * the job's identity; `analysis_failure` why the last one stored no
+     * proposal (a `CriterionReason`). Staff only, never a student payload.
+     */
+    analysisStartedAt: timestamp("analysis_started_at", { withTimezone: true }),
+    analysisStartedBy: uuid("analysis_started_by").references(() => users.id, { onDelete: "set null" }),
+    analysisFailure: text("analysis_failure").$type<CriterionReason>(),
   },
   (t) => [
     check("project_contestations_proposal_ck", sql`(${t.proposedAt} is null) = (${t.proposedVerdict} is null)`),

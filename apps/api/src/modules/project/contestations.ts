@@ -35,6 +35,7 @@ import type {
   NotContestable,
   ProjectContestationResolveBody,
   ProjectContestations,
+  ProjectContestationAnalysis,
   ProjectGradingRepo,
   ProjectStaffContestation,
   ProjectStudentContestation,
@@ -144,7 +145,7 @@ export const studentProjectContestationOf = (row: ProjectContestationRecord): Pr
  */
 export const staffProjectContestationOf = (
   row: ProjectContestationRecord,
-  facts: { counted: boolean; inSnapshot: boolean; currentGradeId?: string | null },
+  facts: { counted: boolean; inSnapshot: boolean; currentGradeId?: string | null; now: Date },
 ): ProjectStaffContestation => ({
   ...studentProjectContestationOf(row),
   id: row.id,
@@ -152,6 +153,24 @@ export const staffProjectContestationOf = (
   counted: facts.counted,
   inSnapshot: facts.inSnapshot,
   proposal: projectProposalViewOf(row, facts.currentGradeId ?? null),
+  analysis: analysisViewOf(row, facts.now),
+});
+
+/**
+ * How long an analysis's lease holds (ADR-139 §14, amendment of
+ * 2026-12-11): past it, the job that took it is taken for dead, and
+ * another analysis may start. One model call and a tarball take far less.
+ */
+export const ANALYSIS_LEASE_MS = 5 * 60_000;
+
+/** Whether an analysis taken at `startedAt` still holds its lease at `now`. */
+export const analysisLive = (startedAt: Date | null, now: Date): startedAt is Date =>
+  startedAt !== null && now.getTime() - startedAt.getTime() < ANALYSIS_LEASE_MS;
+
+/** The analysis of a contestation as its staff read it: running while its lease holds, its last failure. */
+export const analysisViewOf = (row: ProjectContestationRecord, now: Date): ProjectContestationAnalysis => ({
+  runningSince: analysisLive(row.analysisStartedAt, now) ? iso(row.analysisStartedAt) : null,
+  failure: row.analysisFailure,
 });
 
 /** `409 not_open`: the contestation was answered already. */
@@ -248,7 +267,7 @@ export async function snapshotLeaves(db: Db, projectId: string): Promise<Map<str
  * counts per live repository, and every contestation of the
  * project's repositories, the open ones first, then the newest.
  */
-export async function projectContestationsView(db: Db, project: ProjectRow): Promise<ProjectContestations> {
+export async function projectContestationsView(db: Db, project: ProjectRow, reading: { analysis: boolean; now: Date }): Promise<ProjectContestations> {
   const [rows, leaves] = await Promise.all([
     db
       .select({ contestation: projectContestations, repo: projectRepos })
@@ -264,12 +283,14 @@ export async function projectContestationsView(db: Db, project: ProjectRow): Pro
       counted: isLive(repo, project),
       inSnapshot: leaves.has(contestation.criterionId),
       currentGradeId: currentCriterionRows(standings.get(repo.id)?.rows ?? []).get(contestation.criterionId)?.id ?? null,
+      now: reading.now,
     }),
   );
   const openByRepo: Record<string, number> = {};
   for (const c of contestations) if (c.state === "open" && c.counted) openByRepo[c.repoId] = (openByRepo[c.repoId] ?? 0) + 1;
   return {
     applies: projectWindowApplies(project),
+    analysis: reading.analysis,
     closesAt: isoOrNull(project.contestationClosesAt),
     openByRepo,
     contestations,
@@ -329,7 +350,8 @@ export async function fileProjectContestation(
       sql`select ${randomUUID()}::uuid, ${repo.id}::uuid, ${criterionId}, ${leaf.description},
         ${projectCriterionGrades.points}, ${leaf.maxPoints}::numeric, ${leaf.bonusPoints ?? null}::numeric, ${projectCriterionGrades.id},
         ${input.reason}, ${seat.userId}::uuid, now(), 'open', '', null::uuid, null::timestamptz, null::uuid,
-        null, null, null::numeric, null, null::uuid, null::timestamptz, null::uuid
+        null, null, null::numeric, null, null::uuid, null::timestamptz, null::uuid,
+        null::timestamptz, null::uuid, null
       from ${projectCriterionGrades}
       inner join ${projectRepos} on ${projectRepos.id} = ${projectCriterionGrades.repoId}
       inner join ${projects} on ${projects.id} = ${projectRepos.projectId}
@@ -443,7 +465,7 @@ export async function resolveProjectContestation(
   const inSnapshot = leaf !== undefined;
   assertAcceptable(leaf, body.verdict, undefined);
   const beforeId = await currentGradeId(db, repo, contestation.criterionId);
-  const staffOf = (row: ProjectContestationRecord) => staffProjectContestationOf(row, { counted: isLive(repo, project), inSnapshot });
+  const staffOf = (row: ProjectContestationRecord) => staffProjectContestationOf(row, { counted: isLive(repo, project), inSnapshot, now: writer.now });
   const answer = (tx: Pick<Db, "update">, gradeId: string | null, still?: SQL) =>
     tx
       .update(projectContestations)

@@ -9,6 +9,7 @@ import { z } from "zod";
 import { LLM_CONFIDENCES, type LlmGradeOutcome, type LlmGradeRequest, type LlmRequestCriterion } from "@quiz/core/server";
 
 import type { LlmGateway } from "./gateway.js";
+import { analyseThroughGateway } from "./contestationAnalyst.js";
 import { reviewThroughGateway } from "./projectReviewer.js";
 import type { GradePurpose, GradingLlm } from "./service.js";
 
@@ -191,6 +192,7 @@ export function gatewayGrader(gateway: LlmGateway): GradingLlm {
   return {
     ready: () => gateway.ready(),
     reviewProject: (req, billedTo) => reviewThroughGateway(gateway, req, billedTo),
+    analyseContestation: (req, billedTo) => analyseThroughGateway(gateway, req, billedTo),
     grade: (req, billedTo, purpose) =>
       req.criteria !== undefined && req.criteria.length > 0
         ? ask(gateway, req, criteriaContract(req.criteria), billedTo, purpose)

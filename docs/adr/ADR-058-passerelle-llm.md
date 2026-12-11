@@ -72,6 +72,8 @@ Amended 2026-10-12 by [ADR-106](ADR-106-notation-des-projets-par-criteres.md)
 exempt from the user share, with a regrade cap of its own; the rules are
 ADR-106 §4's.
 
+Amended 2026-12-11 by [ADR-139](ADR-139-contestation-d-une-correction.md) §14 (product owner), scope: §1's purposes: a purpose `contestation`, billed to the member of the staff who asks, within their daily share.
+
 ## Context
 
 ADR-045 gave the grading pass a call path and a deterministic stub, and
@@ -116,6 +118,12 @@ value of the `provider` column, nothing else.
 `temperature` other than the default (a 400 on Sonnet 5.5). A reproducible,
 sober answer comes from the structured output, its zod validation and a low
 `effort` for the short purposes, not from a temperature.
+
+*Amended 2026-12-11 ([ADR-139](ADR-139-contestation-d-une-correction.md)
+§14, product owner): a new purpose, `contestation`, the analysis of a
+project criterion's contestation a member of the staff asks for; billed to
+that person (`userId`) and NOT exempt from their daily share, like `try`
+(`USER_SHARE_EXEMPT` of `@quiz/domain`).*
 
 ### 2. One settings row, a model per purpose, one model in the screen
 

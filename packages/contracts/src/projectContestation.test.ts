@@ -36,7 +36,7 @@ const member = {
   maxAtFiling: 10,
   bonusAtFiling: null,
 } as const;
-const staff = { ...member, id: ID, repoId: REPO, counted: true, inSnapshot: true, proposal: null };
+const staff = { ...member, id: ID, repoId: REPO, counted: true, inSnapshot: true, proposal: null, analysis: { runningSince: null, failure: null } };
 
 describe("the window's days (ADR-139 §13)", () => {
   it("lie within 0 and 60, whole, and a patch may carry them alone", () => {
@@ -62,9 +62,13 @@ describe("the readings of a contestation", () => {
     expect(ProjectStaffContestation.parse(staff)).toEqual(staff);
     expect(ProjectStaffContestation.parse({ ...staff, counted: false, inSnapshot: false })).toMatchObject({ counted: false, inSnapshot: false });
     expect(ProjectStaffContestation.safeParse({ ...staff, repoId: "r1" }).success).toBe(false);
-    const view = { applies: true, closesAt: AT, openByRepo: { [REPO]: 1 }, contestations: [staff] };
+    // The platform's analysis (ADR-139 §14, amendment of 2026-12-11): running since an instant, or its last failure by reason.
+    const running = { ...staff, analysis: { runningSince: AT, failure: null } };
+    expect(ProjectStaffContestation.parse(running)).toEqual(running);
+    expect(ProjectStaffContestation.safeParse({ ...staff, analysis: { runningSince: null, failure: "tired" } }).success).toBe(false);
+    const view = { applies: true, analysis: true, closesAt: AT, openByRepo: { [REPO]: 1 }, contestations: [staff] };
     expect(ProjectContestations.parse(view)).toEqual(view);
-    const none = { applies: false, closesAt: null, openByRepo: {}, contestations: [] };
+    const none = { applies: false, analysis: false, closesAt: null, openByRepo: {}, contestations: [] };
     expect(ProjectContestations.parse(none)).toEqual(none);
     // A repository is listed with a positive count only.
     expect(ProjectContestations.safeParse({ ...view, openByRepo: { [REPO]: 0 } }).success).toBe(false);

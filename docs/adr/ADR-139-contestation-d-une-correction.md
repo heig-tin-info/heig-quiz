@@ -36,6 +36,8 @@ client holding both tools no longer reads a name beside a contestation's
 criterion; and the staff's grading reads now refuse a token below scope
 `api`.
 
+Amended 2026-12-11 (product owner), scope: §14: a proposal on a project criterion's contestation may come from the platform's own analysis, which a member of the staff asks for (§14, the amendment's entry).
+
 ## Context
 
 After a graded test of November 2026, students disputed the grading of
@@ -371,6 +373,45 @@ colleague reporting a pool question to its writers.
       proposals — as it did before this lot (ADR-113). A parameterized
       question's statement and key are read as written, not as the student's
       instance.
+    - *Amended 2026-12-11 (product owner): a proposal may come from the
+      platform itself.* On an OPEN contestation of a project's criterion,
+      any member of the course's staff may ask the platform to analyse it
+      ("Analyze with AI", `POST …/contestations/:cid/analysis`, 202). One
+      model call, purpose `contestation`, billed to that person and within
+      their daily share (ADR-058 as amended the same day), reads the
+      criterion (its description, its prompt or command when it has one, its
+      range), the grading in force and its rationale, the student's reason
+      quoted as data, and the material the review pass reads at the graded
+      commit of the criterion's row in force (else the repository's latest
+      settled pass): its sources and accepted CI logs (ADR-119 §7), plus the
+      root README always, first, within the material's cap, and the counted
+      pushes (time, commit count, members numbered, never named) and the
+      effective deadline. The texts are masked as an assistant's read masks
+      them, the material as the review pass. The platform sends the masked
+      reason itself, without the consent of decision 10: accepted by the
+      owner; N-DATA-05 and the privacy page say so; Q43 stays open. Every
+      kind of criterion may be analysed (amending ADR-106 §2 and ADR-119
+      §7–§8 for this one use). Schema 3 only: on a schema-2 snapshot the
+      action is absent and the route refuses `409 analysis_unavailable`;
+      without a model, `503 llm_not_configured` and the action is absent.
+      The reply — a verdict, a reply to the student (formal "vous" in
+      French), and, accepting with a change, points clamped into the range
+      with a rationale — is stored only if the owner's own answer could be:
+      the answer's contract and `assertAcceptable`; otherwise the failure
+      `grader_error`. It is the same proposal as an assistant's, confirmed,
+      edited or discarded the same way. Its grading-at-proposal is the row
+      the model READ, so a grading that moved since shows it stale. A lease
+      on the contestation (`analysis_started_at`, 5 minutes) keeps two
+      analyses apart (`409 analysis_running`); the job, without retry,
+      writes by compare-and-set — still open, still its lease, the proposal
+      standing the one standing at the launch — so an assistant's proposal,
+      a discard or an answer arriving meanwhile wins and the result is
+      dropped. A failure is recorded for the staff (`analysis_failure`,
+      a criterion's reason code), never a proposal. Audited
+      `contestation.propose` with the launcher as the `user` actor,
+      `analysis: true` and the model, when the proposal is stored; neither
+      the launch nor a failure is audited. The analysis's state is the
+      staff's payload only. Exam contestations are out of scope.
 
 ### Lot 3 — agreement figures (PR D)
 

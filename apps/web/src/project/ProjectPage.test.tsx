@@ -101,7 +101,7 @@ function routes(project: ProjectDetail | RouteHandler, extra: Record<string, Rou
 }
 
 /** The Grading tab's contestations, none (ADR-139 §13). */
-const NO_CONTESTATIONS: ProjectContestations = { applies: false, closesAt: null, openByRepo: {}, contestations: [] };
+const NO_CONTESTATIONS: ProjectContestations = { applies: false, analysis: false, closesAt: null, openByRepo: {}, contestations: [] };
 
 /** The page, opened on `tab` (`?tab=`, F-PROJ-13 as amended 2026-10-13); the Summary by default. */
 function renderPage(locale: "en" | "fr" = "en", tab?: "repositories" | "grading" | "settings") {
@@ -2210,9 +2210,11 @@ describe("the Grading tab's contestations (ADR-139 §13)", () => {
     counted: true,
     inSnapshot: true,
     proposal: null,
+    analysis: { runningSince: null, failure: null },
   });
   const contested: ProjectContestations = {
     applies: true,
+    analysis: false,
     closesAt: "2030-01-01T00:00:00.000Z",
     openByRepo: { [alice.id]: 1 },
     contestations: [contestation(alice, "rendu.tests", "open", 1), contestation(bob, "code.memoire", "refused", 2)],

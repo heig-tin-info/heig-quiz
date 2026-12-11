@@ -44,6 +44,7 @@
  */
 import {
   ContestationWindowBody,
+  type ContestationAnalysisStarted,
   type ContestationProposalView,
   CriteriaIncomplete,
   CriterionGradeWrite,
@@ -2190,9 +2191,14 @@ on("DELETE", "/app/api/projects/:id/repos/:rid/grade-adjustment", (m) => adjustR
  * what is read off the project at each request, and an AI assistant's
  * proposal (ADR-139 §14) with the criterion's row in force it read.
  */
-type MockContestation = Omit<ProjectStaffContestation, "counted" | "inSnapshot" | "proposal"> & {
+type MockContestation = Omit<ProjectStaffContestation, "counted" | "inSnapshot" | "proposal" | "analysis"> & {
   proposal?: (Omit<ContestationProposalView, "stale"> & { rowAt: number | null }) | null;
+  /** The platform's analysis (ADR-139 §14, amendment of 2026-12-11); none when absent. */
+  analysis?: ProjectStaffContestation["analysis"];
 };
+
+/** How long the mock's analysis runs before its proposal stands. */
+const ANALYSIS_MS = 4_000;
 
 /** The criterion's row in force of a contestation, by its write's instant: what a proposal read. */
 function rowAtOf(p: MockProject, c: Pick<MockContestation, "repoId" | "criterionId">): number | null {
@@ -2298,14 +2304,23 @@ function seedContestations(p: MockProject): void {
     },
     6,
   );
+  // The platform's analysis (amendment of 2026-12-11): the criterion gone from the snapshot failed for the day's budget.
+  const gone = list.find((x) => x.criterionId === REMOVED_CRITERION.id);
+  if (gone) gone.analysis = { runningSince: null, failure: "llm_budget" };
   CONTESTATIONS.set(p.summary.id, list);
 }
 
 /** The staff's reading: whether its repository is live, its criterion still in the snapshot. */
 function staffContestation(p: MockProject, c: MockContestation): ProjectStaffContestation {
   const r = p.repos.find((x) => x.id === c.repoId);
-  const { proposal, ...rest } = c;
-  return { ...rest, counted: r !== undefined && isLive(p, r), inSnapshot: SAMPLE_LEAVES.some((l) => l.id === c.criterionId), proposal: proposalOf(p, c) };
+  const { proposal, analysis, ...rest } = c;
+  return {
+    ...rest,
+    counted: r !== undefined && isLive(p, r),
+    inSnapshot: SAMPLE_LEAVES.some((l) => l.id === c.criterionId),
+    proposal: proposalOf(p, c),
+    analysis: analysis ?? { runningSince: null, failure: null },
+  };
 }
 
 /** The proposal as the staff read it: stale once the criterion's row in force moved (ADR-139 §14). */
@@ -2327,6 +2342,7 @@ on("GET", "/app/api/projects/:id/contestations", (m): ProjectContestations => {
   for (const c of list) if (c.state === "open" && c.counted) openByRepo[c.repoId] = (openByRepo[c.repoId] ?? 0) + 1;
   return {
     applies: windowApplies(p),
+    analysis: p.summary.gradingMode === "criteria",
     closesAt: p.contestationClosesAt,
     openByRepo,
     contestations: list,
@@ -2386,6 +2402,39 @@ on("POST", "/app/api/projects/:id/contestations/:cid/proposal/confirm", (m, raw)
   }
   Object.assign(c, { state: view.verdict, reply: view.reply === "" ? null : view.reply, resolvedAt: iso(0), proposal: null });
   return { contestation: staffContestation(p, c), repo };
+});
+
+/**
+ * The platform's analysis (ADR-139 §14, amendment of 2026-12-11): `409
+ * analysis_running` while one runs, `409 not_open` once answered; a few
+ * seconds later, a proposal as the stub's — the criterion's best, or a
+ * refusal when it holds it already.
+ */
+on("POST", "/app/api/projects/:id/contestations/:cid/analysis", (m): ContestationAnalysisStarted => {
+  const [p, c] = projectContestationOr404(m);
+  if (c.state !== "open") throw refuse(409, "not_open", "The contestation already has its answer");
+  if (c.analysis?.runningSince) throw refuse(409, "analysis_running", "An analysis is running");
+  const analysis = { runningSince: iso(0), failure: null };
+  c.analysis = analysis;
+  setTimeout(() => {
+    const leaf = SAMPLE_LEAVES.find((l) => l.id === c.criterionId);
+    const best = leaf ? (leaf.bonusPoints ?? Math.max(0, leaf.maxPoints)) : null;
+    const accept = best !== null && c.pointsAtFiling < best;
+    c.proposal = {
+      verdict: accept ? "accepted" : "refused",
+      reply: accept
+        ? "La fonction citée fait bien ce que le critère demande : le point est rendu."
+        : "Le dépôt ne montre pas ce que la contestation affirme. Les points restent.",
+      points: accept ? best : null,
+      rationale: accept ? "La fonction citée dans la contestation couvre le critère." : null,
+      accepted: null,
+      affected: null,
+      proposedAt: iso(0),
+      rowAt: rowAtOf(p, c),
+    };
+    c.analysis = { runningSince: null, failure: null };
+  }, ANALYSIS_MS);
+  return { id: c.id, analysis };
 });
 
 /** A discard, by any member of the staff: `404 no_proposal` where none stands. */
