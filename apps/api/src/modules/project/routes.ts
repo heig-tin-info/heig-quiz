@@ -339,10 +339,7 @@ export async function projectPlugin(app: FastifyInstance, opts: { config: AppCon
     session,
     teacher(onProject, async ({ now, scope }) =>
       ProjectContestations.parse(
-        await service.projectContestationsView(app.db, scope.project, {
-          analysis: app.llm !== null && (await service.analysisApplies(app.db, scope.project)),
-          now,
-        }),
+        await service.projectContestationsView(app.db, scope.project, { llm: app.llm !== null, now }),
       ),
     ),
   );
@@ -466,23 +463,9 @@ export async function projectPlugin(app: FastifyInstance, opts: { config: AppCon
       { params: ProjectContestationParams, body: ProjectContestationResolveBody, load: gradingProject.bind(null, app) },
       async ({ req, now, params, body, scope }) => {
         const { contestation, repo } = await service.contestationOfProject(app.db, scope.project, params.cid);
-        const row = await service.proposeProjectResolution(app.db, { project: scope.project, contestation, repo, body, userId: callerOf(req).id, now });
-        await audit(app.db, {
-          ...actorOf(req),
-          action: "contestation.propose",
-          subjectType: "project_contestation",
-          subjectId: contestation.id,
-          payload: {
-            kind: "project",
-            projectId: scope.project.id,
-            repoId: repo.id,
-            criterionId: contestation.criterionId,
-            verdict: body.verdict,
-            points: body.points !== undefined,
-            accepted: false,
-          },
-          at: now,
-        });
+        const proposal = { project: scope.project, contestation, repo, body, now };
+        const row = await service.proposeProjectResolution(app.db, { ...proposal, userId: callerOf(req).id });
+        await audit(app.db, { ...actorOf(req), ...service.proposalAudit(proposal) });
         service.projectsChanged([scope.course.id]);
         return ContestationProposed.parse({ id: row.id, proposal: service.projectProposalViewOf(row, row.gradeAtProposalId) });
       },

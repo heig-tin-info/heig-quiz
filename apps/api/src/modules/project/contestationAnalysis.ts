@@ -8,9 +8,10 @@
  *
  * - The launch ({@link launchContestationAnalysis}) takes the
  *   contestation's lease by one conditional UPDATE: an open contestation,
- *   no analysis whose lease holds (`ANALYSIS_LEASE_MS`); else `409
- *   analysis_running` or `409 not_open`. A schema-2 snapshot is `409
- *   analysis_unavailable`. pg-boss does not dedupe: the lease does.
+ *   no analysis whose lease holds (`analysisFree`, `ANALYSIS_LEASE_MS`);
+ *   else `409 analysis_running` or `409 not_open`. A project its CI does not
+ *   grade (`ciGraded`: a schema-2 snapshot) is `409 analysis_unavailable`.
+ *   pg-boss does not dedupe: the lease does.
  * - The job ({@link runContestationAnalysis}, `project.contestation-analysis`,
  *   no retry) reads, for every kind of criterion (automatic, llm,
  *   teacher-only), the material the review pass reads (`ciMaterial`: the
@@ -20,15 +21,16 @@
  *   read masks them (`assistantMasks`), the material as the review pass
  *   (`masker`); asks the model once, billed to the person who launched it
  *   (purpose `contestation`, within their daily share, ADR-058).
- * - Its reply is a proposal only once it passes the owner's own rules
- *   (`ProjectContestationResolveBody`, `assertAcceptable`), its points
- *   clamped into the criterion's range; otherwise `grader_error`. It is
- *   written by compare-and-set — the contestation still open, the lease
- *   still this job's, the proposal standing the one standing at the launch
- *   — so an MCP proposal, a discard or an answer arriving meanwhile wins.
- *   Its grading-at-proposal is the row the model READ: a grading that moved
- *   since shows the proposal stale. Audited `contestation.propose`
- *   (`analysis: true`, the model), the launcher the actor.
+ * - Its reply is written as an assistant's proposal is
+ *   (`proposeProjectResolution`), its points clamped into the criterion's
+ *   range: only once it passes the owner's own rules
+ *   (`ProjectContestationResolveBody`, `assertAcceptable`), otherwise
+ *   `grader_error`; by compare-and-set — the contestation still open, the
+ *   lease still this job's, the proposal standing the one standing at the
+ *   launch — so an MCP proposal, a discard or an answer arriving meanwhile
+ *   wins. Its grading-at-proposal is the row the model READ: a grading that
+ *   moved since shows the proposal stale. Audited `contestation.propose`
+ *   (`proposalAudit`, `analysis: true`, the model), the launcher the actor.
  * - A failure is recorded on the contestation (`analysis_failure`), never
  *   a proposal; nothing is audited for it nor for the launch.
  *
@@ -36,7 +38,7 @@
  * student payloads read `studentProjectContestationOf`, which names none.
  */
 import type { FastifyInstance } from "fastify";
-import { and, desc, eq, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 
 import { ProjectContestationResolveBody } from "@quiz/contracts";
 import {
@@ -57,11 +59,13 @@ import { gradeDispatches, projectContestations, projectCriteria, projectRepos, p
 import { CONTESTATION_ANALYSIS_QUEUE } from "../../jobs.js";
 import { llmFailure, type ContestationAnalysisOutcome, type ContestationAnalysisRequest } from "../llm/service.js";
 import { attributedReceipts } from "./commits.js";
-import { answered, ANALYSIS_LEASE_MS, assertAcceptable, type ProjectContestationRecord } from "./contestations.js";
+import { analysisFree, answered, type ProjectContestationRecord } from "./contestations.js";
+import { ciGraded, ciGradedBy } from "./criteria.js";
 import { criteriaStandings } from "./criterionGrades.js";
 import { ProjectError } from "./errors.js";
 import { assistantMasks, type Mask } from "./mask.js";
-import { passScope } from "./milestone.js";
+import { finalScope } from "./milestone.js";
+import { proposalAudit, proposeProjectResolution } from "./proposals.js";
 import { hintProjectStaff, repoWithProject, type RepoRow } from "./repos.js";
 import { ciMaterial } from "./reviewPass.js";
 import type { ProjectRow } from "./views.js";
@@ -86,20 +90,8 @@ export const isRootReadme = (path: string): boolean => /^readme(\.[^/]*)?$/i.tes
 /** How many pushes the model reads, the latest. */
 const PUSHES_MAX = 100;
 
-/** `409 analysis_unavailable`: the project is not graded by a schema-3 snapshot. */
+/** `409 analysis_unavailable`: the project is not graded by its CI (a schema-3 snapshot). */
 const unavailable = () => new ProjectError("analysis_unavailable", "Only a project graded by a schema-3 criteria file may be analysed");
-
-/** The project's snapshot when it is graded by criteria; null otherwise. */
-async function criteriaSnapshot(db: Db, project: ProjectRow): Promise<ParsedCriteria | null> {
-  if (project.gradingMode !== "criteria") return null;
-  const [row] = await db.select({ criteria: projectCriteria.criteria }).from(projectCriteria).where(eq(projectCriteria.projectId, project.id));
-  return row?.criteria ?? null;
-}
-
-/** Whether the project offers the analysis: graded by a schema-3 snapshot (the model aside). */
-export async function analysisApplies(db: Db, project: ProjectRow): Promise<boolean> {
-  return (await criteriaSnapshot(db, project))?.schemaVersion === 3;
-}
 
 /**
  * Takes the contestation's lease for an analysis (`409 analysis_running`
@@ -112,19 +104,13 @@ export async function launchContestationAnalysis(
   input: { project: ProjectRow; contestation: ProjectContestationRecord; userId: string; now: Date },
 ): Promise<AnalysisJob> {
   const { project, contestation, userId, now } = input;
-  if (!(await analysisApplies(db, project))) throw unavailable();
+  if (!(await ciGraded(db, project))) throw unavailable();
   if (contestation.state !== "open") throw answered();
   const c = projectContestations;
   const [row] = await db
     .update(c)
-    .set({ analysisStartedAt: now, analysisStartedBy: userId, analysisFailure: null })
-    .where(
-      and(
-        eq(c.id, contestation.id),
-        eq(c.state, "open"),
-        or(isNull(c.analysisStartedAt), lt(c.analysisStartedAt, new Date(now.getTime() - ANALYSIS_LEASE_MS))),
-      ),
-    )
+    .set({ analysisStartedAt: now, analysisFailure: null })
+    .where(and(eq(c.id, contestation.id), eq(c.state, "open"), analysisFree(now)))
     .returning();
   if (!row) {
     const [again] = await db.select().from(c).where(eq(c.id, contestation.id));
@@ -142,7 +128,7 @@ const leased = (job: AnalysisJob) =>
 async function release(db: Db, job: AnalysisJob, failure: CriterionReason | null): Promise<void> {
   await db
     .update(projectContestations)
-    .set({ analysisStartedAt: null, analysisStartedBy: null, analysisFailure: failure })
+    .set({ analysisStartedAt: null, analysisFailure: failure })
     .where(leased(job));
 }
 
@@ -197,9 +183,9 @@ const leafOf = (snapshot: ParsedCriteria, c: ProjectContestationRecord): Criteri
   snapshot.leaves.find((leaf) => leaf.id === c.criterionId);
 
 /**
- * The model's reply as the owner's answer, or null when the owner could
- * not confirm it: points only accepting, clamped into the range; then the
- * owner's own contract and rule.
+ * The model's reply as the owner's answer, or null when it is none (the
+ * owner's own contract): points only accepting, clamped into the range.
+ * The owner's own rule (`assertAcceptable`) is the write's.
  */
 export function proposalOf(
   outcome: Pick<ContestationAnalysisOutcome, "verdict" | "reply" | "points" | "rationale">,
@@ -211,14 +197,7 @@ export function proposalOf(
     reply: outcome.reply,
     ...(points === undefined ? {} : { points, ...(outcome.rationale ? { rationale: outcome.rationale } : {}) }),
   });
-  if (!parsed.success) return null;
-  try {
-    assertAcceptable(leaf, parsed.data.verdict, parsed.data.points);
-  } catch (err) {
-    if (err instanceof ProjectError) return null;
-    throw err;
-  }
-  return parsed.data;
+  return parsed.success ? parsed.data : null;
 }
 
 /** What the job read before asking, or why it cannot ask. */
@@ -237,7 +216,7 @@ async function readRequest(
   const current = currentCriterionRows((await criteriaStandings(db, [repo])).get(repo.id)?.rows ?? []).get(contestation.criterionId);
   const passId = await readPass(db, repo, current?.passId ?? null);
   if (passId === null) return { reason: "no_commit" };
-  const scope = (await passScope(db, project.id, snapshot.leaves))!;
+  const scope = finalScope(snapshot.leaves);
   const material = await ciMaterial(app, config, { repo, project, snapshot, scope }, passId, isRootReadme);
   if (typeof material !== "string") return material;
   const mask: Mask = (await assistantMasks(db, project, [repo]))(repo);
@@ -269,7 +248,7 @@ async function analyse(
   loaded: { repo: RepoRow; project: ProjectRow; snapshot: ParsedCriteria; contestation: ProjectContestationRecord },
   job: AnalysisJob,
 ): Promise<{ body: ProjectContestationResolveBody; gradeRead: string | null; model: string } | { reason: CriterionReason }> {
-  if (loaded.project.gradingMode !== "criteria" || loaded.snapshot.schemaVersion !== 3) return { reason: "grader_error" };
+  if (!ciGradedBy(loaded.project, loaded.snapshot.schemaVersion)) return { reason: "grader_error" };
   const llm = app.llm;
   if (!llm) return { reason: "llm_not_configured" };
   const read = await readRequest(app, config, loaded);
@@ -298,39 +277,46 @@ async function analyse(
  */
 export async function runContestationAnalysis(app: FastifyInstance, config: AppConfig, job: AnalysisJob): Promise<AnalysisOutcome> {
   const db = app.db;
-  const [row] = await repoWithProject(db, { contestation: projectContestations, snapshot: projectCriteria.criteria })
-    .innerJoin(projectContestations, eq(projectContestations.repoId, projectRepos.id))
-    .innerJoin(projectCriteria, eq(projectCriteria.projectId, projects.id))
+  const [held] = await db
+    .select({ contestation: projectContestations, projectId: projectRepos.projectId })
+    .from(projectContestations)
+    .innerJoin(projectRepos, eq(projectRepos.id, projectContestations.repoId))
     .where(leased(job));
-  if (!row) return "dropped";
-  const { repo, project, snapshot, contestation } = row;
+  if (!held) return "dropped";
+  const { contestation, projectId } = held;
+  const [row] = await repoWithProject(db, { snapshot: projectCriteria.criteria })
+    .innerJoin(projectCriteria, eq(projectCriteria.projectId, projects.id))
+    .where(eq(projectRepos.id, contestation.repoId));
   let outcome: AnalysisOutcome;
   if (contestation.state !== "open") {
     await release(db, job, null);
     outcome = "dropped";
+  } else if (!row) {
+    // The project or its snapshot gone since the launch.
+    await release(db, job, "grader_error");
+    outcome = "grader_error";
   } else {
+    const loaded = { ...row, contestation };
     let result: Awaited<ReturnType<typeof analyse>>;
     try {
-      result = await analyse(app, config, { repo, project, snapshot, contestation }, job);
+      result = await analyse(app, config, loaded, job);
     } catch (err) {
       app.log.error({ err, contestation: job.contestationId }, "contestation analysis failed");
       result = { reason: "grader_error" };
     }
-    if ("reason" in result) {
-      await release(db, job, result.reason);
-      outcome = result.reason;
-    } else {
-      outcome = await store(app, job, { repo, project, contestation }, result);
-    }
+    outcome = "reason" in result ? result.reason : await store(app, job, loaded, result);
+    if (outcome !== "proposed") await release(db, job, outcome === "dropped" ? null : outcome);
   }
-  await hintProjectStaff(db, [project.id]);
+  await hintProjectStaff(db, [projectId]);
   return outcome;
 }
 
 /**
- * The proposal written over the one standing at the launch, if it still
- * stands, the contestation still open and the lease still the job's; the
- * lease given back with it. Dropped otherwise: what arrived meanwhile wins.
+ * The proposal written as an assistant's is (`proposeProjectResolution`),
+ * over the one standing at the launch if it still stands, the contestation
+ * still open and the lease still the job's; the lease given back with it.
+ * Dropped otherwise: what arrived meanwhile wins. A proposal the owner
+ * could not confirm (`assertAcceptable`) is `grader_error`.
  */
 async function store(
   app: FastifyInstance,
@@ -338,54 +324,42 @@ async function store(
   loaded: { repo: RepoRow; project: ProjectRow; contestation: ProjectContestationRecord },
   result: { body: ProjectContestationResolveBody; gradeRead: string | null; model: string },
 ): Promise<AnalysisOutcome> {
-  const db = app.db;
   const c = projectContestations;
-  const now = app.clock.now();
-  const { body } = result;
-  const [written] = await db
-    .update(c)
-    .set({
-      proposedVerdict: body.verdict,
-      proposedReply: body.reply,
-      proposedPoints: body.points ?? null,
-      proposedRationale: body.rationale ?? null,
-      proposedBy: job.userId,
-      proposedAt: now,
-      gradeAtProposalId: result.gradeRead,
-      analysisStartedAt: null,
-      analysisStartedBy: null,
-      analysisFailure: null,
-    })
-    .where(and(leased(job), eq(c.state, "open"), job.proposedAt === null ? isNull(c.proposedAt) : eq(c.proposedAt, new Date(job.proposedAt))))
-    .returning({ id: c.id });
-  if (!written) {
-    await release(db, job, null);
-    return "dropped";
+  const proposal = { ...loaded, body: result.body, now: app.clock.now() };
+  let written: ProjectContestationRecord | null;
+  try {
+    written = await proposeProjectResolution(app.db, {
+      ...proposal,
+      userId: job.userId,
+      guard: {
+        still: and(leased(job), job.proposedAt === null ? isNull(c.proposedAt) : eq(c.proposedAt, new Date(job.proposedAt)))!,
+        grade: result.gradeRead,
+      },
+    });
+  } catch (err) {
+    if (!(err instanceof ProjectError)) throw err;
+    if (err.code === "not_open") return "dropped";
+    app.log.warn({ contestation: job.contestationId, code: err.code }, "contestation analysis: the reply is no answer the owner could confirm");
+    return "grader_error";
   }
-  await audit(db, {
-    actorUserId: job.userId,
-    actorType: "user",
-    action: "contestation.propose",
-    subjectType: "project_contestation",
-    subjectId: loaded.contestation.id,
-    payload: {
-      kind: "project",
-      projectId: loaded.project.id,
-      repoId: loaded.repo.id,
-      criterionId: loaded.contestation.criterionId,
-      verdict: body.verdict,
-      points: body.points !== undefined,
-      accepted: false,
-      analysis: true,
-      model: result.model,
-    },
-    at: now,
-  });
+  if (!written) return "dropped";
+  await audit(app.db, { actorUserId: job.userId, actorType: "user", ...proposalAudit(proposal, { model: result.model }) });
   return "proposed";
 }
 
-/** Sends the job, or (no queue: `JOBS_DISABLED=1`, the tests) runs it here. */
+/**
+ * Sends the job, or (no queue: `JOBS_DISABLED=1`, the tests) runs it here.
+ * A send that fails gives the lease back: no job would ever end it.
+ */
 export async function sendContestationAnalysis(app: FastifyInstance, config: AppConfig, job: AnalysisJob): Promise<void> {
-  if (app.boss) await app.boss.send(CONTESTATION_ANALYSIS_QUEUE, job);
-  else await runContestationAnalysis(app, config, job);
+  if (!app.boss) {
+    await runContestationAnalysis(app, config, job);
+    return;
+  }
+  try {
+    await app.boss.send(CONTESTATION_ANALYSIS_QUEUE, job);
+  } catch (err) {
+    await release(app.db, job, null);
+    throw err;
+  }
 }

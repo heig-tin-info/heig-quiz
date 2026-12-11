@@ -12,7 +12,7 @@
  * Nothing of a proposal reaches a member: the student payloads read
  * `studentProjectContestationOf`, which names none of these columns.
  */
-import { and, asc, count, eq, isNotNull } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, type SQL } from "drizzle-orm";
 
 import type {
   AssistantProjectContestation,
@@ -44,31 +44,48 @@ import type { ProjectRow } from "./views.js";
 
 const noProposal = () => new ProjectError("no_proposal", "No proposal stands on this contestation");
 
+/** What a proposal is written from: the answer proposed, on which contestation, by whom. */
+interface ProposalInput {
+  project: ProjectRow;
+  contestation: ProjectContestationRecord;
+  repo: RepoRow;
+  body: ProjectContestationResolveBody;
+  userId: string;
+  now: Date;
+}
+
+/**
+ * The platform's analysis writing its proposal (`contestationAnalysis.ts`):
+ * `still`, what must still hold for the write (its lease, the proposal
+ * standing at its launch); `grade`, the criterion's row the model read in
+ * place of the one in force now. The write gives the lease back.
+ */
+interface ProposalGuard {
+  still: SQL;
+  grade: string | null;
+}
+
 /**
  * An assistant's proposal on an OPEN contestation of a criterion (`409
  * not_open` otherwise), validated as the owner's answer would be: an
  * acceptance only while the criterion is in the snapshot (`409
  * criterion_removed`), new points within its awarded range (`422
  * points_out_of_range`). It overwrites the one standing, and records the
- * criterion's row in force — the one its confirmation compares.
+ * criterion's row in force — the one its confirmation compares. Under a
+ * `guard` that no longer holds, nothing is written: null.
  */
+export async function proposeProjectResolution(db: Db, input: ProposalInput & { guard: ProposalGuard }): Promise<ProjectContestationRecord | null>;
+export async function proposeProjectResolution(db: Db, input: ProposalInput): Promise<ProjectContestationRecord>;
 export async function proposeProjectResolution(
   db: Db,
-  input: {
-    project: ProjectRow;
-    contestation: ProjectContestationRecord;
-    repo: RepoRow;
-    body: ProjectContestationResolveBody;
-    userId: string;
-    now: Date;
-  },
-): Promise<ProjectContestationRecord> {
-  const { project, contestation, repo, body } = input;
+  input: ProposalInput & { guard?: ProposalGuard },
+): Promise<ProjectContestationRecord | null> {
+  const { project, contestation, repo, body, guard } = input;
   if (contestation.state !== "open") throw answered();
   assertAcceptable((await snapshotLeaves(db, project.id)).get(contestation.criterionId), body.verdict, body.points);
-  const current = await currentGradeId(db, repo, contestation.criterionId);
+  const c = projectContestations;
   const [row] = await db
-    .update(projectContestations)
+    .update(c)
     .set({
       proposedVerdict: body.verdict,
       proposedReply: body.reply,
@@ -76,13 +93,40 @@ export async function proposeProjectResolution(
       proposedRationale: body.rationale ?? null,
       proposedBy: input.userId,
       proposedAt: input.now,
-      gradeAtProposalId: current,
+      gradeAtProposalId: guard ? guard.grade : await currentGradeId(db, repo, contestation.criterionId),
+      ...(guard ? { analysisStartedAt: null, analysisFailure: null } : {}),
     })
-    .where(and(eq(projectContestations.id, contestation.id), eq(projectContestations.state, "open")))
+    .where(and(eq(c.id, contestation.id), eq(c.state, "open"), guard?.still))
     .returning();
-  if (!row) throw answered();
-  return row;
+  if (row) return row;
+  if (guard) return null;
+  throw answered();
 }
+
+/**
+ * The audit of a proposal (`contestation.propose`), the assistant's or the
+ * platform's analysis (`analysis`: its model); never a text. The actor is
+ * the caller's.
+ */
+export const proposalAudit = (
+  input: Pick<ProposalInput, "project" | "contestation" | "repo" | "body" | "now">,
+  analysis?: { model: string },
+) => ({
+  action: "contestation.propose" as const,
+  subjectType: "project_contestation",
+  subjectId: input.contestation.id,
+  payload: {
+    kind: "project",
+    projectId: input.project.id,
+    repoId: input.repo.id,
+    criterionId: input.contestation.criterionId,
+    verdict: input.body.verdict,
+    points: input.body.points !== undefined,
+    accepted: false,
+    ...(analysis ? { analysis: true, model: analysis.model } : {}),
+  },
+  at: input.now,
+});
 
 /** Drops the proposal standing on a contestation; `404 no_proposal` when none stood. */
 export async function discardProjectProposal(db: Db, contestationId: string): Promise<void> {

@@ -401,8 +401,10 @@ colleague reporting a pool question to its writers.
       `grader_error`. It is the same proposal as an assistant's, confirmed,
       edited or discarded the same way. Its grading-at-proposal is the row
       the model READ, so a grading that moved since shows it stale. A lease
-      on the contestation (`analysis_started_at`, 5 minutes) keeps two
-      analyses apart (`409 analysis_running`); the job, without retry,
+      on the contestation (`analysis_started_at`, 10 minutes, longer than
+      the tarball's download and the model's call together are bounded, so
+      a slow job is never overtaken and billed twice) keeps two analyses
+      apart (`409 analysis_running`); the job, without retry,
       writes by compare-and-set — still open, still its lease, the proposal
       standing the one standing at the launch — so an assistant's proposal,
       a discard or an answer arriving meanwhile wins and the result is

@@ -217,9 +217,13 @@ export async function snapshotVersion(db: Db | Tx, projectId: string): Promise<S
   return row ? row.criteria.schemaVersion : null;
 }
 
+/** {@link ciGraded} over a snapshot's version already read (null: no snapshot). */
+export const ciGradedBy = (project: Pick<ProjectRow, "gradingMode">, version: SchemaVersion | null): boolean =>
+  project.gradingMode === "criteria" && version === 3;
+
 /** Whether the project is graded by its CI (ADR-119 §6): `criteria` mode on a schema-3 snapshot, so a pass grafts (ADR-132 §2). */
 export async function ciGraded(db: Db | Tx, project: Pick<ProjectRow, "id" | "gradingMode">): Promise<boolean> {
-  return project.gradingMode === "criteria" && (await snapshotVersion(db, project.id)) === 3;
+  return project.gradingMode === "criteria" && ciGradedBy(project, await snapshotVersion(db, project.id));
 }
 
 /** A refusal that is only the file's schema version: one error on `schema_version`. */

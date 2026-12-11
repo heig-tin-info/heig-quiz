@@ -32,7 +32,12 @@ import type { MatrixColumn } from "./matrix";
  * screen each contestation of the repository with the owner's one answer.
  */
 
-/** While an analysis runs, how often the contestations are read again, in case the job's hint is missed. */
+/**
+ * While an analysis runs, how often the contestations are read again: a
+ * job that dies (a worker killed, a restart) sends no realtime hint, and
+ * its lease only ends with the clock, so the screen asks until the server
+ * says the analysis no longer runs.
+ */
 const ANALYSIS_POLL_MS = 5_000;
 
 /** The project's contestations: the window, the open counts, every contestation (open first). */
@@ -121,7 +126,7 @@ export function RepoContestations({
   repo,
   contestations,
   isOwner,
-  analysis = false,
+  analysis,
 }: {
   projectId: string;
   repo: ProjectGradingRepo;
@@ -129,7 +134,7 @@ export function RepoContestations({
   /** The answer is offered on `true`, the sentence saying who answers on `false`; neither while the role is unknown. */
   isOwner: boolean | null;
   /** The platform's analysis is offered (`ProjectContestations.analysis`). */
-  analysis?: boolean;
+  analysis: boolean;
 }) {
   const t = useT();
   const headingId = useId();

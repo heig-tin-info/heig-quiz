@@ -1,5 +1,5 @@
 {
-  "id": "a11d5e6f-695d-4d66-9b73-66b840734539",
+  "id": "fb65354b-1c47-4bd1-8eef-385259ccd35d",
   "prevId": "df1167d5-0d68-4843-9c5f-99efa7988fb3",
   "version": "7",
   "dialect": "postgresql",
@@ -10613,12 +10613,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "analysis_started_by": {
-          "name": "analysis_started_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "analysis_failure": {
           "name": "analysis_failure",
           "type": "text",
@@ -10750,19 +10744,6 @@
           "tableTo": "project_criterion_grades",
           "columnsFrom": [
             "grade_at_proposal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "project_contestations_analysis_started_by_users_id_fk": {
-          "name": "project_contestations_analysis_started_by_users_id_fk",
-          "tableFrom": "project_contestations",
-          "tableTo": "users",
-          "columnsFrom": [
-            "analysis_started_by"
           ],
           "columnsTo": [
             "id"

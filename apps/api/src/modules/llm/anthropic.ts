@@ -20,6 +20,14 @@ import { LlmError, type LlmProvider, type LlmUsageCount, type ReadOnlyTool } fro
 const MAX_RETRIES = 1;
 const TIMEOUT_MS = 60_000;
 
+/**
+ * The longest a gateway's `complete()` may take: each request bounded by
+ * the timeout, the SDK's retry, and the gateway's one resend of a reply its
+ * schema refused (the SDK's backoff aside). A lease over a call outlasts it
+ * (`ANALYSIS_LEASE_MS`, project/contestations.ts).
+ */
+export const LLM_COMPLETE_MAX_MS = TIMEOUT_MS * (MAX_RETRIES + 1) * 2;
+
 function mapError(err: unknown): LlmError {
   if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
     return new LlmError("auth_failed");

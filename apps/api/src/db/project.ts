@@ -1258,7 +1258,6 @@ export const projectContestations = pgTable(
      * proposal (a `CriterionReason`). Staff only, never a student payload.
      */
     analysisStartedAt: timestamp("analysis_started_at", { withTimezone: true }),
-    analysisStartedBy: uuid("analysis_started_by").references(() => users.id, { onDelete: "set null" }),
     analysisFailure: text("analysis_failure").$type<CriterionReason>(),
   },
   (t) => [

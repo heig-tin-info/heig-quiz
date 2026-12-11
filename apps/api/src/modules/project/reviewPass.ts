@@ -161,8 +161,9 @@ async function runnerMaterial(db: Db, { repo, project, snapshot }: Loaded, evide
  * No commit, the repository gone, the tarball too large or GitHub out of
  * reach: the reason, no call.
  *
- * `first` names files read besides the sources and put before them, so
- * that they fit within the material's cap (a contestation's analysis: the
+ * `first` names files read besides the sources and put before them
+ * (`fetchSourceFiles` writes them first), so that they fit within the
+ * material's cap (a contestation's analysis: the
  * root README, ADR-139 §14 amendment of 2026-12-11).
  */
 export async function ciMaterial(
@@ -194,13 +195,11 @@ export async function ciMaterial(
     return { reason: "github_unavailable" };
   }
   if (typeof files === "string") return { reason: files };
-  const firsts = Object.keys(files).filter(first);
   const sources = snapshot.grading.sources;
   return renderCiMaterial(
-    // An object keeps its keys' order: the files `first` names come first.
-    { files: { ...Object.fromEntries(firsts.map((path) => [path, files[path]!])), ...files }, logs: ciLogs(scope.leaves, found.results) },
+    { files, logs: ciLogs(scope.leaves, found.results) },
     // No source names every file already; otherwise the firsts join them.
-    sources.length === 0 ? sources : [...firsts, ...sources],
+    sources.length === 0 ? sources : [...Object.keys(files).filter(first), ...sources],
     await masker(db, repo, project),
   );
 }

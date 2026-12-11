@@ -770,12 +770,14 @@ describe("an assistant's proposals (ADR-139 §14)", () => {
     const [audited] = await auditOf(a.id, "contestation.propose");
     expect(audited).toMatchObject({ actorType: "api_key", payload: { kind: "project", verdict: "accepted", points: true } });
     expect(await proposalOf(w, a.id)).toMatchObject({ points: 2, rationale: "Les commits montrent un travail partagé.", stale: false });
+    // The platform's analysis of it (ADR-139 §14, amendment of 2026-12-11), running and once failed: staff only.
+    await db().update(projectContestations).set({ analysisStartedAt: new Date(), analysisFailure: "llm_budget" }).where(eq(projectContestations.id, a.id));
     // Nothing applied, nothing told: the members' page carries none of it.
     for (const member of [w.ana, w.ada]) {
       const page = await call("GET", `/app/api/student/projects/${w.projectId}`, member.headers);
       expect(page.statusCode).toBe(200);
       expect(page.body).not.toContain(REPLY);
-      expect(page.body).not.toMatch(/"proposal"|"proposedAt"|partagé/);
+      expect(page.body).not.toMatch(/"proposal"|"proposedAt"|partagé|"analysis"|runningSince|llm_budget/);
       expect(await bells(member.id, "project_contestation_resolved")).toEqual([]);
     }
 

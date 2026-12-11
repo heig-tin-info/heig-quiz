@@ -14,8 +14,12 @@
  *   purpose `contestation`;
  * - the races: an assistant's proposal or an answer arriving meanwhile
  *   wins, the result dropped, the lease given back;
- * - the failures recorded: no model, the day's budget;
- * - the student's reading never carries the analysis.
+ * - the failures recorded: no model, the day's budget, the snapshot gone,
+ *   an acceptance of a criterion removed since; a send that fails gives
+ *   the lease back.
+ *
+ * The student's reading never carries the analysis:
+ * `contestations.db.test.ts` searches every student payload for it.
  */
 import { randomUUID } from "node:crypto";
 
@@ -46,10 +50,11 @@ import { seedLive } from "../../test/live.js";
 import { gatewayGrader } from "../llm/grader.js";
 import { LlmError, type LlmProvider, type ProviderRequest } from "../llm/provider.js";
 import { createLlm, LlmGateway, writeSettings, type GradingLlm } from "../llm/service.js";
-import { ANALYSIS_LEASE_MS, studentProjectContestationOf } from "./contestations.js";
-import { launchContestationAnalysis, proposalOf, runContestationAnalysis } from "./contestationAnalysis.js";
+import { LLM_COMPLETE_MAX_MS } from "../llm/anthropic.js";
+import { ANALYSIS_LEASE_MS } from "./contestations.js";
+import { launchContestationAnalysis, runContestationAnalysis, sendContestationAnalysis } from "./contestationAnalysis.js";
 import { writeCriterionGrades } from "./criterionGrades.js";
-import { ProjectError } from "./errors.js";
+import { DOWNLOAD_TIMEOUT_MS } from "./evidence.js";
 import { proposeProjectResolution } from "./proposals.js";
 import type { ProjectRow } from "./views.js";
 import { APP_ENV, freshOrgId, linkClassroom, newOrg, server, teacher, useProjectWorld, world } from "../../test/projectWorld.js";
@@ -257,6 +262,25 @@ describe("the launch", () => {
     expect(retaken.lease).toBe(server.clock.now().toISOString());
   });
 
+  it("holds the lease longer than the slowest job, so a second launch never overtakes it", () => {
+    expect(ANALYSIS_LEASE_MS).toBeGreaterThan(DOWNLOAD_TIMEOUT_MS + LLM_COMPLETE_MAX_MS + 60_000);
+  });
+
+  it("gives the lease back when the job cannot be sent", async () => {
+    const c = await contested(l);
+    const job = await launch(l, c.id);
+    // JOBS_DISABLED: no queue, until this one that refuses.
+    const app = server.app as { boss?: unknown };
+    expect(app.boss).toBeUndefined();
+    app.boss = { send: () => Promise.reject(new Error("queue down")) };
+    try {
+      await expect(sendContestationAnalysis(server.app, config, job)).rejects.toThrow("queue down");
+    } finally {
+      delete app.boss;
+    }
+    expect(await contestationRow(c.id)).toMatchObject({ analysisStartedAt: null, analysisFailure: null });
+  });
+
   it("is a 404 off the course's staff, a 409 on a schema-2 project or an answered contestation", async () => {
     server.app.llm = stub();
     const c = await contested(l);
@@ -353,7 +377,6 @@ describe("the job", () => {
     expect((await analyse(l, c.id)).statusCode).toBe(202);
     expect(await contestationRow(c.id)).toMatchObject({ proposedAt: null, analysisStartedAt: null, analysisFailure: "grader_error" });
     expect((await contestationsOf(l)).contestations.find((x) => x.id === c.id)!.analysis).toEqual({ runningSince: null, failure: "grader_error" });
-    expect(proposalOf({ verdict: "accepted", reply: "Oui.", points: 1, rationale: null }, undefined)).toBeNull();
   });
 
   it("records the failure: no model when the job runs, the day's budget", async () => {
@@ -367,6 +390,25 @@ describe("the job", () => {
     const res = await analyse(l, c.id);
     expect(res.statusCode).toBe(202);
     expect(await contestationRow(c.id)).toMatchObject({ proposedAt: null, analysisFailure: "llm_budget" });
+  });
+
+  it("records grader_error when the snapshot is gone, and for an acceptance of a criterion removed since", async () => {
+    server.app.llm = stub();
+    const gone = await lab();
+    const c = await contested(gone);
+    const job = await launch(gone, c.id);
+    await server.app.db.delete(projectCriteria).where(eq(projectCriteria.projectId, gone.projectId));
+    expect(await runContestationAnalysis(server.app, config, job)).toBe("grader_error");
+    expect(await contestationRow(c.id)).toMatchObject({ analysisStartedAt: null, analysisFailure: "grader_error" });
+
+    const removed = await lab();
+    const r = await contested(removed);
+    const [snapshot] = await server.app.db.select().from(projectCriteria).where(eq(projectCriteria.projectId, removed.projectId));
+    const criteria = { ...snapshot!.criteria, leaves: snapshot!.criteria.leaves.filter((leaf) => leaf.id !== "code.tests") };
+    await server.app.db.update(projectCriteria).set({ criteria }).where(eq(projectCriteria.projectId, removed.projectId));
+    // The stub accepts (4 < 10): an acceptance the owner could not confirm.
+    expect((await analyse(removed, r.id)).statusCode).toBe(202);
+    expect(await contestationRow(r.id)).toMatchObject({ proposedAt: null, analysisStartedAt: null, analysisFailure: "grader_error" });
   });
 });
 
@@ -402,18 +444,5 @@ describe("the races", () => {
     await launch(l, other.id);
     expect(await runContestationAnalysis(server.app, config, first)).toBe("dropped");
     expect((await contestationRow(other.id)).analysisStartedAt).not.toBeNull();
-  });
-});
-
-describe("the student's reading", () => {
-  it("never carries the analysis", async () => {
-    const c = await contested(l);
-    await server.app.db
-      .update(projectContestations)
-      .set({ analysisStartedAt: new Date(NOW), analysisStartedBy: teacher.id, analysisFailure: "llm_budget" })
-      .where(eq(projectContestations.id, c.id));
-    const read = JSON.stringify(studentProjectContestationOf(await contestationRow(c.id)));
-    for (const leak of ["analysis", "llm_budget", teacher.id]) expect(read).not.toContain(leak);
-    expect(new ProjectError("analysis_running").status).toBe(409);
   });
 });
