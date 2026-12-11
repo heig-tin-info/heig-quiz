@@ -22,7 +22,11 @@ export function shortStatementDoc(student: ShortStudent, labels: Labels): Block[
   return [markdown(student.prompt), ...(hint ? [markdown(hint(labels))] : [])];
 }
 
-/** The accepted answers, as the key renders them. */
+/**
+ * The key, one line per entry of `solution`: the staff's names every rule
+ * with its share when it is not the whole item (`50 ± 0.001 (0 %)`), a
+ * student's only the answers that earn something.
+ */
 export function shortSolutionDoc(solution: ShortSolution): Block[] {
   return [list(solution.expected)];
 }

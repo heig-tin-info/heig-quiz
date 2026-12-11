@@ -83,6 +83,13 @@ export const mathServer: QuestionTypeServer<MathConfig, MathAnswer, MathStudent,
 
   toSolution: (config) => ({ answers: config.answers.map(({ value, points }) => ({ value, points })) }),
 
+  /**
+   * A student's key lists the answers that earn something: an answer worth
+   * 0 marks a known wrong one, and under "Accepted answers" it would read as
+   * accepted. The staff's key keeps it, with its share.
+   */
+  studentSolution: (solution: MathSolution): MathSolution => ({ answers: solution.answers.filter((a) => a.points > 0) }),
+
   publicationIssues: mathPublicationIssues,
 
   hasKey: () => true,

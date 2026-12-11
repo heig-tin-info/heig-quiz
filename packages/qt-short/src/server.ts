@@ -77,9 +77,28 @@ export function toleranceIssues(
   });
 }
 
-/** The key as a teacher reads it: one line per matcher, in evaluation order. */
+/** A matcher's share of the item when it is not all of it (` (50 %)`), as the math key prints it. */
+const worth = (points: number): string => (points >= 1 ? "" : ` (${Math.round(points * 100)} %)`);
+
+/**
+ * The key as a teacher reads it: one line per matcher, in evaluation order —
+ * the `#n` a review names — with its share of the item when it is not all
+ * of it, so a rule worth nothing (a known wrong answer) never reads as an
+ * accepted one.
+ */
 export function expectedAnswers(config: ShortConfig): string[] {
-  return config.matchers.map(describeMatcher);
+  return config.matchers.map((matcher) => describeMatcher(matcher) + worth(matcher.points));
+}
+
+/**
+ * The key as a student reads it: the answers that earn something, as the
+ * matchers describe them, without their share (a poll's reveal compares
+ * what was typed with these very lines). A matcher worth 0 is a known wrong
+ * answer, not an accepted one; an `llm` matcher's rubric is the teacher's
+ * (ADR-037).
+ */
+export function acceptedAnswers(config: ShortConfig): string[] {
+  return config.matchers.filter((matcher) => matcher.kind !== "llm" && matcher.points > 0).map(describeMatcher);
 }
 
 /** The v1 shape, as it was stored: the text options lived on every matcher. */
@@ -207,14 +226,14 @@ export const shortServer: QuestionTypeServer<
   toSolution: (config) => ({ expected: expectedAnswers(config) }),
 
   /**
-   * An `llm` matcher reads as its rubric (`describeMatcher`), and a rubric is
-   * the teacher's whatever the feedback policy (ADR-037): a student's key —
-   * the feedback page, a poll's reveal — lists the other matchers only. An
-   * empty list stays a list, as `toSolution` gives it for a keyless poll.
+   * A student's key — the feedback page, a poll's reveal — lists the answers
+   * that earn something ({@link acceptedAnswers}): never an `llm` matcher,
+   * which reads as its rubric and a rubric is the teacher's whatever the
+   * feedback policy (ADR-037), and never a matcher worth 0, which marks a
+   * known wrong answer. An empty list stays a list, as `toSolution` gives it
+   * for a keyless poll.
    */
-  studentSolution: (_solution, config): ShortSolution => ({
-    expected: expectedAnswers({ ...config, matchers: config.matchers.filter((m) => m.kind !== "llm") }),
-  }),
+  studentSolution: (_solution, config): ShortSolution => ({ expected: acceptedAnswers(config) }),
 
   /**
    * Phase 2 is not here: an `llm` matcher round-trips through a draft and an
@@ -309,7 +328,7 @@ export const shortServer: QuestionTypeServer<
    * expected answers belong in it: a teacher looks for "stdio.h", not for the
    * sentence around it.
    */
-  searchText: (config) => [config.prompt, ...expectedAnswers(config)].join("\n"),
+  searchText: (config) => [config.prompt, ...config.matchers.map(describeMatcher)].join("\n"),
 
   toCanonical,
 

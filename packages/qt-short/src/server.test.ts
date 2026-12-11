@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { toCanonical } from "./canonical.js";
 import { config, SECRET_CONFIG } from "./test/fixtures.js";
 import { emptyShortDraft, ShortConfigSchema } from "./schema.js";
-import { expectedAnswers, migrateShortV1, shortServer } from "./server.js";
+import { acceptedAnswers, expectedAnswers, migrateShortV1, shortServer } from "./server.js";
 
 /*
  * Coverage (CI's Coverage job) slows a build some twentyfold, and a cold first
@@ -53,9 +53,29 @@ describe("the contract", () => {
     // Every other matcher reaches the student as the teacher reads it.
     const teacher = shortServer.toSolution(SECRET_CONFIG, view).expected;
     expect(shortServer.studentSolution!(shortServer.toSolution(SECRET_CONFIG, view), SECRET_CONFIG)).toEqual({
-      expected: teacher.filter((line) => line !== "Newton and his three laws"),
+      expected: teacher.filter((line) => line !== "Newton and his three laws (50 %)"),
     });
     expect(teacher).toHaveLength(6);
+  });
+
+  it("never lists a rule worth 0 as an accepted answer; the staff read it with its share", () => {
+    const view = { seed: 1, itemId: "i", shuffle: false };
+    // 50 is a known wrong answer, recognised to mark it 0; 24 earns half.
+    const known = config({
+      kind: "number",
+      matchers: [
+        { kind: "number", value: 50, tolerance: 0.001, toleranceMode: "abs", unitRequired: false, points: 0 },
+        { kind: "number", value: 25, tolerance: 0.001, toleranceMode: "abs", unitRequired: false, points: 1 },
+        { kind: "number", value: 24, tolerance: 0.001, toleranceMode: "abs", unitRequired: false, points: 0.5 },
+      ],
+    });
+    const staff = shortServer.toSolution(known, view);
+    expect(staff).toEqual({ expected: ["50 ± 0.001 (0 %)", "25 ± 0.001", "24 ± 0.001 (50 %)"] });
+    expect(shortServer.studentSolution!(staff, known)).toEqual({ expected: ["25 ± 0.001", "24 ± 0.001"] });
+    expect(acceptedAnswers(known)).toEqual(["25 ± 0.001", "24 ± 0.001"]);
+    // The teacher's search reads every rule as typed.
+    expect(shortServer.searchText(known)).toContain("50 ± 0.001");
+    expect(shortServer.searchText(known)).not.toContain("%");
   });
 
   it("refuses an llm matcher at publication, one issue per matcher", () => {
