@@ -667,6 +667,11 @@ export const PROJECT_REFUSALS = [
   // criterion with an open contestation, written through a token (an MCP
   // client's `grade_criterion`), are refused (409): the assistant proposes.
   "criterion_contested",
+  // ADR-139 §14, amendment of 2026-12-11: the platform's analysis of a
+  // criterion's contestation while another one runs (409), or on a project
+  // whose snapshot is not schema 3 (409).
+  "analysis_running",
+  "analysis_unavailable",
   // ADR-141: a delete of a project holding a graded repository or released
   // (409); the body is `StudentWorkRefusal`.
   "holds_student_work",
@@ -2167,6 +2172,17 @@ export type AssistantProjectGrading = z.infer<typeof AssistantProjectGrading>;
 // ---------------------------------------------------------- contestations (ADR-139 §13)
 
 /**
+ * The platform's analysis of a criterion's contestation (ADR-139 §14,
+ * amendment of 2026-12-11), staff only: since when one runs (null: none),
+ * and why the last one stored no proposal (null: none failed since).
+ */
+export const ProjectContestationAnalysis = z.object({
+  runningSince: z.iso.datetime().nullable(),
+  failure: CriterionReason.nullable(),
+});
+export type ProjectContestationAnalysis = z.infer<typeof ProjectContestationAnalysis>;
+
+/**
  * A criterion's contestation as the course's staff read it: the members'
  * fields, its `id` (the answer's address), its repository, `counted` (the
  * repository is live: not deleted, its project not archived) and
@@ -2181,6 +2197,8 @@ export const ProjectStaffContestation = ProjectStudentContestation.extend({
   inSnapshot: z.boolean(),
   /** The assistant's proposal standing on it (ADR-139 §14), or null; never in a student payload. */
   proposal: StaffContestation.shape.proposal,
+  /** The platform's analysis (amendment of 2026-12-11); never in a student payload. */
+  analysis: ProjectContestationAnalysis,
 });
 export type ProjectStaffContestation = z.infer<typeof ProjectStaffContestation>;
 
@@ -2195,6 +2213,12 @@ export type ProjectStaffContestation = z.infer<typeof ProjectStaffContestation>;
  */
 export const ProjectContestations = z.object({
   applies: z.boolean(),
+  /**
+   * Whether a member of the staff may ask the platform to analyse an open
+   * contestation (ADR-139 §14, amendment of 2026-12-11): a model is
+   * configured and the snapshot is schema 3.
+   */
+  analysis: z.boolean(),
   closesAt: z.iso.datetime().nullable(),
   openByRepo: z.record(z.uuid(), z.number().int().positive()),
   contestations: z.array(ProjectStaffContestation),
@@ -2230,6 +2254,14 @@ export const ProjectContestationResolveBody = z
   .refine((b) => b.points !== undefined || b.rationale === undefined, { message: "a rationale goes with new points", path: ["rationale"] })
   .superRefine((b, ctx) => refineAnswer(ctx, { ...b, points: b.points !== undefined, accepted: false }));
 export type ProjectContestationResolveBody = z.infer<typeof ProjectContestationResolveBody>;
+
+/**
+ * `POST /app/api/projects/:id/contestations/:cid/analysis` (ADR-139 §14,
+ * amendment of 2026-12-11), answered 202: the analysis started, its
+ * proposal to come as any other, through the contestations' read.
+ */
+export const ContestationAnalysisStarted = z.object({ id: z.uuid(), analysis: ProjectContestationAnalysis });
+export type ContestationAnalysisStarted = z.infer<typeof ContestationAnalysisStarted>;
 
 /** What the answer did: the contestation as it now stands, and the repository's grading entry when new points were written. */
 export const ProjectContestationResolution = z.object({

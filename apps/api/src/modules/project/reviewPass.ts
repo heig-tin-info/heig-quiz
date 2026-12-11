@@ -160,8 +160,19 @@ async function runnerMaterial(db: Db, { repo, project, snapshot }: Loaded, evide
  * on its sources alone. Never the full CI logs, never a commit's metadata.
  * No commit, the repository gone, the tarball too large or GitHub out of
  * reach: the reason, no call.
+ *
+ * `first` names files read besides the sources and put before them
+ * (`fetchSourceFiles` writes them first), so that they fit within the
+ * material's cap (a contestation's analysis: the
+ * root README, ADR-139 §14 amendment of 2026-12-11).
  */
-async function ciMaterial(app: FastifyInstance, config: AppConfig, { repo, project, snapshot, scope }: Loaded, passId: string): Promise<Material> {
+export async function ciMaterial(
+  app: FastifyInstance,
+  config: AppConfig,
+  { repo, project, snapshot, scope }: Loaded,
+  passId: string,
+  first: (path: string) => boolean = () => false,
+): Promise<Material> {
   const db = app.db;
   const [found] = await db
     .select({ sha: gradeDispatches.sha, gradedSha: gradeDispatches.gradedSha, results: projectCiResults.results })
@@ -176,7 +187,7 @@ async function ciMaterial(app: FastifyInstance, config: AppConfig, { repo, proje
   if (!octokit) return { reason: "github_unavailable" };
   let files: Awaited<ReturnType<typeof fetchSourceFiles>>;
   try {
-    files = await fetchSourceFiles(octokit, repo.fullName, target, snapshot.grading.sources);
+    files = await fetchSourceFiles(octokit, repo.fullName, target, snapshot.grading.sources, first);
   } catch (err) {
     if (!(err instanceof TarballUnavailable)) throw err;
     // Its message is redacted: the `codeload` URL's `token=` never reaches the log.
@@ -184,7 +195,13 @@ async function ciMaterial(app: FastifyInstance, config: AppConfig, { repo, proje
     return { reason: "github_unavailable" };
   }
   if (typeof files === "string") return { reason: files };
-  return renderCiMaterial({ files, logs: ciLogs(scope.leaves, found.results) }, snapshot.grading.sources, await masker(db, repo, project));
+  const sources = snapshot.grading.sources;
+  return renderCiMaterial(
+    { files, logs: ciLogs(scope.leaves, found.results) },
+    // No source names every file already; otherwise the firsts join them.
+    sources.length === 0 ? sources : [...Object.keys(files).filter(first), ...sources],
+    await masker(db, repo, project),
+  );
 }
 
 /**

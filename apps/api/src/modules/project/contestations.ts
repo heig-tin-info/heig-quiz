@@ -27,7 +27,7 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { and, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 
 import type {
   ContestationProposalView,
@@ -35,6 +35,7 @@ import type {
   NotContestable,
   ProjectContestationResolveBody,
   ProjectContestations,
+  ProjectContestationAnalysis,
   ProjectGradingRepo,
   ProjectStaffContestation,
   ProjectStudentContestation,
@@ -69,6 +70,7 @@ import { proposalBase, studentContestationOf } from "../grading/service.js";
 import { classroomStaffIds } from "../guards.js";
 import { notFoundError } from "../http.js";
 import { notifyUsers } from "../notifications/service.js";
+import { ciGradedBy } from "./criteria.js";
 import { gradeCriterion } from "./criteriaGrading.js";
 import type { GradeWriter } from "./grades.js";
 import { criteriaStandings } from "./criterionGrades.js";
@@ -144,7 +146,7 @@ export const studentProjectContestationOf = (row: ProjectContestationRecord): Pr
  */
 export const staffProjectContestationOf = (
   row: ProjectContestationRecord,
-  facts: { counted: boolean; inSnapshot: boolean; currentGradeId?: string | null },
+  facts: { counted: boolean; inSnapshot: boolean; currentGradeId?: string | null; now: Date },
 ): ProjectStaffContestation => ({
   ...studentProjectContestationOf(row),
   id: row.id,
@@ -152,6 +154,34 @@ export const staffProjectContestationOf = (
   counted: facts.counted,
   inSnapshot: facts.inSnapshot,
   proposal: projectProposalViewOf(row, facts.currentGradeId ?? null),
+  analysis: analysisViewOf(row, facts.now),
+});
+
+/**
+ * How long an analysis's lease holds (ADR-139 §14, amendment of
+ * 2026-12-11): past it, the job that took it is taken for dead, and
+ * another analysis may start. It must outlast the slowest job, or a second
+ * launch overtakes a slow one and the model is billed twice: the tarball's
+ * download is bounded at 2 min (`DOWNLOAD_TIMEOUT_MS`), the model's call at
+ * 4 min (`LLM_COMPLETE_MAX_MS`: 60 s, the SDK's one retry, and the
+ * gateway's one resend of a reply its schema refused); the rest is margin
+ * for GitHub's API and the database. `contestationAnalysis.db.test.ts`
+ * asserts the bound.
+ */
+export const ANALYSIS_LEASE_MS = 10 * 60_000;
+
+/** Whether an analysis taken at `startedAt` still holds its lease at `now`; {@link analysisFree} is its negation in SQL. */
+export const analysisLive = (startedAt: Date | null, now: Date): startedAt is Date =>
+  startedAt !== null && now.getTime() - startedAt.getTime() < ANALYSIS_LEASE_MS;
+
+/** No analysis holds the contestation's lease at `now`: {@link analysisLive}'s negation, in SQL, for the launch's conditional UPDATE. */
+export const analysisFree = (now: Date): SQL =>
+  or(isNull(projectContestations.analysisStartedAt), lt(projectContestations.analysisStartedAt, new Date(now.getTime() - ANALYSIS_LEASE_MS)))!;
+
+/** The analysis of a contestation as its staff read it: running while its lease holds, its last failure. */
+export const analysisViewOf = (row: ProjectContestationRecord, now: Date): ProjectContestationAnalysis => ({
+  runningSince: analysisLive(row.analysisStartedAt, now) ? iso(row.analysisStartedAt) : null,
+  failure: row.analysisFailure,
 });
 
 /** `409 not_open`: the contestation was answered already. */
@@ -248,28 +278,32 @@ export async function snapshotLeaves(db: Db, projectId: string): Promise<Map<str
  * counts per live repository, and every contestation of the
  * project's repositories, the open ones first, then the newest.
  */
-export async function projectContestationsView(db: Db, project: ProjectRow): Promise<ProjectContestations> {
-  const [rows, leaves] = await Promise.all([
+export async function projectContestationsView(db: Db, project: ProjectRow, reading: { llm: boolean; now: Date }): Promise<ProjectContestations> {
+  const [rows, [snapshot]] = await Promise.all([
     db
       .select({ contestation: projectContestations, repo: projectRepos })
       .from(projectContestations)
       .innerJoin(projectRepos, eq(projectRepos.id, projectContestations.repoId))
       .where(eq(projectRepos.projectId, project.id))
       .orderBy(sql`${projectContestations.state} = 'open' desc`, desc(projectContestations.filedAt)),
-    snapshotLeaves(db, project.id),
+    db.select({ criteria: projectCriteria.criteria }).from(projectCriteria).where(eq(projectCriteria.projectId, project.id)),
   ]);
+  const leaves = new Set((snapshot?.criteria.leaves ?? []).map((leaf) => leaf.id));
   const standings = await criteriaStandings(db, [...new Map(rows.filter((r) => r.contestation.proposedAt !== null).map((r) => [r.repo.id, r.repo])).values()]);
   const contestations = rows.map(({ contestation, repo }) =>
     staffProjectContestationOf(contestation, {
       counted: isLive(repo, project),
       inSnapshot: leaves.has(contestation.criterionId),
       currentGradeId: currentCriterionRows(standings.get(repo.id)?.rows ?? []).get(contestation.criterionId)?.id ?? null,
+      now: reading.now,
     }),
   );
   const openByRepo: Record<string, number> = {};
   for (const c of contestations) if (c.state === "open" && c.counted) openByRepo[c.repoId] = (openByRepo[c.repoId] ?? 0) + 1;
   return {
     applies: projectWindowApplies(project),
+    // The analysis (ADR-139 §14) is offered with a model, on a project its CI grades.
+    analysis: reading.llm && ciGradedBy(project, snapshot?.criteria.schemaVersion ?? null),
     closesAt: isoOrNull(project.contestationClosesAt),
     openByRepo,
     contestations,
@@ -329,7 +363,8 @@ export async function fileProjectContestation(
       sql`select ${randomUUID()}::uuid, ${repo.id}::uuid, ${criterionId}, ${leaf.description},
         ${projectCriterionGrades.points}, ${leaf.maxPoints}::numeric, ${leaf.bonusPoints ?? null}::numeric, ${projectCriterionGrades.id},
         ${input.reason}, ${seat.userId}::uuid, now(), 'open', '', null::uuid, null::timestamptz, null::uuid,
-        null, null, null::numeric, null, null::uuid, null::timestamptz, null::uuid
+        null, null, null::numeric, null, null::uuid, null::timestamptz, null::uuid,
+        null::timestamptz, null
       from ${projectCriterionGrades}
       inner join ${projectRepos} on ${projectRepos.id} = ${projectCriterionGrades.repoId}
       inner join ${projects} on ${projects.id} = ${projectRepos.projectId}
@@ -443,7 +478,7 @@ export async function resolveProjectContestation(
   const inSnapshot = leaf !== undefined;
   assertAcceptable(leaf, body.verdict, undefined);
   const beforeId = await currentGradeId(db, repo, contestation.criterionId);
-  const staffOf = (row: ProjectContestationRecord) => staffProjectContestationOf(row, { counted: isLive(repo, project), inSnapshot });
+  const staffOf = (row: ProjectContestationRecord) => staffProjectContestationOf(row, { counted: isLive(repo, project), inSnapshot, now: writer.now });
   const answer = (tx: Pick<Db, "update">, gradeId: string | null, still?: SQL) =>
     tx
       .update(projectContestations)

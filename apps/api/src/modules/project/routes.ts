@@ -45,6 +45,7 @@ import {
   AssistantGradingRepo,
   AssistantProjectContestations,
   AssistantProjectGrading,
+  ContestationAnalysisStarted,
   ContestationConfirmBody,
   ContestationProposed,
   OpenContestationsQuery,
@@ -336,7 +337,11 @@ export async function projectPlugin(app: FastifyInstance, opts: { config: AppCon
   app.get(
     "/app/api/projects/:id/contestations",
     session,
-    teacher(onProject, async ({ scope }) => ProjectContestations.parse(await service.projectContestationsView(app.db, scope.project))),
+    teacher(onProject, async ({ now, scope }) =>
+      ProjectContestations.parse(
+        await service.projectContestationsView(app.db, scope.project, { llm: app.llm !== null, now }),
+      ),
+    ),
   );
 
   /**
@@ -458,23 +463,9 @@ export async function projectPlugin(app: FastifyInstance, opts: { config: AppCon
       { params: ProjectContestationParams, body: ProjectContestationResolveBody, load: gradingProject.bind(null, app) },
       async ({ req, now, params, body, scope }) => {
         const { contestation, repo } = await service.contestationOfProject(app.db, scope.project, params.cid);
-        const row = await service.proposeProjectResolution(app.db, { project: scope.project, contestation, repo, body, userId: callerOf(req).id, now });
-        await audit(app.db, {
-          ...actorOf(req),
-          action: "contestation.propose",
-          subjectType: "project_contestation",
-          subjectId: contestation.id,
-          payload: {
-            kind: "project",
-            projectId: scope.project.id,
-            repoId: repo.id,
-            criterionId: contestation.criterionId,
-            verdict: body.verdict,
-            points: body.points !== undefined,
-            accepted: false,
-          },
-          at: now,
-        });
+        const proposal = { project: scope.project, contestation, repo, body, now };
+        const row = await service.proposeProjectResolution(app.db, { ...proposal, userId: callerOf(req).id });
+        await audit(app.db, { ...actorOf(req), ...service.proposalAudit(proposal) });
         service.projectsChanged([scope.course.id]);
         return ContestationProposed.parse({ id: row.id, proposal: service.projectProposalViewOf(row, row.gradeAtProposalId) });
       },
@@ -510,6 +501,29 @@ export async function projectPlugin(app: FastifyInstance, opts: { config: AppCon
       await service.discardProjectProposal(app.db, contestation.id);
       service.projectsChanged([scope.course.id]);
       return reply.code(204).send();
+    }),
+  );
+
+  /**
+   * ADR-139 §14, amendment of 2026-12-11: a member of the course's staff
+   * asks the platform to analyse an open contestation; the model's answer
+   * is stored as the proposal an assistant's would be, for the owner to
+   * confirm. `503 llm_not_configured` without a model, `409
+   * analysis_unavailable` on a project not graded by a schema-3 snapshot,
+   * `409 analysis_running`, `409 not_open`. Answered 202 once the lease is
+   * taken; the staff's screens are told when it is and when the job ends.
+   * Billed to the caller; audited only when a proposal is stored.
+   */
+  app.post(
+    "/app/api/projects/:id/contestations/:cid/analysis",
+    session,
+    teacher({ params: ProjectContestationParams, load: accessibleProject.bind(null, app) }, async ({ req, reply, now, params, scope }) => {
+      if (!app.llm) return reply.code(503).send({ error: "llm_not_configured" });
+      const { contestation } = await service.contestationOfProject(app.db, scope.project, params.cid);
+      const job = await service.launchContestationAnalysis(app.db, { project: scope.project, contestation, userId: callerOf(req).id, now });
+      service.projectsChanged([scope.course.id]);
+      await service.sendContestationAnalysis(app, config, job);
+      return reply.code(202).send(ContestationAnalysisStarted.parse({ id: contestation.id, analysis: { runningSince: job.lease, failure: null } }));
     }),
   );
 

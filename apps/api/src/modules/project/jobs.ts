@@ -95,6 +95,7 @@ import {
   PROJECT_REPOS_ACCESS_QUEUE,
   PROJECT_REVIEW_QUEUE,
   PROJECT_SYNC_QUEUE,
+  CONTESTATION_ANALYSIS_QUEUE,
   type JobQueue,
 } from "../../jobs.js";
 import type { TickTask } from "../../ticker.js";
@@ -113,6 +114,7 @@ import { claimMilestonePasses, claimPasses, type ClaimedPass } from "./milestone
 import { remindDeadlines, tellProjectStaff } from "./notify.js";
 import { claimReposAccessWork, runReposAccessJob } from "./reposAccess.js";
 import { hintProjectStaff, hintRepo, markRepoDeleted, repoWithProject, type RepoRow } from "./repos.js";
+import { runContestationAnalysis, type AnalysisJob } from "./contestationAnalysis.js";
 import { claimReviewWork, runReviewJob } from "./review.js";
 import { REVIEW_CONCURRENCY, runEvidencePass, runReview, type ReviewJob } from "./reviewPass.js";
 import { runSyncJob } from "./sync.js";
@@ -443,6 +445,11 @@ export async function registerProjectJobs(app: FastifyInstance, queue: JobQueue,
     },
     { localConcurrency: REVIEW_CONCURRENCY },
   );
+  // A contestation's analysis (ADR-139 §14, amendment of 2026-12-11): no retry, a failure is recorded on the contestation.
+  await queue.createQueue(CONTESTATION_ANALYSIS_QUEUE, { retryLimit: 0 });
+  await queue.work<AnalysisJob>(CONTESTATION_ANALYSIS_QUEUE, async (job) => {
+    await runContestationAnalysis(app, config, job);
+  });
 }
 
 // ---------------------------------------------------------------- the job

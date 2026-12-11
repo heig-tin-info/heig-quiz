@@ -98,7 +98,7 @@ export const EVIDENCE_EXPIRY_SECONDS = (BUSY_WAIT_MAX_MS + 2 * PROJECT_TIME_MAX_
 
 /** A decompressed tarball past this cannot compose an archive under the runner's cap. */
 const UNPACKED_MAX_BYTES = 2 * PROJECT_ARCHIVE_MAX_BYTES;
-const DOWNLOAD_TIMEOUT_MS = 120_000;
+export const DOWNLOAD_TIMEOUT_MS = 120_000;
 /** A refusal's entries kept in the row's reason. */
 const REASON_MAX = 2_000;
 
@@ -189,25 +189,30 @@ const FILE_TYPES = new Set(["0", "\0", "7"]);
  * (`sourcePaths`), by path, for a schema-3 pass's LLM material (ADR-119
  * §7): the tarball the platform fetches itself, its top-level
  * `<owner>-<repo>-<sha>/` stripped (it names the student), regular files
- * that are UTF-8 only (a binary file is nothing the model reads). Nothing
- * of a commit's metadata. Or why there are none; GitHub failing throws
- * {@link TarballUnavailable}.
+ * that are UTF-8 only (a binary file is nothing the model reads), and
+ * those `also` names besides, first (a contestation's analysis: the root
+ * README, ADR-139 §14 amendment of 2026-12-11). Nothing of a commit's metadata. Or
+ * why there are none; GitHub failing throws {@link TarballUnavailable}.
  */
 export async function fetchSourceFiles(
   octokit: Octokit,
   fullName: string,
   sha: string,
   sources: readonly string[],
+  also: (path: string) => boolean = () => false,
 ): Promise<Record<string, string> | "repo_missing" | "archive_too_large"> {
   const tarball = await fetchTarball(octokit, fullName, sha);
   if (typeof tarball === "string") return tarball;
   const tar = unpack(tarball);
   if (tar === null) return "archive_too_large";
   const entries = stripTarballRoot(readTar(tar)).filter((entry) => FILE_TYPES.has(entry.typeflag) && entry.utf8);
-  const named = new Set(sourcePaths(sources, entries.map((entry) => entry.path)));
+  const paths = entries.map((entry) => entry.path);
+  const named = new Set(sourcePaths(sources, paths));
+  // The `also` matches are written first: the material lists the files in
+  // the record's order, and those must fit within its cap.
   const files: Record<string, string> = {};
-  for (const entry of entries) {
-    const text = named.has(entry.path) ? decodeUtf8(entry.data) : null;
+  for (const entry of [...entries.filter((e) => also(e.path)), ...entries.filter((e) => named.has(e.path) && !also(e.path))]) {
+    const text = decodeUtf8(entry.data);
     if (text !== null) files[entry.path] = text;
   }
   return files;

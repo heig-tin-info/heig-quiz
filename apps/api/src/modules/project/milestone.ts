@@ -98,8 +98,11 @@ export interface PassScope<L> {
   lock(now: Date): { lockedByCheckpointId?: string; lockedAt?: Date };
 }
 
+/** The scope of the final pass or a Regrade over `leaves`: every criterion, at the effective deadline, unlocked. */
+export const finalScope = <L>(leaves: readonly L[]): PassScope<L> => ({ leaves: [...leaves], dueAt: null, milestone: null, lock: () => ({}) });
+
 /**
- * The scope of a pass over `leaves`: every criterion, unlocked, for the
+ * The scope of a pass over `leaves`: {@link finalScope} for the
  * final pass or a Regrade; for a milestone (`checkpointId`), the criteria
  * its name tags, at its date, their rows locked. Null when the checkpoint
  * is gone.
@@ -110,7 +113,7 @@ export async function passScope<L extends Pick<CriteriaLeaf, "milestone">>(
   leaves: readonly L[],
   checkpointId?: string,
 ): Promise<PassScope<L> | null> {
-  if (checkpointId === undefined) return { leaves: [...leaves], dueAt: null, milestone: null, lock: () => ({}) };
+  if (checkpointId === undefined) return finalScope(leaves);
   const [checkpoint] = await db
     .select({ name: projectCheckpoints.name, dueAt: projectCheckpoints.dueAt })
     .from(projectCheckpoints)

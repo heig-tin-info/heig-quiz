@@ -71,7 +71,7 @@ const view = (repos: ProjectGradingRepo[], project: Partial<ProjectGradingView["
 });
 
 /** No contestation, the window not applying: what an unreleased project answers (ADR-139 §13). */
-const NO_CONTESTATIONS: ProjectContestations = { applies: false, closesAt: null, openByRepo: {}, contestations: [] };
+const NO_CONTESTATIONS: ProjectContestations = { applies: false, analysis: false, closesAt: null, openByRepo: {}, contestations: [] };
 
 function routes(grading: RouteHandler, extra: Record<string, RouteHandler> = {}) {
   return mockFetch({
@@ -268,6 +268,7 @@ describe("contestations and the owner's writes on a released project (ADR-139 §
     counted: true,
     inSnapshot: true,
     proposal: null,
+    analysis: { runningSince: null, failure: null },
     ...over,
   });
   const OPEN = "0190d3c4-0000-7000-8000-0000000cc001";
@@ -275,6 +276,7 @@ describe("contestations and the owner's writes on a released project (ADR-139 §
   const DONE = "0190d3c4-0000-7000-8000-0000000cc003";
   const list = (...contestations: ProjectStaffContestation[]): ProjectContestations => ({
     applies: true,
+    analysis: false,
     closesAt: "2030-01-01T00:00:00.000Z",
     openByRepo: { [A]: contestations.filter((c) => c.state === "open").length },
     contestations,
@@ -393,6 +395,70 @@ describe("contestations and the owner's writes on a released project (ADR-139 §
     expect(within(card).getByRole("textbox", { name: "Reply" })).toHaveValue("Page 3 answers it.");
     expect(within(card).getByRole("spinbutton", { name: "Points" })).toHaveValue(3.5);
     expect(within(card).getByRole("textbox", { name: "Rationale" })).toHaveValue("Question 6 is answered.");
+  });
+
+  describe("the platform's analysis (ADR-139 §14, amendment of 2026-12-11)", () => {
+    const analysed = (...contestations: ProjectStaffContestation[]): ProjectContestations => ({ ...list(...contestations), analysis: true });
+    const answers = (over: Partial<ProjectStaffContestation> = {}) =>
+      contestation({ id: OPEN, criterionId: "rapport.reponses", criterionDescription: "Answers", ...over });
+
+    it("offers Analyze with AI as a secondary act, and launches it", async () => {
+      const { calls } = routes(ok(view([validated()], RELEASED)), {
+        [`GET ${BASE}/contestations`]: ok(analysed(answers())),
+        [`POST ${BASE}/contestations/${OPEN}/analysis`]: ok({ id: OPEN, analysis: { runningSince: "2026-11-16T09:00:00.000Z", failure: null } }),
+      });
+      renderPage();
+      const card = await screen.findByRole("region", { name: "Contestation of “Answers”" });
+      const run = within(card).getByRole("button", { name: "Analyze with AI" });
+      expect(run.className).not.toMatch(/bg-accent\b/);
+      await userEvent.click(run);
+      await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url.endsWith(`/contestations/${OPEN}/analysis`))).toBe(true));
+    });
+
+    it("waits while one runs, says a failure with its reason, and asks before replacing a proposal", async () => {
+      const proposal = { verdict: "refused" as const, reply: "No.", points: null, rationale: null, accepted: null, proposedAt: "2026-11-16T09:00:00.000Z", stale: false, affected: null };
+      const second = "0190d3c4-0000-7000-8000-0000000cc004";
+      const { calls } = routes(ok(view([validated()], RELEASED)), {
+        [`GET ${BASE}/contestations`]: ok(
+          analysed(
+            answers({ analysis: { runningSince: "2026-11-16T09:00:00.000Z", failure: null } }),
+            contestation({ id: GONE, criterionId: "rendu.tests", criterionDescription: "Tests", analysis: { runningSince: null, failure: "llm_budget" } }),
+            contestation({ id: second, criterionId: "rapport.style", criterionDescription: "Style", proposal }),
+          ),
+        ),
+        [`POST ${BASE}/contestations/${second}/analysis`]: ok({ id: second, analysis: { runningSince: "2026-11-16T09:00:00.000Z", failure: null } }),
+      });
+      renderPage();
+      const running = await screen.findByRole("region", { name: "Contestation of “Answers”" });
+      expect(within(running).getByText("Analysis in progress…")).toBeInTheDocument();
+      expect(within(running).getByRole("button", { name: /Analyze with AI/ })).toBeDisabled();
+      const failed = screen.getByRole("region", { name: "Contestation of “Tests”" });
+      expect(within(failed).getByText("The analysis failed. AI budget exhausted.")).toBeInTheDocument();
+      expect(within(failed).getByRole("button", { name: "Analyze with AI" })).toBeEnabled();
+      const proposed = screen.getByRole("region", { name: "Contestation of “Style”" });
+      await userEvent.click(within(proposed).getByRole("button", { name: "Analyze with AI" }));
+      const dialog = await screen.findByRole("dialog", { name: "Replace the proposal?" });
+      expect(calls.some((c) => c.method === "POST")).toBe(false);
+      await userEvent.click(within(dialog).getByRole("button", { name: "Analyze with AI" }));
+      await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url.endsWith(`/contestations/${second}/analysis`))).toBe(true));
+    });
+
+    it("is absent when the project does not offer it, and on an answered contestation", async () => {
+      routes(ok(view([validated()], RELEASED)), {
+        [`GET ${BASE}/contestations`]: ok(
+          list(answers(), contestation({ id: DONE, criterionId: "rendu.tests", state: "refused", reply: "No.", resolvedAt: "2026-11-16T10:00:00.000Z" })),
+        ),
+      });
+      renderPage();
+      await screen.findByRole("region", { name: "Contestation of “Answers”" });
+      expect(screen.queryByRole("button", { name: "Analyze with AI" })).toBeNull();
+    });
+
+    it("speaks French", async () => {
+      routes(ok(view([validated()], RELEASED)), { [`GET ${BASE}/contestations`]: ok(analysed(answers())) });
+      renderPage("fr");
+      expect(await screen.findByRole("button", { name: "Analyser avec l'IA" })).toBeInTheDocument();
+    });
   });
 
   it("holds every criterion write of a released project for an assistant, who reads the contestation and who answers it", async () => {

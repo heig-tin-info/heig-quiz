@@ -90,6 +90,8 @@ invariants 12, 14 and 15 (§13). Builds on
 freezes), [ADR-058](ADR-058-passerelle-llm.md) and
 [ADR-063](ADR-063-correction-llm.md) (as ADR-106 amended them, unchanged).
 
+Amended 2026-12-11 by [ADR-139](ADR-139-contestation-d-une-correction.md) §14 (product owner), scope: §7 and §8, for the analysis of a contestation only: the root README, the push receipts and the student's reason join the inputs, for any criterion.
+
 ## Context
 
 ADR-106 (2026-10-12) took the grading of a lab onto the platform: the
@@ -378,6 +380,16 @@ schema of ADR-106 §4, clamped per criterion, for the llm criteria only — a
 log cannot reach an automatic or a teacher-only row, and every proposal
 waits for the teacher.
 
+*Amended 2026-12-11 ([ADR-139](ADR-139-contestation-d-une-correction.md)
+§14, product owner), for one use only: the analysis of a contestation a
+member of the staff asks for reads these inputs, at the graded commit of the
+contested criterion's row in force (else the repository's latest settled
+pass), plus the root README always, first, within the material's cap, the
+counted pushes (no commit metadata: time, commit count, members numbered)
+and the student's reason, masked and quoted as data; it may concern any
+criterion, automatic and teacher-only included, and its answer is a
+proposal the owner confirms, never a row.*
+
 ### 8. Git criteria and the commit graph (decision 5)
 
 A criterion that judges the history — who committed, how the messages read
@@ -390,6 +402,13 @@ can write. Staff only; never sent to the model, never in the student
 payload. `identityCriterion` (#820) and its code (`commitIdentityPoints`,
 `commitIdentityRationale`, the evidence job's commit read) leave with the
 v2 path (§10).
+
+*Amended 2026-12-11 ([ADR-139](ADR-139-contestation-d-une-correction.md)
+§14, product owner): a contestation of a git criterion may be analysed by
+the model at a member of the staff's request; the model then reads the
+platform's push receipts of the repository (when, how many commits, by
+which member, numbered), never the commit graph above, its messages nor its
+authors, and is told to say what it cannot verify.*
 
 ### 9. The creation panel (decisions 8, 9)
 

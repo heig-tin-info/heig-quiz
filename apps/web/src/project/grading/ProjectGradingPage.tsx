@@ -346,7 +346,13 @@ export function ProjectGradingPage({ id, navigate }: { id: string; navigate: Nav
       {contestations.isError ? (
         <QueryError title={t("project.contest.loadFailed")} query={contestations} />
       ) : (
-        <RepoContestations projectId={id} repo={repo} contestations={contested} isOwner={owner} />
+        <RepoContestations
+          projectId={id}
+          repo={repo}
+          contestations={contested}
+          isOwner={owner}
+          analysis={contestations.data?.analysis === true}
+        />
       )}
       <CommitGraphPanel projectId={id} repoId={repo.id} open={graphOpen} onOpenChange={setGraphOpen} />
       <p className="hidden text-xs text-fg-faint sm:block">{t("project.grading.keys")}</p>

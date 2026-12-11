@@ -164,6 +164,15 @@ export const PROJECT_CI_QUEUE = "project.ci";
 export const PROJECT_REVIEW_QUEUE = "project.review";
 
 /**
+ * The analysis of one project criterion's contestation a member of the
+ * staff asked for (ADR-139 §14, amendment of 2026-12-11): `{ contestationId,
+ * lease, userId, proposedAt }`. `standard`, no dedupe, no retry: the
+ * contestation's lease (`analysis_started_at`) keeps two analyses apart, a
+ * failure is recorded on it, and the staff ask again.
+ */
+export const CONTESTATION_ANALYSIS_QUEUE = "project.contestation-analysis";
+
+/**
  * The push of one project to the online workspace portal (ADR-047 §6,
  * merge task M6-06): `{ projectId }`, sent after anything the portal reads
  * of an `online` project changed (its mode, name, dates, publication) and

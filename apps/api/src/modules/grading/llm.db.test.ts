@@ -123,6 +123,7 @@ function recordingStub(
       return options.fail ? Promise.reject(options.fail) : stub.grade(req);
     },
     reviewProject: () => Promise.reject(new Error("no project here")),
+    analyseContestation: () => Promise.reject(new Error("no project here")),
   };
 }
 

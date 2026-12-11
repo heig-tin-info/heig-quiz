@@ -60,6 +60,8 @@ freezes), [ADR-012](ADR-012-gel-note-deux-temps.md) (receipt time) and
 [ADR-074](ADR-074-carnet-de-notes-marques-stockees.md) (the gradebook reads the
 release).
 
+Amended 2026-12-11 by [ADR-139](ADR-139-contestation-d-une-correction.md) §14 (product owner), scope: §2's kinds of criterion, for the analysis of a contestation only: any criterion may then be sent to the model.
+
 ## Context
 
 A lab project lives in a GitHub repository per student or group
@@ -163,6 +165,16 @@ Audited, as every project setting.
   criterion. A later reload of `criteria.yml` that turns the tests or the
   identity leaf into a bonus or a penalty leaves it without an automatic
   row: the teacher grades it until the file is fixed.
+
+*Amended 2026-12-11 ([ADR-139](ADR-139-contestation-d-une-correction.md)
+§14, product owner), for one use only: when a member of the staff asks the
+platform to analyse an open contestation of a criterion, that criterion is
+sent to the model whatever its kind — automatic, llm, teacher-only, or one
+that judges the commit history — with its description and range (its
+prompt when it has one), and the repository's counted pushes (time, commit
+count, members numbered, never named or identified). Its answer is only a
+proposal for the owner. The passes of §4 are unchanged: they still send the
+llm criteria alone, and never an identity criterion.*
 
 ### 3. The evidence run: the platform collects and tests
 

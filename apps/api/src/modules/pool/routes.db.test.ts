@@ -382,6 +382,7 @@ describe("POST /questions/:id/try (F-QST-09)", () => {
           return reply(req, billedTo, purpose);
         },
         reviewProject: () => Promise.reject(new Error("not under test")),
+        analyseContestation: () => Promise.reject(new Error("not under test")),
       };
       return { llm, calls };
     }
