@@ -77,9 +77,25 @@ export function toleranceIssues(
   });
 }
 
-/** The key as a teacher reads it: one line per matcher, in evaluation order. */
+/**
+ * The key as a teacher reads it: one line per matcher, in evaluation order
+ * (the `#n` a review names), a matcher worth 0 included. Its lines are
+ * hashed into a drill card's key fingerprint (`keyHashOf`, ADR-041 §7): a
+ * change of their wording resets every card on a static `short` question.
+ */
 export function expectedAnswers(config: ShortConfig): string[] {
   return config.matchers.map(describeMatcher);
+}
+
+/**
+ * The key as a student reads it: the answers that earn something, as the
+ * matchers describe them, without their share (a poll's reveal compares
+ * what was typed with these very lines). A matcher worth 0 is a known wrong
+ * answer, not an accepted one; an `llm` matcher's rubric is the teacher's
+ * (ADR-037).
+ */
+export function acceptedAnswers(config: ShortConfig): string[] {
+  return config.matchers.filter((matcher) => matcher.kind !== "llm" && matcher.points > 0).map(describeMatcher);
 }
 
 /** The v1 shape, as it was stored: the text options lived on every matcher. */
@@ -207,14 +223,14 @@ export const shortServer: QuestionTypeServer<
   toSolution: (config) => ({ expected: expectedAnswers(config) }),
 
   /**
-   * An `llm` matcher reads as its rubric (`describeMatcher`), and a rubric is
-   * the teacher's whatever the feedback policy (ADR-037): a student's key —
-   * the feedback page, a poll's reveal — lists the other matchers only. An
-   * empty list stays a list, as `toSolution` gives it for a keyless poll.
+   * A student's key — the feedback page, a poll's reveal — lists the answers
+   * that earn something ({@link acceptedAnswers}): never an `llm` matcher,
+   * which reads as its rubric and a rubric is the teacher's whatever the
+   * feedback policy (ADR-037), and never a matcher worth 0, which marks a
+   * known wrong answer. An empty list stays a list, as `toSolution` gives it
+   * for a keyless poll.
    */
-  studentSolution: (_solution, config): ShortSolution => ({
-    expected: expectedAnswers({ ...config, matchers: config.matchers.filter((m) => m.kind !== "llm") }),
-  }),
+  studentSolution: (_solution, config): ShortSolution => ({ expected: acceptedAnswers(config) }),
 
   /**
    * Phase 2 is not here: an `llm` matcher round-trips through a draft and an
@@ -260,13 +276,14 @@ export const shortServer: QuestionTypeServer<
 
   /**
    * `matchedIndex` and `matchedKind` describe WHICH matcher accepted the
-   * answer — the rank of an alternative in the key and its nature (`regex`,
-   * `numeric`, …). Both go when the key is not published; the normalised
-   * text (the student's own) and the fraction stay, which is what the review
-   * needs to show the verdict.
+   * answer — its rank in the teacher's key and its nature (`regex`,
+   * `numeric`, …). Both go whatever the policy: a student's key lists only
+   * the answers that earn something, so the rank would count rules they
+   * never see, and no student surface names it. The normalised text (the
+   * student's own) and the fraction stay, which is what the review needs to
+   * show the verdict.
    */
-  studentDetails(details: ShortDetails, policy): unknown {
-    if (policy.showKey) return details;
+  studentDetails(details: ShortDetails): unknown {
     const { matchedIndex: _index, matchedKind: _kind, ...rest } = details;
     return rest;
   },

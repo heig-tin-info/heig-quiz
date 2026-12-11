@@ -60,12 +60,20 @@ describe("the solution", () => {
         { value: "R_1+R_2", points: 0.25 },
       ],
     });
-    expect(mathServer.studentSolution).toBeUndefined();
+    expect(mathServer.studentSolution!(solution, SECRET_CONFIG)).toEqual(solution);
   });
 
-  it("drops which key matched while the key is hidden; the reason and the echo stay", () => {
+  it("never shows a student an answer worth 0 as an accepted one; the staff keep it", () => {
+    const known = config({ answers: [{ value: "2x", points: 1 }, { value: "x^2", points: 0 }] });
+    const solution = mathServer.toSolution(known, view);
+    expect(solution.answers.map((a) => a.value)).toEqual(["2x", "x^2"]);
+    expect(mathServer.studentSolution!(solution, known)).toEqual({ answers: [{ value: "2x", points: 1 }] });
+  });
+
+  it("drops which key matched whatever the policy; the reason and the echo stay", () => {
     const details = { status: "graded" as const, matchedIndex: 1, fraction: 0.25, latex: "x" };
-    expect(mathServer.studentDetails!(details, { showKey: false, showHiddenCaseNames: false })).toEqual({ status: "graded", fraction: 0.25, latex: "x" });
-    expect(mathServer.studentDetails!(details, { showKey: true, showHiddenCaseNames: false })).toEqual(details);
+    for (const showKey of [false, true]) {
+      expect(mathServer.studentDetails!(details, { showKey, showHiddenCaseNames: false })).toEqual({ status: "graded", fraction: 0.25, latex: "x" });
+    }
   });
 });
