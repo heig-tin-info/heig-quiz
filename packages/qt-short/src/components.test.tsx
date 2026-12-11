@@ -368,7 +368,7 @@ describe("ShortReview", () => {
       ],
     });
     const solution = shortServer.studentSolution!(shortServer.toSolution(known, view), known);
-    // Under a policy that shows the key, `studentDetails` keeps the matched rank: #2.
+    // The grader's details, rank included (#2): the review must not name it even if handed it.
     const { details } = gradeShort(known, { text: "50" }, 1);
     expect(details.matchedIndex).toBe(1);
     render(

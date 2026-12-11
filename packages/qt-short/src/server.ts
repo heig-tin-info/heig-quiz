@@ -77,17 +77,14 @@ export function toleranceIssues(
   });
 }
 
-/** A matcher's share of the item when it is not all of it (` (50 %)`), as the math key prints it. */
-const worth = (points: number): string => (points >= 1 ? "" : ` (${Math.round(points * 100)} %)`);
-
 /**
- * The key as a teacher reads it: one line per matcher, in evaluation order —
- * the `#n` a review names — with its share of the item when it is not all
- * of it, so a rule worth nothing (a known wrong answer) never reads as an
- * accepted one.
+ * The key as a teacher reads it: one line per matcher, in evaluation order
+ * (the `#n` a review names), a matcher worth 0 included. Its lines are
+ * hashed into a drill card's key fingerprint (`keyHashOf`, ADR-041 §7): a
+ * change of their wording resets every card on a static `short` question.
  */
 export function expectedAnswers(config: ShortConfig): string[] {
-  return config.matchers.map((matcher) => describeMatcher(matcher) + worth(matcher.points));
+  return config.matchers.map(describeMatcher);
 }
 
 /**
@@ -279,13 +276,14 @@ export const shortServer: QuestionTypeServer<
 
   /**
    * `matchedIndex` and `matchedKind` describe WHICH matcher accepted the
-   * answer — the rank of an alternative in the key and its nature (`regex`,
-   * `numeric`, …). Both go when the key is not published; the normalised
-   * text (the student's own) and the fraction stay, which is what the review
-   * needs to show the verdict.
+   * answer — its rank in the teacher's key and its nature (`regex`,
+   * `numeric`, …). Both go whatever the policy: a student's key lists only
+   * the answers that earn something, so the rank would count rules they
+   * never see, and no student surface names it. The normalised text (the
+   * student's own) and the fraction stay, which is what the review needs to
+   * show the verdict.
    */
-  studentDetails(details: ShortDetails, policy): unknown {
-    if (policy.showKey) return details;
+  studentDetails(details: ShortDetails): unknown {
     const { matchedIndex: _index, matchedKind: _kind, ...rest } = details;
     return rest;
   },
@@ -328,7 +326,7 @@ export const shortServer: QuestionTypeServer<
    * expected answers belong in it: a teacher looks for "stdio.h", not for the
    * sentence around it.
    */
-  searchText: (config) => [config.prompt, ...config.matchers.map(describeMatcher)].join("\n"),
+  searchText: (config) => [config.prompt, ...expectedAnswers(config)].join("\n"),
 
   toCanonical,
 

@@ -70,9 +70,10 @@ describe("the solution", () => {
     expect(mathServer.studentSolution!(solution, known)).toEqual({ answers: [{ value: "2x", points: 1 }] });
   });
 
-  it("drops which key matched while the key is hidden; the reason and the echo stay", () => {
+  it("drops which key matched whatever the policy; the reason and the echo stay", () => {
     const details = { status: "graded" as const, matchedIndex: 1, fraction: 0.25, latex: "x" };
-    expect(mathServer.studentDetails!(details, { showKey: false, showHiddenCaseNames: false })).toEqual({ status: "graded", fraction: 0.25, latex: "x" });
-    expect(mathServer.studentDetails!(details, { showKey: true, showHiddenCaseNames: false })).toEqual(details);
+    for (const showKey of [false, true]) {
+      expect(mathServer.studentDetails!(details, { showKey, showHiddenCaseNames: false })).toEqual({ status: "graded", fraction: 0.25, latex: "x" });
+    }
   });
 });

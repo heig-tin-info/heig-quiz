@@ -94,9 +94,12 @@ export const mathServer: QuestionTypeServer<MathConfig, MathAnswer, MathStudent,
 
   hasKey: () => true,
 
-  /** Which key matched goes with the key; the verdict, the reason and the echo stay. */
-  studentDetails(details: MathDetails, policy): unknown {
-    if (policy.showKey) return details;
+  /**
+   * Which key matched goes whatever the policy: a student's key leaves out
+   * the answers worth 0, so the rank would count rules they never see, and
+   * no student surface names it. The verdict, the reason and the echo stay.
+   */
+  studentDetails(details: MathDetails): unknown {
     const { matchedIndex: _index, ...rest } = details;
     return rest;
   },
