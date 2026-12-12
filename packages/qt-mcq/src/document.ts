@@ -34,6 +34,7 @@ export function mcqStatementDoc(student: McqStudent, labels: Labels): Block[] {
     studentChoices(student, []),
     ...(student.mode === "multiple" ? [markdown(labels.severalAnswers)] : []),
     ...(student.negativeMarking ? [markdown(labels.negativeMarking)] : []),
+    ...(student.wrongTickCosts ? [markdown(labels.wrongTickCosts)] : []),
   ];
 }
 

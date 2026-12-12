@@ -13,7 +13,7 @@ import {
 import { shuffle, streamSeed } from "@quiz/core/rng";
 import { mcqAnswerDoc, mcqAnswerZone, mcqSolutionDoc, mcqStatementDoc, mcqStudentAnswerDoc } from "./document.js";
 import { mcqGenerator } from "./generate.js";
-import { gradeMcq, negativeMarkingOf } from "./grade.js";
+import { gradeMcq, negativeMarkingOf, wrongTickCostsOf } from "./grade.js";
 import { toCanonical } from "./canonical.js";
 import {
   choiceLetter,
@@ -144,10 +144,11 @@ export const mcqServer: QuestionTypeServer<
   /**
    * THE single exit toward a student (invariant 4). It keeps the prompt, the
    * choice texts, the mode and `maxSelections`, and drops `correct` and
-   * `policy` — knowing the policy would tell a student whether guessing costs
-   * anything. What the student IS told is the evaluation's negative marking
-   * (ADR-026), read from `view.defaults`: under it a wrong answer costs
-   * points, and a student must know that before answering.
+   * `policy`. What the student IS told, read from `view.defaults`, is what a
+   * wrong answer costs, which a student must know before answering: the
+   * evaluation's negative marking (ADR-026), or else, under the proportional
+   * policy, that a wrong tick takes away part of the question's points
+   * (ADR-154). One flag each, never the policy's name.
    */
   toStudent(config, view): McqStudent {
     const order = choiceOrder(config, view);
@@ -161,6 +162,7 @@ export const mcqServer: QuestionTypeServer<
     };
     if (config.maxSelections !== undefined) student.maxSelections = config.maxSelections;
     if (negativeMarkingOf(view.defaults)) student.negativeMarking = true;
+    if (wrongTickCostsOf(config, view.defaults)) student.wrongTickCosts = true;
     return student;
   },
 

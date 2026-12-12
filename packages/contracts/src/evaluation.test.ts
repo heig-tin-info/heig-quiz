@@ -7,6 +7,7 @@ import {
   EvaluationMakeup,
   EvaluationPatch,
   MakeupCandidates,
+  McqPolicy,
   TemplateNew,
   EvaluationSettings,
   EvaluationSettingsPatch,
@@ -86,7 +87,12 @@ describe("defaultFeedbackPolicy", () => {
 describe("DEFAULT_MCQ_POLICY", () => {
   it("is a member of the wire enum", () => {
     expect(() => EvaluationSettings.parse({})).not.toThrow();
-    expect(DEFAULT_MCQ_POLICY).toBe("all_or_nothing");
+    expect(McqPolicy.options).toContain(DEFAULT_MCQ_POLICY);
+  });
+
+  // ADR-154: proportional by default, for a teacher without a preference.
+  it("is the proportional policy", () => {
+    expect(DEFAULT_MCQ_POLICY).toBe("symmetric");
   });
 });
 

@@ -26,7 +26,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { reasonOf, type McqPolicy } from "@quiz/contracts";
+import { DEFAULT_MCQ_POLICY, reasonOf, type McqPolicy } from "@quiz/contracts";
 import { RunnerBusy, type PendingRunnerResult, type RunnerOutcome, type RunnerService } from "@quiz/core/server";
 import { registerForTests } from "@quiz/registry/server";
 
@@ -718,7 +718,7 @@ async function publishMcq(
 }
 
 describe("the evaluation is seeded from its creator's preference", () => {
-  it("copies the preference at creation, and falls back to all or nothing", async () => {
+  it("copies the preference at creation, and falls back to the proportional default (ADR-154)", async () => {
     const seed = await seedLive(db, { questions: 0 });
 
     const plain = await createEvaluation(db, {
@@ -727,7 +727,7 @@ describe("the evaluation is seeded from its creator's preference", () => {
       mode: "exam",
       createdBy: seed.teacherId,
     });
-    expect(plain.mcqPolicy).toBe("all_or_nothing");
+    expect(plain.mcqPolicy).toBe(DEFAULT_MCQ_POLICY);
 
     await db
       .update(users)
@@ -748,6 +748,57 @@ describe("the evaluation is seeded from its creator's preference", () => {
   });
 });
 
+/**
+ * An evaluation stored with `policy`, the published mcq `questionIds` as its
+ * items, and one student who ticks exactly one of the two correct choices of
+ * each, closed and through the grading pass.
+ */
+async function oneTickGraded(
+  policy: McqPolicy,
+  questions: (seed: Awaited<ReturnType<typeof seedLive>>) => Promise<string[]>,
+) {
+  const app = await testApp(db);
+  app.clock.set("2026-09-20T09:00:00.000Z");
+  const seed = await seedLive(db, { students: 1, questions: 0 });
+  const questionIds = await questions(seed);
+  await db.update(evaluations).set({ mcqPolicy: policy }).where(eq(evaluations.id, seed.evaluationId));
+  let evaluation = (await byId(db, seed.evaluationId))!;
+  await evaluationService.addItems(
+    db,
+    evaluation,
+    questionIds,
+    (type, version) => typeOf(type).defaultPoints(loadConfig(type, version)),
+    { attemptCount: 0 },
+  );
+  evaluation = await applyState(db, await reload(db, seed.evaluationId), "running", app.clock.now());
+  const items = await joinedItems(db, evaluation.id);
+  const participant = (await live.participantOf(db, evaluation, seed.studentIds[0]!))!;
+  const created = await live.ensureAttempt(db, evaluation, participant, app.clock.now());
+  const attempt = await live.beginAttempt(db, evaluation, created, participant, app.clock.now());
+  for (const [index, item] of items.entries()) {
+    await live.saveAnswer(db, {
+      evaluation,
+      attempt,
+      itemId: item.item.id,
+      // One of the two keys, and no distractor.
+      payload: { selected: [0] },
+      revision: index + 1,
+      now: app.clock.now(),
+    });
+  }
+  evaluation = await live.closeEvaluation(db, evaluation, app.clock.now());
+  await runEvaluationGrading(app, { evaluationId: evaluation.id });
+  const rows = () =>
+    db
+      .select({ grading: gradings })
+      .from(gradings)
+      .innerJoin(attempts, eq(gradings.attemptId, attempts.id))
+      .where(eq(attempts.evaluationId, evaluation.id))
+      .orderBy(gradings.createdAt)
+      .then((found) => found.map((r) => r.grading));
+  return { app, evaluation, items, rows };
+}
+
 describe("the grading pass applies the hierarchy", () => {
   /**
    * One evaluation scored `true_false`, two mcq items — one inheriting, one
@@ -756,69 +807,59 @@ describe("the grading pass applies the hierarchy", () => {
    * `true_false` gives (1 + 2) / 4 = 0.75, `ripkey` gives 1/2 = 0.5.
    */
   it("uses the evaluation's policy for inherit and the question's otherwise", async () => {
-    const app = await testApp(db);
-    app.clock.set("2026-09-20T09:00:00.000Z");
-    const seed = await seedLive(db, { students: 1, questions: 0 });
+    let inheriting = "";
+    let overriding = "";
+    const { items, rows } = await oneTickGraded("true_false", async (seed) => {
+      inheriting = await publishMcq(seed.poolId, seed.teacherId, "mcq-inherit", "inherit");
+      overriding = await publishMcq(seed.poolId, seed.teacherId, "mcq-ripkey", "ripkey");
+      return [inheriting, overriding];
+    });
+    const graded = await rows();
+    expect(graded).toHaveLength(2);
 
-    const inheriting = await publishMcq(seed.poolId, seed.teacherId, "mcq-inherit", "inherit");
-    const overriding = await publishMcq(seed.poolId, seed.teacherId, "mcq-ripkey", "ripkey");
-
-    await db
-      .update(evaluations)
-      .set({ mcqPolicy: "true_false" })
-      .where(eq(evaluations.id, seed.evaluationId));
-    let evaluation = (await byId(db, seed.evaluationId))!;
-    await evaluationService.addItems(
-      db,
-      evaluation,
-      [inheriting, overriding],
-      (type, version) =>
-        typeOf(type).defaultPoints(
-          loadConfig(type, version),
-        ),
-      { attemptCount: 0 },
-    );
-
-    evaluation = await applyState(db, await reload(db, seed.evaluationId), "running", app.clock.now());
-    const items = await joinedItems(db, evaluation.id);
-    const participant = (await live.participantOf(db, evaluation, seed.studentIds[0]!))!;
-    const created = await live.ensureAttempt(db, evaluation, participant, app.clock.now());
-    const attempt = await live.beginAttempt(db, evaluation, created, participant, app.clock.now());
-    for (const [index, item] of items.entries()) {
-      await live.saveAnswer(db, {
-        evaluation,
-        attempt,
-        itemId: item.item.id,
-        // One of the two keys, and no distractor.
-        payload: { selected: [0] },
-        revision: index + 1,
-        now: app.clock.now(),
-      });
-    }
-    evaluation = await live.closeEvaluation(db, evaluation, app.clock.now());
-
-    await runEvaluationGrading(app, { evaluationId: evaluation.id });
-    const rows = await db
-      .select({ grading: gradings })
-      .from(gradings)
-      .innerJoin(attempts, eq(gradings.attemptId, attempts.id))
-      .where(eq(attempts.evaluationId, evaluation.id));
-    expect(rows).toHaveLength(2);
-
-    const detailsOf = (itemId: string) =>
-      rows.find((r) => r.grading.itemId === itemId)!.grading.details as {
+    const detailsOf = (questionId: string) =>
+      graded.find((r) => r.itemId === items.find((i) => i.question.id === questionId)!.item.id)!.details as {
         policy: string;
         fraction: number;
       };
-    const byQuestion = new Map(items.map((i) => [i.question.id, i.item.id]));
+    expect(detailsOf(inheriting)).toMatchObject({ policy: "true_false" });
+    expect(detailsOf(inheriting).fraction).toBeCloseTo(0.75, 10);
+    expect(detailsOf(overriding)).toMatchObject({ policy: "ripkey" });
+    expect(detailsOf(overriding).fraction).toBeCloseTo(0.5, 10);
+  });
 
-    const inherited = detailsOf(byQuestion.get(inheriting)!);
-    expect(inherited.policy).toBe("true_false");
-    expect(inherited.fraction).toBeCloseTo(0.75, 10);
+  /*
+   * ADR-154 changed the DEFAULT, never a stored policy: an evaluation created
+   * before it stored `all_or_nothing`, and its grading pass and its regrade
+   * read that stored row (`gradeDefaults`), never the default. One tick of
+   * two keys still scores 0, where the proportional default would give 0.5.
+   */
+  it("grades an evaluation stored all or nothing as before the default changed, regrade included", async () => {
+    const { evaluation, items, rows, app } = await oneTickGraded("all_or_nothing", async (seed) => [
+      await publishMcq(seed.poolId, seed.teacherId, "mcq-stored-exact", "inherit"),
+    ]);
+    const [first] = await rows();
+    expect(first).toMatchObject({ state: "validated", details: { policy: "all_or_nothing", fraction: 0 } });
+    expect(Number(first!.points)).toBe(0);
 
-    const overridden = detailsOf(byQuestion.get(overriding)!);
-    expect(overridden.policy).toBe("ripkey");
-    expect(overridden.fraction).toBeCloseTo(0.5, 10);
+    // The regrade route's two steps (F-GRADE-06): stand the cells down, then refill them.
+    const item = items[0]!;
+    const note = await service.regradeItem(
+      db,
+      { evaluationId: evaluation.id, itemId: item.item.id, questionId: item.question.id, variables: item.version.variables },
+      { note: "default changed" },
+    );
+    await runEvaluationGrading(app, { evaluationId: evaluation.id, itemIds: [item.item.id], regradeNote: note! });
+    // Both rows may share one `createdAt` (the clock does not move): pick them by state.
+    const history = await rows();
+    expect(history.map((r) => r.state).sort()).toEqual(["superseded", "validated"]);
+    expect(history.find((r) => r.state === "superseded")!.id).toBe(first!.id);
+    const regraded = history.find((r) => r.state === "validated")!;
+    expect(regraded).toMatchObject({
+      regradeNote: "default changed",
+      details: { policy: "all_or_nothing", fraction: 0 },
+    });
+    expect(Number(regraded.points)).toBe(0);
   });
 });
 

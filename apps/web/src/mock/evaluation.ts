@@ -1,5 +1,7 @@
 /** Section 3 of the mock — see `index.ts` for the layout. */
-import { countsAsCompleted, providedDocumentsAllowedFor,
+import {
+  DEFAULT_MCQ_SCORE_POLICY,
+  countsAsCompleted, providedDocumentsAllowedFor,
   trustedClientsOf,
   evaluationDeletionRole,
   evaluationTotal,
@@ -676,6 +678,8 @@ export function makeEvaluation(
       showHiddenCaseNames: true,
       showTeacherComment: true,
     },
+    // The seeded evaluations were created before ADR-154 and kept their policy;
+    // a new one takes the creator's preference or the default (below).
     mcqPolicy: "all_or_nothing",
     opensAt: null,
     closesAt: null,
@@ -1442,7 +1446,7 @@ on("POST", "/app/api/classrooms/:id/evaluations", (m, body) => {
     {
       mode: (body.mode as MockEvaluation["mode"]) ?? "exam",
       // Seeded from the creator's preference, exactly like `createEvaluation`.
-      mcqPolicy: me?.mcqPolicy ?? "all_or_nothing",
+      mcqPolicy: me?.mcqPolicy ?? DEFAULT_MCQ_SCORE_POLICY,
     },
   );
   withCreationRetakes(e);
@@ -2185,7 +2189,7 @@ on("POST", "/app/api/courses/:id/templates", (m, body) => {
     withCreationRetakes(
       makeEvaluation("", String(body.title), "draft", 0, {
         mode: (body.mode as MockEvaluation["mode"]) ?? "exam",
-        mcqPolicy: me?.mcqPolicy ?? "all_or_nothing",
+        mcqPolicy: me?.mcqPolicy ?? DEFAULT_MCQ_SCORE_POLICY,
         createdAt: iso(0),
       }),
     ),

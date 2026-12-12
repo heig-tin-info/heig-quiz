@@ -88,19 +88,34 @@ describe("the policy hierarchy", () => {
 
   /*
    * `POST /questions/:id/try` has no evaluation and therefore no `defaults`:
-   * an `inherit` question is graded all or nothing there.
+   * an `inherit` question is graded with the platform's default there, the
+   * proportional policy since ADR-154.
    */
-  it("falls back to all_or_nothing with no evaluation (the Try panel)", () => {
+  it("falls back to the proportional default with no evaluation (the Try panel)", () => {
     const config = multipleConfig({ policy: "inherit" });
-    expect(fractionOf(config, [0])).toBe(0);
+    expect(fractionOf(config, [0])).toBe(0.5);
+    expect(fractionOf(config, [0, 2])).toBe(0);
     expect(fractionOf(config, [0, 1])).toBe(1);
   });
 
   it("ignores a defaults entry it cannot read", () => {
     const config = multipleConfig({ policy: "inherit" });
-    expect(fractionOf(config, [0], 10, { mcq: { policy: "curve" } })).toBe(0);
-    expect(fractionOf(config, [0], 10, { mcq: "true_false" })).toBe(0);
-    expect(fractionOf(config, [0], 10, { short: { policy: "true_false" } })).toBe(0);
+    expect(fractionOf(config, [0], 10, { mcq: { policy: "curve" } })).toBe(0.5);
+    expect(fractionOf(config, [0], 10, { mcq: "true_false" })).toBe(0.5);
+    expect(fractionOf(config, [0], 10, { short: { policy: "true_false" } })).toBe(0.5);
+  });
+
+  /*
+   * ADR-154 changed the default and nothing stored: an evaluation hands its
+   * OWN policy to the grader, so one stored `all_or_nothing` grades exactly
+   * as before, the default notwithstanding.
+   */
+  it("grades an evaluation stored all or nothing as it always did", () => {
+    const config = multipleConfig({ policy: "inherit" });
+    const stored = withPolicy("all_or_nothing");
+    expect(fractionOf(config, [0], 10, stored)).toBe(0);
+    expect(fractionOf(config, [0, 1, 2], 10, stored)).toBe(0);
+    expect(fractionOf(config, [0, 1], 10, stored)).toBe(1);
   });
 
   it("records the APPLIED policy in the details, inherit resolved", () => {
@@ -108,7 +123,7 @@ describe("the policy hierarchy", () => {
     expect(gradedNow(inherit, { selected: [0] }, 1, withPolicy("symmetric")).details.policy).toBe(
       "symmetric",
     );
-    expect(gradedNow(inherit, { selected: [0] }, 1).details.policy).toBe("all_or_nothing");
+    expect(gradedNow(inherit, { selected: [0] }, 1).details.policy).toBe("symmetric");
     expect(
       gradedNow(multipleConfig({ policy: "ripkey" }), { selected: [0] }, 1, withPolicy("symmetric"))
         .details.policy,

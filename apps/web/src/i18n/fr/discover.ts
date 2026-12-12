@@ -41,7 +41,7 @@ export const discover: Record<keyof typeof en, string> = {
   "discover.qt.mcq.policy1": "Tout ou rien",
   "discover.qt.mcq.policy2": "Vrai / faux par choix",
   "discover.qt.mcq.policy3": "Discordance",
-  "discover.qt.mcq.policy4": "Symétrique",
+  "discover.qt.mcq.policy4": "Proportionnelle",
   "discover.qt.mcq.policy5": "Ripkey",
   "discover.qt.short.name": "Réponse courte",
   "discover.qt.short.body": "Un mot, un nombre, une date : plusieurs réponses acceptées, chacune avec sa part des points.",

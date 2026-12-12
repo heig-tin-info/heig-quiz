@@ -10,7 +10,7 @@ import { McqEditor } from "./Editor.js";
 import { McqPlayer } from "./Player.js";
 import { McqReview } from "./Review.js";
 import { multipleConfig, SECRET_CONFIG } from "./test/fixtures.js";
-import { emptyMcqDraft, MCQ_MAX_CHOICES, type McqConfig } from "./schema.js";
+import { emptyMcqDraft, MCQ_MAX_CHOICES, type McqConfig, type McqStudent } from "./schema.js";
 import { mcqServer } from "./server.js";
 
 const student = mcqServer.toStudent(SECRET_CONFIG, { seed: 3, itemId: "i", shuffle: false });
@@ -168,7 +168,7 @@ describe("McqEditor — the derived mode", () => {
     expect(next.mode).toBe("multiple");
   });
 
-  it("comes back to single — all or nothing, no limit — when one key is left", async () => {
+  it("comes back to single — no limit — when one key is left, its policy untouched", async () => {
     const onChange = vi.fn();
     render(
       <McqEditor
@@ -180,9 +180,30 @@ describe("McqEditor — the derived mode", () => {
     await userEvent.click(screen.getByLabelText("Choice B is correct"));
     const next = onChange.mock.calls[0]?.[0];
     expect(next.mode).toBe("single");
-    expect(next.policy).toBe("all_or_nothing");
+    // A `single` question is all or nothing whatever it says (`resolvePolicy`):
+    // the policy waits for the next key rather than being pinned (ADR-154).
+    expect(next.policy).toBe("true_false");
     expect(next.choices.filter((c: { correct: boolean }) => c.correct)).toHaveLength(1);
     expect(next.maxSelections).toBeUndefined();
+  });
+
+  it("keeps an inherited policy from the one-key draft to a second key (ADR-154)", async () => {
+    const onChange = vi.fn();
+    const draft = { ...emptyMcqDraft(), choices: [
+      { text: "a", correct: true },
+      { text: "b", correct: false },
+    ] };
+    const { rerender } = render(<McqEditor config={draft} onChange={onChange} />);
+    // Typing in a choice with one key rewrites the list as `single`.
+    await userEvent.type(screen.getAllByLabelText(/Text of choice/)[0]!, "x");
+    const typed = onChange.mock.calls.at(-1)?.[0];
+    expect(typed.mode).toBe("single");
+    expect(typed.policy).toBe("inherit");
+    rerender(<McqEditor config={typed} onChange={onChange} />);
+    await userEvent.click(screen.getByLabelText("Choice B is correct"));
+    const next = onChange.mock.calls.at(-1)?.[0];
+    expect(next.mode).toBe("multiple");
+    expect(next.policy).toBe("inherit");
   });
 
   it("keeps the previous mode when nothing is ticked at all", async () => {
@@ -328,7 +349,7 @@ describe("McqEditor — the scoring policy", () => {
       within(policy())
         .getAllByRole("radio")
         .map((r) => r.closest("label")?.textContent),
-    ).toEqual(["Inherited", "Exact", "True/false", "Distance", "Symmetric", "Ripkey"]);
+    ).toEqual(["Inherited", "Exact", "True/false", "Distance", "Proportional", "Ripkey"]);
     expect(within(policy()).getByRole("radio", { name: "Inherited" })).toBeChecked();
   });
 
@@ -742,6 +763,74 @@ describe("McqPlayer — negative marking (ADR-026)", () => {
       />,
     );
     expect(screen.getByRole("note")).toHaveTextContent("Les réponses fausses coûtent des points.");
+  });
+});
+
+describe("McqPlayer — the proportional policy (ADR-154)", () => {
+  const LINE = "A wrong choice ticked costs part of the question's points, never below zero.";
+
+  it("says under the question that a wrong tick costs, never below zero", () => {
+    render(
+      <McqPlayer
+        student={{ ...student, mode: "multiple", wrongTickCosts: true }}
+        answer={null}
+        onChange={() => {}}
+        readOnly={false}
+      />,
+    );
+    expect(screen.getByRole("note")).toHaveTextContent(LINE);
+  });
+
+  it("takes the host's sentence", () => {
+    render(
+      <McqPlayer
+        student={{ ...student, mode: "multiple", wrongTickCosts: true }}
+        answer={null}
+        onChange={() => {}}
+        readOnly={false}
+        strings={{ wrongTickCosts: "Une case fausse retire des points." }}
+      />,
+    );
+    expect(screen.getByRole("note")).toHaveTextContent("Une case fausse retire des points.");
+  });
+
+  it("is said in the review by the rule that scored the answer", () => {
+    const details = {
+      policy: "symmetric" as const,
+      correct: [1],
+      selected: [0],
+      c: 0,
+      w: 1,
+      C: 1,
+      W: 2,
+      fraction: 0,
+      truncated: false,
+    };
+    const proportional = { ...student, mode: "multiple" as const, wrongTickCosts: true as const };
+    const review = (shown: McqStudent, graded: unknown) =>
+      render(
+        <McqReview student={shown} answer={{ selected: [0] }} solution={null} details={graded as never}
+          points={0} maxPoints={1} audience="student" />,
+      );
+
+    // Graded proportionally: said, even if the current view no longer carries the flag.
+    let view = review({ ...student, mode: "multiple" }, details);
+    expect(screen.getByText(LINE)).toBeInTheDocument();
+    view.unmount();
+    // Under negative marking, its own line only.
+    view = review(proportional, { ...details, negativeMarking: true });
+    expect(screen.queryByText(LINE)).toBeNull();
+    expect(screen.getByText("Negative marking: wrong answers cost points.")).toBeInTheDocument();
+    view.unmount();
+    // Graded all or nothing, or overridden by hand: nothing, whatever the view says now.
+    for (const graded of [{ ...details, policy: "all_or_nothing" }, { manual: true }]) {
+      view = review(proportional, graded);
+      expect(screen.queryByText(LINE)).toBeNull();
+      view.unmount();
+    }
+    // Not graded yet: the view's own flag.
+    review(proportional, null);
+    expect(screen.getByText(LINE)).toBeInTheDocument();
   });
 });
 

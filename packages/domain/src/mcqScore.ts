@@ -16,8 +16,6 @@
  *
  *     f = (c === C && w === 0) ? 1 : 0
  *
- *   The default, and the only one a student never has to be told about.
- *
  * `true_false` — Multiple True-False: every choice is an independent
  *   true/false item, and the mark is the share of choices answered right. A
  *   correct choice left unticked and a distractor ticked cost the same.
@@ -39,12 +37,15 @@
  *   earn nothing: it rewards an almost-right answer without paying for a
  *   nearly-random one.
  *
- * `symmetric` — the zero-expectation policy: a correct tick is worth 1/C, a
- *   wrong tick costs 1/W, so ticking at random has an expected value of 0.
+ * `symmetric` — proportional credit (the interface calls it "Proportional"):
+ *   a correct tick is worth 1/C, a wrong tick costs 1/W, so ticking at
+ *   random has an expected value of 0 before the floor.
  *
  *     f = c/C - w/W        (W = 0: f = c/C)
  *
- *   Floored at 0, so a bad answer is never worth less than no answer.
+ *   Floored at 0, so a bad answer is never worth less than no answer. The
+ *   default (ADR-154): a wrong tick costs within the question, so a student
+ *   is told so under every multiple-answer question it scores.
  *
  * `ripkey` — proportional credit, cancelled by any mistake.
  *
@@ -88,8 +89,14 @@ export const MCQ_SCORE_POLICIES = [
 ] as const;
 export type McqScorePolicy = (typeof MCQ_SCORE_POLICIES)[number];
 
-/** The fallback wherever no policy was expressed (`DEFAULT_MCQ_POLICY` on the wire). */
-export const DEFAULT_MCQ_SCORE_POLICY = "all_or_nothing" satisfies McqScorePolicy;
+/**
+ * The fallback wherever no policy was expressed (`DEFAULT_MCQ_POLICY` on the
+ * wire): what a teacher without a preference seeds a NEW evaluation or
+ * template with, and what the Try panel, which has no evaluation, resolves an
+ * `inherit` question to. Proportional since ADR-154; an evaluation stores its
+ * own policy, so changing this never moves one that exists.
+ */
+export const DEFAULT_MCQ_SCORE_POLICY = "symmetric" satisfies McqScorePolicy;
 
 export interface McqScoreInput {
   /** Canonical indices of the correct choices. */

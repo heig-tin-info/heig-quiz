@@ -21,9 +21,11 @@ Whether the question is single or multiple is decided by the ticks, not by a set
 
 A single-answer question is all or nothing, unless the evaluation turns on negative marking (below). A multiple-answer question is scored by a policy, resolved through three levels, each overriding the one above it:
 
-1. your preference in **Settings**, which seeds the evaluations you create and nothing else;
+1. your preference in **Settings**, which seeds the evaluations you create and nothing else; without one, a new evaluation starts **Proportional**;
 2. the evaluation, under its advanced options, for every question it plays;
 3. the question itself, **Inherited** by default, free to name a policy of its own.
+
+An evaluation keeps the policy it was created with: changing your preference, or the platform's default, never moves the grades of one that exists.
 
 The policies are named below as the editor, the evaluation options and **Settings** name them, with the wording of the in-app help in parentheses. With `C` correct choices, `W` wrong ones, `c` correct ones ticked and `w` wrong ones ticked:
 
@@ -32,14 +34,14 @@ The policies are named below as the editor, the evaluation options and **Setting
 | **Exact** (all or nothing) | 1 if the ticked set is the key, else 0 | the exact set of correct choices, or nothing |
 | **True/false** (true/false per choice) | `(c + (W - w)) / (C + W)` | every choice is its own true/false item; ticking nothing already scores `W / (C + W)` |
 | **Distance** (discordances) | `d = (C - c) + w`: 0 gives 1, 1 gives 0.5, 2 gives 0.2, more gives 0 | by the number of choices got the wrong way round |
-| **Symmetric** | `c/C - w/W` | a wrong tick costs what a right one earns; before the floor at zero, random ticking is worth nothing on average |
+| **Proportional** | `c/C - w/W` | each right tick earns `1/C`, each wrong tick costs `1/W`, never below zero; before that floor, random ticking is worth nothing on average |
 | **Ripkey** | `c/C`, or 0 as soon as `w > 0` | pays a student who ticks only what they are sure of |
 
 No policy goes below zero: answering is never worse than leaving the question blank. The result is multiplied by the points of the item.
 
 **Negative marking** is the one exception. It is the last choice of the evaluation's **Multiple-answer scoring**, never a choice of a question, and when it is chosen it replaces the policy of every choice question the evaluation plays, single-answer ones included (ADR-026):
 
-- a multiple-answer question scores `c/C - w/W`, the Symmetric formula without its floor, from −1 to 1;
+- a multiple-answer question scores `c/C - w/W`, the Proportional formula without its floor, from −1 to 1;
 - a single-answer question scores 1 for the key and `−1/(n − 1)` for a wrong choice, `n` being the number of choices; ticking several choices is refused while the student answers, and scored as wrong;
 - no answer scores 0, which is what **Clear my selection** is for.
 
@@ -49,7 +51,7 @@ A question may then be worth negative points; only the total of the attempt is b
 
 Four choices A, B, C and D, of which A and C are correct (`C = 2`, `W = 2`). Every policy, and negative marking, depends only on `c` and `w`, so the sixteen possible answers fall into nine cases:
 
-| `c` | `w` | Answers (A B C D) | Count | Exact | True/false | Distance | Symmetric | Ripkey | Negative marking |
+| `c` | `w` | Answers (A B C D) | Count | Exact | True/false | Distance | Proportional | Ripkey | Negative marking |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2 | 0 | **1010** (the key) | 1 | **1** | **1** | **1** | **1** | **1** | **1** |
 | 2 | 1 | 1110, 1011 | 2 | 0 | 0.75 | 0.5 | 0.5 | 0 | 0.5 |
@@ -66,7 +68,7 @@ The last row weights each case by its count: it is what a student who ticks ever
 
 - **A blank answer is not always zero.** True/false gives 0.5 and Distance 0.2 for ticking nothing, since two of the four choices are then "right".
 - **Ripkey alone voids the key plus one distractor** (`c = 2`, `w = 1`): the other partial policies keep half or more.
-- **Symmetric still pays for guessing.** Its formula is worth nothing on average, but the floor turns every negative case into 0, and random ticking then earns 0.19. Negative marking keeps those negative cases, and guessing is worth exactly nothing.
+- **Proportional still pays for guessing.** Its formula is worth nothing on average, but the floor turns every negative case into 0, and random ticking then earns 0.19. Negative marking keeps those negative cases, and guessing is worth exactly nothing.
 
 ### What the student sees
 
@@ -77,6 +79,8 @@ The last row weights each case by its count: it is what a student who ticks ever
 </figure>
 
 The choices are large buttons with a letter, under the hint **Choose one answer.** or **Choose every correct answer.** The letters follow the student's order, not yours, when the evaluation shuffles. The answer is saved as it changes, and the question reads **Answered** as soon as a choice is ticked. **Clear my selection** withdraws every choice, which matters when a wrong one costs points.
+
+Under a multiple-answer question scored **Proportional**, one line tells the student: "A wrong choice ticked costs part of the question's points, never below zero."; under negative marking, its own line replaces it. The other policies are not announced to the student, although a wrong tick costs under **True/false**, **Distance** and **Ripkey** too.
 
 !!! tip
     Write wrong choices that a student with a specific misconception would pick. A choice nobody picks teaches you nothing in the results.

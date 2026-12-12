@@ -101,7 +101,20 @@ export function McqReview({
           </span>
         ) : null}
       </ScoreHeader>
-      {details?.negativeMarking ? <p className={caption}>{s.negativeMarking}</p> : null}
+      {/*
+       * The rule that SCORED the answer, once there is a grading: the
+       * evaluation's policy may change after it, and a manual override
+       * (`{ manual: true }`) applied none. Before, the view's own flag.
+       */}
+      {details ? (
+        details.negativeMarking ? (
+          <p className={caption}>{s.negativeMarking}</p>
+        ) : details.policy === "symmetric" ? (
+          <p className={caption}>{s.wrongTickCosts}</p>
+        ) : null
+      ) : student.wrongTickCosts ? (
+        <p className={caption}>{s.wrongTickCosts}</p>
+      ) : null}
       {details?.truncated ? <p className={caption}>{s.truncated}</p> : null}
     </div>
   );

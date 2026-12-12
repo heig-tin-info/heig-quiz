@@ -213,19 +213,22 @@ export function McqEditor({
   /**
    * Writes a new choice list AND the mode it implies.
    *
-   * `single` means exactly one key scored all or nothing (the two refinements
-   * of the schema), so the normalisation happens here rather than producing a
-   * draft the teacher cannot publish and was never told about. Zero keys is
-   * left alone: the previous mode stands and the validation issue says what
-   * is missing, which is better than silently flipping a setting because the
-   * teacher un-ticked a box on the way to ticking another.
+   * `single` means exactly one key (a refinement of the schema), so the
+   * normalisation happens here rather than producing a draft the teacher
+   * cannot publish and was never told about. The policy is left as it is: a
+   * `single` question is scored all or nothing whatever it says
+   * (`resolvePolicy`), and pinning it there made every question typed with
+   * one key first keep "all or nothing" once a second key was ticked, past
+   * the evaluation's policy (ADR-154). Zero keys is left alone: the previous
+   * mode stands and the validation issue says what is missing, which is
+   * better than silently flipping a setting because the teacher un-ticked a
+   * box on the way to ticking another.
    */
   const setChoices = (choices: McqChoice[]) => {
     const keys = choices.filter((c) => c.correct).length;
     const next: McqConfig = { ...config, choices };
     if (keys === 1) {
       next.mode = "single";
-      next.policy = "all_or_nothing";
       delete next.maxSelections;
     } else if (keys > 1) {
       next.mode = "multiple";

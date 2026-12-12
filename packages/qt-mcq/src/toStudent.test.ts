@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { findStudentLeaks } from "@quiz/core/testing";
-import { mcqLeakFixture, SECRET_CONFIG } from "./test/fixtures.js";
+import { mcqLeakFixture, multipleConfig, SECRET_CONFIG } from "./test/fixtures.js";
 import { McqConfigSchema } from "./schema.js";
 import { choiceOrder, mcqServer } from "./server.js";
 
@@ -87,6 +87,87 @@ describe("toStudent", () => {
       const student = mcqServer.toStudent(SECRET_CONFIG, { seed: 7, itemId: "i", shuffle: false, defaults });
       expect(student.negativeMarking).toBeUndefined();
     }
+  });
+});
+
+/*
+ * ADR-154: under the proportional policy (`symmetric`) the student is told
+ * that a wrong tick takes away part of the question's points — one flag,
+ * computed from the RESOLVED policy only, never from the key.
+ */
+describe("toStudent — the proportional policy's line", () => {
+  const evaluation = (policy: string, extra: Record<string, unknown> = {}) => ({
+    seed: 7,
+    itemId: "i",
+    shuffle: true,
+    defaults: { mcq: { policy, negativeMarking: false, scored: true, ...extra } },
+  });
+  /** Searched for in every view that carries the flag: the key's marker and every policy's name. */
+  const secrets = ["symmetric", "all_or_nothing", "discordance", "true_false", "ripkey", "inherit"];
+  const leaksOf = (student: unknown) =>
+    findStudentLeaks(student, { forbiddenKeys: [...mcqLeakFixture.forbiddenKeys, "correct", "scored"], secrets });
+
+  it("tells a multiple-answer question that inherits a proportional evaluation, and nothing else", () => {
+    const student = mcqServer.toStudent(multipleConfig(), evaluation("symmetric"));
+    expect(student.wrongTickCosts).toBe(true);
+    expect(Object.keys(student).sort()).toEqual(["choices", "mode", "prompt", "wrongTickCosts"]);
+    expect(mcqServer.studentSchema.safeParse(student).success).toBe(true);
+    expect(leaksOf(student)).toEqual([]);
+  });
+
+  it("follows the question's own policy over the evaluation's", () => {
+    const own = mcqServer.toStudent(multipleConfig({ policy: "symmetric" }), evaluation("all_or_nothing"));
+    expect(own.wrongTickCosts).toBe(true);
+    expect(leaksOf(own)).toEqual([]);
+    const exact = mcqServer.toStudent(multipleConfig({ policy: "all_or_nothing" }), evaluation("symmetric"));
+    expect(exact.wrongTickCosts).toBeUndefined();
+  });
+
+  it.each(["all_or_nothing", "true_false", "discordance", "ripkey"])("says nothing under %s", (policy) => {
+    const student = mcqServer.toStudent(multipleConfig(), evaluation(policy));
+    expect(student.wrongTickCosts).toBeUndefined();
+    expect(Object.keys(student).sort()).toEqual(["choices", "mode", "prompt"]);
+  });
+
+  it("never on a single-answer question, which is all or nothing", () => {
+    const single = McqConfigSchema.parse({ ...SECRET_CONFIG, policy: "symmetric" });
+    expect(mcqServer.toStudent(single, evaluation("symmetric")).wrongTickCosts).toBeUndefined();
+  });
+
+  it("gives way to negative marking, which has its own line", () => {
+    const student = mcqServer.toStudent(multipleConfig(), evaluation("symmetric", { negativeMarking: true }));
+    expect(student.negativeMarking).toBe(true);
+    expect(student.wrongTickCosts).toBeUndefined();
+  });
+
+  it("never on a poll, nor in a view built for no evaluation", () => {
+    const poll = mcqServer.toStudent(multipleConfig(), evaluation("symmetric", { scored: false }));
+    expect(poll.wrongTickCosts).toBeUndefined();
+    const none = mcqServer.toStudent(multipleConfig(), { seed: 7, itemId: "i", shuffle: true });
+    expect(none.wrongTickCosts).toBeUndefined();
+  });
+
+  /*
+   * The flag must not depend on the key: hiding it when there is no
+   * distractor (W = 0) would tell the student that every choice is right.
+   * Two questions of the same resolved policy and different keys — two keys
+   * of four, three, and all four — serialize the same flag.
+   */
+  it("serializes the same flag whatever the key", () => {
+    const texts = ["`int a[] = {1,2,3};`", "`int a[3] = {};`", "`int a[] ;`", "`int a[-1];`"];
+    const keyed = (correct: boolean[]) =>
+      multipleConfig({ choices: texts.map((text, index) => ({ text, correct: correct[index]! })) });
+    const flags = [
+      [true, true, false, false],
+      [true, true, true, false],
+      [true, true, true, true],
+    ].map((key) => {
+      const student = mcqServer.toStudent(keyed(key), evaluation("symmetric"));
+      expect(leaksOf(student)).toEqual([]);
+      return JSON.stringify({ wrongTickCosts: student.wrongTickCosts, keys: Object.keys(student).sort() });
+    });
+    expect(new Set(flags).size).toBe(1);
+    expect(flags[0]).toContain('"wrongTickCosts":true');
   });
 });
 

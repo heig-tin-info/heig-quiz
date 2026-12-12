@@ -64,6 +64,8 @@ const SUBTEXT = ["desc", "hint", "help"];
 
 /** The keys that speak of an account's identity and its end (ADR-117): the glossary's anonymized and dormant hold there. */
 const ACCOUNT_KEY = /^(account|admin\.inactive)\./;
+/** The keys that name an MCQ policy (ADR-154): "symmetric" stays a word elsewhere (a symmetric two-port). */
+const MCQ_POLICY_KEY = /^(mcq\.policy|discover\.qt\.mcq|qt\.mcq)\./;
 /**
  * The keys that speak of the components of the mean (ADR-131): the
  * glossary's component holds there. By prefix: a circuit's electrical
@@ -144,6 +146,9 @@ const RULES: Rule[] = [
   { name: "word-account-deleted", langs: EN, fix: "anonymized: the results stay, only the identity leaves", test: (t, k) => ACCOUNT_KEY.test(k) && has(/\bdelet/i)(t) },
   { name: "word-account-archived", langs: FR, fix: "en sommeil (a dormant account); archivé is a classroom's", test: (t, k) => ACCOUNT_KEY.test(k) && has(/archiv/i)(t) },
   { name: "word-account-archived", langs: EN, fix: "dormant; archived is a classroom's", test: (t, k) => ACCOUNT_KEY.test(k) && has(/archiv/i)(t) },
+  // The MCQ policy stored `symmetric` (ADR-154): proportional on screen, never symmetric.
+  { name: "word-symmetric", langs: FR, fix: "proportionnelle", test: (t, k) => MCQ_POLICY_KEY.test(k) && has(/\bsymétriques?\b/i)(t) },
+  { name: "word-symmetric", langs: EN, fix: "proportional", test: (t, k) => MCQ_POLICY_KEY.test(k) && has(/\bsymmetric\b/i)(t) },
   // A student's request on a graded question (ADR-139): a contestation, never a claim nor an appeal.
   { name: "word-contestation", langs: FR, fix: "contestation, contester", test: has(/\b(réclamations?|recours)\b/i) },
   // The German never-words of the glossary (§1.5), each wrong wherever it stands: Schüler,

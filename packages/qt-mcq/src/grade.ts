@@ -16,8 +16,9 @@
  *      policy overrides both.
  *
  * `POST /questions/:id/try` — the teacher's Try panel — has NO evaluation, so
- * it passes no `defaults`: an `inherit` question is then graded
- * `all_or_nothing`, the same thing an evaluation would default to.
+ * it passes no `defaults`: an `inherit` question is then graded with the
+ * platform's default (`DEFAULT_MCQ_SCORE_POLICY`, proportional since
+ * ADR-154), not with the teacher's preference.
  *
  * Above the three levels sits the evaluation's NEGATIVE MARKING (ADR-026,
  * `defaults.mcq.negativeMarking`): when it is on, every choice question of
@@ -31,10 +32,24 @@ import {
   correctIndices,
   McqDefaultsSchema,
   type McqAnswer,
+  type McqDefaults,
   type McqConfig,
   type McqDetails,
   type McqPolicy,
 } from "./schema.js";
+
+/** The evaluation's `mcq` entry of `defaults`, or null when absent or unreadable. */
+function mcqDefaultsOf(defaults: GradeContext["defaults"] | undefined): McqDefaults | null {
+  const parsed = McqDefaultsSchema.safeParse(defaults?.["mcq"]);
+  return parsed.success ? parsed.data : null;
+}
+
+/** {@link resolvePolicy} on an entry already parsed: the question's own, else the evaluation's, else the default. */
+function applied(config: McqConfig, evaluation: McqDefaults | null): McqPolicy {
+  if (config.mode === "single") return "all_or_nothing";
+  if (config.policy !== "inherit") return config.policy;
+  return evaluation?.policy ?? DEFAULT_MCQ_SCORE_POLICY;
+}
 
 /**
  * The applied policy: the question's own, or the evaluation's when it says
@@ -45,16 +60,27 @@ export function resolvePolicy(
   config: McqConfig,
   defaults: GradeContext["defaults"] | undefined,
 ): McqPolicy {
-  if (config.mode === "single") return "all_or_nothing";
-  if (config.policy !== "inherit") return config.policy;
-  const parsed = McqDefaultsSchema.safeParse(defaults?.["mcq"]);
-  return parsed.success ? parsed.data.policy : DEFAULT_MCQ_SCORE_POLICY;
+  return applied(config, mcqDefaultsOf(defaults));
 }
 
 /** Whether the evaluation behind `defaults` scores its choice questions negatively (ADR-026). */
 export function negativeMarkingOf(defaults: GradeContext["defaults"] | undefined): boolean {
-  const parsed = McqDefaultsSchema.safeParse(defaults?.["mcq"]);
-  return parsed.success && parsed.data.negativeMarking === true;
+  return mcqDefaultsOf(defaults)?.negativeMarking === true;
+}
+
+/**
+ * Whether the student is told that a wrong choice ticked costs part of this
+ * question's points (ADR-154): a view built for an evaluation (without
+ * `defaults` no rule is stated), a scored one (never a poll), without
+ * negative marking (which says it its own way), and the RESOLVED policy
+ * `symmetric`, so never a `single` question. It reads the mode and the
+ * policies, never the key: hiding it when there is no distractor would tell
+ * the student so.
+ */
+export function wrongTickCostsOf(config: McqConfig, defaults: GradeContext["defaults"] | undefined): boolean {
+  const evaluation = mcqDefaultsOf(defaults);
+  if (evaluation === null || evaluation.scored === false || evaluation.negativeMarking === true) return false;
+  return applied(config, evaluation) === "symmetric";
 }
 
 export function gradeMcq(

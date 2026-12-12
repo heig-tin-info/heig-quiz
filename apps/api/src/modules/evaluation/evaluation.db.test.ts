@@ -698,7 +698,7 @@ describe("patch and duplicate", () => {
     expect(service.settingsOf(row).categorizePolicy).toBe("all_or_nothing");
     // Negative marking is one rule of the evaluation, for both choice types.
     expect(service.gradeDefaults(row)).toEqual({
-      mcq: { policy: row.mcqPolicy, negativeMarking: true },
+      mcq: { policy: row.mcqPolicy, negativeMarking: true, scored: true },
       categorize: { policy: "all_or_nothing", negativeMarking: true },
     });
 
