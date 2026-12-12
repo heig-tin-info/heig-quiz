@@ -1015,14 +1015,14 @@ live in `ui/state.ts`, each written once.
   pointer brushes past. A hover popover is still clickable, because a touch
   screen has no hover at all. A bare label is a `Tip`, not this.
 - Period on an inline calendar (`PeriodField`, `ui/period.tsx`, on the
-  `MonthGrid` of `ui/dateRange.tsx`): the evaluation's Schedule card only
+  `MonthGrid` of `ui/monthGrid.tsx`): the evaluation's Schedule card only
   (ADR-086, amendment 2026-12-12). The month is always shown, never in a
   popover, because the dates ARE that card's content, not a detail behind a
   trigger: the grid on the left (at most `max-w-sm`), the two ends beside it,
   stacked under it once the card is narrower than the two side by side.
   Each end is a day button in the field's pill chrome, then its time; the
-  end the calendar sets is drawn with an ink (`fg`) outline, never the
-  accent or the danger red, which a pink pill would be mistaken for. The
+  end the calendar sets wears an ink (`fg`) ring outside its border, never
+  the accent, so a missing end keeps its danger border AND the marker. The
   ends' days are the accent fill, the days between `accent-soft`, today
   underlined. A day is 36 px tall, 44 px under a coarse pointer, as is the
   day button. A time is two native selects, the hours (in the account's
@@ -1030,7 +1030,11 @@ live in `ui/state.ts`, each written once.
   faster than a typed time and cannot be half-typed; a stored minute off
   the step is one more option, shown as it is. Every pick is a whole value
   the caller writes at once. The project pages keep `DateField` and its
-  free time, a deadline being one instant with no window around it.
+  free time, a deadline being one instant with no window around it. The
+  card's "What students get" block and its window warning are a planning
+  aid: shown only while the configuration is editable; a locked card shows
+  its stored values disabled and nothing computed, the live dashboard being
+  the truth once students sit it.
 - Combobox (`ui/combobox.tsx`): a text field with a list under it — the concept
   field, the teacher picker, the pool search's `tag:` / `type:` completions.
   `useCombobox` holds the ARIA combobox with virtual focus: `role="combobox"`,

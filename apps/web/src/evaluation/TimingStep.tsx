@@ -57,7 +57,7 @@ import { ConditionsSetting } from "./ConditionsSetting";
 import { ModeControl } from "./ModeChoice";
 import type { ConfigPatch, ConfigView } from "./editTarget";
 import { RetakesSetting } from "./RetakesSetting";
-import { ScheduleDates } from "./ScheduleCard";
+import { invalid, MissingNote, ScheduleDates } from "./ScheduleDates";
 import {
   missingTiming,
   missingTimingKey,
@@ -135,25 +135,6 @@ function ModeCard({
       </span>
     </button>
   );
-}
-
-/**
- * The line under a field the launch needs (#76): quiet until the teacher has
- * tried to go on to the launch step, then one sentence that says what to
- * enter, tied to the control by `aria-describedby` (`FieldError`).
- */
-function MissingNote({ field, timing }: { field: TimingField; timing: EvaluationTiming }) {
-  const t = useT();
-  return (
-    <FieldError id={TIMING_FIELD_ID[field]} className="max-w-52">
-      {t(missingTimingKey(field, timing))}
-    </FieldError>
-  );
-}
-
-/** `aria-invalid` and the note's id, for a control whose field is missing (#76). */
-function invalid(missing: ReadonlySet<TimingField>, field: TimingField) {
-  return fieldErrorProps(TIMING_FIELD_ID[field], missing.has(field) ? field : null);
 }
 
 /**
@@ -514,9 +495,8 @@ export function TimingStep({
             detail={detail}
             patch={patch}
             choice={choice}
-            missing={missing}
+            showMissing={showMissing}
             locked={locked}
-            note={(field) => <MissingNote field={field} timing={settings.timing} />}
           >
             {limit}
           </ScheduleDates>

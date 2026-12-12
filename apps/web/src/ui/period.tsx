@@ -4,7 +4,7 @@ import { inputClass, inputSize, label as fieldLabel } from "@quiz/ui";
 
 import { intlTag, useI18n, useT } from "../i18n";
 import { Select } from "./controls";
-import { dateOf, dayOf, MonthGrid, type Day } from "./dateRange";
+import { dateOf, dayOf, MonthGrid, type Day } from "./monthGrid";
 import { fromLocalInput, hourLabel, pad2, toLocalInput } from "./dates";
 import { cx } from "./layers";
 
@@ -23,8 +23,7 @@ import { cx } from "./layers";
  * The component is controlled: every click and every choice is a whole new
  * value, handed to `onChange` at once — there is no half-typed state to wait
  * out, as a `datetime-local` has (#178). Whether to write it, and how to undo
- * a refusal, is the caller's. The popover `DateRangeField` it replaced on
- * this screen is gone; the project pages keep `DateField`, a free time.
+ * a refusal, is the caller's.
  *
  * Each end's day button keeps the end's DOM id, so a "missing" marker and the
  * launch check's focus land on it (#76).
@@ -40,7 +39,7 @@ export function minuteOptions(minute: number | null): number[] {
     : [...MINUTE_STEPS, minute].sort((a, b) => a - b);
 }
 
-export type PeriodEndName = "start" | "end";
+type PeriodEndName = "start" | "end";
 
 /** The period as instants, in ISO; an end not set is null. */
 export interface PeriodValue {
@@ -53,24 +52,21 @@ type Local = string;
 
 const withDay = (local: Local, day: Day, fallbackTime: string): Local => `${day}T${local.slice(11) || fallbackTime}`;
 
-/**
- * What a click on `day` does, `active` being the end it sets; the new value,
- * and the end the next click sets.
- */
-export function pickDay(
+/** The value a click on `day` makes, `active` being the end it sets; the next click always sets the end. */
+function pickDay(
   value: { start: Local; end: Local },
   active: PeriodEndName,
   day: Day,
   defaults: { start: string; end: string },
-): { start: Local; end: Local; active: PeriodEndName } {
+): { start: Local; end: Local } {
   if (active === "start") {
     const start = withDay(value.start, day, defaults.start);
     const end = value.end && value.end.slice(0, 10) < day ? withDay(value.end, day, defaults.end) : value.end;
-    return { start, end, active: "end" };
+    return { start, end };
   }
   const end = withDay(value.end, day, defaults.end);
   const start = value.start && value.start.slice(0, 10) > day ? withDay(value.start, day, defaults.start) : value.start;
-  return { start, end, active: "end" };
+  return { start, end };
 }
 
 export interface PeriodEnd {
@@ -117,9 +113,8 @@ export function PeriodField({
     onChange({ start: fromLocalInput(next.start), end: fromLocalInput(next.end) });
   };
   const pick = (day: Day) => {
-    const next = pickDay(local, active, day, { start: start.defaultTime, end: end.defaultTime });
-    setActive(next.active);
-    emit(next);
+    emit(pickDay(local, active, day, { start: start.defaultTime, end: end.defaultTime }));
+    setActive("end");
   };
   const enter = (which: PeriodEndName) => {
     setActive(which);
@@ -208,7 +203,8 @@ function EndRow({
             inputClass,
             inputSize.md,
             "flex min-w-0 flex-[1_1_11rem] items-center text-left tabular-nums pointer-coarse:h-11",
-            active && !disabled && !end["aria-invalid"] && "border-fg! ring-1 ring-fg",
+            // The end the calendar sets: an ink ring outside the border, which stays free for a missing end's danger.
+            active && !disabled && "ring-2 ring-fg ring-offset-2 ring-offset-surface",
             !day && "text-fg-faint!",
           )}
         >

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addDays, addMonths, keyMove, monthWeeks } from "./dateRange";
+import { addDays, addMonths, keyMove, monthWeeks } from "./monthGrid";
 
 /*
  * The month calendar's arithmetic: the days, the months, the weeks, and

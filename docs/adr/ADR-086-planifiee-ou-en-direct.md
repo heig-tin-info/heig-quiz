@@ -283,15 +283,29 @@ would do to the class. Presentation only: the stored fields, the rule of
    "End of week", give 23:55; a first day keeps 08:00.
 4. **What students get.** A block under the ends, computed by one pure
    rule, `schedulePreview` (`@quiz/domain`), from `attemptDeadline` and
-   `bonusSeconds` themselves: with a limit, Automatic shows hypothetical
-   starts (at the opening, the last start that keeps the whole limit, two
-   minutes later), Live the start at the planned time, each with its twin
-   for the classroom's largest accommodation (`accommodationsOf`: the
-   students concerned, staff seats never, a partial exam's audience only),
-   as proportional bars while the window is at most eight limits long.
+   `bonusSeconds` themselves: with a limit, hypothetical starts (at the
+   opening, or Live's planned time; then, when there is a closing, the last
+   start that keeps the whole limit and two minutes later), each but the
+   last full start with its twin for the classroom's largest accommodation
+   (`accommodationsOf`: the students concerned, staff seats never, a partial
+   exam's audience only), as proportional bars while the window is at most
+   eight limits long. A Live limit with a closing at the latest is said to
+   be cut by it, as in Automatic; "latecomers included" only without one.
    Without a limit, Automatic says everyone works until the closing and an
    accommodation is a share of the announced window (D8); Live without a
    limit says an accommodation gives no extra time (`bonusSeconds` is 0).
+   The block, and the warning below, are a planning aid shown only while
+   the configuration is editable (`EvaluationDetail.editable`): the rule
+   reads the window as the card shows it, with no shift of the live
+   controls (`closes_at_shift_s`, D8, #253), which the client does not
+   receive. On a running, paused, closed or attempt-locked evaluation the
+   card shows the stored values, disabled, and no preview: the live
+   dashboard is the truth there. One case stays open: before the start, the
+   live "+N min" of a scheduled or lobby evaluation (`extendClosesAt` with
+   `fromNow`) moves the end and adds to the shift while the configuration
+   is still editable, so until the next date written from the card (which
+   resets the shift to 0) a `deadline`-timed block overstates an
+   accommodation by the shift's share.
 5. **The one-click margin.** When a limit, both ends and a window no
    longer than the limit coincide, a warning offers to close at the
    opening + the limit + 5 minutes, rounded up to the next multiple of 5

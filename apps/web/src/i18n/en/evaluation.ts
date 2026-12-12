@@ -416,6 +416,7 @@ export const evaluation = {
   "eval.plan.window.cut": "At {time} it closes: an attempt in progress stops, even with time left.",
   "eval.plan.deadline.each": "Everyone works until {time}: arriving late means less time.",
   "eval.plan.live.each": "Each attempt lasts {limit} from its own start, latecomers included.",
+  "eval.plan.live.each.cut": "Each attempt lasts {limit} from its own start, but the closing at the latest cuts it short.",
   "eval.plan.live.safety": "If you do not close it, everything stops at {time}.",
   "eval.plan.live.safety.acc": "If you do not close it, everything stops at {time}, accommodations on top.",
   "eval.plan.live.noSafety": "Without a closing at the latest, it stays open until you close it.",

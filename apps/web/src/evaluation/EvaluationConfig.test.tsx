@@ -340,9 +340,14 @@ describe("EvaluationConfig", () => {
 
   describe("what students get (ADR-086, amendment 2026-12-12)", () => {
     const at = (h: number, m = 0) => new Date(2030, 2, 4, h, m).toISOString();
-    const render = (over: Partial<EvaluationDetail["evaluation"]>, bonus: number[] = [], audience: string[] | null = null) => {
+    const render = (
+      over: Partial<EvaluationDetail["evaluation"]>,
+      bonus: number[] = [],
+      audience: string[] | null = null,
+      editable = true,
+    ) => {
       const base = makeEvaluationDetail();
-      const detail = makeEvaluationDetail({ evaluation: { ...base.evaluation, ...over }, audience });
+      const detail = makeEvaluationDetail({ evaluation: { ...base.evaluation, ...over }, audience, editable });
       const roster = [
         ...bonus.map((p, i) => makeRosterEntry({ id: `s${i}`, timeBonusPercent: p })),
         // A staff seat's accommodation never counts (ADR-018).
@@ -404,6 +409,31 @@ describe("EvaluationConfig", () => {
       expect(await b.findByText(/the extra time adds to the limit: 45 min in all/i)).toBeInTheDocument();
       expect(b.getAllByText("If you start at the planned time")).toHaveLength(2);
       expect(b.getByText(/without a closing at the latest, it stays open/i)).toBeInTheDocument();
+    });
+
+    it("Live with a limit and a closing at the latest: the closing cuts a late start, never 'latecomers included'", async () => {
+      // Planned 08:00, 45 min, closing 08:50: a start at 08:20 gets 30 min, not 45.
+      render({ opensAt: at(8), closesAt: at(8, 50), durationS: 45 * 60 }, [50]);
+      const b = await block();
+      expect(b.getByText("Each attempt lasts 45 min from its own start, but the closing at the latest cuts it short.")).toBeInTheDocument();
+      expect(b.queryByText(/latecomers included/i)).toBeNull();
+      expect(b.getByText("To get all of it, start by 08:05 at the latest.")).toBeInTheDocument();
+      expect(b.getByText("Last full start")).toBeInTheDocument();
+      expect(await b.findByText(/the extra time comes after the closing: until 09:12 at the latest/i)).toBeInTheDocument();
+    });
+
+    it("shows no preview, nor warning, once the configuration is locked: the live dashboard is the truth", async () => {
+      render(
+        { ...scheduled, state: "running", opensAt: at(8), closesAt: at(8, 45), durationS: 45 * 60 },
+        [50],
+        null,
+        false,
+      );
+      const opens = await screen.findByRole("button", { name: /^opens at/i });
+      expect(opens).toBeDisabled();
+      expect(screen.getByRole("combobox", { name: "Closes at, minutes" })).toHaveValue("45");
+      expect(screen.queryByRole("region", { name: "What students get" })).toBeNull();
+      expect(screen.queryByText("No margin for latecomers")).toBeNull();
     });
   });
 
@@ -677,6 +707,29 @@ describe("EvaluationConfig", () => {
       expect(opensAt).toHaveFocus();
       // The closing time is set: only the missing field is marked.
       expect(screen.getByRole("button", { name: /^closes at/i })).not.toHaveAttribute("aria-invalid");
+
+    });
+
+    it("never marks an end that holds a day, picked but not written: a reversed pair has its own line", async () => {
+      const user = userEvent.setup();
+      const detail = takeHome();
+      const close = new Date(Date.now() + 7 * DAY_MS);
+      close.setHours(7, 0, 0, 0);
+      detail.evaluation.closesAt = close.toISOString();
+      const { calls } = mockFetch(routes(detail));
+      renderWithProviders(<EvaluationConfig id={EVALUATION_ID} navigate={navigate} />, {
+        route: "/evaluations/x?step=timing",
+      });
+      const opensAt = await screen.findByRole("button", { name: /^opens at/i });
+      await user.click(screen.getByRole("button", { name: /^go to launch$/i }));
+      expect(opensAt).toHaveAttribute("aria-invalid", "true");
+      // The closing's own day for the opening: 08:00, after the closing's 07:00.
+      const day = new RegExp(`\\b${close.getDate()} ${close.toLocaleString("en", { month: "long" })} ${close.getFullYear()}, Closes at$`);
+      await user.click(screen.getByRole("button", { name: day }));
+      expect(opensAt).not.toHaveAttribute("aria-invalid");
+      expect(screen.queryByText(/enter when it opens/i)).toBeNull();
+      expect(screen.getByText(/not saved: “closes at” must come after “opens at”/i)).toBeInTheDocument();
+      expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
     });
 
     it("asks a live exam without a limit for its safety deadline (ADR-086 §2)", async () => {

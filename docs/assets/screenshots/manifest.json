@@ -532,7 +532,7 @@
       "name": "eval-timing",
       "caption": "Step 2: time and mode.",
       "persona": "teacher",
-      "path": "/evaluations/4b94d77b-9dc9-45da-b29b-291762f377ae?step=timing",
+      "path": "/evaluations/53d16583-947e-417b-84bf-8b40d0e33cf8?step=timing",
       "width": 1440,
       "height": 900,
       "fullPage": false,
@@ -547,8 +547,8 @@
         "light": "eval-timing-light.png",
         "dark": "eval-timing-dark.png"
       },
-      "takenAt": "2026-12-12T14:07:21.206Z",
-      "commit": "08a42c97e",
+      "takenAt": "2026-12-12T14:42:28.474Z",
+      "commit": "33c8dff8a",
       "base": "http://localhost:3100"
     },
     {

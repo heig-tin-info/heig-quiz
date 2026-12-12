@@ -418,6 +418,7 @@ export const evaluation: Record<keyof typeof en, string> = {
   "eval.plan.window.cut": "Alle {time} si chiude: un tentativo in corso si interrompe, anche se resta tempo.",
   "eval.plan.deadline.each": "Tutti lavorano fino alle {time}: arrivare in ritardo significa avere meno tempo.",
   "eval.plan.live.each": "Ogni tentativo dura {limit} dal proprio inizio, ritardi compresi.",
+  "eval.plan.live.each.cut": "Ogni tentativo dura {limit} dal proprio inizio, ma la chiusura al più tardi lo interrompe.",
   "eval.plan.live.safety": "Se non la chiude, tutto si ferma alle {time}.",
   "eval.plan.live.safety.acc": "Se non la chiude, tutto si ferma alle {time}, più il tempo supplementare.",
   "eval.plan.live.noSafety": "Senza chiusura al più tardi, resta aperta finché non la chiude.",

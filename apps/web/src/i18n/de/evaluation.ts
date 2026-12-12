@@ -417,6 +417,7 @@ export const evaluation: Record<keyof typeof en, string> = {
   "eval.plan.window.cut": "Um {time} wird geschlossen: Ein laufender Versuch endet, auch wenn noch Zeit übrig ist.",
   "eval.plan.deadline.each": "Alle arbeiten bis {time}: Wer später kommt, hat weniger Zeit.",
   "eval.plan.live.each": "Jeder Versuch dauert {limit} ab seinem eigenen Beginn, auch bei spätem Start.",
+  "eval.plan.live.each.cut": "Jeder Versuch dauert {limit} ab seinem eigenen Beginn, wird aber beim spätesten Schliessen abgebrochen.",
   "eval.plan.live.safety": "Wenn Sie nicht schliessen, endet alles um {time}.",
   "eval.plan.live.safety.acc": "Wenn Sie nicht schliessen, endet alles um {time}, Zusatzzeit kommt hinzu.",
   "eval.plan.live.noSafety": "Ohne spätestes Schliessen bleibt sie offen, bis Sie sie schliessen.",

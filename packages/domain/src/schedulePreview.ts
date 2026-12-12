@@ -7,7 +7,9 @@
  * (a start at the opening, the last start that gets the whole limit, a start
  * two minutes later), and every extra time a `bonusSeconds`: the block can
  * never say something the ticker and the autosave gate do not do. No clock
- * is read: the instants come from the schedule the teacher set.
+ * is read: the instants come from the schedule the teacher set. Once the
+ * evaluation is no longer editable, the live dashboard is the truth and the
+ * card shows no preview.
  */
 import type { ClockMode } from "./clockMode.js";
 import { attemptDeadline, bonusSeconds, type EvaluationTiming } from "./deadline.js";
@@ -16,10 +18,10 @@ import { attemptDeadline, bonusSeconds, type EvaluationTiming } from "./deadline
 export const LATE_START_S = 120;
 
 /** The step the one-click margin lands on, and its margin: five minutes. */
-export const MARGIN_STEP_S = 300;
+const MARGIN_STEP_S = 300;
 
 /** The window, at most this many limits long, still draws as proportional bars; longer, the bars are slivers. */
-export const BARS_MAX_RATIO = 8;
+const BARS_MAX_RATIO = 8;
 
 /** The accommodations of the students concerned: how many have one, and the largest. */
 export interface Accommodations {
@@ -91,27 +93,22 @@ export type SchedulePreview =
   | { kind: "incomplete" }
   /** Both ends set, the closing not after the opening. */
   | { kind: "reversed" }
-  /** A limit per student (`duration` timing), Automatic: the limit runs from each start, cut at the closing. */
+  /**
+   * A limit per student (`duration` timing): it runs from each start, cut at
+   * the closing when there is one. `opensAt` is the opening (Automatic) or
+   * the planned time (Live, a plan, not a promise: `clock` says which).
+   */
   | {
-      kind: "window";
+      kind: "limited";
+      clock: ClockMode;
       limitS: number;
-      windowS: number;
-      opensAt: Date;
-      closesAt: Date;
-      /** The last start that still gets the whole limit; null when the window is not longer than it. */
-      lastFullStart: Date | null;
-      rows: ScheduleRow[];
-      bars: boolean;
-      accommodation: ScheduleAccommodation | null;
-      warning: ScheduleWarning | null;
-    }
-  /** A limit per student, Live: from each student's own start, if the teacher starts at the planned time. */
-  | {
-      kind: "live";
-      limitS: number;
-      plannedAt: Date | null;
+      opensAt: Date | null;
       closesAt: Date | null;
-      /** From the planned time; none without one. */
+      /** Null while an end is missing (Live only). */
+      windowS: number | null;
+      /** The last start that still gets the whole limit; null without a window longer than it. */
+      lastFullStart: Date | null;
+      /** From the opening; none without one. */
       rows: ScheduleRow[];
       bars: boolean;
       accommodation: ScheduleAccommodation | null;
@@ -122,13 +119,26 @@ export type SchedulePreview =
   /** The teacher closes it (`manual` timing), the safety deadline as a backstop; no accommodation applies. */
   | { kind: "manual"; closesAt: Date | null; accommodation: ScheduleAccommodation | null };
 
+/** What the two ends make: a period that may be written, an Automatic one missing an end, or a closing not after the opening. */
+export type PeriodState = "writable" | "incomplete" | "reversed";
+
+/**
+ * The one test of a period's two ends, for the preview and for the card that
+ * writes them: Automatic needs both ends, Live only refuses a reversed pair
+ * (a planned date alone, a closing at the latest alone, are whole).
+ */
+export function periodState(clock: ClockMode, opensAt: Date | null, closesAt: Date | null): PeriodState {
+  if (opensAt !== null && closesAt !== null) return closesAt > opensAt ? "writable" : "reversed";
+  return clock === "live" ? "writable" : "incomplete";
+}
+
 /**
  * The one-click margin of a window no longer than its limit: the opening,
  * plus the limit, plus five minutes, up to the next multiple of five
  * minutes. On the epoch, which is the reader's clock too: every zone in use
  * is a whole number of quarter hours off UTC.
  */
-export function marginClosesAt(opensAt: Date, limitS: number): Date {
+function marginClosesAt(opensAt: Date, limitS: number): Date {
   const step = MARGIN_STEP_S * 1000;
   return new Date(Math.ceil((opensAt.getTime() + (limitS + MARGIN_STEP_S) * 1000) / step) * step);
 }
@@ -143,7 +153,9 @@ function deadlineOf(input: ScheduleInput, start: Date, percent: number): Date | 
     timing: input.timing,
     opensAt: input.opensAt,
     closesAt: input.closesAt,
-    // The window as the teacher sets it now: nothing has moved it yet.
+    // The window as the card shows it. The live controls' shift (D8, #253) is
+    // not known here: the block is a planning aid, shown only while the
+    // configuration is editable (ADR-086, amendment 2026-12-12).
     closesAtShiftS: 0,
     durationS: input.durationS,
     timeBonusPercent: percent,
@@ -167,17 +179,14 @@ function accommodationOf(input: ScheduleInput, latestStart: Date | null): Schedu
   };
 }
 
-function warningOf(input: ScheduleInput, limitS: number, windowS: number | null): ScheduleWarning | null {
-  if (windowS === null || windowS > limitS) return null;
-  return { kind: windowS === limitS ? "equal" : "shorter", closesAt: marginClosesAt(input.opensAt!, limitS) };
-}
-
 /** A limit per student: its rows by the rule, from the opening (Automatic) or the planned time (Live). */
 function limited(input: ScheduleInput, limitS: number): SchedulePreview {
   const { opensAt, closesAt } = input;
   const windowS = windowOf(opensAt, closesAt);
-  const percent = input.accommodations.count > 0 ? input.accommodations.maxPercent : 0;
-  const row = (kind: ScheduleRow["kind"], start: Date, p: number): ScheduleRow => {
+  const percent = input.accommodations.maxPercent;
+  // Whether the closing cut an attempt: its end against the same attempt with no closing at all.
+  const uncut = { ...input, closesAt: null };
+  const row = ([kind, start]: Start, p: number): ScheduleRow => {
     const end = deadlineOf(input, start, p)!;
     return {
       kind,
@@ -185,55 +194,42 @@ function limited(input: ScheduleInput, limitS: number): SchedulePreview {
       start,
       end,
       workS: (end.getTime() - start.getTime()) / 1000,
-      cut: closesAt !== null && start.getTime() + limitS * 1000 > closesAt.getTime(),
+      cut: end < deadlineOf(uncut, start, p)!,
     };
   };
-  // With an accommodation, each row has its twin carrying the largest one.
-  const withTwin = (kind: ScheduleRow["kind"], start: Date, twin: boolean) =>
-    twin && percent > 0 ? [row(kind, start, 0), row(kind, start, percent)] : [row(kind, start, 0)];
-  const bars = windowS !== null && windowS <= BARS_MAX_RATIO * limitS;
-  const warning = warningOf(input, limitS, windowS);
 
-  if (input.clock === "live") {
-    return {
-      kind: "live",
-      limitS,
-      plannedAt: opensAt,
-      closesAt,
-      rows: opensAt === null ? [] : withTwin("opening", opensAt, true),
-      bars,
-      // Each student's own start: only a closing at the latest makes one end last.
-      accommodation: accommodationOf(input, closesAt),
-      warning,
-    };
+  const lastFullStart = windowS !== null && windowS > limitS ? new Date(closesAt!.getTime() - limitS * 1000) : null;
+  const starts: Start[] = [];
+  if (opensAt !== null) {
+    starts.push(["opening", opensAt]);
+    if (lastFullStart) starts.push(["lastFull", lastFullStart]);
+    // Two minutes after the last full start (after the opening when there is none), while still open.
+    const late = new Date((lastFullStart ?? opensAt).getTime() + LATE_START_S * 1000);
+    if (closesAt !== null && late < closesAt) starts.push(["late", late]);
   }
+  // With an accommodation, the starts that are not the last full one have their twin carrying the largest.
+  const twins = percent > 0 ? starts.filter(([kind]) => kind !== "lastFull") : [];
 
-  const open = opensAt!;
-  const close = closesAt!;
-  const lastFullStart = windowS! > limitS ? new Date(close.getTime() - limitS * 1000) : null;
-  const lateStart = new Date(Math.max(open.getTime(), close.getTime() - limitS * 1000) + LATE_START_S * 1000);
-  const late = lateStart < close;
-  const rows = [
-    row("opening", open, 0),
-    ...(lastFullStart ? [row("lastFull", lastFullStart, 0)] : []),
-    ...(late ? [row("late", lateStart, 0)] : []),
-    ...(percent > 0 ? [row("opening", open, percent)] : []),
-    ...(percent > 0 && late ? [row("late", lateStart, percent)] : []),
-  ];
   return {
-    kind: "window",
+    kind: "limited",
+    clock: input.clock,
     limitS,
-    windowS: windowS!,
-    opensAt: open,
-    closesAt: close,
+    opensAt,
+    closesAt,
+    windowS,
     lastFullStart,
-    rows,
-    bars,
+    rows: [...starts.map((s) => row(s, 0)), ...twins.map((s) => row(s, percent))],
+    bars: windowS !== null && windowS <= BARS_MAX_RATIO * limitS,
     // The latest one works: a start at the very end, cut there, the extra time after the cut.
-    accommodation: accommodationOf(input, close),
-    warning,
+    accommodation: accommodationOf(input, closesAt),
+    warning:
+      windowS === null || windowS > limitS
+        ? null
+        : { kind: windowS === limitS ? "equal" : "shorter", closesAt: marginClosesAt(opensAt!, limitS) },
   };
 }
+
+type Start = [ScheduleRow["kind"], Date];
 
 /**
  * What students get from this schedule. Automatic needs both ends to say
@@ -241,10 +237,9 @@ function limited(input: ScheduleInput, limitS: number): SchedulePreview {
  * is not after its opening is `reversed`, whatever the mode.
  */
 export function schedulePreview(input: ScheduleInput): SchedulePreview {
+  const period = periodState(input.clock, input.opensAt, input.closesAt);
+  if (period !== "writable") return { kind: period };
   const windowS = windowOf(input.opensAt, input.closesAt);
-  if (windowS !== null && windowS <= 0) return { kind: "reversed" };
-  const automatic = input.clock === "scheduled";
-  if (automatic && windowS === null) return { kind: "incomplete" };
 
   switch (input.timing) {
     case "duration":

@@ -28,10 +28,10 @@
 //             layers, menu and controls.
 //   popover   the small floating card anchored on a trigger (Popover), on
 //             layers and menu (menuPosition).
-//   dateRange the month calendar a period is picked on (MonthGrid) and its
+//   monthGrid the month calendar a period is picked on (MonthGrid) and its
 //             day arithmetic, on layers and dates.
 //   period    a period on an inline month calendar, each end a day and a
-//             time on a five-minute step (PeriodField), on dateRange,
+//             time on a five-minute step (PeriodField), on monthGrid,
 //             controls and dates.
 //   people    a person as a disc, its card, and a row of them (PersonPill,
 //             PersonCard, PeopleStack), on actions, popover and identity.

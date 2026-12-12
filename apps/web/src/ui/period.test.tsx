@@ -4,7 +4,7 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "../test/render";
-import { minuteOptions, PeriodField, pickDay, type PeriodValue } from "./period";
+import { minuteOptions, PeriodField, type PeriodValue } from "./period";
 
 /*
  * What the inline period promises: one end set at a time, the next click
@@ -41,38 +41,6 @@ function setup(initial: PeriodValue = { start: OPENS, end: CLOSES }, disabled = 
 
 const day = (n: number, month = "October") => screen.getByRole("button", { name: new RegExp(`\\b${n} ${month} 2026`) });
 const select = (name: string) => screen.getByRole("combobox", { name });
-
-describe("pickDay", () => {
-  const defaults = { start: "08:00", end: "23:55" };
-  it("sets the first day, keeps its time, and moves on to the last", () => {
-    expect(pickDay({ start: "2026-10-12T09:15", end: "2026-10-19T18:30" }, "start", "2026-10-14", defaults)).toEqual({
-      start: "2026-10-14T09:15",
-      end: "2026-10-19T18:30",
-      active: "end",
-    });
-  });
-
-  it("drags the last day along when the first passes it, its time kept", () => {
-    expect(pickDay({ start: "2026-10-12T09:15", end: "2026-10-13T18:30" }, "start", "2026-10-20", defaults)).toEqual({
-      start: "2026-10-20T09:15",
-      end: "2026-10-20T18:30",
-      active: "end",
-    });
-  });
-
-  it("drags the first day back when the last falls before it", () => {
-    expect(pickDay({ start: "2026-10-12T09:15", end: "2026-10-19T18:30" }, "end", "2026-10-05", defaults)).toEqual({
-      start: "2026-10-05T09:15",
-      end: "2026-10-05T18:30",
-      active: "end",
-    });
-  });
-
-  it("gives a day picked for an end with no time the end's default", () => {
-    expect(pickDay({ start: "", end: "" }, "start", "2026-10-12", defaults)).toMatchObject({ start: "2026-10-12T08:00", end: "" });
-    expect(pickDay({ start: "2026-10-12T08:00", end: "" }, "end", "2026-10-16", defaults)).toMatchObject({ end: "2026-10-16T23:55" });
-  });
-});
 
 describe("minuteOptions", () => {
   it("offers every five minutes, and an off-step stored minute besides", () => {
@@ -111,6 +79,28 @@ describe("PeriodField", () => {
     const { onChange } = setup();
     await user.click(day(24));
     expect(onChange).toHaveBeenLastCalledWith({ start: local(2026, 10, 24, 8, 0), end: local(2026, 10, 24, 18, 30) });
+  });
+
+  it("drags the first day back when the last falls before it, both times kept", async () => {
+    const user = userEvent.setup();
+    const { onChange } = setup({ start: local(2026, 10, 12, 9, 15), end: CLOSES });
+    await user.click(screen.getByRole("button", { name: /^closes at/i }));
+    await user.click(day(5));
+    expect(onChange).toHaveBeenLastCalledWith({ start: local(2026, 10, 5, 9, 15), end: local(2026, 10, 5, 18, 30) });
+  });
+
+  it("keeps the marker of the end the calendar sets on a missing end", () => {
+    renderWithProviders(
+      <PeriodField
+        onChange={() => {}}
+        start={{ id: "opens", label: "Opens at", value: null, emptyLabel: "Not set", defaultTime: "08:00", "aria-invalid": true }}
+        end={{ id: "closes", label: "Closes at", value: null, emptyLabel: "Not set", defaultTime: "23:55" }}
+      />,
+    );
+    const opens = screen.getByRole("button", { name: /^opens at/i });
+    expect(opens).toHaveAttribute("aria-invalid", "true");
+    expect(opens).toHaveAttribute("aria-pressed", "true");
+    expect(opens).toHaveClass("ring-fg");
   });
 
   it("sets the end whose day was clicked, and shows its month", async () => {
