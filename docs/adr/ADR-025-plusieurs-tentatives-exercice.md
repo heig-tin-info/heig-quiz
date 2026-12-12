@@ -94,7 +94,7 @@ runs, like the rest of `settings`. The server refuses `enabled` on an exam
 
 *Amended 2026-12-12 (product owner): an exercise is CREATED with the rule
 on — `{ enabled: true, keep: "best", maxAttempts: null }`, the scope absent
-(`all`), `exerciseRetakesDefault` of `@quiz/domain`. `createEvaluation`
+(`all`), `defaultRetakesFor` of `@quiz/domain`. `createEvaluation`
 writes it when the created evaluation's mode is `exercise`, whatever preset
 the request names, so a classroom's evaluation, a course's template
 (F-EVAL-24) and the MCP `create_evaluation` and `create_template` get it

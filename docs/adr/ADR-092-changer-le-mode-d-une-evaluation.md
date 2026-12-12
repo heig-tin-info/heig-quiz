@@ -135,7 +135,7 @@ them.
    with a rule switched on is still refused (`422 retakes_not_allowed`):
    the drop applies to the stored rule, never to one the patch chooses.
 2. **Exam to exercise.** When `settings.retakes` is absent, never expressed,
-   the server writes the exercise default (`exerciseRetakesDefault`,
+   the server writes the exercise default (`defaultRetakesFor`,
    `@quiz/domain`); a rule expressed, even switched off, stays as stored. A
    rule the same patch sends wins.
 3. **One rule.** `retakesAfterModeChange(to, stored)` (`@quiz/domain`) says

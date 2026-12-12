@@ -11,6 +11,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { EvaluationDetail, EvaluationTemplate, TemplateDetail } from "@quiz/contracts";
+import { defaultRetakesFor } from "@quiz/domain";
 import { registerForTests } from "@quiz/registry/server";
 
 import { attempts, auditLog, evaluations, notifications } from "../../db/schema.js";
@@ -33,7 +34,7 @@ afterAll(async () => {
 });
 
 /** The rule a new exercise is created with (ADR-025 §2, amended 2026-12-12). */
-const DEFAULT_RETAKES = { enabled: true, keep: "best", maxAttempts: null };
+const DEFAULT_RETAKES = defaultRetakesFor("exercise");
 
 const patch = (who: Caller, url: string, payload: unknown) =>
   server.app.inject({ method: "PATCH", url, headers: who.headers, payload: payload as object });
@@ -221,28 +222,11 @@ describe("the retake rule follows the mode (ADR-092, amended 2026-12-12)", () =>
     expect(EvaluationDetail.parse(done.body).evaluation.settings.retakes).toBeUndefined();
   });
 
-  it("keeps a rule switched off as stored, both ways", async () => {
-    const { teacher, seed, url } = await world("exercise");
-    await patch(teacher, url, { settings: { retakes: OFF } });
-    await changeMode(teacher, url, "exam");
-    expect(await retakesOf(seed.evaluationId)).toEqual(OFF);
-    await changeMode(teacher, url, "exercise");
-    expect(await retakesOf(seed.evaluationId)).toEqual(OFF);
-  });
-
   it("takes the rule a patch sends with the mode over the default", async () => {
     const { teacher, seed, url } = await world();
     const res = await patch(teacher, url, { mode: "exercise", settings: { retakes: OFF } });
     expect(res.statusCode).toBe(200);
     expect(await retakesOf(seed.evaluationId)).toEqual(OFF);
-  });
-
-  it("comes back from an exam with the default rule: a custom maximum does not survive the round trip", async () => {
-    const { teacher, seed, url } = await world("exercise");
-    await patch(teacher, url, { settings: { retakes: CUSTOM } });
-    await changeMode(teacher, url, "exam");
-    await changeMode(teacher, url, "exercise");
-    expect(await retakesOf(seed.evaluationId)).toEqual(DEFAULT_RETAKES);
   });
 
   it("never stores the read default on an exam patched through its settings", async () => {

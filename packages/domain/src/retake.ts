@@ -194,13 +194,16 @@ export function retakesOn(mode: EvaluationModeName, policy: RetakePolicy): boole
 }
 
 /**
- * The rule a new exercise is created with (ADR-025 §2, amended 2026-12-12):
- * several attempts, the best kept, no maximum, every question asked again
- * (scope absent is `all`). Written at creation only; a stored evaluation
- * without a rule still reads as one attempt.
+ * The rule an evaluation of `mode` is created with (ADR-025 §2, amended
+ * 2026-12-12), `undefined` being no rule stored: an exercise takes several
+ * attempts, the best kept, no maximum, every question asked again (scope
+ * absent is `all`); any other mode stores none. Written at creation, and on
+ * the way to an exercise that never expressed a rule
+ * ({@link retakesAfterModeChange}); a stored evaluation without a rule still
+ * reads as one attempt.
  */
-export function exerciseRetakesDefault(): RetakePolicy {
-  return { enabled: true, keep: "best", maxAttempts: null };
+export function defaultRetakesFor(mode: EvaluationModeName): RetakePolicy | undefined {
+  return retakesAllowedFor(mode) ? { enabled: true, keep: "best", maxAttempts: null } : undefined;
 }
 
 /**
@@ -208,7 +211,7 @@ export function exerciseRetakesDefault(): RetakePolicy {
  * 2026-12-12), `undefined` being no rule stored. Toward a mode that refuses
  * retakes, a rule switched on is dropped and one switched off stays as
  * stored; toward an exercise, a rule never expressed (absent) becomes
- * {@link exerciseRetakesDefault} and an expressed one, even off, stays.
+ * {@link defaultRetakesFor} and an expressed one, even off, stays.
  * Only the STORED rule moves here: a patch that sends the mode with a rule
  * of its own is judged on that rule.
  */
@@ -217,7 +220,7 @@ export function retakesAfterModeChange(
   stored: RetakePolicy | undefined,
 ): RetakePolicy | undefined {
   if (!retakesAllowedFor(to)) return stored?.enabled === true ? undefined : stored;
-  return stored ?? exerciseRetakesDefault();
+  return stored ?? defaultRetakesFor(to);
 }
 
 // --- Widening the rule while the exercise runs (ADR-025 §2, amended 2026-11-27)

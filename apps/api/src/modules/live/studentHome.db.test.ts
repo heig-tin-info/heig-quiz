@@ -12,6 +12,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { EvaluationCard, FeedbackPolicy, RetakeSettings } from "@quiz/contracts";
+import { defaultRetakesFor } from "@quiz/domain";
 import { registerForTests } from "@quiz/registry/server";
 
 import type { Db } from "../../db/client.js";
@@ -48,7 +49,7 @@ async function runningEvaluation(
     settings: {
       timing: "manual",
       lobby: "skip",
-      retakes: retakes ? { enabled: true, keep: "best", maxAttempts: null, ...retakes } : NO_RETAKES,
+      retakes: retakes ? { ...defaultRetakesFor("exercise")!, ...retakes } : NO_RETAKES,
       ...seedOptions.settings,
     },
   });

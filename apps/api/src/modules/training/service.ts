@@ -261,10 +261,10 @@ function endOfMonth(ym: string): Date {
  * One evaluation of §3 from its definition. `scheduled` (the welcome quiz):
  * Scheduled per ADR-086 (`deadline` timing, no waiting room), open from now
  * to the end of the classroom's period, retakes allowed (a new exercise's
- * default, ADR-025 §2), the exercise preset's free navigation and immediate correction kept, the
- * drill setting left to its default — and started at once, as **Open now**
- * does, so the ticker has only its end to enforce. `draft` (the live quiz):
- * the exam preset, Live mode, left to the teacher.
+ * default, ADR-025 §2), the exercise preset's free navigation and immediate
+ * correction kept, the drill setting left to its default — and started at
+ * once, as **Open now** does, so the ticker has only its end to enforce.
+ * `draft` (the live quiz): the exam preset, Live mode, left to the teacher.
  */
 async function instantiate(
   db: Db,

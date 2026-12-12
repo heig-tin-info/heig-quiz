@@ -38,7 +38,7 @@ import {
   isFeedbackAllowed,
   logVisibilityDefault,
   drillAllowedOn,
-  exerciseRetakesDefault,
+  defaultRetakesFor,
   feedbackWhenFor,
   modeChangeable,
   negativeMarkingAllowedFor,
@@ -123,6 +123,7 @@ export async function createEvaluation(
   const audience = requestedAudience(input.audience ?? []);
   if (audience !== null && (!("classroomId" in input) || !audienceAllowedFor(input.mode))) throw new EvaluationError("audience_exam_only");
   const preset = presetSettings(input.preset ?? (input.mode === "exercise" ? "exercise" : "exam"));
+  const retakes = defaultRetakesFor(input.mode);
   const id = randomUUID();
   // The creator's preference SEEDS the evaluation and is then forgotten:
   // changing the preference later never moves an evaluation that exists.
@@ -143,7 +144,7 @@ export async function createEvaluation(
       settings: {
         ...preset.settings,
         logVisibility: logVisibilityDefault(input.mode),
-        ...(retakesAllowedFor(input.mode) ? { retakes: exerciseRetakesDefault() } : {}),
+        ...(retakes === undefined ? {} : { retakes }),
         ...(input.allowDrill === undefined ? {} : { allowDrill: input.allowDrill }),
       },
       gradingScale: defaultGradingScale(),

@@ -10,7 +10,7 @@ import { countsAsCompleted, providedDocumentsAllowedFor,
   itemListLock,
   missingTimingFields,
   modeChangeable,
-  exerciseRetakesDefault,
+  defaultRetakesFor,
   retakesAfterModeChange,
   retakesAllowedFor,
   type RetakePolicy,
@@ -722,7 +722,7 @@ function setRetakes(e: MockEvaluation, retakes: RetakePolicy | undefined): void 
 
 /** `createEvaluation`'s rule: a new exercise takes several attempts (ADR-025 §2, amended 2026-12-12). */
 function withCreationRetakes(e: MockEvaluation): MockEvaluation {
-  if (retakesAllowedFor(e.mode)) setRetakes(e, exerciseRetakesDefault());
+  setRetakes(e, defaultRetakesFor(e.mode));
   return e;
 }
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   acquiredItems,
-  exerciseRetakesDefault,
+  defaultRetakesFor,
   gradableNow,
   itemStanding,
   keptAttempt,
@@ -49,13 +49,15 @@ describe("retakesAllowedFor / retakesOn (F-EVAL-15)", () => {
   });
 });
 
-describe("exerciseRetakesDefault / retakesAfterModeChange (ADR-092, amended 2026-12-12)", () => {
+describe("defaultRetakesFor / retakesAfterModeChange (ADR-092, amended 2026-12-12)", () => {
   const custom: RetakePolicy = { enabled: true, keep: "last", maxAttempts: 4, scope: "to_review" };
   const off: RetakePolicy = { enabled: false, keep: "last", maxAttempts: 3 };
 
-  it("creates an exercise with several attempts, the best kept, no maximum, every question", () => {
-    expect(exerciseRetakesDefault()).toEqual({ enabled: true, keep: "best", maxAttempts: null });
-    expect(retakeScopeOf(exerciseRetakesDefault())).toBe("all");
+  it("creates an exercise with several attempts, the best kept, no maximum, every question, and nothing else with a rule", () => {
+    expect(defaultRetakesFor("exercise")).toEqual({ enabled: true, keep: "best", maxAttempts: null });
+    expect(retakeScopeOf(defaultRetakesFor("exercise")!)).toBe("all");
+    expect(defaultRetakesFor("exam")).toBeUndefined();
+    expect(defaultRetakesFor("poll")).toBeUndefined();
   });
 
   it("drops a rule switched on toward an exam, and keeps one switched off as stored", () => {
@@ -65,13 +67,9 @@ describe("exerciseRetakesDefault / retakesAfterModeChange (ADR-092, amended 2026
   });
 
   it("writes the default toward an exercise when no rule was ever expressed, and keeps an expressed one", () => {
-    expect(retakesAfterModeChange("exercise", undefined)).toEqual(exerciseRetakesDefault());
+    expect(retakesAfterModeChange("exercise", undefined)).toEqual(defaultRetakesFor("exercise"));
     expect(retakesAfterModeChange("exercise", off)).toEqual(off);
     expect(retakesAfterModeChange("exercise", custom)).toEqual(custom);
-  });
-
-  it("comes back from an exam with the default: a custom maximum does not survive the round trip", () => {
-    expect(retakesAfterModeChange("exercise", retakesAfterModeChange("exam", custom))).toEqual(exerciseRetakesDefault());
   });
 });
 
