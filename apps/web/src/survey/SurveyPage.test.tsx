@@ -101,7 +101,7 @@ describe("the survey page's primary action", () => {
 
   it("leaves the close to the course owner", async () => {
     renderPage(survey({ state: "open", opensAt: at(-DAY), participation: { sent: 9, seats: 20 } }), { role: "assistant" });
-    expect(await screen.findByText("Only a course owner can close it before this date.")).toBeInTheDocument();
+    expect(await screen.findByText("Only a teacher of the course can close it before this date.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Close survey" })).toBeNull();
   });
 

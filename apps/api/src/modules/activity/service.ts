@@ -7,7 +7,8 @@
  * the same pull request as its kind (the projects: M3-01, filled by M3-02;
  * the surveys: ADR-153). `CARD_KINDS` and `GRADED_KINDS` are the kinds of
  * the two narrower levels (`kind.ts`): a survey is in neither, so it reaches
- * no student's Activities yet and never the gradebook.
+ * no student's Activities yet and never the gradebook. The staff's lists
+ * carry the surveys only when the route says so ({@link StaffLists}).
  */
 import { and, eq, inArray } from "drizzle-orm";
 
@@ -40,9 +41,19 @@ const GRADED_KINDS = [evaluationActivity, projectActivity] as const;
 const CARD_KINDS = GRADED_KINDS;
 const KINDS = [...CARD_KINDS, surveyActivity] as const;
 
-/** `GET /activities`: what the caller manages in their own name, every kind. */
-export async function listForTeacher(db: Db, caller: Caller, now: Date): Promise<ActivitySummary[]> {
-  return (await Promise.all(KINDS.map((k) => k.listForTeacher(db, caller, now)))).flat();
+/**
+ * What the staff's lists may carry beyond the graded kinds: the surveys,
+ * only while they are on and to a caller the survey module itself admits —
+ * its own portal session (ADR-153 §8; the route decides, `routes.ts`).
+ */
+export interface StaffLists {
+  surveys: boolean;
+}
+
+/** `GET /activities`: what the caller manages in their own name, every kind the route lets in. */
+export async function listForTeacher(db: Db, caller: Caller, now: Date, lists: StaffLists): Promise<ActivitySummary[]> {
+  const kinds = lists.surveys ? KINDS : CARD_KINDS;
+  return (await Promise.all(kinds.map((k) => k.listForTeacher(db, caller, now)))).flat();
 }
 
 /**
@@ -55,8 +66,8 @@ export async function listForTeacher(db: Db, caller: Caller, now: Date): Promise
  * activity's class size by the same rule — an evaluation of partial
  * audience (ADR-152) counts its audience, never its classroom.
  */
-export async function statsForTeacher(db: Db, caller: Caller, now: Date): Promise<ActivityStats> {
-  const open = (await listForTeacher(db, caller, now)).filter(
+export async function statsForTeacher(db: Db, caller: Caller, now: Date, lists: StaffLists): Promise<ActivityStats> {
+  const open = (await listForTeacher(db, caller, now, lists)).filter(
     (a) => activityBucket(a.state) === "open" && a.classroom !== null,
   );
   if (open.length === 0) return { studentsInProgress: 0, classSizes: [] };

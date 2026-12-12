@@ -2610,16 +2610,20 @@ finds its row; it never waits for GitHub.
 `/surveys/:id` (`survey/SurveyPage.tsx`, ADR-153), behind `SURVEYS`. One
 face per state, each with at most one primary (ADR-127 §2):
 
-- **Draft and scheduled**: the editor, saved as it is typed (`useAutosave`,
-  its `SyncBadge` beside the Questions heading). The Dates card is the
-  generic `PeriodField` (opening optional: empty means "on publication").
+- **Draft and scheduled**: the editor, saved as it is typed (`useSurveyDraft`
+  over `useAutosave`, held by the page; its `SyncBadge` beside the Questions
+  heading). The Dates card is the generic `PeriodField` with
+  `usePeriodDraft`, as the evaluation's Schedule card (opening optional:
+  empty means "on publication"; its clear button on a draft only).
   Each item is an `ItemCard` (its heading "Question n · Type" in small caps,
   up, down and a `Menu` with Duplicate and Remove), then the comments
   setting, a `Segmented` whose sub-text quotes the sentence the students
-  will read. An item not complete holds the save and says so under its
-  card; removing a complete one asks first. Primary: Publish, or Schedule
-  when the opening is to come; a scheduled survey has Publish now as a
-  secondary and no primary.
+  will read. An item not complete is left out of the save and says so
+  under its card, while the rest is saved; the badge then reads "Not
+  saved" and leaving the page asks. Removing a complete item asks first.
+  Primary: Publish, or Schedule when the opening is to come; a scheduled
+  survey has Publish now as a secondary and no primary. Each flushes the
+  editor first and is a `HeldButton` while an item is incomplete.
 - **The scale editor** follows `mockups/survey-scale.html`: the presets as
   a radiogroup of cards (picture, then the first and last words, or "Ideal
   middle"), the checked one in accent border and `accent-soft`; Custom
@@ -2633,9 +2637,12 @@ face per state, each with at most one primary (ADR-127 §2):
   course owner's Close is `danger-quiet` in the header and its confirmation
   says the close is final; an assistant reads a line instead.
 - **Closed**: the Responses card and the items, nothing that promises a
-  date.
+  date. Open or closed, the comments setting is one muted line under the
+  items' heading.
 - **Menu**: Duplicate (a `FormDialog` with the classroom `Select`, the
-  current one preselected) and the course owner's Delete.
+  current one preselected) and the course owner's Delete
+  (`useSurveyActions`), the same in the "…" of the survey's row in its
+  classroom's Activities.
 
 ## The pool's concept map (Concepts tab, "Map")
 

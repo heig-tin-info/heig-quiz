@@ -2,8 +2,9 @@
  * 5e. The surveys (ADR-153): a classroom's surveys as the staff's lists read
  * them (`SurveyActivitySummary`), one survey's page (`SurveyDetail`) and
  * every write it makes — the edits (`PATCH`), schedule, publish, close,
- * duplicate and delete —, all checked by `contract.test.ts`. The
- * Activities section's rows are added by `poll.ts`, which serves
+ * duplicate and delete. The two reads are parsed with their schemas by
+ * `behaviour.test.ts` under the flag (`contract.test.ts` runs without it, so
+ * it lists them as unchecked). The Activities section's rows are added by `poll.ts`, which serves
  * `GET /activities`, through {@link surveyActivities}.
  *
  * Scene flag `?surveys=1`: surveys are on (`session.ts`'s public
@@ -14,7 +15,7 @@
  * routes answer the 404 of a platform with surveys off, as the server does.
  */
 import type { SurveyActivitySummary, SurveyDetail, SurveyItem, SurveyPatch } from "@quiz/contracts";
-import { surveyDatesRefusal } from "@quiz/domain";
+import { hasAnswerableItem, surveyDatesRefusal } from "@quiz/domain";
 
 import { courses, rooms } from "./org";
 import { D, flags, H, iso, MockError, nextId, on, refuse, role } from "./runtime";
@@ -137,8 +138,6 @@ function requireDates(s: MockSurvey, state: "scheduled" | "open") {
   if (refusal) throw refuse(422, refusal, refusal);
 }
 
-const answerable = (items: SurveyItem[]) => items.some((i) => i.type !== "intro");
-
 on("GET", "/app/api/classrooms/:id/surveys", (m) => {
   guard();
   const id = m.groups!.id!;
@@ -183,7 +182,7 @@ on("PATCH", "/app/api/surveys/:id", (m, body) => {
 on("POST", "/app/api/surveys/:id/schedule", (m) => {
   const s = surveyOr404(m.groups!.id!);
   if (s.detail.state !== "draft") throw refuse(409, "wrong_state", "wrong state");
-  if (!answerable(s.detail.items)) throw refuse(409, "no_items", "no items");
+  if (!hasAnswerableItem(s.detail.items)) throw refuse(409, "no_items", "no items");
   requireDates(s, "scheduled");
   return touch(s, { state: "scheduled" });
 });
@@ -191,7 +190,7 @@ on("POST", "/app/api/surveys/:id/schedule", (m) => {
 on("POST", "/app/api/surveys/:id/publish", (m) => {
   const s = surveyOr404(m.groups!.id!);
   if (s.detail.state !== "draft" && s.detail.state !== "scheduled") throw refuse(409, "wrong_state", "wrong state");
-  if (!answerable(s.detail.items)) throw refuse(409, "no_items", "no items");
+  if (!hasAnswerableItem(s.detail.items)) throw refuse(409, "no_items", "no items");
   requireDates(s, "open");
   return touch(s, { state: "open", opensAt: new Date().toISOString() });
 });

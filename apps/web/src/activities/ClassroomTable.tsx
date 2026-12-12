@@ -10,6 +10,7 @@ import { TemplateBehindBadge } from "../evaluation/templatePull";
 import { useT, type Dict, type TFunction } from "../i18n";
 import type { ProjectRowActions } from "../project/classroomProjects";
 import type { Route } from "../router";
+import { SurveyRowMenu } from "../survey/actions";
 import {
   Badge,
   Card,
@@ -125,7 +126,7 @@ const PROJECT: RowSpec<ProjectActivitySummary> = {
   Actions: ({ row, ctx }) => <ActivityMenu row={row} navigate={ctx.navigate} onRename={ctx.project.rename} />,
 };
 
-/** ADR-153: a survey's moves are on its page, so its row has no actions. */
+/** ADR-153: a survey's moves are on its page; its row's menu is the page's (Duplicate, the owner's Delete). */
 const SURVEY: RowSpec<SurveyActivitySummary> = {
   type: () => "survey",
   start: (row) => row.opensAt,
@@ -135,7 +136,7 @@ const SURVEY: RowSpec<SurveyActivitySummary> = {
   participants: (row) => (row.participation === null ? null : { n: row.participation.sent, of: row.participation.seats }),
   Badges: ({ row }) => <StateBadge row={row} timer />,
   open: openerOf,
-  Actions: () => null,
+  Actions: ({ row, ctx }) => <SurveyRowMenu row={row} navigate={ctx.navigate} />,
 };
 
 /** The spec of a row's kind; the classroom's evaluations carry no `kind`, a project and a survey do. */

@@ -14,7 +14,7 @@ its presentation to the class and its AI analysis.
 Relations: amends [ADR-035](ADR-035-fusion-de-classroom.md) §2 (a third kind;
 the gradebook's own kind union), [ADR-141](ADR-141-refus-de-supprimer-le-travail-des-etudiants.md)
 §1 (a survey holds no students' work), [ADR-104](ADR-104-badges-d-etat-unifies.md)
-(a survey's badges), [ADR-030](ADR-030-canaux-de-notification.md) (two rules),
+§10 (a survey's badges), [ADR-030](ADR-030-canaux-de-notification.md) (two rules),
 [ADR-071](ADR-071-sondage-brainstorm.md) §9 and [ADR-058](ADR-058-passerelle-llm.md)
 §1 (a notice and a purpose), [ADR-112](ADR-112-export-des-donnees-personnelles.md)
 (what the personal file holds of a survey),

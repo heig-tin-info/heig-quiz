@@ -89,10 +89,11 @@ async function participations(
   db: Db,
   rows: readonly Pick<SurveyRow, "id" | "state" | "classroomId">[],
 ): Promise<Map<string, SurveyParticipation>> {
-  const ids = (state: SurveyStateName) => rows.filter((r) => r.state === state).map((r) => r.id);
+  const counted = rows.filter((r) => r.state === "open" || r.state === "closed");
+  if (counted.length === 0) return new Map();
+  const ids = (state: SurveyStateName) => counted.filter((r) => r.state === state).map((r) => r.id);
   const [open, closed] = [ids("open"), ids("closed")];
-  if (open.length + closed.length === 0) return new Map();
-  const rooms = [...new Set(rows.filter((r) => r.state === "open" || r.state === "closed").map((r) => r.classroomId))];
+  const rooms = [...new Set(counted.map((r) => r.classroomId))];
   const [sentOpen, sentClosed, seats] = await Promise.all([
     open.length === 0
       ? new Map<string, number>()
@@ -122,12 +123,7 @@ async function participations(
     ),
   ]);
   const sent = new Map([...sentOpen, ...sentClosed]);
-  return new Map(
-    [...open, ...closed].map((id) => {
-      const row = rows.find((r) => r.id === id)!;
-      return [id, { sent: sent.get(id) ?? 0, seats: seats.get(row.classroomId) ?? 0 }];
-    }),
-  );
+  return new Map(counted.map((r) => [r.id, { sent: sent.get(r.id) ?? 0, seats: seats.get(r.classroomId) ?? 0 }]));
 }
 
 export async function surveyDetail(db: Db, row: SurveyRow): Promise<SurveyDetail> {

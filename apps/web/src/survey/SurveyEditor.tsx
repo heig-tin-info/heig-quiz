@@ -1,21 +1,15 @@
 import { ChevronDown, FileText, ListChecks, MessageSquareText, Plus, SlidersHorizontal, Text } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 
-import { SurveyItems, type SurveyComments, type SurveyDetail, type SurveyItem, type SurveyPatch } from "@quiz/contracts";
+import type { SurveyComments, SurveyItem } from "@quiz/contracts";
 import { SURVEY_COMMENTS, SURVEY_LIMITS, type SurveyItemType } from "@quiz/domain";
 
 import { useConfirm } from "../confirm";
-import { useT, type Dict, type TFunction } from "../i18n";
-import { useAutosave } from "../question/autosave";
+import { useT, type TFunction } from "../i18n";
 import { Button, Card, EmptyState, Menu, Segmented, SectionHeading, SettingRow, SyncBadge, type IconType, type MenuItem } from "../ui";
+import type { SurveyDraft } from "./draft";
 import { ItemCard, ItemEditor } from "./ItemEditors";
-import { duplicated, itemComplete, moved, newItem } from "./model";
-
-/** What the editor saves as one: the items and the comments setting (§9 freezes both at the opening). */
-interface Draft {
-  items: SurveyItem[];
-  comments: SurveyComments;
-}
+import { commentsNotice, duplicated, itemComplete, moved, newItem } from "./model";
 
 /** The add menu's types, in its order, each with its icon. */
 const ADDABLE: readonly { type: SurveyItemType; icon: IconType }[] = [
@@ -67,7 +61,7 @@ function CommentsSetting({ value, onChange }: { value: SurveyComments; onChange:
     <Card className="px-4 sm:px-5">
       <SettingRow
         title={t("survey.comments")}
-        desc={t("survey.comments.told", { text: t(`survey.comments.notice.${value}` as keyof Dict) })}
+        desc={commentsNotice(value, t)}
       >
         <Segmented
           name="survey-comments"
@@ -84,27 +78,16 @@ function CommentsSetting({ value, onChange }: { value: SurveyComments; onChange:
 /**
  * The editor of a draft or a scheduled survey (ADR-153 §3–§5, §20): its
  * items, added from a short menu, moved, duplicated and removed, each
- * edited in its card; and the comments setting. Saved as it is typed
- * (`useAutosave`: half a second after the last change, one request at a
- * time), as a project's draft is. An item not complete yet — its question
- * or a label still empty — holds the save, and its card says so: the
- * contract refuses it, and an empty question is never stored.
- *
- * The editor keeps its own copy from the moment it opens: what it saves is
- * what the teacher typed, never overwritten by the answer to a save.
+ * edited in its card; and the comments setting. The page holds the draft
+ * and its autosave (`useSurveyDraft`); an item not complete yet is not
+ * saved, and its card says so.
  */
-export function SurveyEditor({ survey, write }: { survey: SurveyDetail; write: (body: SurveyPatch) => Promise<unknown> }) {
+export function SurveyEditor({ draft: control }: { draft: SurveyDraft }) {
   const t = useT();
   const confirm = useConfirm();
-  const [draft, setDraft] = useState<Draft>({ items: survey.items, comments: survey.comments });
-  const complete = draft.items.every(itemComplete);
-  // The last draft the contract accepts: what the autosave watches.
-  const savable = useRef(draft);
-  if (complete && SurveyItems.safeParse(draft.items).success) savable.current = draft;
-  const autosave = useAutosave<Draft>({ value: savable.current, save: (d) => write({ items: d.items, comments: d.comments }) });
+  const { value: draft, setItems } = control;
   const headings = useMemo(() => itemHeadings(draft.items, t), [draft.items, t]);
 
-  const setItems = (items: SurveyItem[]) => setDraft((d) => ({ ...d, items }));
   const add = (type: SurveyItemType) => setItems([...draft.items, newItem(type, draft.items)]);
   const remove = async (index: number) => {
     const item = draft.items[index]!;
@@ -128,7 +111,7 @@ export function SurveyEditor({ survey, write }: { survey: SurveyDetail; write: (
         icon={FileText}
         title={t("survey.items")}
         count={draft.items.length}
-        actions={<SyncBadge state={autosave.state} />}
+        actions={<SyncBadge state={control.state} />}
       />
       {draft.items.length === 0 ? (
         <Card>
@@ -155,7 +138,7 @@ export function SurveyEditor({ survey, write }: { survey: SurveyDetail; write: (
           {full ? null : <AddItem onAdd={add} variant="secondary" />}
         </>
       )}
-      <CommentsSetting value={draft.comments} onChange={(comments) => setDraft((d) => ({ ...d, comments }))} />
+      <CommentsSetting value={draft.comments} onChange={control.setComments} />
     </div>
   );
 }

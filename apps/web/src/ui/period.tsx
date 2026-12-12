@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 
 import { inputClass, inputSize, label as fieldLabel } from "@quiz/ui";
 
@@ -40,6 +40,52 @@ export function minuteOptions(minute: number | null): number[] {
 }
 
 type PeriodEndName = "start" | "end";
+
+/** The time a freshly picked first day gets: the morning. */
+export const PERIOD_START_TIME = "08:00";
+/** The minute of the time a freshly picked last day, and "End of week", get: the day's end on the five-minute step. */
+export const PERIOD_END_MINUTE = 55;
+export const PERIOD_END_TIME = `23:${PERIOD_END_MINUTE}`;
+
+/** What a period's write carries: the ends that changed, under the names the evaluation and survey patches give them. */
+export interface PeriodPatch {
+  opensAt?: string | null;
+  closesAt?: string | null;
+}
+
+/** Whether an end changed, in the reader's minutes: a stored second never makes a write. */
+const endChanged = (a: string | null, b: string | null): boolean => toLocalInput(a) !== toLocalInput(b);
+
+/**
+ * The card's copy of a period stored elsewhere, written at once: `change`
+ * shows a whole new value and, when `writable` lets it, writes the ends
+ * that changed in one patch; a refused write puts the stored value back.
+ * A write from elsewhere, or the answer to ours, replaces the copy.
+ * `edited` says the copy differs from what is stored.
+ */
+export function usePeriodDraft(
+  stored: PeriodValue,
+  write: (patch: PeriodPatch, onRefused: (error: unknown) => void) => void,
+  { writable = () => true, onRefused }: { writable?: (value: PeriodValue) => boolean; onRefused?: (error: unknown) => void } = {},
+) {
+  const [draft, setDraft] = useState(stored);
+  const { start, end } = stored;
+  useEffect(() => setDraft({ start, end }), [start, end]);
+  const change = (next: PeriodValue) => {
+    setDraft(next);
+    if (!writable(next)) return;
+    const patch: PeriodPatch = {};
+    if (endChanged(next.start, start)) patch.opensAt = next.start;
+    if (endChanged(next.end, end)) patch.closesAt = next.end;
+    if (Object.keys(patch).length === 0) return;
+    write(patch, (error) => {
+      setDraft({ start, end });
+      onRefused?.(error);
+    });
+  };
+  const edited = endChanged(draft.start, start) || endChanged(draft.end, end);
+  return { draft, change, edited };
+}
 
 /** The period as instants, in ISO; an end not set is null. */
 export interface PeriodValue {

@@ -78,7 +78,7 @@ export function ActivityMenu({
   onRename?: (row: ProjectActivitySummary) => void;
 }) {
   const t = useT();
-  // A survey's moves are on its page (ADR-153): its row has no menu.
+  // A survey's moves are on its page (ADR-153); its classroom's row has the page's menu (`SurveyRowMenu`).
   if (row.kind === "survey") return null;
   if (row.kind === "project") {
     if (!onRename) return <ProjectRepoLinks row={row} />;

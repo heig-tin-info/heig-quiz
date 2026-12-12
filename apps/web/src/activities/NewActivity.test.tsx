@@ -35,16 +35,17 @@ const connected: GithubClassroom = {
   installUrl: INSTALL,
 };
 
-function renderClassroom(github?: Reply | (() => Reply)) {
+function renderClassroom(github?: Reply | (() => Reply), routes: Record<string, Reply> = {}) {
   const navigate = vi.fn();
-  mockFetch({
+  const { calls } = mockFetch({
     [`GET ${ROOM}`]: ok(makeClassroomDetail()),
     [`GET ${ROOM}/evaluations`]: ok([]),
     [`GET ${ROOM}/projects`]: ok([]),
     ...(github ? { [`GET ${ROOM}/github`]: github } : {}),
+    ...routes,
   });
   renderWithProviders(<ClassroomView id="r1" navigate={navigate} />);
-  return navigate;
+  return { navigate, calls };
 }
 
 /** Opens "New ▾" and returns its menu. */
@@ -78,7 +79,7 @@ describe("New ▾ on the classroom's activities", () => {
   });
 
   it("sends an unconnected classroom to the Settings' connect sheet, and says why", async () => {
-    const navigate = renderClassroom(ok(plain));
+    const { navigate } = renderClassroom(ok(plain));
     const menu = await openNew();
     const project = within(menu).getByRole("menuitem", { name: /Project/ });
     expect(project).toHaveTextContent("Connect this classroom to GitHub first");
@@ -88,7 +89,7 @@ describe("New ▾ on the classroom's activities", () => {
   });
 
   it("opens the new project on a connected classroom", async () => {
-    const navigate = renderClassroom(ok(connected));
+    const { navigate } = renderClassroom(ok(connected));
     const menu = await openNew();
     const project = within(menu).getByRole("menuitem", { name: /Project/ });
     expect(project).not.toHaveTextContent("GitHub");
@@ -126,5 +127,24 @@ describe("New ▾ on the classroom's activities", () => {
     expect(within(menu).getByRole("menuitem", { name: /Projet/ })).toHaveTextContent(
       "Connectez d'abord cette classe à GitHub",
     );
+  });
+
+  describe("its Survey (ADR-153), behind the SURVEYS flag", () => {
+    const surveysOn = { "GET /app/api/config": ok({ devLogin: false, kiosk: null, pdf: false, surveys: true }) };
+
+    it("offers Survey and reads the classroom's surveys while the flag is on", async () => {
+      const { calls } = renderClassroom(ok(plain), { ...surveysOn, [`GET ${ROOM}/surveys`]: ok([]) });
+      const menu = await openNew();
+      expect(within(menu).getByRole("menuitem", { name: /Survey/ })).toBeInTheDocument();
+      expect(calls.some((c) => c.url === `${ROOM}/surveys`)).toBe(true);
+    });
+
+    it("offers no Survey and asks nothing of surveys while the flag is off", async () => {
+      const { calls } = renderClassroom(ok(plain));
+      const menu = await openNew();
+      expect(within(menu).getByRole("menuitem", { name: /Evaluation/ })).toBeInTheDocument();
+      expect(within(menu).queryByRole("menuitem", { name: /Survey/ })).toBeNull();
+      expect(calls.filter((c) => c.url.includes("/surveys"))).toEqual([]);
+    });
   });
 });

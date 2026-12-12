@@ -1,16 +1,14 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CalendarClock, Copy, Rocket, Square, Trash2, Users } from "lucide-react";
+import { AlertTriangle, CalendarClock, Rocket, Square, Users } from "lucide-react";
 import { useState } from "react";
 
 import type { SurveyDetail, SurveyItem, SurveyPatch } from "@quiz/contracts";
 
-import { api, isNotFound, refusalCodeOf, wordedRefusal } from "../api";
+import { isNotFound, refusalCodeOf, wordedRefusal } from "../api";
 import { useConfirm } from "../confirm";
-import { useClassroomOwner, useCourses } from "../course/parts";
+import { useClassroomOwner } from "../course/parts";
 import { useI18n, useT } from "../i18n";
 import { Markdown } from "../markdown";
 import { useToast } from "../notify";
-import { activitiesKey, classroomSurveysKey } from "../queryKeys";
 import type { Navigate } from "../router";
 import { Trail, useClassroomCrumbs } from "../Trail";
 import {
@@ -19,7 +17,7 @@ import {
   Button,
   Card,
   EditableTitle,
-  FormDialog,
+  HeldButton,
   InstantDialog,
   isoDateTime,
   Menu,
@@ -29,19 +27,25 @@ import {
   percent,
   QueryError,
   SectionHeading,
-  Select,
   useNow,
-  type MenuItem,
 } from "../ui";
-import { useDuplicateSurvey, useSurvey, useSurveyMove, useSurveyPatch } from "./api";
+import { useSurveyActions } from "./actions";
+import { useSurvey, useSurveyMove, useSurveyPatch } from "./api";
+import { useSurveyDraft } from "./draft";
 import { ItemCard } from "./ItemEditors";
-import { participationRate, scaleLabels, SURVEY_REFUSAL, surveyPrimary, surveyStateLabel, surveyStateStyle } from "./model";
+import {
+  commentsNotice,
+  DATE_REFUSALS,
+  participationRate,
+  scaleLabels,
+  SURVEY_REFUSAL,
+  surveyPrimary,
+  surveyStateLabel,
+  surveyStateStyle,
+} from "./model";
 import { Face } from "./ScalePicture";
 import { itemHeadings, SurveyEditor } from "./SurveyEditor";
 import { SURVEY_DATE_ID, SurveySchedule } from "./SurveySchedule";
-
-/** The refusals said under the Schedule card rather than above the page: the dates'. */
-const DATE_REFUSALS = new Set(["dates_required", "opens_past", "closes_before_opens", "closes_past"]);
 
 /**
  * The staff's survey page (ADR-153), `/surveys/:id`, one face per state,
@@ -50,7 +54,9 @@ const DATE_REFUSALS = new Set(["dates_required", "opens_past", "closes_before_op
  * - a DRAFT is its editor — the items, the comments setting, the dates —,
  *   saved as it is typed; its primary is Publish, or Schedule when its
  *   opening is a date to come. A SCHEDULED survey keeps its editor and has
- *   no primary: Publish now is a secondary button;
+ *   no primary: Publish now is a secondary button. Either move flushes the
+ *   editor first, and waits while an item is incomplete: the opening
+ *   freezes the items;
  * - an OPEN survey shows its items read-only, the count and the rate of §14
  *   (read when the page is, never pushed per sending), its close date and
  *   the button that moves it; the course owner's Close, in red ink, asks
@@ -58,28 +64,51 @@ const DATE_REFUSALS = new Set(["dates_required", "opens_past", "closes_before_op
  * - a CLOSED survey says how many responded.
  *
  * Duplicate (here or into another classroom of the caller's) and the
- * course owner's Delete are in the overflow menu. A refusal of the life
- * cycle is said above the editor, one of the dates under the Schedule card.
+ * course owner's Delete are in the overflow menu, the same as the
+ * classroom's row (`useSurveyActions`). A refused move is said
+ * above the editor — a refusal of the dates also puts the focus on the
+ * date it names —; a date refused as it is written from the card is said
+ * under the card.
  */
 export function SurveyPage({ id, navigate }: { id: string; navigate: Navigate }) {
   const t = useT();
+  const detail = useSurvey(id);
+  if (detail.isLoading) return <PageSkeleton header="title-and-bar" body="summary-and-block" />;
+  if (detail.isError) {
+    // A survey that does not exist, is not the caller's (invariant 6), or
+    // while surveys are off: the same 404.
+    if (isNotFound(detail.error)) return <QueryError title={t("survey.notFound")} query={detail} />;
+    return <PageError title={t("survey.kind")} query={detail} />;
+  }
+  return <SurveyScreen survey={detail.data!} navigate={navigate} />;
+}
+
+function SurveyScreen({ survey, navigate }: { survey: SurveyDetail; navigate: Navigate }) {
+  const t = useT();
   const toast = useToast();
   const confirm = useConfirm();
-  const qc = useQueryClient();
   const now = useNow();
-  const detail = useSurvey(id);
-  const classroomId = detail.data?.classroomId ?? null;
+  const { id, classroomId } = survey;
   const crumbs = useClassroomCrumbs(classroomId);
   const owner = useClassroomOwner(classroomId);
   const [refused, setRefused] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
-  const [duplicating, setDuplicating] = useState(false);
 
   const worded = (error: unknown) => wordedRefusal(error, SURVEY_REFUSAL, t);
   const failed = (error: unknown) => toast(worded(error), "error");
   const patch = useSurveyPatch(id, classroomId);
   const write = (body: SurveyPatch, onError: (error: unknown) => void = failed) => patch.mutate(body, { onError });
-  /** A move of the life cycle: a date refused said under the Schedule card, anything else above the editor. */
+  const editable = survey.state === "draft" || survey.state === "scheduled";
+  const draft = useSurveyDraft(
+    survey,
+    (body) =>
+      patch.mutateAsync(body).catch((error: unknown) => {
+        failed(error);
+        throw error;
+      }),
+    editable,
+  );
+  /** A move of the life cycle: a date refused also focuses that date; anything refused is said above the editor. */
   const moveOptions = (done: "survey.published" | "survey.scheduledToast" | "survey.closedToast") => ({
     onSuccess: () => {
       setRefused(null);
@@ -96,40 +125,15 @@ export function SurveyPage({ id, navigate }: { id: string; navigate: Navigate })
   const publish = useSurveyMove(id, classroomId, "publish");
   const schedule = useSurveyMove(id, classroomId, "schedule");
   const close = useSurveyMove(id, classroomId, "close");
-  const duplicate = useDuplicateSurvey(id);
-  const remove = useMutation({
-    mutationFn: () => api<void>(`/app/api/surveys/${id}`, { method: "DELETE" }),
-    onSuccess: async () => {
-      await Promise.all([
-        classroomId ? qc.invalidateQueries({ queryKey: classroomSurveysKey(classroomId) }) : null,
-        qc.invalidateQueries({ queryKey: activitiesKey }),
-      ]);
-      toast(t("survey.deleted"), "success");
-      navigate(classroomId ? { view: "classroom", id: classroomId } : { view: "activities" });
-    },
-    onError: failed,
-  });
-
-  if (detail.isLoading) return <PageSkeleton header="title-and-bar" body="summary-and-block" />;
-  if (detail.isError) {
-    // A survey that does not exist, is not the caller's (invariant 6), or
-    // while surveys are off: the same 404.
-    if (isNotFound(detail.error)) return <QueryError title={t("survey.notFound")} query={detail} />;
-    return <PageError title={t("survey.page")} query={detail} />;
-  }
-  const survey = detail.data!;
-  const editable = survey.state === "draft" || survey.state === "scheduled";
+  /** Publish or Schedule: the editor's last keystrokes reach the server first, as the opening freezes them. */
+  const open = async (move: typeof publish, done: "survey.published" | "survey.scheduledToast") => {
+    if (await draft.flush()) move.mutate(undefined, moveOptions(done));
+  };
+  const opening = publish.isPending || schedule.isPending;
+  const heldReason = draft.incomplete ? t("survey.publish.incomplete") : null;
+  const actions = useSurveyActions(survey, navigate, () => navigate({ view: "classroom", id: classroomId }));
   const primary = surveyPrimary(survey, now);
 
-  const onDuplicate = (target: string) =>
-    duplicate.mutate(target === survey.classroomId ? {} : { classroomId: target }, {
-      onSuccess: (copy) => {
-        setDuplicating(false);
-        toast(t("survey.duplicated"), "success");
-        navigate({ view: "survey", id: copy.id });
-      },
-      onError: failed,
-    });
   const onClose = async () => {
     if (
       await confirm({
@@ -142,25 +146,6 @@ export function SurveyPage({ id, navigate }: { id: string; navigate: Navigate })
       close.mutate(undefined, moveOptions("survey.closedToast"));
     }
   };
-  const onDelete = async () => {
-    if (
-      await confirm({
-        title: t("survey.delete.confirm.title", { name: survey.title }),
-        message: t(survey.participation === null ? "survey.delete.confirm.body" : "survey.delete.confirm.answers"),
-        confirmLabel: t("common.delete"),
-        danger: true,
-      })
-    ) {
-      remove.mutate();
-    }
-  };
-  const menuItems: MenuItem[] = [
-    { label: t("survey.duplicate"), icon: Copy, onSelect: () => setDuplicating(true) },
-    ...(owner === true
-      ? [{ label: t("survey.delete"), icon: Trash2, danger: true, separator: true, onSelect: () => void onDelete() }]
-      : []),
-  ];
-
   return (
     <div className="space-y-8">
       <PageHeader
@@ -185,9 +170,9 @@ export function SurveyPage({ id, navigate }: { id: string; navigate: Navigate })
         actions={
           <span className="flex flex-wrap items-center gap-2">
             {survey.state === "scheduled" ? (
-              <Button variant="secondary" onClick={() => publish.mutate(undefined, moveOptions("survey.published"))} loading={publish.isPending}>
-                {publish.isPending ? null : <Rocket />} {t("survey.publishNow")}
-              </Button>
+              <HeldButton variant="secondary" disabledReason={heldReason} onClick={() => void open(publish, "survey.published")} loading={opening}>
+                {opening ? null : <Rocket />} {t("survey.publishNow")}
+              </HeldButton>
             ) : null}
             {survey.state === "open" && owner === true ? (
               <Button variant="danger-quiet" onClick={() => void onClose()} loading={close.isPending}>
@@ -195,17 +180,17 @@ export function SurveyPage({ id, navigate }: { id: string; navigate: Navigate })
               </Button>
             ) : null}
             {primary === "publish" ? (
-              <Button onClick={() => publish.mutate(undefined, moveOptions("survey.published"))} loading={publish.isPending}>
-                {publish.isPending ? null : <Rocket />} {t("survey.publish")}
-              </Button>
+              <HeldButton disabledReason={heldReason} onClick={() => void open(publish, "survey.published")} loading={opening}>
+                {opening ? null : <Rocket />} {t("survey.publish")}
+              </HeldButton>
             ) : primary === "schedule" ? (
-              <Button onClick={() => schedule.mutate(undefined, moveOptions("survey.scheduledToast"))} loading={schedule.isPending}>
-                {schedule.isPending ? null : <CalendarClock />} {t("survey.schedule")}
-              </Button>
+              <HeldButton disabledReason={heldReason} onClick={() => void open(schedule, "survey.scheduledToast")} loading={opening}>
+                {opening ? null : <CalendarClock />} {t("survey.schedule")}
+              </HeldButton>
             ) : null}
           </span>
         }
-        menu={<Menu items={menuItems} />}
+        menu={<Menu items={actions.items} />}
       />
 
       {refused ? (
@@ -217,20 +202,12 @@ export function SurveyPage({ id, navigate }: { id: string; navigate: Navigate })
       {editable ? (
         <div className="space-y-8">
           <SurveySchedule survey={survey} write={write} refusal={worded} />
-          <SurveyEditor
-            survey={survey}
-            write={(body) =>
-              patch.mutateAsync(body).catch((error: unknown) => {
-                failed(error);
-                throw error;
-              })
-            }
-          />
+          <SurveyEditor draft={draft} />
         </div>
       ) : (
         <div className="space-y-8">
           <Participation survey={survey} owner={owner} onMove={() => setMoving(true)} />
-          <ReadOnlyItems items={survey.items} />
+          <ReadOnlyItems survey={survey} />
         </div>
       )}
 
@@ -253,14 +230,7 @@ export function SurveyPage({ id, navigate }: { id: string; navigate: Navigate })
           }}
         />
       ) : null}
-      {duplicating ? (
-        <DuplicateDialog
-          classroomId={survey.classroomId}
-          pending={duplicate.isPending}
-          onDuplicate={onDuplicate}
-          onClose={() => setDuplicating(false)}
-        />
-      ) : null}
+      {actions.dialog}
     </div>
   );
 }
@@ -370,59 +340,22 @@ function ItemSummary({ item }: { item: SurveyItem }) {
   );
 }
 
-/** The items of an open or a closed survey: frozen at the opening (§9). */
-function ReadOnlyItems({ items }: { items: SurveyItem[] }) {
+/** The items of an open or a closed survey, frozen at the opening (§9), and what the students were told of their comments (§20). */
+function ReadOnlyItems({ survey }: { survey: SurveyDetail }) {
   const t = useT();
+  const { items } = survey;
   const headings = itemHeadings(items, t);
   return (
     <section className="space-y-4" aria-labelledby="survey-items">
-      <SectionHeading title={<span id="survey-items">{t("survey.items")}</span>} count={items.length} description={t("survey.items.frozen")} />
+      <div className="space-y-1">
+        <SectionHeading title={<span id="survey-items">{t("survey.items")}</span>} count={items.length} description={t("survey.items.frozen")} />
+        <p className="text-sm text-fg-muted">{commentsNotice(survey.comments, t)}</p>
+      </div>
       {items.map((item, i) => (
         <ItemCard key={item.id} heading={headings[i]!} index={i} count={items.length}>
           <ItemSummary item={item} />
         </ItemCard>
       ))}
     </section>
-  );
-}
-
-/**
- * Duplicate (§6), into this classroom — the one it opens on — or another
- * the caller holds a staff seat in (the course list's classrooms, archived
- * ones left out). The copy is a draft, its items' ids kept, no dates.
- */
-function DuplicateDialog({
-  classroomId,
-  pending,
-  onDuplicate,
-  onClose,
-}: {
-  classroomId: string;
-  pending: boolean;
-  onDuplicate: (target: string) => void;
-  onClose: () => void;
-}) {
-  const t = useT();
-  const courses = useCourses();
-  const rooms = (courses.data ?? []).flatMap((c) => c.classrooms.map((r) => ({ id: r.id, label: `${c.code} · ${r.name}` })));
-  const [target, setTarget] = useState(classroomId);
-  return (
-    <FormDialog
-      title={t("survey.duplicate.title")}
-      submitLabel={t("survey.duplicate")}
-      submitting={pending}
-      canSubmit={rooms.some((r) => r.id === target)}
-      onSubmit={() => onDuplicate(target)}
-      onClose={onClose}
-    >
-      <Select label={t("survey.duplicate.classroom")} value={target} onChange={(e) => setTarget(e.target.value)} disabled={!courses.data}>
-        {rooms.map((r) => (
-          <option key={r.id} value={r.id}>
-            {r.label}
-          </option>
-        ))}
-      </Select>
-      <p className="mt-2 text-sm text-fg-muted">{t("survey.duplicate.desc")}</p>
-    </FormDialog>
   );
 }

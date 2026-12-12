@@ -279,6 +279,15 @@ export function surveyFieldFrozen(state: SurveyStateName, field: string): boolea
   return state === "closed" || (state === "open" && field !== "closesAt");
 }
 
+/**
+ * A draft's opening lies ahead (ADR-127 §2, the twin of a project's
+ * `draftStartsLater`): its one button is Schedule. No opening date, or one
+ * already past, reads Publish (it opens now).
+ */
+export function surveyDraftOpensLater(opensAt: Date | null, now: Date): boolean {
+  return opensAt !== null && opensAt.getTime() > now.getTime();
+}
+
 export type SurveyDatesRefusal = "dates_required" | "opens_past" | "closes_before_opens" | "closes_past";
 
 /**

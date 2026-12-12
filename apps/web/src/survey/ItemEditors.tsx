@@ -6,7 +6,7 @@ import { SCALE_POINTS, SCALE_PRESETS, SURVEY_LIMITS, scaleReading, type ScalePre
 
 import { useT } from "../i18n";
 import { Button, Card, cx, Field, IconButton, Menu, Segmented, SettingRow, Switch, Textarea, type MenuItem } from "../ui";
-import { freshId, moved, PRESET_LABELS, withPreset } from "./model";
+import { freshId, moved, presetLabelKey, withPreset } from "./model";
 import { ScalePicture } from "./ScalePicture";
 
 /*
@@ -54,7 +54,7 @@ function PresetPicker({ item, onPick }: { item: Of<"scale">; onPick: (preset: Sc
   const t = useT();
   const name = useId();
   const ends = (preset: ScalePreset): string => {
-    if (preset === "pace") return t("survey.scale.idealMiddle");
+    if (preset === "pace") return t("survey.scale.reading.centered");
     if (preset === "custom") {
       const labels = item.preset === "custom" ? (item.labels ?? []) : [];
       return t("survey.scale.ends", {
@@ -62,11 +62,10 @@ function PresetPicker({ item, onPick }: { item: Of<"scale">; onPick: (preset: Sc
         last: labels[SCALE_POINTS - 1]?.trim() || t("survey.scale.point", { n: SCALE_POINTS }),
       });
     }
-    const keys = PRESET_LABELS[preset];
-    return t("survey.scale.ends", { first: t(keys[0]!), last: t(keys[SCALE_POINTS - 1]!) });
+    return t("survey.scale.ends", { first: t(presetLabelKey(preset, 1)), last: t(presetLabelKey(preset, 5)) });
   };
   return (
-    <div role="radiogroup" aria-label={t("survey.scale.preset")} className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2">
+    <div role="radiogroup" aria-label={t("survey.type.scale")} className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2">
       {SCALE_PRESETS.map((preset) => {
         const checked = item.preset === preset;
         return (
@@ -298,7 +297,7 @@ export function ItemCard({
 }) {
   const t = useT();
   const items: MenuItem[] = [
-    ...(onDuplicate ? [{ label: t("survey.item.duplicate"), icon: Copy, onSelect: onDuplicate }] : []),
+    ...(onDuplicate ? [{ label: t("survey.duplicate"), icon: Copy, onSelect: onDuplicate }] : []),
     ...(onRemove ? [{ label: t("survey.item.remove"), icon: Trash2, danger: true, onSelect: onRemove }] : []),
   ];
   return (
@@ -316,7 +315,7 @@ export function ItemCard({
             <IconButton size="sm" label={t("survey.item.moveDown")} disabled={index === count - 1} onClick={() => onMove(1)}>
               <ArrowDown />
             </IconButton>
-            {items.length > 0 ? <Menu label={t("survey.item.actions", { name: heading })} items={items} /> : null}
+            {items.length > 0 ? <Menu label={t("common.rowActions", { name: heading })} items={items} /> : null}
           </span>
         ) : null}
       </div>

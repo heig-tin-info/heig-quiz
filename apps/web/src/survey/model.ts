@@ -4,10 +4,11 @@
  * editor's arithmetic on items — new, moved, duplicated, removed — with the
  * stable ids of §6. No component, so every rule is tested on its own.
  */
-import type { SurveyActivitySummary, SurveyDetail, SurveyItem, SurveyState } from "@quiz/contracts";
-import { SCALE_POINTS, type ScalePreset, type SurveyItemType } from "@quiz/domain";
+import { SurveyItem, type SurveyActivitySummary, type SurveyDetail, type SurveyErrorCode, type SurveyState } from "@quiz/contracts";
+import { SCALE_POINTS, surveyDraftOpensLater, type ScalePreset, type SurveyDatesRefusal, type SurveyItemType } from "@quiz/domain";
 
 import type { Dict, TFunction } from "../i18n";
+import type { SurveyComments } from "@quiz/contracts";
 import type { BadgeStyle } from "../ui";
 
 /**
@@ -32,16 +33,17 @@ export const surveyTimerAt = (s: Pick<SurveyActivitySummary, "state" | "closesAt
 
 /**
  * The page's one primary action (ADR-127 §2): a draft is published now, or
- * scheduled when its opening is a date to come. A scheduled survey has none
- * (Publish now is a secondary button), nor has an open or a closed one.
+ * scheduled when its opening is a date to come (`surveyDraftOpensLater`). A
+ * scheduled survey has none (Publish now is a secondary button), nor has an
+ * open or a closed one.
  */
 export function surveyPrimary(s: Pick<SurveyDetail, "state" | "opensAt">, now: number): "publish" | "schedule" | null {
   if (s.state !== "draft") return null;
-  return s.opensAt !== null && new Date(s.opensAt).getTime() > now ? "schedule" : "publish";
+  return surveyDraftOpensLater(s.opensAt === null ? null : new Date(s.opensAt), new Date(now)) ? "schedule" : "publish";
 }
 
 /** The words of each refusal the staff's routes give, by code (`SURVEY_REFUSALS` and the guards'). */
-export const SURVEY_REFUSAL: Partial<Record<string, keyof Dict>> = {
+export const SURVEY_REFUSAL: Partial<Record<SurveyErrorCode | "owner_required", keyof Dict>> = {
   survey_frozen: "survey.refusal.frozen",
   no_items: "survey.refusal.noItems",
   dates_required: "survey.refusal.datesRequired",
@@ -50,37 +52,27 @@ export const SURVEY_REFUSAL: Partial<Record<string, keyof Dict>> = {
   closes_past: "survey.refusal.closesPast",
   classroom_archived: "survey.refusal.classroomArchived",
   wrong_state: "survey.refusal.wrongState",
-  owner_required: "survey.refusal.ownerRequired",
+  owner_required: "error.ownerRequired",
 };
+
+/** The refusals of the dates (`surveyDatesRefusal`): said under the date card, not above the page. */
+export const DATE_REFUSALS: ReadonlySet<string> = new Set<SurveyDatesRefusal>(["dates_required", "opens_past", "closes_before_opens", "closes_past"]);
 
 // --- Items -------------------------------------------------------------------
 
-/** The presets' labels as translation keys (§4): a preset's labels are never stored. */
-export const PRESET_LABELS: Record<Exclude<ScalePreset, "custom">, readonly (keyof Dict)[]> = {
-  faces: ["survey.preset.faces.1", "survey.preset.faces.2", "survey.preset.faces.3", "survey.preset.faces.4", "survey.preset.faces.5"],
-  satisfaction: [
-    "survey.preset.satisfaction.1",
-    "survey.preset.satisfaction.2",
-    "survey.preset.satisfaction.3",
-    "survey.preset.satisfaction.4",
-    "survey.preset.satisfaction.5",
-  ],
-  agreement: [
-    "survey.preset.agreement.1",
-    "survey.preset.agreement.2",
-    "survey.preset.agreement.3",
-    "survey.preset.agreement.4",
-    "survey.preset.agreement.5",
-  ],
-  pace: ["survey.preset.pace.1", "survey.preset.pace.2", "survey.preset.pace.3", "survey.preset.pace.4", "survey.preset.pace.5"],
-};
+/** A preset's label of `point` (1 to 5) as its translation key (§4): a preset's labels are never stored. */
+export const presetLabelKey = (preset: Exclude<ScalePreset, "custom">, point: 1 | 2 | 3 | 4 | 5) => `survey.preset.${preset}.${point}` as const;
+
+/** The five points, as `presetLabelKey` takes them. */
+const POINTS = [1, 2, 3, 4, 5] as const;
 
 type ScaleItem = Extract<SurveyItem, { type: "scale" }>;
 
 /** A scale's five labels as the reader reads them: a preset's translated, a custom one's as written. */
 export function scaleLabels(item: Pick<ScaleItem, "preset" | "labels">, t: TFunction): string[] {
   if (item.preset === "custom") return item.labels ?? Array.from({ length: SCALE_POINTS }, () => "");
-  return PRESET_LABELS[item.preset].map((key) => t(key));
+  const preset = item.preset;
+  return POINTS.map((point) => t(presetLabelKey(preset, point)));
 }
 
 /**
@@ -152,16 +144,14 @@ export function duplicated(items: readonly SurveyItem[], index: number, random?:
   return [...items.slice(0, index + 1), copy, ...items.slice(index + 1)];
 }
 
-/** Whether an item is ready to be stored: its question written, every label named (the contract's rule). */
-export function itemComplete(item: SurveyItem): boolean {
-  if (item.type === "intro") return item.markdown.trim() !== "";
-  if (item.prompt.trim() === "") return false;
-  if (item.type === "choice") return item.options.length > 0 && item.options.every((o) => o.label.trim() !== "");
-  if (item.type === "scale" && item.preset === "custom") return (item.labels ?? []).every((l) => l.trim() !== "");
-  return true;
-}
+/** Whether an item is ready to be stored: the contract takes it (its question written, every label named). */
+export const itemComplete = (item: SurveyItem): boolean => SurveyItem.safeParse(item).success;
 
 /** "3 of 25", the share of §14 — what the staff read of the answers while open, and once closed. */
 export function participationRate(p: { sent: number; seats: number }): number | null {
   return p.seats === 0 ? null : p.sent / p.seats;
 }
+
+/** What the students read of the comments setting (§10, §20), as the staff see it: "Students read: "…"". */
+export const commentsNotice = (comments: SurveyComments, t: TFunction): string =>
+  t("survey.comments.told", { text: t(`survey.comments.notice.${comments}`) });

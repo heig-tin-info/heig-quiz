@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { SurveyItem } from "@quiz/contracts";
 
 import type { TFunction } from "../i18n";
-import { duplicated, freshId, itemComplete, moved, newItem, participationRate, surveyPrimary, withPreset } from "./model";
+import { duplicated, freshId, itemComplete, moved, newItem, surveyPrimary, withPreset } from "./model";
 
 /** A `t` that names its key, so a test reads which words were chosen. */
 const t = ((key: string) => key) as TFunction;
@@ -91,12 +91,5 @@ describe("a scale's preset (§4)", () => {
   it("keeps neither labels nor reading on a preset", () => {
     const custom = { ...scale, preset: "custom" as const, labels: ["a", "b", "c", "d", "e"], reading: "centered" as const };
     expect(withPreset(custom, "pace", t)).toEqual({ ...scale, preset: "pace" });
-  });
-});
-
-describe("the rate of §14", () => {
-  it("is a share, or nothing without a seat", () => {
-    expect(participationRate({ sent: 3, seats: 12 })).toBe(0.25);
-    expect(participationRate({ sent: 0, seats: 0 })).toBeNull();
   });
 });
