@@ -32,7 +32,8 @@ export const surveys = pgTable(
     title: text("title").notNull(),
     /** Parsed by `SurveyItems` of `@quiz/contracts` on every write; frozen at the opening (§9). */
     items: jsonb("items").$type<SurveyItem[]>().notNull(),
-    comments: text("comments", { enum: SURVEY_COMMENTS }).notNull(),
+    /** `never` unless the teacher says otherwise (§20). */
+    comments: text("comments", { enum: SURVEY_COMMENTS }).notNull().default("never"),
     state: text("state", { enum: SURVEY_STATES }).notNull().default("draft"),
     opensAt: timestamp("opens_at", { withTimezone: true }),
     /** Mandatory once scheduled or open (§7): the ticker closes the survey then. */

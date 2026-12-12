@@ -15,14 +15,17 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { StudentSurvey, StudentSurveyCard, SurveyDetail, SurveySummary } from "@quiz/contracts";
 
 import { createApiToken } from "../../auth/tokens.js";
+import type { AppConfig } from "../../config.js";
 import { SYSTEM_ACTOR } from "../../audit.js";
-import { auditLog, enrollments, surveyAnswers, surveyParticipations, surveyResponses, surveys } from "../../db/schema.js";
+import { auditLog, classrooms, enrollments, surveyAnswers, surveyParticipations, surveyResponses, surveys } from "../../db/schema.js";
 import { kioskStation } from "../../test/kiosk.js";
 import { sessionOf, testServer, type Actor, type TestServer } from "../../test/http.js";
-import { answer, answersOf, call, everyoneSends, inAnHour, ITEMS, openSurvey, surveyWorld, type SurveyWorld } from "../../test/survey.js";
+import { answer, answersOf, call, everyoneSends, inAnHour, ITEMS, openSurvey, surveyWorld, type Respondent, type SurveyWorld } from "../../test/survey.js";
 import * as evaluationService from "../evaluation/service.js";
 import { saveAnswers } from "./answers.js";
-import { closeDueSurveys, closeSurvey, openDueSurveys } from "./service.js";
+import { pseudonymizeUser } from "../account/service.js";
+import { SURVEY_TASKS } from "./jobs.js";
+import { closeSurvey } from "./service.js";
 
 let server: TestServer;
 let w: SurveyWorld;
@@ -62,6 +65,18 @@ const cards = async (who: { headers: Record<string, string> }, classroomId = w.c
   expect(res.statusCode, res.body).toBe(200);
   return StudentSurveyCard.array().parse(res.json());
 };
+/** One pass of the survey's tick task at `at`, the server's clock put back after. */
+async function tick(at: Date) {
+  const before = server.clock.now();
+  server.clock.set(at);
+  try {
+    await SURVEY_TASKS[0]!.run(server.app, {} as AppConfig);
+  } finally {
+    server.clock.set(before);
+  }
+}
+const stateOf = async (id: string) => (await db().select({ state: surveys.state }).from(surveys).where(eq(surveys.id, id)))[0]?.state;
+const close = (id: string, due = false) => closeSurvey(db(), id, { actor: SYSTEM_ACTOR, now: server.clock.now(), due });
 const auditOf = (subjectId: string) => db().select().from(auditLog).where(eq(auditLog.subjectId, subjectId));
 
 describe("the staff's life cycle (§7, §9)", () => {
@@ -98,13 +113,15 @@ describe("the staff's life cycle (§7, §9)", () => {
     expect(refusal(await staff("PATCH", `/app/api/surveys/${survey.id}`, w.owner, { items: [ITEMS[0]] }))).toEqual([422, "no_items"]);
     expect((await staff("PATCH", `/app/api/surveys/${survey.id}`, w.owner, { title: "Renamed" })).statusCode).toBe(200);
     // Not yet: the ticker leaves it; at its date, it opens, once.
-    expect(await openDueSurveys(db(), server.clock.now())).toBe(0);
+    await tick(server.clock.now());
+    expect(await stateOf(survey.id)).toBe("scheduled");
     const at = new Date(server.clock.now().getTime() + 61_000);
-    expect(await openDueSurveys(db(), at)).toBe(1);
-    expect(await openDueSurveys(db(), at)).toBe(0);
+    await tick(at);
+    await tick(at);
     expect(await detailOf(survey.id)).toMatchObject({ state: "open", title: "Renamed", participation: { sent: 0, seats: 3 } });
-    const opened = (await auditOf(survey.id)).find((a) => a.action === "survey.open");
-    expect(opened).toMatchObject({ actorType: "system", actorUserId: null });
+    const opened = (await auditOf(survey.id)).filter((a) => a.action === "survey.open");
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toMatchObject({ actorType: "system", actorUserId: null });
   });
 
   it("publishes a draft now, its close date ahead and mandatory", async () => {
@@ -146,13 +163,25 @@ describe("the staff's life cycle (§7, §9)", () => {
     server.clock.set(atClose);
     expect((await detailOf(id)).participation).toEqual({ sent: 3, seats: 3 });
     const due = new Date(server.clock.now().getTime() + 3_600_001);
-    expect(await closeDueSurveys(db(), due)).toBeGreaterThanOrEqual(1);
-    expect(await closeSurvey(db(), id, SYSTEM_ACTOR, due)).toBeNull();
+    await tick(due);
+    await tick(due);
     const closed = await detailOf(id);
     expect(closed).toMatchObject({ state: "closed", participation: { sent: 3, seats: 3 } });
     // The close date it had, not the ticker's pass.
     expect(closed.closesAt).toBe(new Date(server.clock.now().getTime() + 3_600_000).toISOString());
     expect((await auditOf(id)).filter((a) => a.action === "survey.close")).toHaveLength(1);
+  });
+
+  it("closes, on the ticker's word, only a survey due under its lock, and passes over one deleted meanwhile", async () => {
+    // Its date moved later after the ticker's selection: re-read under the lock, it stays open.
+    const id = await openSurvey(server, w);
+    expect(await close(id, true)).toBeNull();
+    expect(await stateOf(id)).toBe("open");
+    // Gone between the selection and the lock: nothing, and the pass goes on.
+    expect(await close(randomUUID(), true)).toBeNull();
+    expect(await close(randomUUID())).toBeNull();
+    // Close now needs no due date.
+    expect((await close(id))?.state).toBe("closed");
   });
 
   it("duplicates a survey as a draft, its items' ids kept, here or into a classroom the caller reaches (§6)", async () => {
@@ -237,7 +266,7 @@ describe("who reaches what (invariant 6, §8, §25)", () => {
     expect(await db().select().from(surveyAnswers).where(eq(surveyAnswers.surveyId, id))).toEqual([]);
   });
 
-  it("is nobody to a seb or a kiosk session, on every student route (ADR-027, ADR-051)", async () => {
+  it("is nobody to a seb or a kiosk session, on the student's routes and the staff's (ADR-027, ADR-051)", async () => {
     const id = await openSurvey(server, w);
     const student = w.students[0]!;
     const exam = await evaluationService.createEvaluation(db(), { classroomId: w.classroomId, title: "Exam", mode: "exam", createdBy: w.owner.id });
@@ -250,6 +279,16 @@ describe("who reaches what (invariant 6, §8, §25)", () => {
       expect((await call(server, "GET", `/app/api/student/classrooms/${w.classroomId}/surveys`, headers)).statusCode).toBe(401);
       expect((await call(server, "GET", `/app/api/student/surveys/${id}`, headers)).statusCode).toBe(401);
       expect((await call(server, "POST", `/app/api/student/surveys/${id}/send`, headers, { answers: answersOf("x") })).statusCode).toBe(401);
+    }
+    // The staff's routes too: an owner's confined session is nobody there.
+    const ownerKiosk = await sessionOf(db(), w.owner.id, { kind: "kiosk", evaluationId: exam.id, deviceId: station.deviceId });
+    for (const headers of [
+      await sessionOf(db(), w.owner.id, { kind: "seb", evaluationId: exam.id }),
+      { ...ownerKiosk, cookie: `${ownerKiosk.cookie}; ${station.cookie}` },
+    ]) {
+      expect((await call(server, "GET", `/app/api/classrooms/${w.classroomId}/surveys`, headers)).statusCode).toBe(401);
+      expect((await call(server, "GET", `/app/api/surveys/${id}`, headers)).statusCode).toBe(401);
+      expect((await call(server, "POST", `/app/api/surveys/${id}/close`, headers)).statusCode).toBe(401);
     }
   });
 
@@ -349,7 +388,7 @@ describe("a student's answers (§5, §12, §13)", () => {
     await db().update(surveys).set({ closesAt: sql`now() - interval '4 seconds'` }).where(eq(surveys.id, id));
     expect(refusal(await answer(server, id, student, answersOf(student.tag)))).toEqual([410, "survey_closed"]);
     expect((await detailOf(id)).state).toBe("open");
-    await closeSurvey(db(), id, SYSTEM_ACTOR, server.clock.now());
+    await close(id);
     expect(refusal(await answer(server, id, student, answersOf(student.tag)))).toEqual([410, "survey_closed"]);
   });
 
@@ -358,8 +397,7 @@ describe("a student's answers (§5, §12, §13)", () => {
       const id = await openSurvey(server, w);
       const student = w.students[2]!;
       const write = () => saveAnswers(db(), { surveyId: id, enrollmentId: student.enrollmentId, userId: student.id, answers: answersOf(student.tag), send: true });
-      const close = () => closeSurvey(db(), id, SYSTEM_ACTOR, server.clock.now());
-      const [first, second] = writeFirst ? [write(), close()] : [close(), write()];
+      const [first, second] = writeFirst ? [write(), close(id)] : [close(id), write()];
       const outcomes = await Promise.allSettled([first, second]);
       expect(await db().select().from(surveyAnswers).where(eq(surveyAnswers.surveyId, id))).toEqual([]);
       const responses = await db().select().from(surveyResponses).where(eq(surveyResponses.surveyId, id));
@@ -429,11 +467,91 @@ describe("a roster line that leaves its claimant (§12)", () => {
     await answer(server, id, second!, answersOf(second!.tag));
     await db().update(enrollments).set({ staff: true }).where(eq(enrollments.id, student.enrollmentId));
     expect((await detailOf(id, room.owner)).participation).toEqual({ sent: 1, seats: 2 });
-    await closeSurvey(db(), id, SYSTEM_ACTOR, server.clock.now());
+    await close(id);
     expect(await db().select().from(surveyResponses).where(eq(surveyResponses.surveyId, id))).toHaveLength(1);
     expect(await db().select().from(surveyParticipations).where(eq(surveyParticipations.surveyId, id))).toEqual([
       { surveyId: id, enrollmentId: second!.enrollmentId, userId: second!.id },
     ]);
     expect(await rowsOf(id)).toEqual([]);
+  });
+
+  /** A write of `who` on `seat`, as the route runs it once its loader has passed. */
+  const save = (id: string, seat: string, who: { id: string; tag: string }) =>
+    saveAnswers(db(), { surveyId: id, enrollmentId: seat, userId: who.id, answers: answersOf(who.tag), send: true });
+  const unclaim = (room: SurveyWorld, seat: string) =>
+    call(server, "POST", `/app/api/classrooms/${room.classroomId}/roster/${seat}/unclaim`, room.owner.headers);
+
+  it("leaves no row once a write and an unclaim race, whichever takes the line first", async () => {
+    for (const writeFirst of [true, false]) {
+      const room = await surveyWorld(server);
+      const id = await openSurvey(server, room);
+      const [student] = room.students as [Respondent];
+      const write = () => save(id, student.enrollmentId, student);
+      const release = () => unclaim(room, student.enrollmentId).then((res) => expect(res.statusCode, res.body).toBe(200));
+      const outcomes = await Promise.allSettled(writeFirst ? [write(), release()] : [release(), write()]);
+      expect(outcomes[writeFirst ? 1 : 0]!.status).toBe("fulfilled");
+      const written = outcomes[writeFirst ? 0 : 1]!;
+      // Landed first, the row went with the line; after, the write met a line no longer its author's.
+      if (written.status === "rejected") expect(written.reason).toMatchObject({ code: "not_found", status: 404 });
+      expect(await rowsOf(id)).toEqual([]);
+    }
+  });
+
+  it("never lets a stale write overwrite the row of the line's new claimant", async () => {
+    const { room, id, student } = await sent();
+    expect((await unclaim(room, student.enrollmentId)).statusCode).toBe(200);
+    const other = await server.signIn("student");
+    await db().update(enrollments).set({ userId: other.id, claimedAt: new Date() }).where(eq(enrollments.id, student.enrollmentId));
+    const theirs = answersOf("newcomer");
+    expect((await answer(server, id, other, theirs)).statusCode).toBe(200);
+    // The former claimant's write, its loader passed before the unclaim.
+    await expect(save(id, student.enrollmentId, student)).rejects.toMatchObject({ code: "not_found" });
+    expect(await rowsOf(id)).toEqual([{ surveyId: id, enrollmentId: student.enrollmentId, userId: other.id, answers: theirs, sent: true }]);
+  });
+
+  it("takes an account's rows of every open survey when it is pseudonymized (ADR-117; §12, §24)", async () => {
+    const { room, id, student } = await sent();
+    const other = await openSurvey(server, room);
+    await answer(server, other, student, answersOf(student.tag), false);
+    const [classmate] = room.students.slice(1) as [Respondent];
+    await answer(server, id, classmate, answersOf(classmate.tag));
+    await pseudonymizeUser(db(), student.id, {
+      by: "admin",
+      actor: SYSTEM_ACTOR,
+      config: { GITHUB_APP_ID: "", GITHUB_APP_PRIVATE_KEY_PATH: "", SUPER_ADMIN_EMAIL: "", STAFF_AFFILIATION_DOMAINS: [] } as unknown as AppConfig,
+      log: server.app.log,
+      now: server.clock.now(),
+    });
+    expect(await db().select().from(surveyAnswers).where(eq(surveyAnswers.userId, student.id))).toEqual([]);
+    expect((await rowsOf(id)).map((r) => r.userId)).toEqual([classmate.id]);
+  });
+});
+
+describe("an archived classroom (§7)", () => {
+  it("opens no survey, takes no answer, and still closes its open surveys at their date", async () => {
+    const room = await surveyWorld(server);
+    const open = await openSurvey(server, room);
+    const [student] = room.students as [Respondent];
+    await answer(server, open, student, answersOf(student.tag));
+    const draft = SurveyDetail.parse(
+      (await call(server, "POST", `/app/api/classrooms/${room.classroomId}/surveys`, room.owner.headers, { title: "Late", items: ITEMS, opensAt: later(60_000), closesAt: later(120_000) })).json(),
+    );
+    const scheduled = SurveyDetail.parse(
+      (await call(server, "POST", `/app/api/classrooms/${room.classroomId}/surveys`, room.owner.headers, { title: "Soon", items: ITEMS, opensAt: later(60_000), closesAt: later(120_000) })).json(),
+    );
+    expect((await call(server, "POST", `/app/api/surveys/${scheduled.id}/schedule`, room.owner.headers)).statusCode).toBe(200);
+    await db().update(classrooms).set({ archivedAt: new Date() }).where(eq(classrooms.id, room.classroomId));
+
+    for (const action of ["schedule", "publish"]) {
+      expect(refusal(await call(server, "POST", `/app/api/surveys/${draft.id}/${action}`, room.owner.headers)), action).toEqual([409, "classroom_archived"]);
+    }
+    expect(refusal(await call(server, "POST", `/app/api/surveys/${scheduled.id}/publish`, room.owner.headers))).toEqual([409, "classroom_archived"]);
+    expect(refusal(await answer(server, open, student, answersOf(student.tag), false))).toEqual([409, "classroom_archived"]);
+
+    // The ticker: the scheduled survey waits, the open one closes at its date, its sent set detached.
+    await tick(new Date(server.clock.now().getTime() + 3_600_001));
+    expect(await stateOf(scheduled.id)).toBe("scheduled");
+    expect(await stateOf(open)).toBe("closed");
+    expect(await db().select().from(surveyResponses).where(eq(surveyResponses.surveyId, open))).toHaveLength(1);
   });
 });

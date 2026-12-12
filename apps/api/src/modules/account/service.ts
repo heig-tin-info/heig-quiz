@@ -72,6 +72,7 @@ import { refusalClass, type Refusal } from "../http.js";
 import { revokeAccountAccess } from "../org/service.js";
 import { handOverPools } from "../pool/service.js";
 import { accessRevoked } from "../realtime/bus.js";
+import { releaseSurveyAnswers } from "../survey/service.js";
 
 /** Who asked for a pseudonymization: the inactivity job, the person, an administrator. */
 export type PseudonymizedBy = "lifecycle" | "self" | "admin";
@@ -240,6 +241,9 @@ export async function pseudonymizeUser(db: Db, userId: string, ctx: Pseudonymize
     // which then finds none: a kiosk station's project sitting among them
     // has its portal closed (ADR-089, amendment of 2026-11-15, point 4).
     const gone = await dropSessions(tx, or(eq(sessions.userId, userId), eq(sessions.actorUserId, userId))!, "revoked", ctx.now);
+    // ADR-153 §12, §24: its rows of the open surveys go; a closed survey's participation
+    // stays, as its roster lines and grades do, on the pseudonymized account.
+    await releaseSurveyAnswers(tx, { userId });
     const anonymous = anonymousIdentity(userId);
     await tx.execute(
       sql`SELECT quiz_pseudonymize_account(${userId}::uuid, ${ANONYMOUS_PREFIX}, ${anonymous.email},

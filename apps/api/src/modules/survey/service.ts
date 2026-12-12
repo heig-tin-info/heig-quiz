@@ -10,15 +10,16 @@
  */
 import { randomInt, randomUUID } from "node:crypto";
 
-import { and, asc, count, desc, eq, inArray, isNotNull, lte } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 
 import type { SurveyCreate, SurveyDetail, SurveyParticipation, SurveyPatch, SurveySummary } from "@quiz/contracts";
 import {
   detachSurveyAnswers,
   hasAnswerableItem,
-  SURVEY_PATCH_FIELDS,
   surveyDatesRefusal,
+  surveyEditState,
   surveyFieldFrozen,
+  type RandomInt,
   type SurveyStateName,
 } from "@quiz/domain";
 
@@ -26,6 +27,7 @@ import { audit, SYSTEM_ACTOR, type AuditActor } from "../../audit.js";
 import { iso, isoOrNull } from "../../clock.js";
 import type { Db, Tx } from "../../db/client.js";
 import {
+  classrooms,
   enrollments,
   surveyAnswers,
   surveyParticipations,
@@ -37,12 +39,6 @@ import { notFoundError } from "../http.js";
 import { SurveyError, type SurveyRow } from "./errors.js";
 
 export { SurveyError, type SurveyRow } from "./errors.js";
-
-/**
- * The randomness of the detachment's two orders: a cryptographic source, in
- * [0, 1). A test passes its own to assert the permutation.
- */
-export const cryptoRandom = (): number => randomInt(2 ** 47) / 2 ** 47;
 
 export function surveySummary(row: SurveyRow): SurveySummary {
   return {
@@ -102,38 +98,61 @@ export async function classroomSurveys(db: Db, classroomId: string): Promise<Sur
 const dateOf = (value: string | null | undefined, current: Date | null) =>
   value === undefined ? current : value === null ? null : new Date(value);
 
-/** A draft (§7): its comments setting `never` unless said (decided by the implementer). */
+type NewSurvey = Pick<typeof surveys.$inferInsert, "classroomId" | "title" | "items" | "comments" | "opensAt" | "closesAt" | "createdBy">;
+
+/** A draft (§7) in its own transaction's `tx`: the caller writes its own audit entry. */
+async function insertSurvey(tx: Tx, values: NewSurvey, now: Date): Promise<SurveyRow> {
+  const [row] = await tx
+    .insert(surveys)
+    .values({ id: randomUUID(), ...values, createdAt: now, updatedAt: now })
+    .returning();
+  return row!;
+}
+
 export async function createSurvey(
   db: Db,
   input: { classroomId: string; body: SurveyCreate; createdBy: string; actor: AuditActor; now: Date },
 ): Promise<SurveyRow> {
-  const { body, now } = input;
+  const { body, classroomId } = input;
   return db.transaction(async (tx) => {
-    const [row] = await tx
-      .insert(surveys)
-      .values({
-        id: randomUUID(),
-        classroomId: input.classroomId,
+    const row = await insertSurvey(
+      tx,
+      {
+        classroomId,
         title: body.title,
         items: body.items ?? [],
-        comments: body.comments ?? "never",
+        comments: body.comments,
         opensAt: dateOf(body.opensAt, null),
         closesAt: dateOf(body.closesAt, null),
         createdBy: input.createdBy,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning();
-    await audit(tx, { ...input.actor, action: "survey.create", subjectType: "survey", subjectId: row!.id, payload: { classroomId: input.classroomId } });
-    return row!;
+      },
+      input.now,
+    );
+    await audit(tx, { ...input.actor, action: "survey.create", subjectType: "survey", subjectId: row.id, payload: { classroomId } });
+    return row;
   });
 }
 
-/** The survey's row under its lock: every transition, and the detachment, serialize on it. */
-async function lockedSurvey(tx: Tx, surveyId: string): Promise<SurveyRow> {
+/** The survey's row under its lock, or null once deleted: every transition, and the detachment, serialize on it. */
+async function lockSurvey(tx: Tx, surveyId: string): Promise<SurveyRow | null> {
   const [row] = await tx.select().from(surveys).where(eq(surveys.id, surveyId)).for("update");
+  return row ?? null;
+}
+
+async function lockedSurvey(tx: Tx, surveyId: string): Promise<SurveyRow> {
+  const row = await lockSurvey(tx, surveyId);
   if (!row) throw notFoundError("survey");
   return row;
+}
+
+/**
+ * An archived classroom opens no survey (`409 classroom_archived`, as a
+ * project's schedule): its students could no longer answer it. Its open
+ * surveys still close at their date.
+ */
+async function requireLiveClassroom(tx: Tx, classroomId: string): Promise<void> {
+  const [room] = await tx.select({ archivedAt: classrooms.archivedAt }).from(classrooms).where(eq(classrooms.id, classroomId)).for("share");
+  if (room?.archivedAt != null) throw new SurveyError("classroom_archived");
 }
 
 function requireDates(state: Exclude<SurveyStateName, "closed">, dates: Pick<SurveyRow, "opensAt" | "closesAt">, now: Date) {
@@ -142,21 +161,21 @@ function requireDates(state: Exclude<SurveyStateName, "closed">, dates: Pick<Sur
 }
 
 /**
- * `PATCH`: a field its state freezes is `409 survey_frozen` (§9), and so
- * is every field of an open survey past its close date, which the ticker
- * is about to close; the dates of a scheduled or open survey stay valid. Moving an open survey's
+ * `PATCH`: a field its state freezes is `409 survey_frozen` (§9) — an
+ * open survey past its close date reads as closed (`surveyEditState`) —;
+ * the dates of a scheduled or open survey stay valid. The fields are the
+ * body's own keys, so a field added to `SurveyPatch` meets the freeze. Moving an open survey's
  * close date is audited (§15); a draft's edits are not.
  */
 export async function patchSurvey(db: Db, surveyId: string, body: SurveyPatch, actor: AuditActor, now: Date): Promise<SurveyRow> {
   return db.transaction(async (tx) => {
     const row = await lockedSurvey(tx, surveyId);
-    const fields = SURVEY_PATCH_FIELDS.filter((field) => body[field] !== undefined);
-    // Past its close date, an open survey only waits for the ticker: moving the date would reopen it (§7).
-    const closing = row.state === "open" && row.closesAt !== null && row.closesAt <= now;
-    if (fields.some((field) => closing || surveyFieldFrozen(row.state, field))) throw new SurveyError("survey_frozen");
-    if (fields.length === 0 || row.state === "closed") return row;
+    const state = surveyEditState(row.state, row.closesAt, now);
+    const fields = Object.keys(body);
+    if (fields.some((field) => surveyFieldFrozen(state, field))) throw new SurveyError("survey_frozen");
+    if (fields.length === 0 || state === "closed") return row;
     const dates = { opensAt: dateOf(body.opensAt, row.opensAt), closesAt: dateOf(body.closesAt, row.closesAt) };
-    requireDates(row.state, dates, now);
+    requireDates(state, dates, now);
     // A scheduled survey keeps what its schedule required.
     if (row.state === "scheduled" && body.items && !hasAnswerableItem(body.items)) throw new SurveyError("no_items");
     const [next] = await tx
@@ -183,6 +202,7 @@ export async function scheduleSurvey(db: Db, surveyId: string, actor: AuditActor
     const row = await lockedSurvey(tx, surveyId);
     if (row.state !== "draft") throw new SurveyError("wrong_state");
     if (!hasAnswerableItem(row.items)) throw new SurveyError("no_items");
+    await requireLiveClassroom(tx, row.classroomId);
     requireDates("scheduled", row, now);
     const [next] = await tx.update(surveys).set({ state: "scheduled", updatedAt: now }).where(eq(surveys.id, row.id)).returning();
     await audit(tx, {
@@ -196,16 +216,22 @@ export async function scheduleSurvey(db: Db, surveyId: string, actor: AuditActor
   });
 }
 
+/** `row` opened at `now`, its lock held: audited `survey.open`, by `actor`. */
+async function markOpen(tx: Tx, row: SurveyRow, actor: AuditActor, now: Date): Promise<SurveyRow> {
+  const [next] = await tx.update(surveys).set({ state: "open", opensAt: now, updatedAt: now }).where(eq(surveys.id, row.id)).returning();
+  await audit(tx, { ...actor, action: "survey.open", subjectType: "survey", subjectId: row.id, payload: { closesAt: isoOrNull(row.closesAt) } });
+  return next!;
+}
+
 /** A draft or a scheduled survey opened now, its close date ahead; `409 wrong_state` otherwise. */
 export async function publishSurvey(db: Db, surveyId: string, actor: AuditActor, now: Date): Promise<SurveyRow> {
   return db.transaction(async (tx) => {
     const row = await lockedSurvey(tx, surveyId);
     if (row.state !== "draft" && row.state !== "scheduled") throw new SurveyError("wrong_state");
     if (!hasAnswerableItem(row.items)) throw new SurveyError("no_items");
+    await requireLiveClassroom(tx, row.classroomId);
     requireDates("open", row, now);
-    const [next] = await tx.update(surveys).set({ state: "open", opensAt: now, updatedAt: now }).where(eq(surveys.id, row.id)).returning();
-    await audit(tx, { ...actor, action: "survey.open", subjectType: "survey", subjectId: row.id, payload: { closesAt: iso(row.closesAt!) } });
-    return next!;
+    return markOpen(tx, row, actor, now);
   });
 }
 
@@ -214,27 +240,33 @@ export async function publishSurvey(db: Db, surveyId: string, actor: AuditActor,
  * sent by their seat's holder detached into responses and texts, each
  * inserted in its own random order under a fresh v4 id (never the answer
  * row's); who sent kept as participations; every answer row of the survey
- * deleted, sent or not. A student's write takes the same
- * lock (`answers.ts`), so none lands between the read and the delete.
- * Null, and nothing done, when the survey is not open: a second run is a
- * no-op. The close date becomes now when it was still ahead (Close now).
+ * deleted, sent or not. A student's write takes the same lock
+ * (`answers.ts`), so none lands between the read and the delete.
+ *
+ * `due` is the ticker's: the survey closes only if its close date has
+ * come, re-read under the lock — a date moved later since the ticker's
+ * selection keeps it open. Without it, Close now: the close date becomes
+ * now when it was still ahead. Null, and nothing done, when the survey is
+ * gone, not open, or (`due`) not due: a second run is a no-op.
  */
 export async function closeSurvey(
   db: Db,
   surveyId: string,
-  actor: AuditActor,
-  now: Date,
-  random: () => number = cryptoRandom,
+  input: { actor: AuditActor; now: Date; due: boolean; randomInt?: RandomInt },
 ): Promise<SurveyRow | null> {
+  const { now, randomInt: draw = randomInt } = input;
   return db.transaction(async (tx) => {
-    const row = await lockedSurvey(tx, surveyId);
-    if (row.state !== "open") return null;
+    const row = await lockSurvey(tx, surveyId);
+    if (row?.state !== "open") return null;
+    if (input.due && (row.closesAt === null || row.closesAt > now)) return null;
     const sent = await tx
       .select({ enrollmentId: surveyAnswers.enrollmentId, userId: surveyAnswers.userId, answers: surveyAnswers.answers })
       .from(surveyAnswers)
       .innerJoin(enrollments, SENT_BY_SEAT_HOLDER)
-      .where(eq(surveyAnswers.surveyId, row.id));
-    const { responses, texts } = detachSurveyAnswers(row.items, sent.map((s) => s.answers), random);
+      .where(eq(surveyAnswers.surveyId, row.id))
+      // A fixed order, which owes nothing to the sending: the shuffle's output is then its draws' alone.
+      .orderBy(asc(surveyAnswers.enrollmentId));
+    const { responses, texts } = detachSurveyAnswers(row.items, sent.map((s) => s.answers), draw);
     // One multi-row INSERT each: the rows land in the order given, the random one.
     if (responses.length > 0) {
       await tx.insert(surveyResponses).values(responses.map((answers) => ({ id: randomUUID(), surveyId: row.id, answers })));
@@ -243,53 +275,53 @@ export async function closeSurvey(
       await tx.insert(surveyTexts).values(texts.map((t) => ({ id: randomUUID(), surveyId: row.id, ...t })));
     }
     if (sent.length > 0) {
-      // By enrollment id, an order that owes nothing to the sending nor to the responses'.
-      const who = sent.map(({ enrollmentId, userId }) => ({ surveyId: row.id, enrollmentId, userId }));
-      who.sort((a, b) => (a.enrollmentId < b.enrollmentId ? -1 : 1));
-      await tx.insert(surveyParticipations).values(who);
+      // By enrollment id, as read: an order that owes nothing to the sending nor to the responses'.
+      await tx.insert(surveyParticipations).values(sent.map(({ enrollmentId, userId }) => ({ surveyId: row.id, enrollmentId, userId })));
     }
     await tx.delete(surveyAnswers).where(eq(surveyAnswers.surveyId, row.id));
     const closesAt = row.closesAt !== null && row.closesAt < now ? row.closesAt : now;
     const [next] = await tx.update(surveys).set({ state: "closed", closesAt, updatedAt: now }).where(eq(surveys.id, row.id)).returning();
-    await audit(tx, { ...actor, action: "survey.close", subjectType: "survey", subjectId: row.id, payload: { responses: responses.length } });
+    await audit(tx, { ...input.actor, action: "survey.close", subjectType: "survey", subjectId: row.id, payload: { responses: responses.length } });
     return next!;
   });
 }
 
 /** Close now (§7): `409 wrong_state` unless the survey is open. */
 export async function closeSurveyNow(db: Db, surveyId: string, actor: AuditActor, now: Date): Promise<SurveyRow> {
-  const row = await closeSurvey(db, surveyId, actor, now);
+  const row = await closeSurvey(db, surveyId, { actor, now, due: false });
   if (row === null) throw new SurveyError("wrong_state");
   return row;
 }
 
 /**
- * The ticker's openings: every scheduled survey whose date has come. The
- * conditional UPDATE is the claim, so two processes open each once.
+ * The ticker's pass (ADR-006; §7), in order: every scheduled survey whose
+ * date has come opens — one in an archived classroom waits, scheduled —,
+ * then every open survey past its close date closes. Each survey is
+ * re-read under its lock, so a second process, a date moved meanwhile or
+ * a survey deleted meanwhile is a no-op. Returns how many of each.
  */
-export async function openDueSurveys(db: Db, now: Date): Promise<number> {
-  return db.transaction(async (tx) => {
-    const opened = await tx
-      .update(surveys)
-      .set({ state: "open", updatedAt: now })
-      .where(and(eq(surveys.state, "scheduled"), lte(surveys.opensAt, now)))
-      .returning();
-    for (const row of opened) {
-      await audit(tx, { ...SYSTEM_ACTOR, action: "survey.open", subjectType: "survey", subjectId: row.id, payload: { closesAt: isoOrNull(row.closesAt) } });
-    }
-    return opened.length;
-  });
-}
-
-/** The ticker's closes: every open survey past its close date, each by {@link closeSurvey}. */
-export async function closeDueSurveys(db: Db, now: Date, random: () => number = cryptoRandom): Promise<number> {
+export async function surveyTick(db: Db, now: Date): Promise<{ opened: number; closed: number }> {
+  const scheduled = await db
+    .select({ id: surveys.id })
+    .from(surveys)
+    .innerJoin(classrooms, eq(classrooms.id, surveys.classroomId))
+    .where(and(eq(surveys.state, "scheduled"), lte(surveys.opensAt, now), isNull(classrooms.archivedAt)));
+  let opened = 0;
+  for (const { id } of scheduled) {
+    const row = await db.transaction(async (tx) => {
+      const locked = await lockSurvey(tx, id);
+      if (locked?.state !== "scheduled" || locked.opensAt === null || locked.opensAt > now) return null;
+      return markOpen(tx, locked, SYSTEM_ACTOR, now);
+    });
+    if (row) opened++;
+  }
   const due = await db
     .select({ id: surveys.id })
     .from(surveys)
     .where(and(eq(surveys.state, "open"), lte(surveys.closesAt, now)));
   let closed = 0;
-  for (const { id } of due) if (await closeSurvey(db, id, SYSTEM_ACTOR, now, random)) closed++;
-  return closed;
+  for (const { id } of due) if (await closeSurvey(db, id, { actor: SYSTEM_ACTOR, now, due: true })) closed++;
+  return { opened, closed };
 }
 
 /**
@@ -301,28 +333,15 @@ export async function duplicateSurvey(
   source: SurveyRow,
   input: { classroomId: string; createdBy: string; actor: AuditActor; now: Date },
 ): Promise<SurveyRow> {
+  const { classroomId } = input;
   return db.transaction(async (tx) => {
-    const [row] = await tx
-      .insert(surveys)
-      .values({
-        id: randomUUID(),
-        classroomId: input.classroomId,
-        title: source.title,
-        items: source.items,
-        comments: source.comments,
-        createdBy: input.createdBy,
-        createdAt: input.now,
-        updatedAt: input.now,
-      })
-      .returning();
-    await audit(tx, {
-      ...input.actor,
-      action: "survey.duplicate",
-      subjectType: "survey",
-      subjectId: row!.id,
-      payload: { from: source.id, classroomId: input.classroomId },
-    });
-    return row!;
+    const row = await insertSurvey(
+      tx,
+      { classroomId, title: source.title, items: source.items, comments: source.comments, opensAt: null, closesAt: null, createdBy: input.createdBy },
+      input.now,
+    );
+    await audit(tx, { ...input.actor, action: "survey.duplicate", subjectType: "survey", subjectId: row.id, payload: { from: source.id, classroomId } });
+    return row;
   });
 }
 
@@ -338,14 +357,20 @@ export async function deleteSurvey(db: Db, row: SurveyRow, actor: AuditActor): P
 }
 
 /**
- * §12: a roster line leaves its claimant — removed, unclaimed, re-addressed,
- * turned into a staff seat — and its rows of the open surveys go with it,
- * in the `org` module's transaction (`afterRevocation`). Their surveys are
- * locked `FOR SHARE` first, as a student's write locks them, so that the
- * deletion never races a close; it is never refused.
+ * §12, §24: an answer follows its author. A roster line that leaves its
+ * claimant — removed, unclaimed, re-addressed, turned into a staff seat
+ * (`org`'s `afterRevocation`, `{ enrollmentId }`) — or an account
+ * pseudonymized (`account`'s `pseudonymizeUser`, `{ userId }`) takes its
+ * rows of the open surveys with it, in the caller's transaction, never
+ * refused. Their surveys are locked `FOR SHARE` first, as a student's
+ * write locks them, so the deletion waits for a close holding one, or the
+ * close for it. A student's write is serialized with a roster change by
+ * the line itself: the roster write holds it `FOR UPDATE`, the student's
+ * write re-reads it `FOR SHARE` (`answers.ts`).
  */
-export async function releaseSurveyAnswers(tx: Tx, enrollmentId: string): Promise<void> {
-  const held = tx.select({ id: surveyAnswers.surveyId }).from(surveyAnswers).where(eq(surveyAnswers.enrollmentId, enrollmentId));
+export async function releaseSurveyAnswers(tx: Tx, of: { enrollmentId: string } | { userId: string }): Promise<void> {
+  const whose = "enrollmentId" in of ? eq(surveyAnswers.enrollmentId, of.enrollmentId) : eq(surveyAnswers.userId, of.userId);
+  const held = tx.select({ id: surveyAnswers.surveyId }).from(surveyAnswers).where(whose);
   await tx.select({ id: surveys.id }).from(surveys).where(inArray(surveys.id, held)).for("share");
-  await tx.delete(surveyAnswers).where(eq(surveyAnswers.enrollmentId, enrollmentId));
+  await tx.delete(surveyAnswers).where(whose);
 }

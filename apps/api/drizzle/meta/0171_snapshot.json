@@ -1,5 +1,5 @@
 {
-  "id": "7ced6e27-176c-44de-8a82-784c44435e41",
+  "id": "016f17fa-fae1-440f-9583-2556af91059f",
   "prevId": "fb65354b-1c47-4bd1-8eef-385259ccd35d",
   "version": "7",
   "dialect": "postgresql",
@@ -16118,7 +16118,8 @@
           "name": "comments",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "'never'"
         },
         "state": {
           "name": "state",

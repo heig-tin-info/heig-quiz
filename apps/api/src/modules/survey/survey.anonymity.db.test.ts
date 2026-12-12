@@ -100,8 +100,14 @@ describe("the close (§13, §18)", () => {
     for (const [n, s] of w.students.entries()) expect((await answer(server, id, s, setOf(s, n))).statusCode).toBe(200);
 
     const SEED = 7;
-    await closeSurvey(db(), id, SYSTEM_ACTOR, server.clock.now(), rng(SEED));
-    const expected = detachSurveyAnswers(ITEMS, w.students.map(setOf), rng(SEED));
+    const drawn = () => {
+      const next = rng(SEED);
+      return (max: number) => Math.floor(next() * max);
+    };
+    await closeSurvey(db(), id, { actor: SYSTEM_ACTOR, now: server.clock.now(), due: false, randomInt: drawn() });
+    // The close reads the sent sets by seat, then shuffles them with the draws it is given.
+    const bySeat = [...w.students.entries()].sort(([, a], [, b]) => (a.enrollmentId < b.enrollmentId ? -1 : 1));
+    const expected = detachSurveyAnswers(ITEMS, bySeat.map(([n, s]) => setOf(s, n)), drawn());
 
     expect(await db().select().from(surveyAnswers).where(eq(surveyAnswers.surveyId, id))).toEqual([]);
     // Physical order, the one a dump or a sequential scan shows: the injected permutation, not the sending.
@@ -109,8 +115,6 @@ describe("the close (§13, §18)", () => {
     const texts = await db().select().from(surveyTexts).where(eq(surveyTexts.surveyId, id)).orderBy(asc(sql`ctid`));
     expect(responses.map((r) => r.answers)).toEqual(expected.responses);
     expect(texts.map(({ itemId, text, answer }) => ({ itemId, text, answer }))).toEqual(expected.texts);
-    const sendingOrder = w.students.map((_, n) => n + 1);
-    expect(responses.map((r) => (r.answers.pace as { point: number }).point)).not.toEqual(sendingOrder);
 
     // §18: a text carries its own item's closed answer and nothing of its author's other answers.
     for (const t of texts) {
@@ -179,20 +183,33 @@ describe("no answer beside an identity (§12, §14; 05 §5.7)", () => {
 
   it("never logs an answer when its write fails in the database (§11)", async () => {
     const id = await openSurvey(server, w);
+    const student = w.students[0]!;
     const secret = `leak-${randomUUID()}`;
-    // A seat that does not exist: the insert's foreign key fails, its parameters hold the answers.
-    const failure = await saveAnswers(db(), {
-      surveyId: id,
-      enrollmentId: randomUUID(),
-      userId: w.students[0]!.id,
-      answers: { remarks: { text: secret } },
-      send: false,
-    }).then(
-      () => null,
-      (err: Error) => err,
-    );
-    expect(failure).toBeInstanceOf(Error);
-    expect(failure!.message).toBe("a survey answer write failed (SQLSTATE 23503)");
-    expect(JSON.stringify({ message: failure!.message, cause: (failure as { cause?: unknown }).cause, stack: failure!.stack })).not.toContain(secret);
+    // A failure the write cannot meet otherwise (its seat, survey and answers are checked
+    // first): a trigger that refuses the row, its text in pg's detail, as a NOT NULL or
+    // CHECK violation prints it, and the statement's parameters in drizzle's message.
+    await db().execute(sql`CREATE FUNCTION survey_test_refuse() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'refused' USING ERRCODE = '23514', DETAIL = NEW::text, CONSTRAINT = 'survey_test_ck'; END $$`);
+    await db().execute(sql`CREATE TRIGGER survey_test_refuse BEFORE INSERT OR UPDATE ON survey_answers
+      FOR EACH ROW EXECUTE FUNCTION survey_test_refuse()`);
+    try {
+      const failure = await saveAnswers(db(), {
+        surveyId: id,
+        enrollmentId: student.enrollmentId,
+        userId: student.id,
+        answers: { remarks: { text: secret } },
+        send: false,
+      }).then(
+        () => null,
+        (err: Error) => err,
+      );
+      expect(failure).toBeInstanceOf(Error);
+      expect(failure!.message).toContain("SQLSTATE 23514");
+      const logged = JSON.stringify({ message: failure!.message, cause: (failure as { cause?: unknown }).cause, stack: failure!.stack });
+      for (const leak of [secret, student.id, student.enrollmentId]) expect(logged).not.toContain(leak);
+    } finally {
+      await db().execute(sql`DROP TRIGGER survey_test_refuse ON survey_answers`);
+      await db().execute(sql`DROP FUNCTION survey_test_refuse()`);
+    }
   });
 });

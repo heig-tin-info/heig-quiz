@@ -21,6 +21,7 @@ const REFUSALS = {
   answers_invalid: [422, "the answers do not fit the survey's items"],
   missing_required: [422, "a required item is unanswered"],
   preview_only: [403, "a staff member previews a survey and never answers it"],
+  classroom_archived: [409, "the classroom is archived: none of its surveys opens or takes answers"],
 } satisfies Record<SurveyErrorCode, Refusal>;
 
 export class SurveyError extends refusalClass("SurveyError", REFUSALS) {}

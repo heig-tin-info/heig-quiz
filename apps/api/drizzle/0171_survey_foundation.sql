@@ -33,7 +33,7 @@ CREATE TABLE "surveys" (
 	"classroom_id" uuid NOT NULL,
 	"title" text NOT NULL,
 	"items" jsonb NOT NULL,
-	"comments" text NOT NULL,
+	"comments" text DEFAULT 'never' NOT NULL,
 	"state" text DEFAULT 'draft' NOT NULL,
 	"opens_at" timestamp with time zone,
 	"closes_at" timestamp with time zone,

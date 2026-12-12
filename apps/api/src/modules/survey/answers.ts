@@ -14,7 +14,8 @@ import type { SurveyAnswerSet } from "@quiz/contracts";
 import { GRACE_MS, missingRequiredItems, surveyAnswerSetProblems } from "@quiz/domain";
 
 import { qualified, type Db } from "../../db/client.js";
-import { surveyAnswers, surveys } from "../../db/schema.js";
+import { classrooms, enrollments, surveyAnswers, surveys } from "../../db/schema.js";
+import { DomainError, notFoundError } from "../http.js";
 import { SurveyError } from "./errors.js";
 
 /**
@@ -28,23 +29,31 @@ export const takesAnswers = sql<boolean>`(${qualified(surveys.state)} = 'open' A
 /**
  * A failed write's message carries its statement's parameters — the
  * answers beside the seat and the account — and pg's `detail` may carry
- * the row: neither may reach a log (§11, §12). The SQLSTATE goes on alone.
+ * the row: neither may reach a log (§11, §12). The SQLSTATE and the
+ * constraint's name, which carry no data, go on alone.
  */
 function scrubbed(err: unknown): Error {
-  const code = [err, (err as { cause?: unknown } | null)?.cause]
-    .map((e) => (e as { code?: unknown } | null)?.code)
-    .find((c) => typeof c === "string");
-  return new Error(`a survey answer write failed${code ? ` (SQLSTATE ${code})` : ""}`);
+  const fields = [err, (err as { cause?: unknown } | null)?.cause] as ({ code?: unknown; constraint?: unknown } | null)[];
+  const named = (key: "code" | "constraint") => fields.map((e) => e?.[key]).find((v): v is string => typeof v === "string");
+  const code = named("code");
+  const constraint = named("constraint");
+  return new Error(`a survey answer write failed${code ? ` (SQLSTATE ${code}${constraint ? `, ${constraint}` : ""})` : ""}`);
 }
 
 /**
  * Saves the seat's set, and sends it when `send`. `410 survey_closed` once
- * the survey takes no answers ({@link takesAnswers}); `422
- * answers_invalid`; `422 missing_required` for a send, or a save of a sent
- * set, that leaves a required item unanswered. The survey's row is locked
- * `FOR SHARE` and checked under that lock: the close, which locks it for
- * update, waits for this write or this write for the close, and then finds
- * it closed — no row is written after its detachment.
+ * the survey takes no answers ({@link takesAnswers}); `409
+ * classroom_archived`; `422 answers_invalid`; `422 missing_required` for a
+ * send, or a save of a sent set, that leaves a required item unanswered.
+ *
+ * Two locks, each checked under itself. The survey's row `FOR SHARE`: the
+ * close, which locks it for update, waits for this write or this write
+ * for the close, and then finds it closed — no row is written after its
+ * detachment. The seat `FOR SHARE`, still the caller's claimed student
+ * seat: a roster write that takes the line away holds it for update
+ * (`org`'s `releaseLine`), so a write loaded before it finds the line gone
+ * — the 404 of a missing survey — and none lands after its rows were
+ * released (§12).
  */
 export async function saveAnswers(
   db: Db,
@@ -54,11 +63,19 @@ export async function saveAnswers(
   try {
     await db.transaction(async (tx) => {
       const [survey] = await tx
-        .select({ items: surveys.items, takes: takesAnswers })
+        .select({ items: surveys.items, takes: takesAnswers, archivedAt: classrooms.archivedAt })
         .from(surveys)
+        .innerJoin(classrooms, eq(classrooms.id, surveys.classroomId))
         .where(eq(surveys.id, surveyId))
         .for("share");
       if (!survey?.takes) throw new SurveyError("survey_closed");
+      if (survey.archivedAt !== null) throw new SurveyError("classroom_archived");
+      const [seat] = await tx
+        .select({ id: enrollments.id })
+        .from(enrollments)
+        .where(and(eq(enrollments.id, enrollmentId), eq(enrollments.userId, userId), eq(enrollments.staff, false)))
+        .for("share");
+      if (!seat) throw notFoundError("survey");
       const problems = surveyAnswerSetProblems(survey.items, answers);
       if (problems.length > 0) throw new SurveyError("answers_invalid", undefined, { problems });
       const [saved] = await tx
@@ -75,6 +92,7 @@ export async function saveAnswers(
         .onConflictDoUpdate({ target: [surveyAnswers.surveyId, surveyAnswers.enrollmentId], set: { userId, answers, sent } });
     });
   } catch (err) {
-    throw err instanceof SurveyError ? err : scrubbed(err);
+    // A refusal carries no answer; anything else is the database's.
+    throw err instanceof DomainError ? err : scrubbed(err);
   }
 }

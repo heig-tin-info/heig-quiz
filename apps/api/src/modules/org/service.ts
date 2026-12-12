@@ -635,7 +635,7 @@ async function afterRevocation<T>(db: Db, enrollmentId: string, ctx: Revocation,
     return db.transaction(async (tx) => {
       await releaseLine(tx, enrollmentId);
       // ADR-153 §12: an open survey's answers follow the person, not the line.
-      await releaseSurveyAnswers(tx, enrollmentId);
+      await releaseSurveyAnswers(tx, { enrollmentId });
       return write(tx);
     });
   });
