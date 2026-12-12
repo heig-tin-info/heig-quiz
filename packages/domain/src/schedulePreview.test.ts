@@ -1,0 +1,217 @@
+import { describe, expect, it } from "vitest";
+
+import { attemptDeadline } from "./deadline.js";
+import {
+  accommodationsOf,
+  marginClosesAt,
+  schedulePreview,
+  type ScheduleInput,
+  type SchedulePreview,
+} from "./schedulePreview.js";
+
+const at = (hm: string, day = "2026-12-14") => new Date(`${day}T${hm}:00Z`);
+const MIN = 60;
+const none = { count: 0, maxPercent: 0 };
+const third = { count: 2, maxPercent: 33 };
+
+const input = (over: Partial<ScheduleInput>): ScheduleInput => ({
+  clock: "scheduled",
+  timing: "duration",
+  opensAt: at("10:00"),
+  closesAt: at("11:00"),
+  durationS: 45 * MIN,
+  accommodations: none,
+  ...over,
+});
+
+function as<K extends SchedulePreview["kind"]>(preview: SchedulePreview, kind: K): Extract<SchedulePreview, { kind: K }> {
+  expect(preview.kind).toBe(kind);
+  return preview as Extract<SchedulePreview, { kind: K }>;
+}
+
+/** A row in a line: its kind, accommodation, start, end, minutes worked and whether the closing cut it. */
+const line = (r: { kind: string; percent: number; start: Date; end: Date; workS: number; cut: boolean }) =>
+  `${r.kind}${r.percent ? `+${r.percent}` : ""} ${r.start.toISOString().slice(11, 16)}-${r.end.toISOString().slice(11, 19)} ${r.workS / MIN}${r.cut ? " cut" : ""}`;
+
+describe("accommodationsOf", () => {
+  const roster = [
+    { id: "a", staff: false, timeBonusPercent: 25 },
+    { id: "b", staff: false, timeBonusPercent: 50 },
+    { id: "c", staff: false, timeBonusPercent: 0 },
+    { id: "t", staff: true, timeBonusPercent: 100 },
+  ];
+
+  it("counts the students with one and takes the largest, the staff's seats never", () => {
+    expect(accommodationsOf(roster, null)).toEqual({ count: 2, maxPercent: 50 });
+  });
+
+  it("reads only the audience of a partial-audience exam", () => {
+    expect(accommodationsOf(roster, ["a", "c", "t"])).toEqual({ count: 1, maxPercent: 25 });
+    expect(accommodationsOf(roster, ["c"])).toEqual(none);
+  });
+});
+
+describe("marginClosesAt", () => {
+  it("adds five minutes to the limit from the opening", () => {
+    expect(marginClosesAt(at("10:00"), 45 * MIN)).toEqual(at("10:50"));
+  });
+
+  it("rounds up to the next multiple of five minutes, never down", () => {
+    expect(marginClosesAt(at("10:00"), 43 * MIN)).toEqual(at("10:50"));
+    expect(marginClosesAt(at("10:03"), 10 * MIN)).toEqual(at("10:20"));
+    expect(marginClosesAt(new Date(at("10:00").getTime() + 1000), 10 * MIN)).toEqual(at("10:20"));
+  });
+});
+
+describe("schedulePreview, Automatic with a limit", () => {
+  it("runs the limit from each start and cuts it at the closing", () => {
+    const p = as(schedulePreview(input({})), "window");
+    expect(p.rows.map(line)).toEqual([
+      "opening 10:00-10:45:00 45",
+      "lastFull 10:15-11:00:00 45",
+      "late 10:17-11:00:00 43 cut",
+    ]);
+    expect(p.lastFullStart).toEqual(at("10:15"));
+    expect(p.windowS).toBe(60 * MIN);
+    expect(p.accommodation).toBeNull();
+    expect(p.warning).toBeNull();
+    expect(p.bars).toBe(true);
+  });
+
+  it("follows attemptDeadline for every row", () => {
+    const p = as(schedulePreview(input({ accommodations: third })), "window");
+    for (const r of p.rows) {
+      expect(r.end).toEqual(
+        attemptDeadline({
+          timing: "duration",
+          opensAt: at("10:00"),
+          closesAt: at("11:00"),
+          closesAtShiftS: 0,
+          durationS: 45 * MIN,
+          timeBonusPercent: r.percent,
+          startedAt: r.start,
+          extraS: 0,
+        }),
+      );
+    }
+  });
+
+  it("adds the largest accommodation after the cut, and tells until when", () => {
+    const p = as(schedulePreview(input({ accommodations: third })), "window");
+    expect(p.rows.map(line)).toEqual([
+      "opening 10:00-10:45:00 45",
+      "lastFull 10:15-11:00:00 45",
+      "late 10:17-11:00:00 43 cut",
+      "opening+33 10:00-10:59:51 59.85",
+      "late+33 10:17-11:14:51 57.85 cut",
+    ]);
+    // 33 % of 45 minutes after the closing.
+    expect(p.accommodation).toEqual({ count: 2, percent: 33, bonusS: 891, until: new Date(at("11:00").getTime() + 891_000) });
+  });
+
+  it("warns of a window that equals the limit, with no last full start, and offers a margin", () => {
+    const p = as(schedulePreview(input({ closesAt: at("10:45") })), "window");
+    expect(p.rows.map(line)).toEqual(["opening 10:00-10:45:00 45", "late 10:02-10:45:00 43 cut"]);
+    expect(p.lastFullStart).toBeNull();
+    expect(p.warning).toEqual({ kind: "equal", closesAt: at("10:50") });
+  });
+
+  it("warns of a window shorter than the limit: even a start at the opening is cut", () => {
+    const p = as(schedulePreview(input({ closesAt: at("10:30") })), "window");
+    expect(p.rows.map(line)).toEqual(["opening 10:00-10:30:00 30 cut", "late 10:02-10:30:00 28 cut"]);
+    expect(p.warning).toEqual({ kind: "shorter", closesAt: at("10:50") });
+  });
+
+  it("drops the late row when two minutes later is the closing already", () => {
+    const p = as(schedulePreview(input({ closesAt: at("10:01"), durationS: MIN })), "window");
+    expect(p.rows.map(line)).toEqual(["opening 10:00-10:01:00 1"]);
+  });
+
+  it("draws bars up to a window eight limits long, text beyond", () => {
+    expect(as(schedulePreview(input({ closesAt: at("16:00") })), "window").bars).toBe(true);
+    expect(as(schedulePreview(input({ closesAt: at("16:01") })), "window").bars).toBe(false);
+  });
+
+  it("says nothing without both ends or without the minutes", () => {
+    expect(schedulePreview(input({ closesAt: null }))).toEqual({ kind: "incomplete" });
+    expect(schedulePreview(input({ opensAt: null }))).toEqual({ kind: "incomplete" });
+    expect(schedulePreview(input({ durationS: null }))).toEqual({ kind: "incomplete" });
+    expect(schedulePreview(input({ durationS: 0 }))).toEqual({ kind: "incomplete" });
+  });
+
+  it("refuses a closing that is not after the opening", () => {
+    expect(schedulePreview(input({ closesAt: at("10:00") }))).toEqual({ kind: "reversed" });
+    expect(schedulePreview(input({ closesAt: at("09:00") }))).toEqual({ kind: "reversed" });
+  });
+});
+
+describe("schedulePreview, Automatic without a limit", () => {
+  const deadline = (over: Partial<ScheduleInput>) => input({ timing: "deadline", durationS: null, ...over });
+
+  it("keeps everyone until the closing", () => {
+    expect(schedulePreview(deadline({}))).toEqual({ kind: "deadline", windowS: 60 * MIN, closesAt: at("11:00"), accommodation: null });
+  });
+
+  it("counts an accommodation on the announced window (D8)", () => {
+    const p = as(schedulePreview(deadline({ accommodations: { count: 1, maxPercent: 50 } })), "deadline");
+    expect(p.accommodation).toEqual({ count: 1, percent: 50, bonusS: 30 * MIN, until: at("11:30") });
+  });
+
+  it("says nothing without both ends", () => {
+    expect(schedulePreview(deadline({ opensAt: null }))).toEqual({ kind: "incomplete" });
+  });
+
+  it("is read by its timing even on a Live clock", () => {
+    expect(schedulePreview(deadline({ clock: "live", closesAt: null }))).toEqual({ kind: "incomplete" });
+    expect(schedulePreview(deadline({ clock: "live" })).kind).toBe("deadline");
+  });
+});
+
+describe("schedulePreview, Live with a limit", () => {
+  const live = (over: Partial<ScheduleInput>) => input({ clock: "live", ...over });
+
+  it("words it from the planned time, the safety deadline cutting", () => {
+    const p = as(schedulePreview(live({ accommodations: third })), "live");
+    expect(p.plannedAt).toEqual(at("10:00"));
+    expect(p.rows.map(line)).toEqual(["opening 10:00-10:45:00 45", "opening+33 10:00-10:59:51 59.85"]);
+    expect(p.accommodation).toEqual({ count: 2, percent: 33, bonusS: 891, until: new Date(at("11:00").getTime() + 891_000) });
+    expect(p.warning).toBeNull();
+  });
+
+  it("has no rows without a planned time, and no 'until' without a safety deadline", () => {
+    const p = as(schedulePreview(live({ opensAt: null, closesAt: null, accommodations: third })), "live");
+    expect(p.rows).toEqual([]);
+    expect(p.bars).toBe(false);
+    expect(p.accommodation).toEqual({ count: 2, percent: 33, bonusS: 891, until: null });
+    expect(p.warning).toBeNull();
+  });
+
+  it("runs the whole limit with no safety deadline", () => {
+    const p = as(schedulePreview(live({ closesAt: null })), "live");
+    expect(p.rows.map(line)).toEqual(["opening 10:00-10:45:00 45"]);
+  });
+
+  it("warns when the safety deadline is no later than the planned time plus the limit", () => {
+    expect(as(schedulePreview(live({ closesAt: at("10:45") })), "live").warning).toEqual({ kind: "equal", closesAt: at("10:50") });
+    expect(as(schedulePreview(live({ closesAt: at("10:20") })), "live").warning).toEqual({ kind: "shorter", closesAt: at("10:50") });
+    expect(schedulePreview(live({ closesAt: at("09:00") }))).toEqual({ kind: "reversed" });
+  });
+});
+
+describe("schedulePreview, Live without a limit", () => {
+  const manual = (over: Partial<ScheduleInput>) => input({ clock: "live", timing: "manual", durationS: null, ...over });
+
+  it("gives an accommodation nothing: bonusSeconds is 0, the safety deadline ends everyone", () => {
+    const p = as(schedulePreview(manual({ accommodations: third })), "manual");
+    expect(p).toEqual({ kind: "manual", closesAt: at("11:00"), accommodation: { count: 2, percent: 33, bonusS: 0, until: at("11:00") } });
+  });
+
+  it("has no end at all without a safety deadline", () => {
+    expect(schedulePreview(manual({ closesAt: null, opensAt: null, accommodations: third }))).toEqual({
+      kind: "manual",
+      closesAt: null,
+      accommodation: { count: 2, percent: 33, bonusS: 0, until: null },
+    });
+    expect(schedulePreview(manual({ closesAt: null }))).toEqual({ kind: "manual", closesAt: null, accommodation: null });
+  });
+});

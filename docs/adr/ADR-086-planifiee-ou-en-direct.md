@@ -20,6 +20,11 @@ to a chosen date as well, later only, on a running evaluation whose attempts
 hang off it
 ([amendment](#amendment-2026-11-19-extend-until-a-date)).
 
+Amended 2026-12-12 (product owner), presentation only: the time fields of
+§1 in one Schedule card, an inline calendar, a five-minute step, a computed
+"What students get" and a one-click margin
+([amendment](#amendment-2026-12-12-the-schedule-card)). §3 is unchanged.
+
 Scope: the time part of the configuration screen of an evaluation and of a
 template (step 2, "Format"), the action of the launch step, the
 stored `timing` × `lobby` × `opensAt` / `closesAt` / `durationS` they map
@@ -242,3 +247,53 @@ dashboard offers **Until a date…** / « Jusqu'à une date… » as well
    `evaluation.extend` with `{ until, previousClosesAt, seconds, scope,
    updated }`; each attempt's journal gets `time_added` with `{ seconds,
    until }` (`{ seconds, minutes }` for the minutes).
+
+## Amendment 2026-12-12: the Schedule card
+
+Decided by the product owner on 2026-12-12, on an approved mock: the
+teacher set the dates in a popover, the minutes in another row, and had to
+work out alone what a window shorter than the limit, or an accommodation,
+would do to the class. Presentation only: the stored fields, the rule of
+§3 and the API are unchanged.
+
+1. **One card.** Under the two mode cards, the fields of §1 — the two ends
+   and the time limit per student — sit in one card, Schedule /
+   « Planification », the same in Automatic and in Live. The limit is a
+   switch inside it; its minutes show only while it is on, a free number
+   written when the field is left, as before. The template editor has no
+   dates: its card holds the limit alone.
+2. **An inline calendar.** One month grid, always shown, with the two ends
+   beside it: « Ouverture » / « Fermeture » in Automatic, « Prévue le » (a
+   hint: the teacher opens it) / « Fermeture au plus tard » in Live, the
+   second optional there and removable, required for an exam without a
+   limit as before (`missingTimingFields`). Clicking an end hands the
+   calendar to it; the days between the two ends are tinted; a first day
+   past the last drags the last one along. Each click, time chosen or
+   one-click margin is a whole value, written at once when the period it
+   makes may be written (Automatic: both ends, the closing after the
+   opening; Live: anything but a reversed pair); otherwise nothing is sent
+   and the card says what is missing or reversed. A refused write puts the
+   stored values back (#254). The project pages keep the popover-less
+   `DateField` with free minutes.
+3. **A five-minute step, on screen only.** A time is picked as an hour and
+   a minute among 00 to 55. The server accepts any minute, as before: a
+   stored time off the step (old rows, 23:59, the live controls, the MCP)
+   is shown exactly, offered as one more option, and changed only when the
+   teacher changes that end. A freshly picked last day, and the card's
+   "End of week", give 23:55; a first day keeps 08:00.
+4. **What students get.** A block under the ends, computed by one pure
+   rule, `schedulePreview` (`@quiz/domain`), from `attemptDeadline` and
+   `bonusSeconds` themselves: with a limit, Automatic shows hypothetical
+   starts (at the opening, the last start that keeps the whole limit, two
+   minutes later), Live the start at the planned time, each with its twin
+   for the classroom's largest accommodation (`accommodationsOf`: the
+   students concerned, staff seats never, a partial exam's audience only),
+   as proportional bars while the window is at most eight limits long.
+   Without a limit, Automatic says everyone works until the closing and an
+   accommodation is a share of the announced window (D8); Live without a
+   limit says an accommodation gives no extra time (`bonusSeconds` is 0).
+5. **The one-click margin.** When a limit, both ends and a window no
+   longer than the limit coincide, a warning offers to close at the
+   opening + the limit + 5 minutes, rounded up to the next multiple of 5
+   minutes (`marginClosesAt`). There is no option for lateness not to cut
+   the limit: §3 stands.

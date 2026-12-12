@@ -1014,6 +1014,23 @@ live in `ui/state.ts`, each written once.
   150 ms of grace out, so the pointer can travel the 6 px gap) for what a
   pointer brushes past. A hover popover is still clickable, because a touch
   screen has no hover at all. A bare label is a `Tip`, not this.
+- Period on an inline calendar (`PeriodField`, `ui/period.tsx`, on the
+  `MonthGrid` of `ui/dateRange.tsx`): the evaluation's Schedule card only
+  (ADR-086, amendment 2026-12-12). The month is always shown, never in a
+  popover, because the dates ARE that card's content, not a detail behind a
+  trigger: the grid on the left (at most `max-w-sm`), the two ends beside it,
+  stacked under it once the card is narrower than the two side by side.
+  Each end is a day button in the field's pill chrome, then its time; the
+  end the calendar sets is drawn with an ink (`fg`) outline, never the
+  accent or the danger red, which a pink pill would be mistaken for. The
+  ends' days are the accent fill, the days between `accent-soft`, today
+  underlined. A day is 36 px tall, 44 px under a coarse pointer, as is the
+  day button. A time is two native selects, the hours (in the account's
+  format) then the minutes every five, 00 to 55: a choice in steps reads
+  faster than a typed time and cannot be half-typed; a stored minute off
+  the step is one more option, shown as it is. Every pick is a whole value
+  the caller writes at once. The project pages keep `DateField` and its
+  free time, a deadline being one instant with no window around it.
 - Combobox (`ui/combobox.tsx`): a text field with a list under it — the concept
   field, the teacher picker, the pool search's `tag:` / `type:` completions.
   `useCombobox` holds the ARIA combobox with virtual focus: `role="combobox"`,

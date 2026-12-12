@@ -1,6 +1,6 @@
 {
   "generatedBy": "apps/web/scripts/docs-screenshots.mjs",
-  "base": "http://localhost:3105",
+  "base": "http://localhost:3100",
   "viewports": {
     "desktop": {
       "width": 1440,
@@ -532,7 +532,7 @@
       "name": "eval-timing",
       "caption": "Step 2: time and mode.",
       "persona": "teacher",
-      "path": "/evaluations/51337bd3-8f80-40f9-8388-850fd15c4161?step=timing",
+      "path": "/evaluations/4b94d77b-9dc9-45da-b29b-291762f377ae?step=timing",
       "width": 1440,
       "height": 900,
       "fullPage": false,
@@ -547,9 +547,9 @@
         "light": "eval-timing-light.png",
         "dark": "eval-timing-dark.png"
       },
-      "takenAt": "2026-10-14T20:20:16.864Z",
-      "commit": "75d362c1",
-      "base": "http://localhost:3105"
+      "takenAt": "2026-12-12T14:07:21.206Z",
+      "commit": "08a42c97e",
+      "base": "http://localhost:3100"
     },
     {
       "name": "eval-launch",

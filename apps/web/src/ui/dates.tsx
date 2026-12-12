@@ -49,6 +49,11 @@ export function formatDateTimeAs(iso: string, f: DateFormat): string {
   return `${date} ${time}`;
 }
 
+/** An hour of the day as the account writes it, for a list of hours: "14", "2 PM". */
+export function hourLabel(hour: number): string {
+  return dateFormat === "us" ? `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}` : pad2(hour);
+}
+
 /** The local time of day of an instant, in the account's format: "14:05", "2:05 PM". */
 export function timeOfDay(ms: number): string {
   return datePartsAs(new Date(ms).toISOString(), dateFormat).time;
@@ -69,11 +74,14 @@ export function fromLocalInput(value: string): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-/** The coming Sunday at 23:59 in the browser's zone, as an ISO instant: today on a Sunday, next week once it has passed. */
-export function endOfWeek(now = new Date()): string {
+/**
+ * The coming Sunday at 23:59 (or `minute` past 23 h) in the browser's zone,
+ * as an ISO instant: today on a Sunday, next week once it has passed.
+ */
+export function endOfWeek(now = new Date(), minute = 59): string {
   const at = new Date(now);
   at.setDate(at.getDate() + ((7 - at.getDay()) % 7));
-  at.setHours(23, 59, 0, 0);
+  at.setHours(23, minute, 0, 0);
   if (at <= now) at.setDate(at.getDate() + 7);
   return at.toISOString();
 }
@@ -81,15 +89,23 @@ export function endOfWeek(now = new Date()): string {
 /**
  * A deadline field's shortcut to {@link endOfWeek}, beside its input (a
  * `Field`'s `action`): an icon named "End of week", its tooltip the moment
- * it sets.
+ * it sets. `minute`: the Schedule card's ends are on a five-minute step (23:55).
  */
-export function EndOfWeek({ onPick, disabled = false }: { onPick: (iso: string) => void; disabled?: boolean }) {
+export function EndOfWeek({
+  onPick,
+  disabled = false,
+  minute,
+}: {
+  onPick: (iso: string) => void;
+  disabled?: boolean;
+  minute?: number;
+}) {
   const t = useT();
-  const at = endOfWeek();
+  const at = endOfWeek(undefined, minute);
   return (
     <Tip label={disabled ? null : t("time.endOfWeek.tip", { when: isoDateTime(at) })}>
       {/* The base button: the web one would make its label the tooltip, and the tooltip here is the date. */}
-      <IconButtonBase label={t("time.endOfWeek")} disabled={disabled} onClick={() => onPick(endOfWeek())}>
+      <IconButtonBase label={t("time.endOfWeek")} disabled={disabled} onClick={() => onPick(endOfWeek(undefined, minute))}>
         <CalendarCheck2 />
       </IconButtonBase>
     </Tip>
