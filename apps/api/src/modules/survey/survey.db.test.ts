@@ -547,6 +547,7 @@ describe("an archived classroom (§7)", () => {
     }
     expect(refusal(await call(server, "POST", `/app/api/surveys/${scheduled.id}/publish`, room.owner.headers))).toEqual([409, "classroom_archived"]);
     expect(refusal(await answer(server, open, student, answersOf(student.tag), false))).toEqual([409, "classroom_archived"]);
+    expect(await studentRead(open, student)).toMatchObject({ state: "open", canAnswer: false });
 
     // The ticker: the scheduled survey waits, the open one closes at its date, its sent set detached.
     await tick(new Date(server.clock.now().getTime() + 3_600_001));

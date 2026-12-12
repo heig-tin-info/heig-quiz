@@ -105,12 +105,14 @@ export interface SurveyIntroItem {
 export type SurveyItem = SurveyScaleItem | SurveyChoiceItem | SurveyTextItem | SurveyIntroItem;
 export type SurveyAnswerableItem = Exclude<SurveyItem, SurveyIntroItem>;
 
-/** What a scale's schema cannot see alone: a custom scale's five labels, a preset's fixed ones. */
-export type SurveyItemsProblem = "custom_labels" | "preset_fixed";
+/** What the per-item schemas cannot see: ids unique, a custom scale's five labels, a preset's fixed ones. */
+export type SurveyItemsProblem = "duplicate_item" | "duplicate_option" | "custom_labels" | "preset_fixed";
 
 /** The first rule a list of items breaks, or null. */
 export function surveyItemsProblem(items: readonly SurveyItem[]): SurveyItemsProblem | null {
+  if (new Set(items.map((i) => i.id)).size !== items.length) return "duplicate_item";
   for (const item of items) {
+    if (item.type === "choice" && new Set(item.options.map((o) => o.id)).size !== item.options.length) return "duplicate_option";
     if (item.type !== "scale") continue;
     if (item.preset === "custom" && item.labels?.length !== SCALE_POINTS) return "custom_labels";
     if (item.preset !== "custom" && (item.labels !== undefined || item.reading !== undefined)) return "preset_fixed";

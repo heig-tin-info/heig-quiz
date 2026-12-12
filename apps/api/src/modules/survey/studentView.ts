@@ -120,7 +120,8 @@ export async function studentSurvey(db: Db, auth: Auth, scope: StudentSurveyScop
           .from(surveyAnswers)
           .where(and(eq(surveyAnswers.surveyId, survey.id), eq(surveyAnswers.enrollmentId, scope.seat!.id), eq(surveyAnswers.userId, userId)))
       : [];
-  const [takes] = student ? await db.select({ takes: takesAnswers }).from(surveys).where(eq(surveys.id, survey.id)) : [];
+  // The write's own two conditions: the survey takes answers, its classroom is not archived.
+  const [takes] = student && scope.room.archivedAt === null ? await db.select({ takes: takesAnswers }).from(surveys).where(eq(surveys.id, survey.id)) : [];
   const sent = await sentBy(db, readingOf(scope, userId), [survey.id]);
   return {
     ...card(survey, sent.has(survey.id)),

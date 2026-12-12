@@ -67,7 +67,8 @@ export async function saveAnswers(
         .from(surveys)
         .innerJoin(classrooms, eq(classrooms.id, surveys.classroomId))
         .where(eq(surveys.id, surveyId))
-        .for("share");
+        // The survey alone: a classroom's deletion locks the classroom, then cascades to its surveys.
+        .for("share", { of: surveys });
       if (!survey?.takes) throw new SurveyError("survey_closed");
       if (survey.archivedAt !== null) throw new SurveyError("classroom_archived");
       const [seat] = await tx

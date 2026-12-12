@@ -60,6 +60,8 @@ const ITEMS: SurveyItem[] = [intro, scale(), choice(), text()];
 describe("the items", () => {
   it("accepts a valid list, and names the first rule a list breaks", () => {
     expect(surveyItemsProblem(ITEMS)).toBeNull();
+    expect(surveyItemsProblem([scale(), scale()])).toBe("duplicate_item");
+    expect(surveyItemsProblem([choice({ options: [{ id: "a", label: "x" }, { id: "a", label: "y" }] })])).toBe("duplicate_option");
     expect(surveyItemsProblem([scale({ preset: "custom" })])).toBe("custom_labels");
     expect(surveyItemsProblem([scale({ preset: "custom", labels: ["1", "2"] })])).toBe("custom_labels");
     expect(surveyItemsProblem([scale({ labels: ["1", "2", "3", "4", "5"] })])).toBe("preset_fixed");

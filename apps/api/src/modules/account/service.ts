@@ -242,7 +242,9 @@ export async function pseudonymizeUser(db: Db, userId: string, ctx: Pseudonymize
     // has its portal closed (ADR-089, amendment of 2026-11-15, point 4).
     const gone = await dropSessions(tx, or(eq(sessions.userId, userId), eq(sessions.actorUserId, userId))!, "revoked", ctx.now);
     // ADR-153 §12, §24: its rows of the open surveys go; a closed survey's participation
-    // stays, as its roster lines and grades do, on the pseudonymized account.
+    // stays, as its roster lines and grades do, on the pseudonymized account. A survey
+    // write in flight may still land after this, under the pseudonym (accepted, rather
+    // than lock the account on every write): it is detached at the close like any other.
     await releaseSurveyAnswers(tx, { userId });
     const anonymous = anonymousIdentity(userId);
     await tx.execute(

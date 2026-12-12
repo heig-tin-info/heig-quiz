@@ -7,7 +7,8 @@
  * student, a staff seat's preview or an impersonation can read — nor an
  * audit entry — ever holds a respondent's answer, nor, once closed, an
  * answer beside who gave it (05 §5.7). The module publishes no live event
- * (§14): there is no stream to search.
+ * of its own, and a student's save or send none (§14): there is no stream
+ * to search.
  */
 import { randomUUID } from "node:crypto";
 

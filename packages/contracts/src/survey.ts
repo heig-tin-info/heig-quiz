@@ -33,11 +33,6 @@ export const SurveyKey = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
 const prompt = z.string().trim().min(1).max(SURVEY_LIMITS.prompt);
 
-/** Each id once in a list: an item's, an option's, a chosen option's. */
-const distinct = <T>(ids: (value: T) => string[], message: string) => [
-  (value: T) => new Set(ids(value)).size === ids(value).length,
-  { message },
-] as const;
 
 const ScaleItem = z.strictObject({
   id: SurveyKey,
@@ -59,8 +54,7 @@ const ChoiceItem = z.strictObject({
   options: z
     .array(z.strictObject({ id: SurveyKey, label: z.string().trim().min(1).max(SURVEY_LIMITS.optionLabel) }))
     .min(1)
-    .max(SURVEY_LIMITS.options)
-    .refine(...distinct((options: { id: string }[]) => options.map((o) => o.id), "duplicate_option")),
+    .max(SURVEY_LIMITS.options),
   other: z.boolean(),
   required: z.boolean(),
 });
@@ -87,7 +81,6 @@ export type SurveyItem = z.infer<typeof SurveyItem>;
 export const SurveyItems = z
   .array(SurveyItem)
   .max(SURVEY_LIMITS.items)
-  .refine(...distinct((items: DomainSurveyItem[]) => items.map((i) => i.id), "duplicate_item"))
   .superRefine((items, ctx) => {
     const problem = surveyItemsProblem(items);
     if (problem !== null) ctx.addIssue({ code: "custom", message: problem });
@@ -203,7 +196,8 @@ export const SurveyItemAnswer = z.strictObject({
   options: z
     .array(SurveyKey)
     .max(SURVEY_LIMITS.options)
-    .refine(...distinct((ids: string[]) => ids, "duplicate_option"))
+    // An item-free rule, so the schema's: the items' own rules are `surveyItemsProblem`'s.
+    .refine((ids) => new Set(ids).size === ids.length, { message: "duplicate_option" })
     .exactOptional(),
   other: z.string().max(SURVEY_LIMITS.other).exactOptional(),
   text: z.string().max(SURVEY_LIMITS.text).exactOptional(),
