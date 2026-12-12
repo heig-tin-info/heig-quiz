@@ -148,6 +148,25 @@ describe("the staff's life cycle (§7, §9)", () => {
     expect(refusal(await publish())).toEqual([409, "wrong_state"]);
   });
 
+  it("refuses a Schedule or a Publish from a copy older than the stored survey; a fresh base or none passes (§25)", async () => {
+    const dates = { opensAt: later(60_000), closesAt: later(3_600_000) };
+    for (const move of ["schedule", "publish"] as const) {
+      const survey = await create({ title: "Base", items: ITEMS, ...dates });
+      server.clock.advance(1000);
+      const { updatedAt } = SurveyDetail.parse((await staff("PATCH", `/app/api/surveys/${survey.id}`, w.owner, { title: "Moved" })).json());
+      const post = (body?: object) => staff("POST", `/app/api/surveys/${survey.id}/${move}`, w.owner, body);
+      expect(refusal(await post({ updatedAt: survey.updatedAt }))).toEqual([409, "survey_stale"]);
+      expect(await stateOf(survey.id)).toBe("draft");
+      expect(refusal(await post({ updatedAt: survey.updatedAt, opensAt: dates.opensAt }))).toEqual([400, "validation"]);
+      expect((await post({ updatedAt })).statusCode).toBe(200);
+    }
+    const bare = await create({ title: "No base", items: ITEMS, ...dates });
+    server.clock.advance(1000);
+    await staff("PATCH", `/app/api/surveys/${bare.id}`, w.owner, { title: "Moved" });
+    // A page loaded before the base was sent keeps working.
+    expect((await staff("POST", `/app/api/surveys/${bare.id}/schedule`)).statusCode).toBe(200);
+  });
+
   it("changes an open survey's close date only, audited; closes it on the owner's word, then freezes it", async () => {
     const id = await openSurvey(server, w);
     expect(refusal(await staff("PATCH", `/app/api/surveys/${id}`, w.owner, { title: "New" }))).toEqual([409, "survey_frozen"]);

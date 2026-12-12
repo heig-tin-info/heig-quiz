@@ -324,6 +324,17 @@ export function surveyDatesRefusal(
  */
 export const SURVEY_ASSISTANT_LEAD_MS = 60 * 60 * 1000;
 
+/**
+ * Whether a write made on the survey as it was read at `read` (its
+ * `updatedAt`, as the caller last saw it) would act on a newer one: the
+ * one rule of staleness, a token's (below) and the web's Schedule and
+ * Publish alike (§25, amended 2026-12-12) — what is scheduled, published
+ * or changed is what its caller read. No `read`, nothing to compare.
+ */
+export function surveyReadStale(read: string | undefined, stored: Date): boolean {
+  return read !== undefined && Date.parse(read) !== stored.getTime();
+}
+
 export type SurveyAssistantRefusal = "wrong_state" | "consent_required" | "opening_near" | "survey_stale";
 
 /**
@@ -348,7 +359,7 @@ export function surveyAssistantEditRefusal(
   const scheduled = survey.state === "scheduled";
   if (scheduled && consent < SURVEYS_CONSENT) return "consent_required";
   if (scheduled && (survey.opensAt === null || survey.opensAt.getTime() < now.getTime() + SURVEY_ASSISTANT_LEAD_MS)) return "opening_near";
-  if ((scheduled || read !== undefined) && Date.parse(read ?? "") !== survey.updatedAt.getTime()) return "survey_stale";
+  if ((scheduled && read === undefined) || surveyReadStale(read, survey.updatedAt)) return "survey_stale";
   return null;
 }
 

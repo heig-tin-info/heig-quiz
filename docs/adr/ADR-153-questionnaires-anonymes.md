@@ -352,7 +352,13 @@ read beside results that move, gives each answer back its author.
     its bell not switchable) and to the survey's creator (the
     coordinator's readings, for the owner to confirm: see Status), the
     new consent revision for the schedule. Every other route refuses a
-    token.*
+    token. A token's edit of a draft is seen by the teacher who schedules
+    or publishes it (a coordinator's reading too): the page's editor shows
+    the stored survey, adopting a version read again while it holds
+    nothing unsaved, and the web's Schedule and Publish send the
+    `updatedAt` the page's copy is based on, refused `409 survey_stale`
+    when the stored survey is newer (`surveyReadStale`, the token's one
+    rule of staleness).*
 
 ## Consequences
 

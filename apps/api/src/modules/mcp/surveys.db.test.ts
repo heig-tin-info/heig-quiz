@@ -264,13 +264,33 @@ describe("schedule_survey (decision 2)", () => {
     expect(res.data).toMatchObject({ status: 422, body: { error: "no_items" } });
   });
 
-  it("is a token's path only: a session's schedule takes no body", async () => {
+  it("is a token's path only: a session's schedule takes no dates", async () => {
     const res = await send(server, "POST", `/app/api/classrooms/${w.classroomId}/surveys`, w.owner.headers, { title: "Web", items: ITEMS });
     const made = res.json() as AssistantSurvey;
     const body = { opensAt: later(2 * HOUR), closesAt: later(3 * HOUR), updatedAt: made.updatedAt };
     const refused = await send(server, "POST", `/app/api/surveys/${made.id}/schedule`, w.owner.headers, body);
     expect([refused.statusCode, (refused.json() as { error: string }).error]).toEqual([400, "validation"]);
     expect((await db().select({ state: surveys.state }).from(surveys).where(eq(surveys.id, made.id)))[0]!.state).toBe("draft");
+  });
+
+  it("refuses the teacher's schedule of a draft a token changed after the page read it, until the page reads it again (§25)", async () => {
+    const created = await send(server, "POST", `/app/api/classrooms/${w.classroomId}/surveys`, w.owner.headers, {
+      title: "Seen by the page",
+      items: ITEMS,
+      opensAt: later(2 * HOUR),
+      closesAt: later(3 * HOUR),
+    });
+    const page = created.json() as AssistantSurvey;
+    server.clock.advance(1000);
+    const edited = await tool(await mint("quiz"), "update_survey", { surveyId: page.id, title: "Changed by the assistant" });
+    expect(edited.isError, edited.text).toBe(false);
+    const schedule = (updatedAt: string) => send(server, "POST", `/app/api/surveys/${page.id}/schedule`, w.owner.headers, { updatedAt });
+    const refused = await schedule(page.updatedAt);
+    expect([refused.statusCode, (refused.json() as { error: string }).error]).toEqual([409, "survey_stale"]);
+    expect((await db().select({ state: surveys.state }).from(surveys).where(eq(surveys.id, page.id)))[0]!.state).toBe("draft");
+    const read = (await send(server, "GET", `/app/api/surveys/${page.id}`, w.owner.headers)).json() as AssistantSurvey;
+    expect(read.title).toBe("Changed by the assistant");
+    expect((await schedule(read.updatedAt)).statusCode).toBe(200);
   });
 });
 

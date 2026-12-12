@@ -52,6 +52,7 @@ export const survey: Record<keyof typeof en, string> = {
   "survey.refusal.closesPast": "Das Schlussdatum muss in der Zukunft liegen.",
   "survey.refusal.classroomArchived": "Diese Klasse ist archiviert: Darin kann kein Fragebogen mehr öffnen.",
   "survey.refusal.wrongState": "Der Fragebogen hat sich inzwischen geändert. Laden Sie die Seite neu.",
+  "survey.refusal.stale": "Der Fragebogen wurde anderswo geändert: Lesen Sie ihn erneut, bevor Sie ihn planen oder veröffentlichen.",
   "survey.dates": "Daten",
   "survey.dates.desc": "Die Studierenden antworten zwischen Öffnung und Schluss. Der Fragebogen schliesst pünktlich.",
   "survey.opensAt": "Öffnet",

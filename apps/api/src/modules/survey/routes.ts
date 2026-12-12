@@ -52,7 +52,7 @@ import {
   SurveyPatch,
   SurveyResults,
   SurveySchedule,
-  SurveyScheduleBody,
+  SurveyMoveBody,
   SurveyTextMark,
   SurveyTextParam,
 } from "@quiz/contracts";
@@ -162,8 +162,8 @@ export async function surveyPlugin(app: FastifyInstance) {
     "/app/api/surveys/:id/schedule",
     { ...session, config: { tokenConsent: SURVEYS_CONSENT } },
     byCaller(
-      teacher({ ...onSurvey, body: SurveyScheduleBody, optionalBody: true }, async ({ req, now, scope }) =>
-        detail(await service.scheduleSurvey(app.db, scope.survey.id, actorOf(req), now)),
+      teacher({ ...onSurvey, body: SurveyMoveBody, optionalBody: true }, async ({ req, now, body, scope }) =>
+        detail(await service.scheduleSurvey(app.db, scope.survey.id, actorOf(req), now, { admit: service.admitRead(body.updatedAt) })),
       ),
       teacher({ ...onAssistantSurvey, body: SurveySchedule }, async ({ req, now, body: { updatedAt, ...at }, scope }) => {
         const admit = admitWrite(req, now, updatedAt);
@@ -177,7 +177,9 @@ export async function surveyPlugin(app: FastifyInstance) {
   app.post(
     "/app/api/surveys/:id/publish",
     session,
-    teacher(onSurvey, async ({ req, now, scope }) => detail(await service.publishSurvey(app.db, scope.survey.id, actorOf(req), now))),
+    teacher({ ...onSurvey, body: SurveyMoveBody, optionalBody: true }, async ({ req, now, body, scope }) =>
+      detail(await service.publishSurvey(app.db, scope.survey.id, actorOf(req), now, service.admitRead(body.updatedAt))),
+    ),
   );
 
   /** Close now (§7): the detachment of §13, at once. */

@@ -15,6 +15,7 @@ import {
   surveyFieldFrozen,
   surveyItemAnswered,
   surveyItemsProblem,
+  surveyReadStale,
   type SurveyAnswerSet,
   type SurveyChoiceItem,
   type SurveyItem,
@@ -316,6 +317,13 @@ describe("what an assistant may do (§25, amended 2026-12-12)", () => {
     expect(surveyAssistantEditRefusal(survey("draft", null), now, { ...fresh, read: later })).toBe("survey_stale");
     expect(surveyAssistantEditRefusal(survey("scheduled", at(2 * hour)), now, { ...fresh, read: later })).toBe("survey_stale");
     expect(surveyAssistantEditRefusal(survey("scheduled", at(2 * hour)), now, { consent: SURVEYS_CONSENT })).toBe("survey_stale");
+  });
+
+  it("one rule of staleness: a read compared with the stored updatedAt, none compared with nothing", () => {
+    expect(surveyReadStale(undefined, read)).toBe(false);
+    expect(surveyReadStale(read.toISOString(), read)).toBe(false);
+    expect(surveyReadStale(at(-1).toISOString(), read)).toBe(true);
+    expect(surveyReadStale("2026-12-14T07:00:00.000+00:00", new Date("2026-12-14T07:00:00Z"))).toBe(false);
   });
 
   it("schedules an opening an hour after now or later", () => {

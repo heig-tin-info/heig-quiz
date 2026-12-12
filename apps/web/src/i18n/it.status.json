@@ -7558,6 +7558,7 @@
   "survey.refusal.frozen": "8c588d08",
   "survey.refusal.noItems": "b245fcea",
   "survey.refusal.opensPast": "c375171f",
+  "survey.refusal.stale": "05ed194b",
   "survey.refusal.wrongState": "e62b2554",
   "survey.refused": "0df2acbe",
   "survey.rename": "e84e258e",

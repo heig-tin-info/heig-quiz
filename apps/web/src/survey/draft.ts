@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { SurveyComments, SurveyDetail, SurveyItem, SurveyPatch } from "@quiz/contracts";
 
@@ -32,6 +32,13 @@ export interface SurveyDraft {
    * stored yet: the opening froze the items without it, and the page says so.
    */
   lostOnOpen: boolean;
+  /**
+   * The `updatedAt` of the stored survey the draft is based on: the one it
+   * was seeded from, then its own last save's, then the one it last
+   * adopted. Schedule and Publish send it, and the server refuses a move
+   * from an older version (`409 survey_stale`).
+   */
+  basedOn: () => string;
 }
 
 /**
@@ -50,12 +57,20 @@ export interface SurveyDraft {
  * The rest is saved meanwhile; the badge says "not saved" and leaving the
  * page asks. A removed item leaves the draft, so the next save removes it.
  *
- * The draft is the editor's own copy from the moment the page opens: what
- * it saves is what the teacher typed, never overwritten by a save's answer.
+ * The editor shows the stored survey (§25, amended 2026-12-12: an
+ * assistant's token may change a draft behind the page). The draft
+ * remembers the `updatedAt` its copy is based on; when the survey read
+ * again (the page's mount, the window's focus, a refused move) carries
+ * another one while nothing is typed, unsaved or on the wire, the draft
+ * adopts its items and comments, which are never saved back. A draft with
+ * something unsaved keeps the teacher's copy, and the teacher's save then
+ * wins: what the teacher sees is what is stored. Its own save's answer is
+ * its new base, never taken for a change made elsewhere.
+ *
  * `enabled` is false once the survey is open: nothing is watched then, and
  * what was not stored is dropped — said, never silent (`lostOnOpen`).
  */
-export function useSurveyDraft(survey: SurveyDetail, write: (body: SurveyPatch) => Promise<unknown>, enabled: boolean): SurveyDraft {
+export function useSurveyDraft(survey: SurveyDetail, write: (body: SurveyPatch) => Promise<SurveyDetail>, enabled: boolean): SurveyDraft {
   const t = useT();
   const confirm = useConfirm();
   const [value, setValue] = useState<SurveyDraftValue>({ items: survey.items, comments: survey.comments });
@@ -67,9 +82,41 @@ export function useSurveyDraft(survey: SurveyDetail, write: (body: SurveyPatch) 
     return before === undefined ? [] : [before];
   });
   const savedKey = JSON.stringify({ items: kept, comments: value.comments });
-  const saved = useMemo(() => JSON.parse(savedKey) as SurveyDraftValue, [savedKey]);
-  const autosave = useAutosave<SurveyDraftValue>({ value: saved, save: write, enabled });
+  // What the draft last adopted from the server, by key: the very reference handed to the autosave as not an edit.
+  const [adopted, setAdopted] = useState<{ key: string; value: SurveyDraftValue } | null>(null);
+  const saved = useMemo(
+    () => (adopted?.key === savedKey ? adopted.value : (JSON.parse(savedKey) as SurveyDraftValue)),
+    [savedKey, adopted],
+  );
+  const base = useRef(survey.updatedAt);
+  const autosave = useAutosave<SurveyDraftValue>({
+    value: saved,
+    save: async (body) => {
+      const reply = await write(body);
+      base.current = reply.updatedAt;
+      return reply;
+    },
+    enabled,
+  });
   const incomplete = enabled && value.items.some((item) => !itemComplete(item));
+
+  // The survey read again from the server, another version than the
+  // draft's base: adopted when nothing is unsaved (an incomplete item is),
+  // shown and never saved back. Unchanged content changes nothing on screen.
+  const { dirty, adopt } = autosave;
+  const clean = enabled && !dirty && value.items.every(itemComplete);
+  useEffect(() => {
+    if (!clean || survey.updatedAt === base.current) return;
+    base.current = survey.updatedAt;
+    const next = { items: survey.items, comments: survey.comments };
+    const key = JSON.stringify(next);
+    if (key === savedKey) return;
+    const shown = JSON.parse(key) as SurveyDraftValue;
+    adopt(shown);
+    setAdopted({ key, value: shown });
+    setValue(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a stored version, read while the draft is clean, is what moves it
+  }, [survey.updatedAt, clean]);
 
   // The render where `enabled` turns false still sees the edit not stored
   // (the autosave drops it in its effect, after this render): remember it.
@@ -106,5 +153,6 @@ export function useSurveyDraft(survey: SurveyDetail, write: (body: SurveyPatch) 
       released.current = true;
     },
     lostOnOpen,
+    basedOn: () => base.current,
   };
 }

@@ -15,12 +15,13 @@ import type {
   SurveyDetail,
   SurveyDuplicate,
   SurveyExportPart,
+  SurveyMoveBody,
   SurveyPatch,
   SurveyResults,
   SurveyTextMark,
 } from "@quiz/contracts";
 
-import { api, usePublicConfig } from "../api";
+import { api, refusalCodeOf, usePublicConfig } from "../api";
 import {
   activitiesKey,
   classroomSurveysKey,
@@ -77,14 +78,23 @@ export function useSurveyPatch(id: string, classroomId: string | null) {
   });
 }
 
-/** A move of the life cycle (`POST /surveys/:id/<move>`): the answer is the survey after it. */
+/**
+ * A move of the life cycle (`POST /surveys/:id/<move>`): the answer is the
+ * survey after it. Schedule and Publish send the `updatedAt` the page's
+ * copy is based on; refused `409 survey_stale` (the survey changed
+ * elsewhere), the survey is read again, for the editor to show it.
+ */
 export function useSurveyMove(id: string, classroomId: string | null, move: "schedule" | "publish" | "close") {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api<SurveyDetail>(`/app/api/surveys/${id}/${move}`, { method: "POST" }),
+    mutationFn: (body?: SurveyMoveBody) =>
+      api<SurveyDetail>(`/app/api/surveys/${id}/${move}`, { method: "POST", ...(body ? { body: JSON.stringify(body) } : {}) }),
     onSuccess: async (detail) => {
       qc.setQueryData(surveyKey(id), detail);
       await invalidateSurveyLists(qc, classroomId);
+    },
+    onError: (error) => {
+      if (refusalCodeOf(error) === "survey_stale") void qc.invalidateQueries({ queryKey: surveyKey(id) });
     },
   });
 }

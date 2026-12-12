@@ -154,9 +154,13 @@ function SurveyScreen({ survey, navigate }: { survey: SurveyDetail; navigate: Na
     const writes = await Promise.all([...inFlight.current]);
     return writes.every(Boolean) && (await draft.flush());
   };
-  /** Publish or Schedule: the last edits reach the server first, as the opening freezes them. */
+  /**
+   * Publish or Schedule: the last edits reach the server first, as the
+   * opening freezes them, and the move names the version the page shows
+   * (refused when the survey changed elsewhere, then shown again).
+   */
   const open = async (move: typeof publish, done: "survey.published" | "survey.scheduledToast") => {
-    if (await settled()) move.mutate(undefined, moveOptions(done));
+    if (await settled()) move.mutate({ updatedAt: draft.basedOn() }, moveOptions(done));
   };
   const opening = publish.isPending || schedule.isPending;
   const heldReason = draft.incomplete ? t("survey.publish.incomplete") : null;

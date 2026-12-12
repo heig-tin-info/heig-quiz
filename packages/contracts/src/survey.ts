@@ -125,9 +125,16 @@ export const SurveySchedule = z.strictObject({
 });
 export type SurveySchedule = z.infer<typeof SurveySchedule>;
 
-/** The web's schedule sends no body (`{}`): its dates are the draft's. */
-export const SurveyScheduleBody = z.strictObject({});
-export type SurveyScheduleBody = z.infer<typeof SurveyScheduleBody>;
+/**
+ * The web's Schedule and Publish (`POST /surveys/:id/schedule`,
+ * `/publish`): no dates (a schedule takes the draft's), and the
+ * `updatedAt` the page's copy is based on, refused `409 survey_stale` when
+ * the stored survey is newer (§25, amended 2026-12-12: the teacher never
+ * moves a version the page did not show). Optional, so that a page loaded
+ * before it existed keeps working; the client always sends it.
+ */
+export const SurveyMoveBody = z.strictObject({ updatedAt: z.iso.datetime({ offset: true }).optional() });
+export type SurveyMoveBody = z.infer<typeof SurveyMoveBody>;
 
 /**
  * `POST /app/api/surveys/:id/duplicate`: a draft copy, its items' ids kept
@@ -226,6 +233,8 @@ export type AssistantSurveyPatch = z.infer<typeof AssistantSurveyPatch>;
  *   - `comments_never` (409) — a text's mark on a survey whose comments
  *     setting is `never`: the class sees no text, so none is shown or
  *     hidden (§20);
+ *   - `survey_stale` (409) — the web's Schedule or Publish from a copy
+ *     older than the stored survey ({@link SurveyMoveBody});
  *   - through a token only (§25, amended): `wrong_state` (409) for any write
  *     on a survey neither draft nor scheduled; `opening_near` (409), a
  *     scheduled survey opening within the hour; `survey_stale` (409), a

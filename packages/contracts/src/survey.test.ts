@@ -12,7 +12,7 @@ import {
   SurveyPatch,
   SurveyResults,
   SurveySchedule,
-  SurveyScheduleBody,
+  SurveyMoveBody,
   SurveyTextMark,
 } from "./survey.js";
 
@@ -131,10 +131,11 @@ describe("what a token writes (ADR-153 §25, amended 2026-12-12)", () => {
     }
   });
 
-  it("schedules with both dates and the updatedAt it read; the web's schedule sends nothing", () => {
+  it("schedules with both dates and the updatedAt it read; the web's moves send their base only", () => {
     expect(SurveySchedule.safeParse({ opensAt: at, closesAt: at, updatedAt: at }).success).toBe(true);
     expect(SurveySchedule.safeParse({ opensAt: at, closesAt: at }).success).toBe(false);
-    expect(SurveyScheduleBody.safeParse({}).success).toBe(true);
-    expect(SurveyScheduleBody.safeParse({ opensAt: at, closesAt: at, updatedAt: at }).success).toBe(false);
+    expect(SurveyMoveBody.safeParse({}).success).toBe(true);
+    expect(SurveyMoveBody.safeParse({ updatedAt: at }).success).toBe(true);
+    expect(SurveyMoveBody.safeParse({ opensAt: at, closesAt: at, updatedAt: at }).success).toBe(false);
   });
 });

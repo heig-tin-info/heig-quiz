@@ -1,6 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { focusManager, QueryClient } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { StrictMode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SurveyDetail } from "@quiz/contracts";
 
@@ -156,5 +158,92 @@ describe("the survey page's primary action", () => {
     mockFetch({ [`GET ${PATH}`]: fail(404, { error: "not_found", message: "Not found" }) });
     renderWithProviders(<SurveyPage id={ID} navigate={vi.fn()} />);
     expect(await screen.findByText("Survey not found")).toBeInTheDocument();
+  });
+});
+
+/*
+ * The editor shows the stored survey (ADR-153 §25, amended 2026-12-12): an
+ * assistant's token may change a draft behind the page. An untouched editor
+ * adopts what the server reads again, without saving it back; a dirty one
+ * keeps the teacher's copy, whose save then wins; and a move from an older
+ * version is refused, the survey shown again.
+ */
+describe("the editor shows the stored survey", () => {
+  afterEach(() => focusManager.setFocused(undefined));
+
+  const PROMPT = "Le rythme";
+  const changed = (prompt: string, updatedAt: string) =>
+    survey({ opensAt: at(DAY), updatedAt, items: [{ id: "q", type: "scale", prompt, preset: "pace", comment: false, notApplicable: false, required: true }] });
+
+  /** The page under StrictMode, its survey read again whenever the window regains focus, as in the app. */
+  function renderLive(read: () => SurveyDetail, routes: Record<string, RouteHandler> = {}) {
+    const { calls } = mockFetch({
+      [`GET ${PATH}`]: () => ok(read()),
+      "GET /app/api/classrooms/r1": ok(makeClassroomDetail()),
+      "GET /app/api/courses": ok([makeCourseSummary({ myRole: "owner" })]),
+      ...routes,
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    renderWithProviders(
+      <StrictMode>
+        <SurveyPage id={ID} navigate={vi.fn()} />
+      </StrictMode>,
+      { queryClient },
+    );
+    return calls;
+  }
+  const refocus = () =>
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+  const question = () => screen.findByRole("textbox", { name: "Question" });
+
+  it("adopts a change made elsewhere when the window regains focus, and sends no PATCH", async () => {
+    let stored = changed(PROMPT, at(-DAY));
+    const calls = renderLive(() => stored);
+    expect(await question()).toHaveValue(PROMPT);
+    stored = changed("Le rythme des séances", at(-1000));
+    await refocus();
+    await waitFor(async () => expect(await question()).toHaveValue("Le rythme des séances"));
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(calls.filter((c) => c.method === "PATCH")).toEqual([]);
+  });
+
+  it("keeps a dirty editor's copy, whose save then wins", async () => {
+    let stored = changed(PROMPT, at(-DAY));
+    const calls = renderLive(() => stored, {
+      [`PATCH ${PATH}`]: (call) => {
+        stored = { ...stored, ...(call.body as Partial<SurveyDetail>), updatedAt: at(0) };
+        return ok(stored);
+      },
+    });
+    await userEvent.type(await question(), " ici");
+    // Before the autosave's delay, an assistant's change arrives with the focus.
+    stored = changed("Changé ailleurs", at(-1000));
+    await refocus();
+    await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1));
+    expect(await question()).toHaveValue(`${PROMPT} ici`);
+    const [sent] = calls.filter((c) => c.method === "PATCH");
+    expect(sent!.body).toMatchObject({ items: [{ prompt: `${PROMPT} ici` }] });
+  });
+
+  it("schedules nothing from a stale base: says so and shows the stored survey", async () => {
+    let stored = changed(PROMPT, at(-DAY));
+    const base = stored.updatedAt;
+    const calls = renderLive(() => stored, {
+      [`POST ${PATH}/schedule`]: () => {
+        stored = changed("Changé par l'assistant", at(-1000));
+        return fail(409, { error: "survey_stale", message: "stale" });
+      },
+    });
+    expect(await question()).toHaveValue(PROMPT);
+    await userEvent.click(screen.getByRole("button", { name: "Schedule" }));
+    expect(await screen.findByText("This survey changed elsewhere: read it again before you schedule or publish it.")).toBeInTheDocument();
+    await waitFor(async () => expect(await question()).toHaveValue("Changé par l'assistant"));
+    expect(calls.filter((c) => c.method === "POST")).toEqual([expect.objectContaining({ url: `${PATH}/schedule`, body: { updatedAt: base } })]);
+    expect(screen.getByRole("button", { name: "Schedule" })).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(calls.filter((c) => c.method === "PATCH")).toEqual([]);
   });
 });

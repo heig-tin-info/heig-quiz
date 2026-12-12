@@ -52,6 +52,7 @@ export const survey: Record<keyof typeof en, string> = {
   "survey.refusal.closesPast": "La date de clôture doit être à venir.",
   "survey.refusal.classroomArchived": "Cette classe est archivée : aucun questionnaire ne peut plus y ouvrir.",
   "survey.refusal.wrongState": "Le questionnaire a changé entre-temps. Rechargez la page.",
+  "survey.refusal.stale": "Le questionnaire a changé ailleurs : relisez-le avant de le planifier ou de le publier.",
   "survey.dates": "Dates",
   "survey.dates.desc": "Les étudiants répondent entre l'ouverture et la clôture. La clôture se fait à l'heure dite.",
   "survey.opensAt": "Ouverture",
