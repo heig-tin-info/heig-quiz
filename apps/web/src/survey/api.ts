@@ -3,7 +3,8 @@
  * one place for their keys and URLs. A write's answer is the survey's page; every write refreshes
  * its classroom's list and the Activities.
  */
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
 
 import type {
   StudentSurvey,
@@ -13,11 +14,23 @@ import type {
   SurveyCreate,
   SurveyDetail,
   SurveyDuplicate,
+  SurveyExportPart,
   SurveyPatch,
+  SurveyResults,
+  SurveyTextMark,
 } from "@quiz/contracts";
 
 import { api, usePublicConfig } from "../api";
-import { activitiesKey, classroomSurveysKey, studentClassroomKey, studentHomeKey, studentSurveyKey, surveyKey } from "../queryKeys";
+import {
+  activitiesKey,
+  classroomSurveysKey,
+  studentClassroomKey,
+  studentHomeKey,
+  studentSurveyKey,
+  surveyKey,
+  surveyPresentationKey,
+  surveyResultsKey,
+} from "../queryKeys";
 
 /**
  * Whether the platform has surveys (`SURVEYS`, the public configuration):
@@ -104,6 +117,72 @@ export function useDeleteSurvey(id: string, classroomId: string | null) {
     onSuccess: () => invalidateSurveyLists(qc, classroomId),
   });
 }
+
+// ------------------------------------------------------------ the results (§16–§21)
+
+/** A closed survey's results, for its staff: asked once the page says it is closed (`409 wrong_state` before). */
+export function useSurveyResults(id: string, enabled: boolean) {
+  return useQuery<SurveyResults>({ queryKey: surveyResultsKey(id), queryFn: () => api(`/app/api/surveys/${id}/results`), enabled });
+}
+
+/**
+ * The same results with the texts the class sees only (§21): the
+ * projection's, never filtered in the browser. Kept for no time once the
+ * wall leaves (`gcTime: 0`): a wall opened again starts from its skeleton
+ * and reads afresh, so a text hidden meanwhile is never projected from a
+ * stale copy, whether the wall is reached by Present, the back button or a
+ * reload. A wall left open in another window reads afresh when it is
+ * focused (DESIGN.md, "The survey page (staff)").
+ */
+export function useSurveyPresentation(id: string) {
+  return useQuery<SurveyResults>({
+    queryKey: surveyPresentationKey(id),
+    queryFn: () => api(`/app/api/surveys/${id}/presentation`),
+    gcTime: 0,
+  });
+}
+
+/** The texts whose mark is on its way, for a survey. */
+const textMarkKey = (id: string) => [...surveyKey(id), "textMark"] as const;
+
+/**
+ * A free text shown to the class or hidden (§20, `PUT …/texts/:textId`).
+ * Several marks may be in flight, and a reply may predate another mark:
+ * when the last one settles, its reply is set as the results if no other
+ * mark ran beside it, and the results are read again otherwise — one or
+ * the other, never both. `pending` is the texts whose mark is on its way.
+ * The projection keeps no copy to correct (`useSurveyPresentation`).
+ */
+export function useSurveyTextMark(id: string) {
+  const qc = useQueryClient();
+  const mutationKey = textMarkKey(id);
+  /** Whether another mark ran beside one of those in flight since the last settled. */
+  const overlapped = useRef(false);
+  const mutation = useMutation({
+    mutationKey,
+    mutationFn: ({ textId, shown }: { textId: string; shown: boolean }) =>
+      api<SurveyResults>(`/app/api/surveys/${id}/texts/${textId}`, { method: "PUT", body: JSON.stringify({ shown } satisfies SurveyTextMark) }),
+    onMutate: () => {
+      if (qc.isMutating({ mutationKey }) > 1) overlapped.current = true;
+    },
+    onSettled: async (reply) => {
+      if (qc.isMutating({ mutationKey }) > 1) return;
+      const alone = !overlapped.current;
+      overlapped.current = false;
+      if (alone && reply) qc.setQueryData(surveyResultsKey(id), reply);
+      else await qc.invalidateQueries({ queryKey: surveyResultsKey(id) });
+    },
+  });
+  const pending = useMutationState({
+    filters: { mutationKey, status: "pending" },
+    select: (m) => (m.state.variables as { textId: string } | undefined)?.textId ?? "",
+  });
+  return { mark: mutation.mutateAsync, pending: new Set(pending) as ReadonlySet<string> };
+}
+
+/** One part of the export as one format (§19): a plain link, the server names and audits the file. */
+export const surveyExportPath = (id: string, part: SurveyExportPart, format: "csv" | "json"): string =>
+  `/app/api/surveys/${id}/${part}.${format}`;
 
 // ------------------------------------------------------------ the student's
 

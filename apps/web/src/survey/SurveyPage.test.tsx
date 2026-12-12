@@ -105,11 +105,14 @@ describe("the survey page's primary action", () => {
     expect(screen.queryByRole("button", { name: "Close survey" })).toBeNull();
   });
 
-  it("shows a closed survey's count and no action", async () => {
-    renderPage(survey({ state: "closed", opensAt: at(-9 * DAY), closesAt: at(-DAY), participation: { sent: 18, seats: 20 } }));
-    expect(await screen.findByText("18 of 20")).toBeInTheDocument();
+  it("shows a closed survey's count and, under the minimum, no action", async () => {
+    renderPage(survey({ state: "closed", opensAt: at(-9 * DAY), closesAt: at(-DAY), participation: { sent: 3, seats: 20 } }), {
+      routes: { [`GET ${PATH}/results`]: ok({ responses: 3, items: [], texts: [] }) },
+    });
+    expect(await screen.findByText("3 of 20")).toBeInTheDocument();
+    expect(await screen.findByText("Too few responses")).toBeInTheDocument();
     const names = await actions();
-    for (const name of ["Publish", "Schedule", "Publish now", "Close survey", "Move the close date"]) expect(names).not.toContain(name);
+    for (const name of ["Publish", "Schedule", "Publish now", "Close survey", "Move the close date", "Present", "Export"]) expect(names).not.toContain(name);
   });
 
   it("says an edit not stored yet was lost when the survey opened meanwhile (the ticker)", async () => {

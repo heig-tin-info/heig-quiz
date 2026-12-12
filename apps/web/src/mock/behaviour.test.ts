@@ -60,6 +60,7 @@ import {
   StudentSurvey,
   SurveyActivitySummary,
   SurveyDetail,
+  SurveyResults,
 } from "@quiz/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -921,10 +922,10 @@ describe("the mock's surveys (?surveys=1)", () => {
     const list = (await get(`/app/api/classrooms/${classroomId}/surveys`)) as unknown[];
     expect(list.flatMap((row) => issuesOf(SurveyActivitySummary, row))).toEqual([]);
     const rows = list as SurveyActivitySummary[];
-    expect(rows.map((r) => r.state).sort()).toEqual(["closed", "draft", "open", "open", "scheduled"]);
+    expect(rows.map((r) => r.state).sort()).toEqual(["closed", "closed", "draft", "open", "open", "scheduled"]);
     for (const row of rows) expect(issuesOf(SurveyDetail, await get(`/app/api/surveys/${row.id}`))).toEqual([]);
     const all = (await get("/app/api/activities")) as { kind: string }[];
-    expect(all.filter((a) => a.kind === "survey")).toHaveLength(5);
+    expect(all.filter((a) => a.kind === "survey")).toHaveLength(6);
   });
 
   it("gives the student's Activities a card per survey that is not a draft, and its page to a preview without answers", async () => {
@@ -933,7 +934,7 @@ describe("the mock's surveys (?surveys=1)", () => {
     const cards = [...(home as StudentHome).open, ...(home as StudentHome).upcoming, ...(home as StudentHome).past].filter(
       (c) => c.kind === "survey",
     );
-    expect(cards.map((c) => c.state).sort()).toEqual(["closed", "open", "open", "scheduled"]);
+    expect(cards.map((c) => c.state).sort()).toEqual(["closed", "closed", "open", "open", "scheduled"]);
     const page = await get(`/app/api/student/classrooms/${classroomId}`);
     expect(issuesOf(StudentClassroomPage, page)).toEqual([]);
     for (const card of cards) {
@@ -945,6 +946,24 @@ describe("the mock's surveys (?surveys=1)", () => {
     }
     const open = cards.find((c) => c.state === "open")!;
     expect((await send(`/app/api/student/surveys/${open.id}/send`, "POST", { answers: {} })).body).toMatchObject({ error: "preview_only" });
+  });
+
+  it("serves a closed survey's results by the domain's rule, the class's texts, and a text's mark", async () => {
+    const results = (await get("/app/api/surveys/s4/results")) as SurveyResults;
+    expect(issuesOf(SurveyResults, results)).toEqual([]);
+    expect(results.responses).toBe(18);
+    expect(results.items.map((i) => i.itemId)).toEqual(["pace", "labs", "topics", "remarks"]);
+    const presented = (await get("/app/api/surveys/s4/presentation")) as SurveyResults;
+    expect(issuesOf(SurveyResults, presented)).toEqual([]);
+    expect(presented.texts.every((x) => x.shown)).toBe(true);
+    expect(presented.texts.length).toBeLessThan(results.texts.length);
+    const hidden = results.texts.find((x) => !x.shown)!;
+    const marked = (await send(`/app/api/surveys/s4/texts/${hidden.id}`, "PUT", { shown: true })).body as SurveyResults;
+    expect(marked.texts.find((x) => x.id === hidden.id)?.shown).toBe(true);
+    await send(`/app/api/surveys/s4/texts/${hidden.id}`, "PUT", { shown: false });
+    // Under the minimum, the count alone (§16); before the close, `409 wrong_state`.
+    expect(await get("/app/api/surveys/s6/results")).toEqual({ responses: 3, items: [], texts: [] });
+    expect((await send("/app/api/surveys/s3/results", "GET")).body).toMatchObject({ error: "wrong_state" });
   });
 
   /** The mock's ids are readable, not UUIDs: every other issue fails. */

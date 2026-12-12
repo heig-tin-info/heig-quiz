@@ -38,6 +38,8 @@
 //   live      the live primitives (PLAN-MVP §6.4).
 //   heatmap   rows of figures on the heat ramp (HeatTable), 24 hours with
 //             class hours apart (HourHeatmap), HeatLegend, on layers.
+//   projectionWall the wall on a beamer (ProjectionWall, WallScreen,
+//             useWallSteps): the correction's and the survey's projection.
 //   bar       a thin segmented bar of counts (SegmentedBar), vertical bars
 //             (Bars, StackedBars) and their legend, on layers.
 //   forms     the short form in a dialog (FormDialog), its one-instant case
@@ -93,6 +95,7 @@ export {
 export * from "./people";
 export * from "./live";
 export * from "./bar";
+export * from "./projectionWall";
 export * from "./forms";
 export * from "./combobox";
 export * from "./selection";

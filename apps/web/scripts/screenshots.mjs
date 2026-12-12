@@ -194,6 +194,15 @@ const scenes = [
   { name: "survey-open", role: "teacher", ls: SURVEYS, path: "/surveys/s3" },
   { name: "survey-close-confirm", role: "teacher", ls: SURVEYS, path: "/surveys/s3", fold: true, act: (p) => p.getByRole("button", { name: /^(close survey|clôturer)$/i }).click() },
   { name: "survey-closed", role: "teacher", ls: SURVEYS, path: "/surveys/s4" },
+  // ADR-153 §16–§21: the results of the closed survey (comments "picked"), its export menu, a survey under the
+  // minimum, and the projection: its first screen, then a question with the texts the class sees.
+  { name: "survey-results-export", role: "teacher", ls: SURVEYS, path: "/surveys/s4", fold: true, act: (p) => p.getByRole("button", { name: /^(export|exporter)$/i }).click() },
+  { name: "survey-results-under", role: "teacher", ls: SURVEYS, path: "/surveys/s6" },
+  { name: "survey-presentation", role: "teacher", ls: SURVEYS, path: "/surveys/s4/present", fold: true },
+  { name: "survey-presentation-question", role: "teacher", ls: SURVEYS, path: "/surveys/s4/present", fold: true, act: async (p) => {
+    for (const n of [1, 2, 3]) await p.keyboard.press("ArrowDown");
+    await p.waitForTimeout(600);
+  } },
   // ADR-153, F-SURV-15/16: the student's side — the cards in each state, the notice, an answer under way,
   // a required item missing on Send, sent, a staff seat's preview, an impersonation, scheduled and closed.
   { name: "survey-student-classroom", role: "student", ls: SURVEYS, path: "/classrooms/r1" },

@@ -300,4 +300,7 @@ export const common = {
   "studentWork.project": "This project holds students' grades. Archive it instead.",
   "studentWork.classroom": "Activities with students' work: {count}. Archive the classroom instead.",
   "studentWork.course": "Classrooms with students' work: {count}. Archive its classrooms instead.",
+  "wall.steps": "Questions",
+  "wall.keys.move": "next / previous question",
+  "wall.keys.fullscreen": "full screen",
 };

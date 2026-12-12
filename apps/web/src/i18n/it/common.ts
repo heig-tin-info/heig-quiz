@@ -302,4 +302,7 @@ export const common: Record<keyof typeof en, string> = {
   "studentWork.project": "Questo progetto contiene note di studenti. Archiviatelo invece.",
   "studentWork.classroom": "Attività con lavori di studenti: {count}. Archiviate invece la classe.",
   "studentWork.course": "Classi con lavori di studenti: {count}. Archiviate invece le sue classi.",
+  "wall.steps": "Domande",
+  "wall.keys.move": "domanda successiva / precedente",
+  "wall.keys.fullscreen": "schermo intero",
 };

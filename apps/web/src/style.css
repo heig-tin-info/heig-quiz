@@ -43,6 +43,10 @@
   --success-soft: #e7f4ec;
   --warning: #a35810;
   --warning-soft: #fdf1e2;
+  /* A survey scale's results (ADR-153 §16, `mockups/survey-scale.html`): the
+     lighter step of the diverging pair, the point next to the middle, amber
+     below it and blue above (`info-light`). A fill, never ink. */
+  --warning-light: color-mix(in srgb, var(--warning) 38%, var(--surface));
   --danger: #c2242a;
   --danger-soft: #fbe9e9;
   /* A calm blue, the tone of the logo's "I" bubble taken down to reading
@@ -56,6 +60,8 @@
      the room, between `info-soft` (a tint) and `info` (the validated fill).
      Its ink is 5.46:1 on it. */
   --info-mid: #b8d7f0;
+  /* The diverging pair's lighter blue, and a plain distribution's points beside its ideal middle. */
+  --info-light: color-mix(in srgb, var(--info) 38%, var(--surface));
   --on-info-mid: #0d5286;
   /* The activity heatmap (ADR-107, DESIGN.md "The activity heatmap"): one
      sequential hue, `info` over `surface` in five steps, light to dark. The
@@ -230,6 +236,7 @@ html.dark {
   --success-soft: rgb(76 195 138 / 0.14);
   --warning: #f0a04b;
   --warning-soft: rgb(240 160 75 / 0.14);
+  --warning-light: color-mix(in srgb, var(--warning) 38%, var(--surface));
   --danger: #f26d72;
   --danger-soft: rgb(242 109 114 / 0.14);
   /* 5.39:1 on `info-soft` over `surface`, 6.76:1 on `surface`. */
@@ -237,6 +244,7 @@ html.dark {
   --info-soft: rgb(88 169 224 / 0.14);
   /* 5.70:1 on `info-mid` over `surface`. */
   --info-mid: rgb(88 169 224 / 0.35);
+  --info-light: color-mix(in srgb, var(--info) 38%, var(--surface));
   --on-info-mid: #a6d3f3;
   /* Dark: the steps re-cut for the dark surface; the last two carry `on-fill`
      (fg on the fourth would be 3.8:1). */
@@ -298,11 +306,13 @@ html.dark {
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
+  --color-warning-light: var(--warning-light);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
   --color-info-mid: var(--info-mid);
+  --color-info-light: var(--info-light);
   --color-on-info-mid: var(--on-info-mid);
   --color-heat-1: var(--heat-1);
   --color-heat-2: var(--heat-2);

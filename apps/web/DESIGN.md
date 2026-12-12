@@ -37,6 +37,7 @@ raw values live in `src/style.css` and swap in dark mode without any
 | `danger` / `danger-soft` | `#c2242a` / `#fbe9e9` | `#f26d72` / `rgb(242 109 114 / 0.14)` | destructive actions, failures |
 | `info` / `info-soft` | `#1268a0` / `#e8f2f9` | `#58a9e0` / `rgb(88 169 224 / 0.14)` | "a set of possibilities", the progress half of a cell state, and a `SegmentedBar` share that is no verdict (the pool's choices picked, ADR-043) |
 | `info-mid` / `on-info-mid` | `#b8d7f0` / `#0d5286` | `rgb(88 169 224 / 0.35)` / `#a6d3f3` | the ANSWERED cell of the live grid only |
+| `warning-light` / `info-light` | `warning` / `info` at 38 % over `surface` | the same mix | a survey scale's results only: the lighter step of the diverging pair, and a plain distribution's points beside its ideal middle (ADR-153 §16); a fill, never ink |
 
 A grade (`<Grade>`, `apps/web/src/Grade.tsx`) is written in `danger` below
 4.0 and in `warning` from 4.0 to 4.4, in the ink from 4.5; its ECTS label
@@ -1648,8 +1649,8 @@ nothing else on it leaves the system.
   product uses, multiplied by the room: the viewport IS the projector, so the
   sizes are measured against it rather than picked from the 12–28 px scale.
   Nothing else in `apps/web` may use a `clamp()` type size, except the
-  correction projection below, which is the same wall, and the kiosk
-  station, read from two metres (below).
+  correction projection and the survey's presentation below, which are the
+  same wall, and the kiosk station, read from two metres (below).
   The question's own step is picked from its LENGTH (`questionScale`): a
   one-line question gets the full 68 px, and two longer steps follow, because
   a four-line question at 68 px pushes the last bars off the wall — and
@@ -2638,9 +2639,51 @@ face per state, each with at most one primary (ADR-127 §2):
   read-only, each with its labels and its switches as zinc badges. The
   course owner's Close is `danger-quiet` in the header and its confirmation
   says the close is final; an assistant reads a line instead.
-- **Closed**: the Responses card and the items, nothing that promises a
-  date. Open or closed, the comments setting is one muted line under the
-  items' heading.
+- **Closed**: the Responses card, then the Results (`SurveyResultsSection`,
+  F-SURV-22): one `ItemCard` per question, its prompt and "Answers: n",
+  then its drawing (`ItemResult.tsx`), then its free texts. Under the
+  minimum (the server sends the count and no item) or with nobody, an
+  `EmptyState` says so and the items follow read-only as when open;
+  nothing that promises a date. A question under its own minimum says its
+  count and that there are too few to show the distribution.
+  The primary is Present, from the minimum only; Export is a secondary
+  menu of four links (responses and free texts, CSV and JSON).
+- **The drawings** follow `mockups/survey-scale.html` and reuse `ui/bar.tsx`:
+  a `diverging` scale is a `SegmentedBar` placed about a 2 px `fg` axis at
+  the middle, each half reaching the next quarter above its larger side,
+  in the diverging pair `warning`, `warning-light`, `muted`, `info-light`,
+  `info` (amber against blue, never red against green: nobody is marked
+  wrong); a `centered` one is `Bars`, the ideal middle `info`, the rest
+  `info-light`. Under either, the three ends summed in one 12 px line,
+  then a legend table (swatch, label, count, whole percent); beside it,
+  from a 42 rem card (`@2xl:`), a dashed box with "Not applicable", "No
+  answer" and the base of the shares. A choice is one row per option, its
+  label and its count and share, over an 8 px `info` `SegmentedBar`.
+- **The free texts** are a hairline list under a small-caps heading with
+  their count ("Comments", "Other labels", "Answers"), each as written,
+  its own item's answer a zinc `Badge` when the server sent one. Under
+  `picked` and `all` each carries a neutral `ToggleChip` whose visible
+  label and icon say the state: "Hidden" (outline, `EyeOff`, the text
+  `fg-muted`) or "Shown to the class" (filled `fg`, `Eye`); its accessible
+  name stays "Shown to the class", answered by `aria-pressed`, and the heading says how many are
+  shown; under `never`, one muted line under the Results heading says so,
+  and no chip. A chip whose mark is on its way is disabled; several marks
+  may be in flight, and the results are read again when the last settles
+  after another ran beside it.
+- Open or closed, the comments setting is one muted line under the items'
+  heading.
+- **The presentation** (`/surveys/:id/present`, `SurveyPresentation.tsx`) is
+  the correction projection's wall: the same strip (back, title, stepper,
+  theme, full screen), dark by default, a snapped screen per question. The
+  first screen is the title at 68 px, the close date, and the count of
+  responses in large mono; a question is "Question n" and its count in
+  small caps, the prompt at `clamp(26px,3.6vw,56px)` (two smaller steps by
+  length), the page's drawing at the wall's density, then the texts the
+  class sees at `clamp(17px,1.6vw,26px)`, no chip. No accent: walking the
+  questions is its one action. It keeps no copy of its results: opened,
+  by Present, the back button or a reload, it starts from its skeleton and
+  reads afresh, so a text just hidden is never projected. A wall left open
+  in another window reads afresh only when it is focused, not on a timer.
 - **Menu**: Duplicate (a `FormDialog` with the classroom `Select`, the
   current one preselected) and the course owner's Delete
   (`useSurveyActions`), the same in the "…" of the survey's row in its
@@ -2914,7 +2957,13 @@ says the assistant no longer reads the rows.
 
 `/evaluations/:id/correction` (`results/CorrectionProjection.tsx`, ADR-033):
 the Results "Questions" tab on the wall. It takes the projection's
-`clamp()` scale and its dark-by-default theme.
+`clamp()` scale and its dark-by-default theme. The wall itself (the
+strip, the snapped screens and their footers, the keys, theme and full
+screen) is `ui/projectionWall.tsx`, shared with the survey's presentation;
+it words its own controls and the common keys (`wall.*`), and each screen
+adds its way back and its own keys (the correction's R and E). A move scrolls the wall's own box, never the
+document (`scrollIntoView` would scroll the document too and take the
+sticky strip away).
 
 - **One screen per question**, snapped, under a 64 px sticky strip: the way
   back, the title, a stepper of question numbers only, the controls. The one

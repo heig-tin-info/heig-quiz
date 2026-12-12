@@ -8,7 +8,7 @@ import { Popover } from "./popover";
 // Bars: a row of vertical bars, one count each (a distribution, a series).
 
 /** The meaning of a part, never a raw colour (DESIGN.md, "Correction projection"). */
-export type BarTone = "success" | "partial" | "danger" | "warning" | "muted" | "info" | "fg";
+export type BarTone = "success" | "partial" | "danger" | "warning" | "warning-light" | "muted" | "info" | "info-light" | "fg";
 
 export const BAR_TONES: Record<BarTone, string> = {
   success: "bg-success",
@@ -20,6 +20,13 @@ export const BAR_TONES: Record<BarTone, string> = {
   muted: "bg-fg-faint/50",
   // A share with no verdict: the choices picked on a question of the pool (ADR-043).
   info: "bg-info",
+  // A survey scale's results (ADR-153 §16, `mockups/survey-scale.html`): a
+  // diverging pair, amber below the middle and blue above, never red against
+  // green (nobody is marked wrong); the lighter step of each is the point
+  // next to the middle, which itself is `muted`. A plain distribution's
+  // points take `info-light`, its ideal middle `info`.
+  "warning-light": "bg-warning-light",
+  "info-light": "bg-info-light",
   // Ink: a measure with no verdict, such as the time a project has used (the Activities summary).
   fg: "bg-fg",
 };
