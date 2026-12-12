@@ -28,6 +28,11 @@ export interface Autosave {
    * Resolves once the server has acknowledged the LATEST value — `true` —
    * or a save failed — `false`; never rejects. A caller that reads the draft
    * back from the server (the try routes) awaits it.
+   *
+   * A value dropped by disabling the hook is reported (`false`) only to the
+   * flushes already waiting for it; a flush called afterwards finds nothing
+   * pending and resolves `true`. Deliberately: a read-only reader's flush
+   * (`QuestionEditor`'s `goTo`) must not be held by what it cannot write.
    */
   flush: () => Promise<boolean>;
   /** True while something is typed but not yet acknowledged. */
@@ -68,9 +73,12 @@ export function useAutosave<T>({
   const waiters = useRef<((saved: boolean) => void)[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveRef = useRef(save);
+  const delayRef = useRef(delay);
   // Refs, not dependencies: the effect below must fire on a value change and
-  // on nothing else, or a new `save` closure would restart the debounce.
+  // on nothing else, or a new `save` closure or `delay` would clear the
+  // debounce of a waiting save without arming it again.
   saveRef.current = save;
+  delayRef.current = delay;
   latest.current = value;
 
   const settle = useCallback((saved: boolean) => {
@@ -137,6 +145,7 @@ export function useAutosave<T>({
       if (pending.current) {
         pending.current = false;
         setDirty(false);
+        setState("saved");
         settle(false);
       }
       return;
@@ -161,11 +170,11 @@ export function useAutosave<T>({
     timer.current = setTimeout(() => {
       timer.current = null;
       run();
-    }, delay);
+    }, delayRef.current);
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [value, delay, enabled, run, settle]);
+  }, [value, enabled, run, settle]);
 
   // Leaving the editor sends what the delay still held, which unmounting
   // used to drop; the chain of saves holds the tab from there (ADR-110).

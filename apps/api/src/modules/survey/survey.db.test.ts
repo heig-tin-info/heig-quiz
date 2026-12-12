@@ -313,25 +313,25 @@ describe("who reaches what (invariant 6, §8, §25)", () => {
   it("lets a staff member preview in the student view, never answer — an owner on their staff seat, an assistant without one", async () => {
     const id = await openSurvey(server, w);
     for (const who of [w.owner, w.assistant]) {
-      expect(await studentRead(id, who)).toMatchObject({ state: "open", reader: "preview", items: ITEMS, answers: null, canAnswer: false });
-      expect((await cards(who)).find((c) => c.id === id)).toMatchObject({ sent: false });
+      expect(await studentRead(id, who)).toMatchObject({ state: "open", reader: "preview", sent: null, started: null, items: ITEMS, answers: null, canAnswer: false });
+      expect((await cards(who)).find((c) => c.id === id)).toMatchObject({ sent: null, started: null });
       expect(refusal(await answer(server, id, who, answersOf("staff")))).toEqual([403, "preview_only"]);
       expect(refusal(await answer(server, id, who, answersOf("staff"), false))).toEqual([403, "preview_only"]);
     }
     expect(await db().select().from(surveyAnswers).where(eq(surveyAnswers.surveyId, id))).toEqual([]);
   });
 
-  it("shows an impersonation session the cards and the survey's state, never where the student's answers stand, and takes no write (ADR-034)", async () => {
+  it("shows an impersonation session the cards and whether the student sent, never the answers, and takes no write (ADR-034)", async () => {
     const id = await openSurvey(server, w);
     const student = w.students[1]!;
     await answer(server, id, student, answersOf(student.tag));
     const admin = await server.signInWithSuperPowers();
     const as = await sessionOf(db(), student.id, { kind: "impersonation", actorUserId: admin.id });
-    expect((await cards({ headers: as })).find((c) => c.id === id)).toMatchObject({ state: "open", sent: false, started: false });
+    expect((await cards({ headers: as })).find((c) => c.id === id)).toMatchObject({ state: "open", sent: true, started: null });
     expect(await studentRead(id, { id: student.id, headers: as })).toMatchObject({
       reader: "impersonation",
-      sent: false,
-      started: false,
+      sent: true,
+      started: null,
       answers: null,
       canAnswer: false,
     });

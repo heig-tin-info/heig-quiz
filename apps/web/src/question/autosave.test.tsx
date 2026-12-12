@@ -131,11 +131,45 @@ describe("useAutosave", () => {
     // The draft can no longer be written (a survey closed: 410): the page disables the hook.
     rerender({ v: "b", on: false });
     expect(result.current.dirty).toBe(false);
+    expect(result.current.state).toBe("saved");
     expect(build.isHeld()).toBe(false);
     await expect(result.current.flush()).resolves.toBe(true);
     await act(async () => unmount());
     expect(save).toHaveBeenCalledTimes(1);
     expect(build.isHeld()).toBe(false);
+  });
+
+  it("saves nothing when enabled again on the same value, then saves the next edit", async () => {
+    vi.useFakeTimers();
+    const save = vi.fn((_: string) => Promise.resolve());
+    const { rerender } = renderHook(({ v, on }) => useAutosave({ value: v, save, enabled: on }), {
+      initialProps: { v: "a", on: true },
+    });
+    rerender({ v: "a", on: false });
+    rerender({ v: "a", on: true });
+    await act(async () => {
+      vi.advanceTimersByTime(AUTOSAVE_DELAY_MS * 4);
+    });
+    expect(save).not.toHaveBeenCalled();
+    rerender({ v: "ab", on: true });
+    await act(async () => {
+      vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+    });
+    expect(save.mock.calls).toEqual([["ab"]]);
+  });
+
+  it("keeps a waiting save's delay when the delay changes", async () => {
+    vi.useFakeTimers();
+    const save = vi.fn((_: string) => Promise.resolve());
+    const { rerender } = renderHook(({ v, delay }) => useAutosave({ value: v, save, delay }), {
+      initialProps: { v: "a", delay: AUTOSAVE_DELAY_MS },
+    });
+    rerender({ v: "ab", delay: AUTOSAVE_DELAY_MS });
+    rerender({ v: "ab", delay: AUTOSAVE_DELAY_MS * 2 });
+    await act(async () => {
+      vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+    });
+    expect(save.mock.calls).toEqual([["ab"]]);
   });
 
   it("debounces: three keystrokes, one request, the last value", async () => {

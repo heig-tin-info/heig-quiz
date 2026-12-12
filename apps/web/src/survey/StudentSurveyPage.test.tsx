@@ -188,7 +188,7 @@ describe("the student's answering screen", () => {
   });
 
   it("lets a staff member's preview click through, saves nothing and holds Send with its reason", async () => {
-    const { calls } = renderPage(survey({ reader: "preview", answers: null, canAnswer: false }));
+    const { calls } = renderPage(survey({ reader: "preview", sent: null, started: null, answers: null, canAnswer: false }));
     expect(await screen.findByText("Preview")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("radio", { name: "About right" }));
     expect(screen.getByRole("radio", { name: "About right" })).toBeChecked();
@@ -197,11 +197,12 @@ describe("the student's answering screen", () => {
     expect(writes(calls, "PUT")).toHaveLength(0);
   });
 
-  it("tells an impersonation nothing of where the answers stand, every control off (§8)", async () => {
-    // The server sends `sent: false` to an impersonation; were it ever otherwise, the screen still says nothing.
-    renderPage(survey({ reader: "impersonation", sent: true, started: false, answers: null, canAnswer: false }));
+  it("shows an impersonation whether the student sent, never the answers, every control off (§8)", async () => {
+    renderPage(survey({ reader: "impersonation", sent: true, started: null, answers: null, canAnswer: false }));
     expect(await screen.findByText("Read only")).toBeInTheDocument();
-    expect(screen.queryByText("sent")).toBeNull();
+    expect(screen.getByText("In read-only mode, the answers are not shown.")).toBeInTheDocument();
+    expect(screen.getByText("sent")).toBeInTheDocument();
+    // "Each change is saved as you go" is the student's, untrue to a read-only reader.
     expect(screen.queryByText("Answers sent")).toBeNull();
     expect(screen.getByRole("radio", { name: "About right" })).toBeDisabled();
     expect(screen.getByRole("radio", { name: "About right" })).not.toBeChecked();
@@ -214,11 +215,19 @@ describe("the student's answering screen", () => {
     expect(screen.queryByRole("radio")).toBeNull();
   });
 
-  it("says a closed survey is closed to an impersonation, never whether the student sent", async () => {
-    renderPage(survey({ reader: "impersonation", state: "closed", sent: true, items: null, answers: null, canAnswer: false }));
+  it("says a closed survey is closed to a preview, never whether anyone sent", async () => {
+    renderPage(survey({ reader: "preview", state: "closed", sent: null, started: null, items: null, answers: null, canAnswer: false }));
     expect(await screen.findByText("Survey closed")).toBeInTheDocument();
     expect(screen.queryByText(/sent before the close/)).toBeNull();
-    expect(screen.queryByText("sent")).toBeNull();
+    expect(screen.queryByText(/^(sent|not sent)$/)).toBeNull();
+  });
+
+  it("holds Send on an open survey that no longer takes answers, and says why", async () => {
+    renderPage(survey({ answers: { pace: { point: 3 } }, canAnswer: false }));
+    const send = await sendButton();
+    expect(send).toBeDisabled();
+    await userEvent.hover(send.parentElement ?? send);
+    expect((await screen.findAllByText("This survey no longer takes answers.")).length).toBeGreaterThan(0);
   });
 
   it("says a closed survey is closed, and whether the student sent", async () => {

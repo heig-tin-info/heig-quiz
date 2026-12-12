@@ -1,11 +1,10 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { StudentSurveyActivityCard } from "@quiz/contracts";
 
-import { makeMe } from "../test/fixtures";
-import { mockFetch, ok, renderWithProviders } from "../test/render";
+import { mockFetch, renderWithProviders } from "../test/render";
 import { SurveyRow } from "./SurveyRow";
 
 /*
@@ -30,24 +29,12 @@ const card = (over: Partial<StudentSurveyActivityCard> = {}): StudentSurveyActiv
   ...over,
 });
 
-function renderRow(c: StudentSurveyActivityCard, me = makeMe({ role: "student" })) {
-  mockFetch({ "GET /app/api/me": ok(me) });
+function renderRow(c: StudentSurveyActivityCard) {
+  mockFetch({});
   const navigate = vi.fn();
   renderWithProviders(<SurveyRow card={c} now={Date.now()} navigate={navigate} primary />);
   return navigate;
 }
-
-const impersonation = makeMe({
-  role: "student",
-  session: {
-    kind: "impersonation",
-    evaluationId: null,
-    projectId: null,
-    readOnly: true,
-    superPowersUntil: null,
-    superPowersAvailable: false,
-  },
-});
 
 describe("a survey's card", () => {
   it("asks an open survey's answers, by its close, and opens its page", async () => {
@@ -85,16 +72,23 @@ describe("a survey's card", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("tells an impersonation nothing of where the answers stand: no badge, the time left, View (§8)", async () => {
-    renderRow(card(), impersonation);
-    expect(await screen.findByRole("button", { name: "View" })).toBeInTheDocument();
+  it("tells an impersonation whether the student sent, never whether they saved: View, never the accent (§8)", () => {
+    renderRow(card({ sent: false, started: null }));
+    expect(screen.getByText("not sent")).toBeInTheDocument();
     expect(screen.queryByText("to answer")).toBeNull();
-    expect(screen.getByText(/left$/)).toBeInTheDocument();
+    expect(screen.queryByText("in progress")).toBeNull();
+    expect(screen.getByRole("button", { name: "View" }).className).not.toMatch(/bg-accent\b/);
   });
 
-  it("says no status to an impersonation on a closed survey either", async () => {
-    renderRow(card({ state: "closed", closesAt: inHours(-5) }), impersonation);
-    await waitFor(() => expect(screen.queryByText("not sent")).toBeNull());
+  it("says sent to an impersonation of a student who sent", () => {
+    renderRow(card({ sent: true, started: null }));
+    expect(screen.getByText("sent")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "View" })).toBeInTheDocument();
+  });
+
+  it("says no status to a preview, which is told nothing", () => {
+    renderRow(card({ state: "closed", closesAt: inHours(-5), sent: null, started: null }));
+    expect(screen.queryByText(/^(sent|not sent)$/)).toBeNull();
     expect(screen.getByText(/^Closed on/)).toBeInTheDocument();
   });
 });

@@ -72,9 +72,9 @@ export interface StudentScope {
    */
   surveys: boolean;
   /**
-   * An impersonation session reads (ADR-034): a kind that says where the
-   * student stands on something the staff may not learn (a survey's
-   * answers, ADR-153 §8, §14) says nothing of it.
+   * An impersonation session reads (ADR-034): a kind tells it only what
+   * that reader may learn (a survey: whether the student sent, never
+   * whether they saved nor what, ADR-153 §8).
    */
   delegated: boolean;
 }

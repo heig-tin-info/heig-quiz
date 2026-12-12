@@ -19,8 +19,8 @@
  * classroom page ({@link studentSurveyCards}), one survey's page and its
  * two writes, as the student view serves them — the reader is the student
  * persona, a teacher in the student view (a preview) or, under
- * `?impersonating=1`, an impersonation session, which reads no answers nor
- * where they stand.
+ * `?impersonating=1`, an impersonation session, which reads no answers and
+ * is told whether the student sent, never whether they saved.
  * The required and shape rules are the domain's, as on the server.
  */
 import type {
@@ -261,12 +261,14 @@ function studentSurveyOr404(id: string): MockSurvey {
 }
 
 /** Where the reader's answers stand: none for a preview (§8). */
-function standing(s: MockSurvey): { sent: boolean; started: boolean } {
-  // §8: neither a preview nor an impersonation reads a row of the student's.
-  if (reader() !== "student") return { sent: false, started: false };
-  if (s.detail.state === "closed") return { sent: SENT_BEFORE_CLOSE.has(s.detail.id), started: false };
+/** Where the answers stand, as the reader is told (§8): a preview nothing, an impersonation whether sent. */
+function standing(s: MockSurvey): { sent: boolean | null; started: boolean | null } {
+  const who = reader();
+  if (who === "preview") return { sent: null, started: null };
   const mine = MINE.get(s.detail.id);
-  return { sent: mine?.sent ?? false, started: mine !== undefined && !mine.sent };
+  const sent = s.detail.state === "closed" ? SENT_BEFORE_CLOSE.has(s.detail.id) : (mine?.sent ?? false);
+  if (who === "impersonation") return { sent, started: null };
+  return { sent, started: s.detail.state === "open" && mine !== undefined && !mine.sent };
 }
 
 function cardOf(s: MockSurvey): StudentSurveyActivityCard {

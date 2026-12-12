@@ -7,6 +7,14 @@ Proposed (2026-12-12, #1260). Decisions 1, 3 to 5, 8, 10 to 14, 16 to 20 and
 are the orchestrator's, taken on the values the specification challenge
 assumed, and open to revision.
 
+Amended 2026-12-12 (§8, §14), by the product owner: an impersonation
+session sees whether the impersonated student sent a survey. The
+implementation's review proposed hiding it, since an administrator
+impersonating each student in turn then knows who answered; asked with
+that consequence stated, the owner chose to show it, as the foundation
+did, for support. What it sees stops there: never whether the student
+saved without sending, never an answer.
+
 Scope: the `survey` activity of a classroom — its items, its life cycle, who
 answers, what the staff may ever read of an answer, its results, its export,
 its presentation to the class and its AI analysis.
@@ -116,14 +124,14 @@ read beside results that move, gives each answer back its author.
    `seb` or `kiosk` session, nor a token. A staff seat in the student view
    previews the survey and never sends: its answer could be neither
    excluded nor recognised once detached. An impersonation session sees
-   the card and the survey's state, never where the student's answers
-   stand nor what they are, and never sends: an admin impersonating each
-   student in turn would otherwise learn who answered, which §14 denies the
-   staff. There is one access path: the student's reads load through
-   `readableClassroom`, and the survey's student view, a pure rule, reads
-   none of the student's rows when the loaded classroom is `delegated`
-   (nor for the Activities' cards of an impersonation session), so its
-   payload is the same whatever the student did; a write asks for
+   the card, the survey's state and whether the student sent (the open
+   row's `sent`, or the participation once closed), never whether they
+   saved without sending (`started` is not told) nor what they answered,
+   and never sends (amended 2026-12-12; the exception of §14). There is
+   one access path: the student's reads load through `readableClassroom`,
+   and the survey's student view, a pure rule, reads no answer for a
+   loaded classroom that is `delegated` (nor for the Activities' cards of
+   an impersonation session); a write asks for
    the caller's own portal session on a claimed seat that is not a staff
    seat, the group sets' write rule (`selfFormingSeat`), in development
    too. A read creates no row. Every route of the module refuses a token
@@ -194,7 +202,13 @@ read beside results that move, gives each answer back its author.
     so no row of a survey is written after its detachment.
 14. **During the opening the staff read a count and a rate**, nothing else:
     no result, no name of who answered, and no live event per sending. The
-    reminder (§23) is addressed by the server.
+    reminder (§23) is addressed by the server. One exception (amended
+    2026-12-12): an administrator's impersonation session sees whether the
+    impersonated student sent (§8); nothing else relates a person to a
+    survey for the staff. It is bounded by ADR-034 and ADR-054: only an
+    admin with active Super Powers issues the link, the session's start
+    and end are audited (`impersonation.started`, naming the student), it
+    lives a fixed hour, and outside development it writes nothing.
 15. **The audit log records the staff's actions only** — created, opened,
     closed, date moved, deleted, exported, comment shown or hidden,
     analysis requested —, as `survey.*` members of the closed union. A
@@ -291,7 +305,8 @@ read beside results that move, gives each answer back its author.
   seat's preview and an impersonation session: the other student's and
   the impersonated student's answer values are searched for in every
   student response and event, and an impersonation's responses are equal
-  for a student who sent, one who saved and one who did nothing; after the close, every staff response, export, live
+  for a student who saved and one who did nothing, and differ for one who
+  sent by `sent` alone; after the close, every staff response, export, live
   event, audit payload and the personal file are searched for an answer
   value beside an enrollment id, a user id or a name.
 - While a survey is open its answers are nominative in the database, and a

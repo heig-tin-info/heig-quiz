@@ -9,8 +9,8 @@
  * - `studentCards`: the surveys that are not drafts of the classrooms where
  *   the caller holds a claimed seat, through the survey's student view
  *   (`studentSurveyCards`), its one exit (invariant 4) — where the caller's
- *   own answers stand, never what they are, and nothing of it to an
- *   impersonation (§8). Asked only while the route's `scope.surveys` holds
+ *   own answers stand, never what they are; to an impersonation, whether
+ *   the student sent only (§8). Asked only while the route's `scope.surveys` holds
  *   (the list of kinds, `service.ts`): surveys on, and a session the survey
  *   module's student reads admit (`surveyStudentSession`).
  *

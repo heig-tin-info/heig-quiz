@@ -237,6 +237,13 @@ export type SurveyMissingRequired = z.infer<typeof SurveyMissingRequired>;
  * and where the caller's own answers stand: `sent`, or `started` (saved,
  * not sent yet; while open only, the row going at the close). Nothing
  * about anyone else, and nothing of the answers themselves.
+ *
+ * Null means the reader is NOT TOLD (ADR-153 §8), rather than a false
+ * that would say something untrue: `started` is null for a staff
+ * member's preview and for an impersonation session; `sent` is null for a
+ * preview only, an impersonation being told whether the student sent. A
+ * route that refuses both readers (the personal file's, say) always
+ * carries booleans.
  */
 export const StudentSurveyCard = z.object({
   id: z.uuid(),
@@ -245,8 +252,8 @@ export const StudentSurveyCard = z.object({
   state: SurveyState.exclude(["draft"]),
   opensAt: z.iso.datetime().nullable(),
   closesAt: z.iso.datetime().nullable(),
-  sent: z.boolean(),
-  started: z.boolean(),
+  sent: z.boolean().nullable(),
+  started: z.boolean().nullable(),
 });
 export type StudentSurveyCard = z.infer<typeof StudentSurveyCard>;
 

@@ -9,12 +9,11 @@
  * Who reads decides what (§8), by a pure rule ({@link surveyReader}): a
  * student on their own seat reads their answers and writes them; a staff
  * member in the student view previews; an impersonation session (the
- * loaded classroom `delegated`) reads the cards, the survey's state and
- * its items, never where the student's answers stand nor what they are —
- * an admin impersonating each student in turn would otherwise learn who
- * has answered, which §14 denies the staff. A preview and an impersonation
- * read no row of the student's at all: their payload is the same whatever
- * the student did. The loaders (`surveyClassroom`, `studentSurvey`) refuse a
+ * loaded classroom `delegated`) reads the cards, the survey's state, its
+ * items and whether the student sent — never whether they saved without
+ * sending, never what they answered (the product owner's decision of
+ * 2026-12-12, §8, §14's one exception). A preview is told nothing of
+ * where answers stand. The loaders (`surveyClassroom`, `studentSurvey`) refuse a
  * Bearer token, a `seb` or `kiosk` session; the Activities' cards
  * ({@link studentSurveyCards}) reach the same sessions only
  * (`surveyStudentSession`, the activity module's routes).
@@ -85,7 +84,17 @@ async function standings(db: Db, readings: readonly Reading[], surveyIds: string
   ]);
 }
 
-function card(row: SurveyRow, standing: Standing | undefined): StudentSurveyCard {
+/**
+ * What a reader is told of where answers stand (§8): the student, both
+ * whether they sent and whether they saved; an impersonation session,
+ * whether the student sent only (the product owner's decision of
+ * 2026-12-12, for support); a staff seat's preview, nothing.
+ */
+type Told = "all" | "sent" | "none";
+
+/** A survey's card; `stand` is where the reading's answers stand, survey by survey. */
+function card(row: SurveyRow, stand: ReadonlyMap<string, Standing>, told: Told): StudentSurveyCard {
+  const standing = stand.get(row.id);
   return {
     id: row.id,
     classroomId: row.classroomId,
@@ -94,15 +103,18 @@ function card(row: SurveyRow, standing: Standing | undefined): StudentSurveyCard
     state: row.state as StudentSurveyCard["state"],
     opensAt: isoOrNull(row.opensAt),
     closesAt: isoOrNull(row.closesAt),
-    sent: standing === "sent",
-    started: standing === "started",
+    sent: told === "none" ? null : standing === "sent",
+    started: told === "all" ? standing === "started" : null,
   };
 }
 
-/** The reader's seat, when it is a student's: an impersonated student's too, for "sent". */
-/** The reader's own student seat; none for a staff seat (a preview) nor an impersonation (§8). */
-const readingOf = (scope: Pick<ReadableClassroom, "seat" | "delegated">, userId: string): Reading | null =>
-  scope.seat && !scope.seat.staff && !scope.delegated ? { seatId: scope.seat.id, userId } : null;
+/** The student seat whose rows the view reads — the reader's own, or the impersonated student's; none for a staff seat. */
+const readingOf = (scope: Pick<ReadableClassroom, "seat">, userId: string): Reading | null =>
+  scope.seat && !scope.seat.staff ? { seatId: scope.seat.id, userId } : null;
+
+/** What the loaded reader is told (§8). */
+const toldOf = (scope: Pick<ReadableClassroom, "delegated">, reading: Reading | null): Told =>
+  reading === null ? "none" : scope.delegated ? "sent" : "all";
 
 /** `GET /app/api/student/classrooms/:id/surveys`, for every reader. */
 export async function studentSurveys(db: Db, scope: ReadableClassroom, userId: string): Promise<StudentSurveyCard[]> {
@@ -113,7 +125,7 @@ export async function studentSurveys(db: Db, scope: ReadableClassroom, userId: s
     .orderBy(desc(surveys.createdAt));
   const reading = readingOf(scope, userId);
   const stand = await standings(db, reading ? [reading] : [], rows.map((r) => r.id));
-  return rows.map((row) => card(row, stand.get(row.id)));
+  return rows.map((row) => card(row, stand, toldOf(scope, reading)));
 }
 
 /** `GET /app/api/student/surveys/:id`: the answers the student's own, never an impersonation's (§8). */
@@ -134,7 +146,7 @@ export async function studentSurvey(db: Db, auth: Auth, scope: StudentSurveyScop
   const reading = readingOf(scope, userId);
   const stand = await standings(db, reading ? [reading] : [], [survey.id]);
   return {
-    ...card(survey, stand.get(survey.id)),
+    ...card(survey, stand, toldOf(scope, reading)),
     classroomName: scope.room.name,
     reader,
     comments: survey.comments,
@@ -155,14 +167,16 @@ export type StudentSurveyCards = Record<StudentActivityGroup, StudentSurveyActiv
  * where `userId` holds a claimed seat — `classroomId` alone for the
  * classroom page, loaded through `readableClassroom` first —, through
  * those seats, as {@link studentSurveys} shapes them. A staff seat's card
- * says nothing of answers (a preview never answers), nor does any card to
- * an impersonation (`delegated`, §8): no row of the student's is read.
+ * is not told where answers stand (a preview never answers: `sent` and
+ * `started` null); an impersonation's (`delegated`, §8) is told whether
+ * the student sent, never whether they saved (`started` null). `delegated`
+ * has no default: every caller says which session reads.
  * Open by close date, coming up by opening, past the latest close first.
  */
 export async function studentSurveyCards(
   db: Db,
   userId: string,
-  { classroomId, delegated = false }: { classroomId?: string | undefined; delegated?: boolean } = {},
+  { classroomId, delegated }: { classroomId?: string | undefined; delegated: boolean },
 ): Promise<StudentSurveyCards> {
   const rows = await db
     .select({ survey: surveys, classroomName: classrooms.name, courseCode: courses.code, seat: { id: enrollments.id, staff: enrollments.staff } })
@@ -171,11 +185,12 @@ export async function studentSurveyCards(
     .innerJoin(courses, eq(classrooms.courseId, courses.id))
     .innerJoin(surveys, and(eq(surveys.classroomId, classrooms.id), ne(surveys.state, "draft")))
     .where(and(eq(enrollments.userId, userId), classroomId === undefined ? undefined : eq(enrollments.classroomId, classroomId)));
-  const readings = delegated ? [] : rows.flatMap(({ seat }) => (seat.staff ? [] : [{ seatId: seat.id, userId }]));
+  const told = (seat: { staff: boolean }): Told => (seat.staff ? "none" : delegated ? "sent" : "all");
+  const readings = rows.flatMap(({ seat }) => (seat.staff ? [] : [{ seatId: seat.id, userId }]));
   const stand = await standings(db, readings, rows.map((r) => r.survey.id));
   const groups: StudentSurveyCards = { open: [], upcoming: [], past: [] };
-  for (const { survey, classroomName, courseCode } of rows) {
-    const shaped = card(survey, stand.get(survey.id));
+  for (const { survey, classroomName, courseCode, seat } of rows) {
+    const shaped = card(survey, stand, told(seat));
     groups[GROUP[shaped.state]].push({ ...shaped, kind: "survey", classroomName, courseCode });
   }
   const ms = (iso: string | null) => (iso === null ? 0 : Date.parse(iso));

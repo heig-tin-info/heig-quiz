@@ -344,9 +344,10 @@ describe("no answer beside an identity (§12, §14; 05 §5.7)", () => {
     }
   });
 
-  it("shows an impersonation the same thing whether the student sent, saved without sending, or did nothing (§8, §14)", async () => {
-    // An admin impersonating each student in turn must not learn who answered:
-    // the student responses differ by nothing but the student's own ids and names.
+  it("shows an impersonation whether the student sent, and nothing else of where their answers stand (§8, §14)", async () => {
+    // The product owner's decision of 2026-12-12: an impersonation is told whether the
+    // student sent, never whether they saved, never what. Its student responses differ
+    // by `sent` alone, beyond the student's own ids and names.
     const room = await surveyWorld(server);
     const id = await openSurvey(server, room);
     const closed = await closedSurvey(server, room, { title: "Closed before" });
@@ -354,6 +355,7 @@ describe("no answer beside an identity (§12, §14; 05 §5.7)", () => {
     await answer(server, id, sender, setOf(sender, 1));
     await answer(server, id, saver, setOf(saver, 2), false);
     const admin = await server.signInWithSuperPowers();
+    const values = [sender, saver, idle].flatMap((s) => textsOf(s.tag));
     const seen: string[] = [];
     for (const student of [sender, saver, idle]) {
       const as = await sessionOf(db(), student.id, { kind: "impersonation", actorUserId: admin.id });
@@ -370,13 +372,21 @@ describe("no answer beside an identity (§12, §14; 05 §5.7)", () => {
         bodies.push(res.body);
       }
       let all = bodies.join("\n");
+      // No student's answer value, theirs or another's, in any response.
+      expectNone(all, values, `an impersonation of ${student.tag}`);
+      // `started` is never told: null in every card, never a boolean.
+      expect(all).not.toMatch(/"started":(true|false)/);
+      expect(all).toContain('"started":null');
       for (const own of [student.id, student.enrollmentId, student.tag, ...student.names]) all = all.split(own).join("<self>");
       seen.push(all.replace(/"serverNow":"[^"]*"/g, '"serverNow":"<now>"'));
     }
-    expect(seen[1]).toBe(seen[0]);
-    expect(seen[2]).toBe(seen[0]);
-    expect(seen[0]).not.toContain('"sent":true');
-    expect(seen[0]).not.toContain('"started":true');
+    const [ofSender, ofSaver, ofIdle] = seen as [string, string, string];
+    // Saved without sending and nothing at all read the same.
+    expect(ofSaver).toBe(ofIdle);
+    // Sent differs, and by `sent` alone: the open survey's cards and its page.
+    expect(ofSender).not.toBe(ofSaver);
+    const unsent = (body: string) => body.replaceAll('"sent":true', '"sent":false');
+    expect(unsent(ofSender)).toBe(unsent(ofSaver));
   });
 
   it("never logs an answer when its write fails in the database (§11)", async () => {

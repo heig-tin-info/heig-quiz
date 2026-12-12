@@ -4,8 +4,9 @@
  * page — a scheduled survey in Upcoming without its items, an open one in
  * Open now saying whether the caller saved or sent, a closed one in Past
  * saying whether they sent —, never a draft, never another classroom's;
- * where the caller's answers stand and never what they are, and not even
- * that to an impersonation; and only to the sessions the survey module's
+ * where the caller's answers stand and never what they are, to an
+ * impersonation whether the student sent only, to a preview nothing (null);
+ * and only to the sessions the survey module's
  * student reads admit, while surveys are on.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -118,24 +119,24 @@ describe("a survey's card on the student's Activities (ADR-153 §1, §7)", () =>
     expect(JSON.stringify(await homeCards(saver!.headers))).not.toContain(saver!.tag);
   });
 
-  it("shows a staff seat in the student view the card, saying nothing of answers", async () => {
+  it("shows a staff seat in the student view the card, not told where answers stand (null, §8)", async () => {
     const id = await openSurvey(server, w, { title: "Previewed" });
-    expect((await pageCards(w.owner.headers)).find((c) => c.id === id)).toMatchObject({ sent: false, started: false });
+    expect((await pageCards(w.owner.headers)).find((c) => c.id === id)).toMatchObject({ sent: null, started: null });
   });
 
-  it("shows an impersonation session the impersonated student's card, never where they stand (§8, §14)", async () => {
+  it("shows an impersonation session the impersonated student's card and whether they sent, never whether they saved (§8)", async () => {
     const id = await openSurvey(server, w, { title: "Impersonated" });
     const closed = await closedSurvey(server, w, { title: "Impersonated, closed" });
     const [student, saver] = [w.students[1]!, w.students[2]!];
     expect((await answer(server, id, student, answersOf(student.tag))).statusCode).toBe(200);
     expect((await answer(server, id, saver, answersOf(saver.tag), false)).statusCode).toBe(200);
     const admin = await server.signInWithSuperPowers();
-    for (const who of [student, saver]) {
+    for (const [who, sent] of [[student, true], [saver, false]] as const) {
       const as = await sessionOf(server.app.db, who.id, { kind: "impersonation", actorUserId: admin.id });
       const home = await homeCards(as);
-      expect(home.open.find((c) => c.id === id)).toMatchObject({ sent: false, started: false });
-      expect(home.past.find((c) => c.id === closed)).toMatchObject({ sent: false, started: false });
-      for (const card of await pageCards(as)) expect(card).toMatchObject({ sent: false, started: false });
+      expect(home.open.find((c) => c.id === id)).toMatchObject({ sent, started: null });
+      expect(home.past.find((c) => c.id === closed)).toMatchObject({ sent: true, started: null });
+      expect((await pageCards(as)).find((c) => c.id === id)).toMatchObject({ sent, started: null });
       expect(JSON.stringify(home)).not.toContain(who.tag);
     }
   });

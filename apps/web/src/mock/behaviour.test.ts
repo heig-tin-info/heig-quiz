@@ -940,7 +940,7 @@ describe("the mock's surveys (?surveys=1)", () => {
       const survey = await get(`/app/api/student/surveys/${card.id}`);
       expect(issuesOf(StudentSurvey, survey)).toEqual([]);
       // The mock's persona is a teacher: a preview, which reads no answers and sends nothing (§8).
-      expect(survey).toMatchObject({ reader: "preview", answers: null, canAnswer: false, sent: false });
+      expect(survey).toMatchObject({ reader: "preview", answers: null, canAnswer: false, sent: null, started: null });
       expect((survey as StudentSurvey).items === null).toBe(card.state !== "open");
     }
     const open = cards.find((c) => c.state === "open")!;

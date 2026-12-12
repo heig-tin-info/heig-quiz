@@ -19,10 +19,9 @@
  * Who reads (`reader`, §8): the student answers; a staff member's preview
  * (a teacher in the student view) may click through and nothing is saved,
  * Send held with its reason; an impersonation session sees the survey's
- * state and its items, never where the student's answers stand nor what
- * they are (the server sends neither), every control off. Neither of the
- * two is told anything about answers: no status, no "sent", no sentence
- * about the student's at the close.
+ * state, its items and whether the student sent (the badge, the closed
+ * sentence), never whether they saved nor what they answered, every
+ * control off. What the payload does not tell is null and shows nothing.
  */
 import { CalendarClock, CheckCircle2, ClipboardList, Eye, Lock, MessageSquareHeart, ShieldCheck } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -205,8 +204,8 @@ function SurveyBody({ survey, navigate }: { survey: StudentSurvey; navigate: Nav
   };
 
   const closesAt = survey.closesAt;
-  // The card's badge, in the same words; a preview and an impersonation are told nothing of answers.
-  const status = student ? surveyStatus(survey, t) : undefined;
+  // The card's badge, in the same words; none to a reader not told whether it was sent (`sent` null).
+  const status = surveyStatus(survey, t);
   const header = (
     <PageHeader
       eyebrow={
@@ -248,7 +247,7 @@ function SurveyBody({ survey, navigate }: { survey: StudentSurvey; navigate: Nav
       <div className="space-y-6">
         {header}
         <EmptyState icon={Lock} title={t("survey.answer.closed.title")}>
-          {student ? t(survey.sent ? "survey.answer.closed.sent" : "survey.answer.closed.notSent") : null}
+          {survey.sent === null ? null : t(survey.sent ? "survey.answer.closed.sent" : "survey.answer.closed.notSent")}
         </EmptyState>
       </div>
     );
@@ -261,7 +260,10 @@ function SurveyBody({ survey, navigate }: { survey: StudentSurvey; navigate: Nav
         ? t("survey.answer.impersonation.held")
         : closedNow
           ? t("survey.answer.closedNow")
-          : null;
+          : !survey.canAnswer
+            ? // Open, yet past its close date's grace before the ticker closes it, or its classroom archived.
+              t("survey.answer.noLongerTaken")
+            : null;
   const missingLine =
     missing.length === 0 || !missingOnSend
       ? null
@@ -306,7 +308,8 @@ function SurveyBody({ survey, navigate }: { survey: StudentSurvey; navigate: Nav
       </ol>
 
       <Card className="space-y-3 p-4 sm:p-5">
-        {student && survey.sent && !closedNow ? (
+        {/* The student's own (both told): "each change is saved" is untrue to a read-only reader. */}
+        {survey.sent && survey.started !== null && !closedNow ? (
           <Alert tone="success" icon={CheckCircle2} title={t("survey.answer.sent.title")}>
             {t("survey.answer.sent.desc")}
           </Alert>

@@ -2672,7 +2672,7 @@ the cards.
 A missing item turns its card red (border and ring), its message under the
 question (`FieldError`, named by its controls); the line above Send is an
 `ErrorText`. The header carries the trail, the card's status badge in the
-same words (the student only), the time left and the `SyncBadge` while the
+same words (none to a preview), the time left and the `SyncBadge` while the
 student answers. Sent is a success `Alert` in Send's place. A preview and an
 impersonation each open with a neutral `Alert` (an eye); Send is a
 `HeldButton` with its reason. Scheduled and closed are an `EmptyState` under
@@ -2682,8 +2682,10 @@ warning `Alert`.
 The card among the student's Activities is `student/SurveyRow.tsx` (an
 `ActivityRow`, a heart-bubble kind icon). Its badge is short and lowercase,
 in the cards' one tone rule: amber "to answer" or "in progress", green
-"sent", zinc "not sent" once closed; none while scheduled, and none to an
-impersonation. Its button is secondary once sent, nothing being owed.
+"sent", zinc "not sent" once closed; none while scheduled. An impersonation
+reads "sent" or "not sent" only, and a staff seat's preview no badge; both
+get View, never the accent. Its button is secondary once sent, nothing
+being owed.
 
 ## The pool's concept map (Concepts tab, "Map")
 
