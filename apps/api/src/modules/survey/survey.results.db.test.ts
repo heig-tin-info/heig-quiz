@@ -7,17 +7,17 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { SurveyResponsesExport, SurveyResults, SurveyTextsExport, SURVEY_EXPORT_PARTS } from "@quiz/contracts";
+import { SurveyResponsesExport, SurveyResults, SURVEY_EXPORT_PARTS } from "@quiz/contracts";
 import { LABELS } from "@quiz/docexport";
 
 import { createApiToken } from "../../auth/tokens.js";
 import { auditLog } from "../../db/schema.js";
 import { kioskStation } from "../../test/kiosk.js";
 import { sessionOf, testServer, type Method, type TestServer } from "../../test/http.js";
-import { call, closedSurvey, ITEMS, openSurvey, surveyWorld, textsOf, type SurveyWorld } from "../../test/survey.js";
+import { call, closedSurvey, ITEMS, openSurvey, surveyWorld, type SurveyWorld } from "../../test/survey.js";
 import * as evaluationService from "../evaluation/service.js";
 import { SURVEY_EXPORT_FORMATS } from "./export.js";
 
@@ -112,38 +112,19 @@ describe("the results (§16)", () => {
     }
   });
 
-  it("tallies a centered scale over its points, a multiple choice over its respondents, and lists the texts by item", async () => {
+  it("tallies the items above the minimum and lists the texts by item (the rules are the domain's tests)", async () => {
     const id = await closedSurvey(server, w);
     const results = await resultsOf(id);
     expect(results.responses).toBe(6);
-    // Points 1, 2, 3, 4, 5, 1 (everyoneSends); every student chose Pointers and Other.
-    expect(results.items).toEqual([
-      {
-        itemId: "pace",
-        answered: 6,
-        tally: {
-          type: "scale",
-          reading: "centered",
-          points: [2, 1, 1, 1, 1].map((count) => ({ count, share: count / 6 })),
-          notApplicable: 0,
-        },
-      },
-      {
-        itemId: "topics",
-        answered: 6,
-        tally: {
-          type: "choice",
-          options: [
-            { optionId: "ptr", count: 6, share: 1 },
-            { optionId: "rec", count: 0, share: 0 },
-          ],
-          other: { count: 6, share: 1 },
-        },
-      },
-      { itemId: "remarks", answered: 6, tally: null },
+    expect(results.items.map((r) => [r.itemId, r.answered, r.tally?.type ?? null])).toEqual([
+      ["pace", 6, "scale"],
+      ["topics", 6, "choice"],
+      ["remarks", 6, null],
     ]);
+    // Points 1, 2, 3, 4, 5, 1 (everyoneSends): the first point twice in six, on the pace preset's centered reading.
+    const pace = results.items[0]!.tally;
+    expect(pace?.type === "scale" && [pace.reading, pace.points[0]]).toEqual(["centered", { count: 2, share: 2 / 6 }]);
     expect(results.texts.map((t) => t.itemId)).toEqual([...Array(6).fill("pace"), ...Array(6).fill("topics"), ...Array(6).fill("remarks")]);
-    expect(new Set(results.texts.map((t) => t.text))).toEqual(new Set(w.students.flatMap((s) => textsOf(s.tag))));
     // `never`, the default: the teacher reads every text, the class none.
     expect(results.texts.every((t) => !t.shown)).toBe(true);
   });
@@ -219,24 +200,17 @@ describe("the export (§17–§19)", () => {
     expect(rows.slice(0, -1).sort()).toEqual(["1;Pointers | Other", "1;Pointers | Other", "2;Pointers | Other", "3;Pointers | Other", "4;Pointers | Other", "5;Pointers | Other"]);
   });
 
-  it("gives the free texts, each beside its own item's answer, its fixed words in the reader's language", async () => {
+  it("words the free texts' file in the reader's language", async () => {
     const id = await closedSurvey(server, w);
-    const record = SurveyTextsExport.parse((await get(id, "texts.json")).json());
-    expect(record.texts).toHaveLength(18);
-    expect(Object.keys(record.texts[0]!).sort()).toEqual(["answer", "itemId", "text"]);
-
     for (const lang of ["en", "fr"] as const) {
       const l = LABELS[lang];
-      const csv = await get(id, "texts.csv", { ...w.owner.headers, "accept-language": lang });
-      const [header, ...rows] = csv.body.replace(/^﻿/, "").split("\r\n");
+      const [header, ...rows] = (await get(id, "texts.csv", { ...w.owner.headers, "accept-language": lang })).body.replace(/^\uFEFF/, "").split("\r\n");
       expect(header, lang).toBe(`${l.question};${l.surveyText};${l.answer}`);
-      expect(rows).toHaveLength(19);
-      expect(rows).toContain(`What to revisit;other-label-${w.students[0]!.tag};Pointers | ${l.surveyOther}`);
-      expect(rows).toContain(`Anything else?;remarks-text-${w.students[0]!.tag};`);
+      expect(rows, lang).toContain(`What to revisit;other-label-${w.students[0]!.tag};Pointers | ${l.surveyOther}`);
     }
   });
 
-  it("writes not applicable in the reader's words, leaves out an item under the minimum, and audits each download with the survey alone", async () => {
+  it("writes not applicable in the reader's words, leaves out an item under the minimum, and audits each download with its part and format", async () => {
     const id = await openSurvey(server, w);
     for (const [n, s] of w.students.entries()) {
       const pace = n === 0 ? { notApplicable: true, comment: "na-comment" } : { point: 3 };
@@ -250,13 +224,14 @@ describe("the export (§17–§19)", () => {
       const words = { ...w.owner.headers, "accept-language": lang };
       const responses = (await get(id, "responses.csv", words)).body.replace(/^\uFEFF/, "").split("\r\n");
       expect(responses.slice(0, -1).sort(), lang).toEqual(["3", "3", "3", "3", "3", LABELS[lang].surveyNotApplicable, "The pace"].sort());
-      expect((await get(id, "texts.csv", words)).body, lang).toContain(`The pace;na-comment;${LABELS[lang].surveyNotApplicable}\r\n`);
+      // "Not applicable" was given once: its comment is not set beside it (§18).
+      expect((await get(id, "texts.csv", words)).body, lang).toContain(`The pace;na-comment;\r\n`);
     }
 
-    const before = (await db().select().from(auditLog).where(and(eq(auditLog.subjectId, id), eq(auditLog.action, "survey.export")))).length;
-    for (const part of SURVEY_EXPORT_PARTS) for (const format of SURVEY_EXPORT_FORMATS) expect((await get(id, `${part}.${format}`)).statusCode).toBe(200);
-    const entries = await db().select().from(auditLog).where(and(eq(auditLog.subjectId, id), eq(auditLog.action, "survey.export")));
-    expect(entries.length - before).toBe(4);
-    for (const e of entries) expect([e.subjectType, e.payload]).toEqual(["survey", null]);
+    const exports = () => db().select().from(auditLog).where(and(eq(auditLog.subjectId, id), eq(auditLog.action, "survey.export"))).orderBy(asc(auditLog.id));
+    const before = (await exports()).length;
+    const downloads = SURVEY_EXPORT_PARTS.flatMap((part) => SURVEY_EXPORT_FORMATS.map((format) => ({ part, format })));
+    for (const { part, format } of downloads) expect((await get(id, `${part}.${format}`)).statusCode).toBe(200);
+    expect((await exports()).slice(before).map((e) => [e.subjectType, e.payload])).toEqual(downloads.map((d) => ["survey", d]));
   });
 });

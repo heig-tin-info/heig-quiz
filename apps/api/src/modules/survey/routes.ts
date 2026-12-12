@@ -37,9 +37,11 @@ import {
   SurveyTextParam,
 } from "@quiz/contracts";
 import { LABELS } from "@quiz/docexport";
-import { surveyPresentation } from "@quiz/domain";
+import { slugify, surveyPresentation } from "@quiz/domain";
 
 import { actorOf } from "../../audit.js";
+import { csvFilename } from "../../csv.js";
+import { CONTENT_TYPE } from "../../documents/files.js";
 import {
   accessibleSurvey,
   answeredSurvey,
@@ -51,7 +53,7 @@ import {
   withCourseRole,
   type StudentSurveyScope,
 } from "../guards.js";
-import { notFound, readerLocale, sendAttachment, studentRoute, teacherRoute } from "../http.js";
+import { notFound, readerLocale, sendAttachment, sendCsv, studentRoute, teacherRoute } from "../http.js";
 import { saveAnswers } from "./answers.js";
 import { exportSurvey, SURVEY_EXPORT_FORMATS } from "./export.js";
 import { markSurveyText, readSurveyResults } from "./results.js";
@@ -171,8 +173,11 @@ export async function surveyPlugin(app: FastifyInstance) {
         `/app/api/surveys/:id/${part}.${format}`,
         session,
         teacher(onSurvey, async ({ req, reply, scope }) => {
-          const file = await exportSurvey(app.db, scope.survey, { part, format, labels: LABELS[readerLocale(req)], actor: actorOf(req) });
-          return sendAttachment(reply, file.type, file.filename, file.body);
+          const body = await exportSurvey(app.db, scope.survey, { part, format, labels: LABELS[readerLocale(req)], actor: actorOf(req) });
+          const name = `${scope.survey.title} ${part}`;
+          return format === "csv"
+            ? sendCsv(reply, csvFilename(name, part), body)
+            : sendAttachment(reply, CONTENT_TYPE.json, `${slugify(name) || part}.json`, body);
         }),
       );
     }

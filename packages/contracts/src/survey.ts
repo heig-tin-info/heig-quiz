@@ -296,7 +296,8 @@ export type SurveyTally = z.infer<typeof SurveyTally>;
  * may be shown of a closed survey (`surveyResults` of `@quiz/domain`).
  * Under the minimum, `responses` and nothing else. An item's `tally` is null
  * under the minimum (its `answered` count only) and for a `text` item; a
- * text's `answer` is its own item's, null unless that item has its tally;
+ * text's `answer` is its own item's, null unless that item has its tally
+ * and at least the minimum of responses gave that same answer (§18);
  * `shown`, whether the class sees the text (§20). Never a response row
  * (§16: no crossing on screen), never a respondent.
  * `GET /app/api/surveys/:id/presentation` (§21), the same results with the
@@ -318,8 +319,9 @@ export type SurveyTextParam = z.infer<typeof SurveyTextParam>;
 /**
  * The teacher shows a free text to the class or hides it (§20), any member
  * of the course's staff: under `picked` a text is hidden until shown, under
- * `all` shown until hidden; under `never` there is nothing to mark
- * (`409 comments_never`). The reply is the survey's {@link SurveyResults}.
+ * `all` shown until hidden (each text's default, written at the close);
+ * under `never` there is nothing to show (`409 comments_never`). The reply
+ * is the survey's {@link SurveyResults}.
  */
 export const SurveyTextMark = z.strictObject({ shown: z.boolean() });
 export type SurveyTextMark = z.infer<typeof SurveyTextMark>;

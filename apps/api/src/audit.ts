@@ -922,7 +922,7 @@ export type AuditAction =
    * moved: `from`, `to`; `close`, by the course owner's Close now or by the
    * ticker: `responses`, how many were detached (§13); `duplicate`, subject
    * the copy: `from`, `classroomId`; `delete`: `title`, `state`;
-   * `export`, a part of a closed survey's export downloaded: no payload;
+   * `export`, a part of a closed survey's export downloaded: `part`, `format`;
    * `text_mark`, a free text shown to the class or hidden (§20): `textId`,
    * `shown` — never the text.
    */

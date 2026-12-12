@@ -1,1 +1,0 @@
-ALTER TABLE "survey_texts" ADD COLUMN "marked" boolean DEFAULT false NOT NULL;

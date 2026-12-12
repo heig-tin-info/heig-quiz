@@ -8,6 +8,7 @@
  * Pure (invariant 8).
  */
 import {
+  answerableItems,
   SCALE_POINTS,
   SURVEY_MIN_ANSWERS,
   scaleReading,
@@ -15,7 +16,6 @@ import {
   type SurveyAnswerableItem,
   type SurveyChoiceItem,
   type SurveyClosedAnswer,
-  type SurveyCommentsName,
   type SurveyItem,
   type SurveyResponse,
   type SurveyScaleItem,
@@ -60,16 +60,14 @@ export interface SurveyItemResult {
   tally: SurveyTally | null;
 }
 
-/** A row of `survey_texts`: the detached text, its id, and the teacher's mark (§20). */
-export interface StoredSurveyText extends SurveyText {
-  id: string;
-  marked: boolean;
-}
-
-/** A free text as the staff read it: its own item's answer only when that item is shown (§18). */
+/**
+ * A row of `survey_texts`, and a free text as the staff read it: its own
+ * item's answer only when {@link surveyResults} lets it show (§18), and
+ * whether the class sees it (§20) — the comments setting's default at the
+ * close, then the teacher's choice.
+ */
 export interface SurveyTextResult extends SurveyText {
   id: string;
-  /** Whether the class sees it (§20). */
   shown: boolean;
 }
 
@@ -122,56 +120,51 @@ function itemResult(item: SurveyAnswerableItem, responses: readonly SurveyRespon
 export const surveyShownItemIds = (items: readonly SurveyItemResult[]): string[] =>
   items.flatMap((r) => (r.tally === null ? [] : [r.itemId]));
 
-/**
- * Whether the class sees a free text (§20): never under `never`; under
- * `picked`, the texts the teacher marked; under `all`, every text but
- * those the teacher marked. The setting covers every free text of the
- * survey: a scale's comment, an "Other" label, a `text` answer.
- */
-export function surveyTextShown(comments: SurveyCommentsName, marked: boolean): boolean {
-  return comments === "all" ? !marked : comments === "picked" && marked;
+/** One key per distinct closed answer: the same point, or the same set of options and "Other". */
+const answerKey = (a: SurveyClosedAnswer): string =>
+  "point" in a ? `point:${a.point}` : "notApplicable" in a ? "na" : `options:${[...a.options].sort().join(",")}:${a.other}`;
+
+/** How many responses gave each closed answer to each item: `${itemId} ${key}`. */
+function answerCounts(responses: readonly SurveyResponse[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const r of responses) {
+    for (const [itemId, answer] of Object.entries(r)) {
+      const key = `${itemId} ${answerKey(answer)}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  return counts;
 }
 
 /**
- * The mark that shows a text to the class or hides it, under `comments`;
- * null under `never`, which shows nothing and so has nothing to mark. The
- * teacher shows less than the setting allows, never more (§20).
- */
-export function surveyTextMark(comments: SurveyCommentsName, shown: boolean): boolean | null {
-  return comments === "never" ? null : comments === "picked" ? shown : !shown;
-}
-
-/**
- * What may be shown of a closed survey (§16, §18, §20), whoever reads it.
+ * What may be shown of a closed survey (§16, §18), whoever reads it.
  * Under {@link SURVEY_MIN_ANSWERS} responses: the count, no item, no text.
  * Otherwise every answerable item with the responses that answer it, and
  * its tally when its base — a scale's points expressed, a choice's
- * respondents — reaches the minimum; every free text, beside its own
- * item's closed answer only when that item has its tally, and whether
- * the class sees it.
+ * respondents — reaches the minimum; a `text` item's list, like a comment,
+ * is not held to its item's minimum. Every free text is listed, beside
+ * its own item's closed answer only when that item has its tally AND at
+ * least the minimum of responses gave that same answer: a rarer answer
+ * would join the text to its author's response row.
  */
 export function surveyResults(
   items: readonly SurveyItem[],
   responses: readonly SurveyResponse[],
-  texts: readonly StoredSurveyText[],
-  comments: SurveyCommentsName,
+  texts: readonly SurveyTextResult[],
 ): SurveyResults {
   if (responses.length < SURVEY_MIN_ANSWERS) return { responses: responses.length, items: [], texts: [] };
-  const answerable = items.filter((i): i is SurveyAnswerableItem => i.type !== "intro");
+  const answerable = answerableItems(items);
   const results = answerable.map((item) => itemResult(item, responses, texts));
-  const shown = new Set(surveyShownItemIds(results));
+  const tallied = new Set(surveyShownItemIds(results));
+  const counts = answerCounts(responses);
+  const common = (itemId: string, answer: SurveyClosedAnswer | null) =>
+    answer !== null && tallied.has(itemId) && (counts.get(`${itemId} ${answerKey(answer)}`) ?? 0) >= SURVEY_MIN_ANSWERS;
   const position = new Map(answerable.map((item, n) => [item.id, n]));
   return {
     responses: responses.length,
     items: results,
     texts: texts
-      .map(({ id, itemId, text, answer, marked }) => ({
-        id,
-        itemId,
-        text,
-        answer: shown.has(itemId) ? answer : null,
-        shown: surveyTextShown(comments, marked),
-      }))
+      .map(({ id, itemId, text, answer, shown }) => ({ id, itemId, text, answer: common(itemId, answer) ? answer : null, shown }))
       .sort((a, b) => position.get(a.itemId)! - position.get(b.itemId)! || (a.id < b.id ? -1 : 1)),
   };
 }

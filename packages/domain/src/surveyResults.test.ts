@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { scaleReading, SURVEY_MIN_ANSWERS, type SurveyClosedAnswer, type SurveyItem, type SurveyResponse, type SurveyScaleItem } from "./survey.js";
-import {
-  surveyPresentation,
-  surveyResponseRows,
-  surveyResults,
-  surveyTextMark,
-  surveyTextShown,
-  type StoredSurveyText,
-} from "./surveyResults.js";
+import { surveyPresentation, surveyResponseRows, surveyResults, type SurveyTextResult } from "./surveyResults.js";
 
 const scale = (over: Partial<SurveyScaleItem> = {}): SurveyScaleItem => ({
   id: "mood",
@@ -42,12 +35,12 @@ const ITEMS: SurveyItem[] = [
 const point = (p: number): SurveyClosedAnswer => ({ point: p });
 const picked = (options: string[], other = false): SurveyClosedAnswer => ({ options, other });
 let ids = 0;
-const stored = (itemId: string, answer: SurveyClosedAnswer | null, marked = false): StoredSurveyText => ({
+const stored = (itemId: string, answer: SurveyClosedAnswer | null, shown = false): SurveyTextResult => ({
   id: `00000000-0000-4000-8000-${String(++ids).padStart(12, "0")}`,
   itemId,
   text: `text ${ids}`,
   answer,
-  marked,
+  shown,
 });
 
 /** `n` responses, the i-th built by `of(i)`. */
@@ -67,17 +60,17 @@ describe("scaleReading (§4, §16)", () => {
 describe("surveyResults: the minimum (§16, §18)", () => {
   it("shows a survey under the minimum as its count alone, no item and no text", () => {
     const rs = responses(SURVEY_MIN_ANSWERS - 1, () => ({ mood: point(3) }));
-    expect(surveyResults(ITEMS, rs, [stored("remarks", null), stored("mood", point(3))], "all")).toEqual({
+    expect(surveyResults(ITEMS, rs, [stored("remarks", null), stored("mood", point(3))])).toEqual({
       responses: SURVEY_MIN_ANSWERS - 1,
       items: [],
       texts: [],
     });
-    expect(surveyResponseRows(surveyResults(ITEMS, rs, [], "all"), rs)).toEqual([]);
+    expect(surveyResponseRows(surveyResults(ITEMS, rs, []), rs)).toEqual([]);
   });
 
   it("shows a survey at exactly the minimum, and an item at exactly the minimum", () => {
     const rs = responses(SURVEY_MIN_ANSWERS, (i) => ({ mood: point((i % 5) + 1) }));
-    const results = surveyResults(ITEMS, rs, [], "never");
+    const results = surveyResults(ITEMS, rs, []);
     expect(results.responses).toBe(SURVEY_MIN_ANSWERS);
     expect(results.items.map((r) => r.itemId)).toEqual(["mood", "topics", "remarks"]);
     expect(results.items[0]!.tally).not.toBeNull();
@@ -86,11 +79,11 @@ describe("surveyResults: the minimum (§16, §18)", () => {
   it("shows an item under the minimum inside a survey above it as its count only, its texts without its answer", () => {
     // Six respond; four choose a point on the scale, two say "not applicable"; four choose topics.
     const rs = responses(6, (i) => ({
-      mood: i < 4 ? point(i + 1) : { notApplicable: true },
+      mood: i < 4 ? point(2) : { notApplicable: true },
       ...(i < 4 ? { topics: picked(["a"]) } : {}),
     }));
     const texts = [stored("mood", point(2)), stored("topics", picked(["a"], true)), stored("remarks", null)];
-    const results = surveyResults(ITEMS, rs, texts, "never");
+    const results = surveyResults(ITEMS, rs, texts);
     // Its base is the points expressed (4), not the responses that answer it (6).
     expect(results.items).toEqual([
       { itemId: "mood", answered: 6, tally: null },
@@ -103,15 +96,46 @@ describe("surveyResults: the minimum (§16, §18)", () => {
     expect(surveyResponseRows(results, rs)).toEqual([]);
   });
 
-  it("gives a text the answer of its own item only when that item is shown", () => {
-    const rs = responses(5, (i) => ({ mood: point(i + 1), ...(i < 2 ? { topics: picked(["b"], true) } : {}) }));
-    const texts = [stored("mood", point(4)), stored("topics", picked(["b"], true)), stored("mood", null)];
-    const results = surveyResults(ITEMS, rs, texts, "all");
-    expect(results.texts.map((t) => [t.itemId, t.answer])).toEqual([
-      ["mood", point(4)],
-      ["mood", null],
-      ["topics", null],
-    ]);
+  it("lists a text item's texts, like a comment, whatever their number", () => {
+    const rs = responses(5, () => ({}));
+    const texts = [stored("remarks", null), stored("mood", null), stored("remarks", null)];
+    const results = surveyResults(ITEMS, rs, texts);
+    expect(results.items.find((r) => r.itemId === "remarks")).toEqual({ itemId: "remarks", answered: 2, tally: null });
+    // In the survey's order, then by id.
+    expect(results.texts.map((t) => t.id)).toEqual([texts[1]!.id, texts[0]!.id, texts[2]!.id]);
+  });
+});
+
+describe("surveyResults: a text's own answer (§18)", () => {
+  // Seven respond: point 4 five times, point 1 once, point 5 once; Pointers five times, Recursion and Other once.
+  const rs = responses(7, (i) => ({
+    mood: point(i < 5 ? 4 : i === 5 ? 1 : 5),
+    topics: i < 5 ? picked(["a"]) : i === 5 ? picked(["b", "a"], true) : picked([], true),
+  }));
+
+  it("keeps an answer that at least the minimum of responses gave", () => {
+    const [text] = surveyResults(ITEMS, rs, [stored("mood", point(4))]).texts;
+    expect(text!.answer).toEqual(point(4));
+    const [choice] = surveyResults(ITEMS, rs, [stored("topics", picked(["a"]))]).texts;
+    expect(choice!.answer).toEqual(picked(["a"]));
+  });
+
+  it("drops a point chosen once, which would join the comment to its author's response", () => {
+    const [text] = surveyResults(ITEMS, rs, [stored("mood", point(1))]).texts;
+    expect(text).toMatchObject({ itemId: "mood", answer: null });
+  });
+
+  it("drops a choice set given once with its Other label, whatever the order of its options", () => {
+    const texts = [stored("topics", picked(["a", "b"], true)), stored("topics", picked([], true))];
+    expect(surveyResults(ITEMS, rs, texts).texts.map((t) => t.answer)).toEqual([null, null]);
+  });
+
+  it("counts a set whatever the order of its options", () => {
+    const sets = responses(5, (i) => ({ mood: point(3), topics: picked(i % 2 ? ["a", "b"] : ["b", "a"]) }));
+    const [text] = surveyResults(ITEMS, sets, [stored("topics", picked(["b", "a"], true))]).texts;
+    expect(text!.answer).toBeNull();
+    const [same] = surveyResults(ITEMS, sets, [stored("topics", picked(["b", "a"]))]).texts;
+    expect(same!.answer).toEqual(picked(["b", "a"]));
   });
 });
 
@@ -120,7 +144,7 @@ describe("surveyResults: the tallies (§5, §16)", () => {
     // Ten responses: points 1,1,2,5,5,5 ; two "not applicable" ; two leave it unanswered.
     const points = [1, 1, 2, 5, 5, 5];
     const rs = responses(10, (i) => (i < 6 ? { mood: point(points[i]!) } : i < 8 ? { mood: { notApplicable: true } } : {}));
-    const [mood] = surveyResults(ITEMS, rs, [], "never").items;
+    const [mood] = surveyResults(ITEMS, rs, []).items;
     expect(mood).toEqual({
       itemId: "mood",
       answered: 8,
@@ -142,14 +166,14 @@ describe("surveyResults: the tallies (§5, §16)", () => {
   it("reads a centered scale as centered", () => {
     const items: SurveyItem[] = [scale({ preset: "pace" })];
     const rs = responses(5, () => ({ mood: point(3) }));
-    expect(surveyResults(items, rs, [], "never").items[0]!.tally).toMatchObject({ type: "scale", reading: "centered" });
+    expect(surveyResults(items, rs, []).items[0]!.tally).toMatchObject({ type: "scale", reading: "centered" });
   });
 
   it("shares a choice's options over its respondents, a multiple choice past 100 %, Other a bar of its own", () => {
     // Six answer it, one does not.
     const chosen = [picked(["a", "b"]), picked(["a"]), picked(["a", "b"], true), picked([], true), picked(["b"]), picked(["a"])];
     const rs = [...chosen.map((topics) => ({ topics })), {}];
-    const [, topics] = surveyResults(ITEMS, rs, [], "never").items;
+    const [, topics] = surveyResults(ITEMS, rs, []).items;
     expect(topics).toEqual({
       itemId: "topics",
       answered: 6,
@@ -169,52 +193,25 @@ describe("surveyResults: the tallies (§5, §16)", () => {
   it("has no Other bar when the choice offers none", () => {
     const items: SurveyItem[] = [{ id: "one", type: "choice", prompt: "One", multiple: false, options: [{ id: "x", label: "X" }], other: false, required: false }];
     const rs = responses(5, () => ({ one: picked(["x"]) }));
-    expect(surveyResults(items, rs, [], "never").items[0]!.tally).toEqual({ type: "choice", options: [{ optionId: "x", count: 5, share: 1 }], other: null });
-  });
-
-  it("lists a text item's texts and counts them, in the survey's order then by id", () => {
-    const rs = responses(5, () => ({}));
-    const texts = [stored("remarks", null), stored("mood", null), stored("remarks", null)];
-    const results = surveyResults(ITEMS, rs, texts, "never");
-    expect(results.items.find((r) => r.itemId === "remarks")).toEqual({ itemId: "remarks", answered: 2, tally: null });
-    expect(results.texts.map((t) => t.id)).toEqual([texts[1]!.id, texts[0]!.id, texts[2]!.id]);
+    expect(surveyResults(items, rs, []).items[0]!.tally).toEqual({ type: "choice", options: [{ optionId: "x", count: 5, share: 1 }], other: null });
   });
 });
 
-describe("what the class sees (§20, §21)", () => {
-  it("shows no text under never, the marked ones under picked, all but the marked ones under all", () => {
-    expect([false, true].map((m) => surveyTextShown("never", m))).toEqual([false, false]);
-    expect([false, true].map((m) => surveyTextShown("picked", m))).toEqual([false, true]);
-    expect([false, true].map((m) => surveyTextShown("all", m))).toEqual([true, false]);
-  });
-
-  it("marks a text to show it under picked and to hide it under all, and has nothing to mark under never", () => {
-    for (const comments of ["picked", "all"] as const) {
-      for (const shown of [true, false]) expect(surveyTextShown(comments, surveyTextMark(comments, shown)!)).toBe(shown);
-    }
-    expect(surveyTextMark("never", true)).toBeNull();
-    expect(surveyTextMark("never", false)).toBeNull();
-  });
-
-  it("applies the setting to every free text: a comment, an Other label, a text answer", () => {
-    const rs = responses(5, (i) => ({ mood: point(i + 1), topics: picked([], true) }));
-    const texts = [stored("mood", point(1)), stored("topics", picked([], true)), stored("remarks", null, true)];
-    for (const [comments, shown] of [
-      ["never", []],
-      ["picked", ["remarks"]],
-      ["all", ["mood", "topics"]],
-    ] as const) {
-      const presented = surveyPresentation(surveyResults(ITEMS, rs, texts, comments));
-      expect(presented.texts.map((t) => t.itemId), comments).toEqual(shown);
-      expect(presented.items).toEqual(surveyResults(ITEMS, rs, texts, comments).items);
-    }
+describe("surveyPresentation (§20, §21)", () => {
+  it("keeps the results and the texts the class sees, whatever their item", () => {
+    const rs = responses(5, () => ({ mood: point(1), topics: picked([], true) }));
+    const texts = [stored("mood", point(1), true), stored("topics", picked([], true)), stored("remarks", null, true)];
+    const results = surveyResults(ITEMS, rs, texts);
+    const presented = surveyPresentation(results);
+    expect(presented.texts.map((t) => t.itemId)).toEqual(["mood", "remarks"]);
+    expect(presented.items).toEqual(results.items);
   });
 });
 
 describe("surveyResponseRows (§17, §19)", () => {
   it("keeps one row per response, the shown items' answers only", () => {
     const rs = responses(5, (i) => ({ mood: point(i + 1), ...(i === 0 ? { topics: picked(["a"]) } : {}) }));
-    const rows = surveyResponseRows(surveyResults(ITEMS, rs, [], "never"), rs);
+    const rows = surveyResponseRows(surveyResults(ITEMS, rs, []), rs);
     expect(rows).toEqual(rs.map((r) => ({ mood: r.mood })));
   });
 });

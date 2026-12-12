@@ -133,8 +133,12 @@ export function surveyItemsProblem(items: readonly SurveyItem[]): SurveyItemsPro
   return null;
 }
 
+/** The items that ask something, in the survey's order: every item but an intro. */
+export const answerableItems = (items: readonly SurveyItem[]): SurveyAnswerableItem[] =>
+  items.filter((i): i is SurveyAnswerableItem => i.type !== "intro");
+
 /** Whether a survey asks anything at all: an intro alone is no survey. */
-export const hasAnswerableItem = (items: readonly SurveyItem[]): boolean => items.some((i) => i.type !== "intro");
+export const hasAnswerableItem = (items: readonly SurveyItem[]): boolean => answerableItems(items).length > 0;
 
 // ---------------------------------------------------------------------------
 // Answers
@@ -247,7 +251,9 @@ export function surveyItemAnswered(item: SurveyItem, answer: SurveyItemAnswer | 
 
 /** The ids of the required items the set leaves unanswered, in the survey's order: what refuses a send. */
 export function missingRequiredItems(items: readonly SurveyItem[], answers: SurveyAnswerSet): string[] {
-  return items.filter((i) => i.type !== "intro" && i.required && !surveyItemAnswered(i, answers[i.id])).map((i) => i.id);
+  return answerableItems(items)
+    .filter((i) => i.required && !surveyItemAnswered(i, answers[i.id]))
+    .map((i) => i.id);
 }
 
 // ---------------------------------------------------------------------------
@@ -346,7 +352,7 @@ export function detachSurveyAnswers(
   sent: readonly SurveyAnswerSet[],
   randomInt: RandomInt,
 ): SurveyDetachment {
-  const answerable = items.filter((i): i is SurveyAnswerableItem => i.type !== "intro");
+  const answerable = answerableItems(items);
   const responses: SurveyResponse[] = [];
   const texts: SurveyText[] = [];
   for (const set of sent) {

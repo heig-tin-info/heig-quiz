@@ -9,7 +9,7 @@
  */
 import { SurveyResponsesExport, SurveyTextsExport, type SurveyExportPart } from "@quiz/contracts";
 import type { Labels } from "@quiz/docexport";
-import { slugify, surveyResponseRows, surveyShownItemIds, type SurveyAnswerableItem, type SurveyClosedAnswer } from "@quiz/domain";
+import { answerableItems, surveyResponseRows, surveyShownItemIds, type SurveyAnswerableItem, type SurveyClosedAnswer } from "@quiz/domain";
 
 import { audit, type AuditActor } from "../../audit.js";
 import { iso } from "../../clock.js";
@@ -21,15 +21,8 @@ import { readSurveyResults } from "./results.js";
 export const SURVEY_EXPORT_FORMATS = ["csv", "json"] as const;
 export type SurveyExportFormat = (typeof SURVEY_EXPORT_FORMATS)[number];
 
-const CONTENT_TYPE: Record<SurveyExportFormat, string> = {
-  csv: "text/csv; charset=utf-8",
-  json: "application/json; charset=utf-8",
-};
-
 /** Between a choice's labels in one cell: neither the file's `;` nor a comma, which some spreadsheets split on (#1224). */
 const CHOICE_SEPARATOR = " | ";
-
-const answerableItems = (row: SurveyRow) => row.items.filter((i): i is SurveyAnswerableItem => i.type !== "intro");
 
 /** A closed answer as a cell: a point as a number, "not applicable", a choice's labels in the item's order then "Other". */
 function answerCell(item: SurveyAnswerableItem, answer: SurveyClosedAnswer | null | undefined, l: Labels): string | NumericField {
@@ -44,7 +37,7 @@ type Read = Awaited<ReturnType<typeof readSurveyResults>>;
 
 /** The file of one part in one format: its body, built from what the results show. */
 function exportBody(row: SurveyRow, part: SurveyExportPart, format: SurveyExportFormat, read: Read, l: Labels): string {
-  const items = answerableItems(row);
+  const items = answerableItems(row.items);
   if (format === "json") {
     const head = { survey: { id: row.id, title: row.title, closesAt: iso(row.closesAt!) }, items };
     // Indented: a record is read by people too.
@@ -69,17 +62,17 @@ function exportBody(row: SurveyRow, part: SurveyExportPart, format: SurveyExport
 }
 
 /**
- * One part of a closed survey's export, as a file (`409 wrong_state`
- * before the close), audited `survey.export` with no payload: the survey
- * is the entry's subject, and nothing of an answer goes in the log.
+ * One part of a closed survey's export in one format, its file's body
+ * (`409 wrong_state` before the close), audited `survey.export` with the
+ * part and the format: nothing of an answer goes in the log.
  */
 export async function exportSurvey(
   db: Db,
   row: SurveyRow,
   input: { part: SurveyExportPart; format: SurveyExportFormat; labels: Labels; actor: AuditActor },
-): Promise<{ filename: string; type: string; body: string }> {
+): Promise<string> {
   const { part, format } = input;
   const body = exportBody(row, part, format, await readSurveyResults(db, row), input.labels);
-  await audit(db, { ...input.actor, action: "survey.export", subjectType: "survey", subjectId: row.id });
-  return { filename: `${slugify(`${row.title} ${part}`) || part}.${format}`, type: CONTENT_TYPE[format], body };
+  await audit(db, { ...input.actor, action: "survey.export", subjectType: "survey", subjectId: row.id, payload: { part, format } });
+  return body;
 }

@@ -7,7 +7,7 @@
  */
 import { and, asc, eq } from "drizzle-orm";
 
-import { surveyResults, surveyTextMark, type SurveyResponse, type SurveyResults } from "@quiz/domain";
+import { surveyResults, type SurveyResponse, type SurveyResults } from "@quiz/domain";
 
 import { audit, type AuditActor } from "../../audit.js";
 import type { Db } from "../../db/client.js";
@@ -31,35 +31,35 @@ export async function readSurveyResults(db: Db, row: SurveyRow): Promise<{ resul
     await db.select({ answers: surveyResponses.answers }).from(surveyResponses).where(eq(surveyResponses.surveyId, row.id)).orderBy(asc(surveyResponses.id))
   ).map((r) => r.answers);
   const texts = await db
-    .select({ id: surveyTexts.id, itemId: surveyTexts.itemId, text: surveyTexts.text, answer: surveyTexts.answer, marked: surveyTexts.marked })
+    .select({ id: surveyTexts.id, itemId: surveyTexts.itemId, text: surveyTexts.text, answer: surveyTexts.answer, shown: surveyTexts.shown })
     .from(surveyTexts)
     .where(eq(surveyTexts.surveyId, row.id))
     .orderBy(asc(surveyTexts.id));
-  return { results: surveyResults(row.items, responses, texts, row.comments), responses };
+  return { results: surveyResults(row.items, responses, texts), responses };
 }
 
 /**
- * The teacher shows a free text to the class or hides it (§20): the mark
- * the setting needs for it (`409 comments_never` when it shows none), the
- * 404 of a missing text for one of another survey. Audited `survey.text_mark`
- * when it changes, with the text's id, never the text.
+ * The teacher shows a free text to the class or hides it (§20):
+ * `409 comments_never` when the setting shows the class none, the 404 of a
+ * missing text for one of another survey. Audited `survey.text_mark` when
+ * it changes, with the text's id, never the text.
  */
 export async function markSurveyText(db: Db, row: SurveyRow, input: { textId: string; shown: boolean; actor: AuditActor }): Promise<void> {
   requireClosed(row);
-  const marked = surveyTextMark(row.comments, input.shown);
-  if (marked === null) throw new SurveyError("comments_never");
+  if (row.comments === "never") throw new SurveyError("comments_never");
+  const { shown } = input;
   await db.transaction(async (tx) => {
     const where = and(eq(surveyTexts.id, input.textId), eq(surveyTexts.surveyId, row.id));
-    const [text] = await tx.select({ marked: surveyTexts.marked }).from(surveyTexts).where(where).for("update");
+    const [text] = await tx.select({ shown: surveyTexts.shown }).from(surveyTexts).where(where).for("update");
     if (!text) throw notFoundError("survey text");
-    if (text.marked === marked) return;
-    await tx.update(surveyTexts).set({ marked }).where(where);
+    if (text.shown === shown) return;
+    await tx.update(surveyTexts).set({ shown }).where(where);
     await audit(tx, {
       ...input.actor,
       action: "survey.text_mark",
       subjectType: "survey",
       subjectId: row.id,
-      payload: { textId: input.textId, shown: input.shown },
+      payload: { textId: input.textId, shown },
     });
   });
 }

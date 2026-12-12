@@ -209,14 +209,16 @@ read beside results that move, gives each answer back its author.
     shows no crossing on screen; one that does hides a cell under the
     minimum and every cell or total it could be computed from. A `diverging` scale is drawn as a diverging
     stacked bar, a `centered` one as a plain distribution, a `choice` as
-    bars with shares of the respondents, a `text` as its list.
+    bars with shares of the respondents, a `text` as its list. A `text`
+    item's list, like a comment, is not held to its item's minimum (§18).
 17. **One row per respondent is kept**, which is what crossing two items
     needs, and later a weighted index. It holds closed answers only.
 18. **Free texts live apart.** A comment, an "Other" label and a `text`
     answer are listed with the answer of their own item and never with the
     rest of the respondent's answers, on screen as in the export. A survey
     under the minimum shows and exports no free text, and a text carries
-    the answer of its own item only when that item is shown under §16.
+    the answer of its own item only when that item is shown under §16,
+    and only when at least five responses gave that same answer.
 19. **The export** is portable and has two parts, CSV and JSON: the
     responses, one row each, from the minimum; the free texts. Its fixed
     words come from `packages/docexport` (N-I18N-01).

@@ -17,9 +17,9 @@ import { randomUUID } from "node:crypto";
 import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { SurveyResults, SurveyTextsExport } from "@quiz/contracts";
+import { SurveyResponsesExport, SurveyResults, SurveyTextsExport } from "@quiz/contracts";
 import { rng } from "@quiz/core/rng";
-import { detachSurveyAnswers, SCALE_POINTS, type SurveyAnswerSet, type SurveyClosedAnswer } from "@quiz/domain";
+import { detachSurveyAnswers, SCALE_POINTS, SURVEY_MIN_ANSWERS, type SurveyAnswerSet, type SurveyClosedAnswer } from "@quiz/domain";
 
 import { SYSTEM_ACTOR } from "../../audit.js";
 import { auditLog, surveyAnswers, surveyResponses, surveyTexts } from "../../db/schema.js";
@@ -111,7 +111,7 @@ describe("the detached tables (§11, §13)", () => {
       expect(data_type, `${table_name}.${column_name}`).not.toMatch(/time|date|serial/);
     }
     const defaults = rows.map((r) => r.column_name).sort();
-    expect(defaults).toEqual(["answer", "answers", "id", "id", "item_id", "marked", "survey_id", "survey_id", "text"]);
+    expect(defaults).toEqual(["answer", "answers", "id", "id", "item_id", "shown", "survey_id", "survey_id", "text"]);
   });
 
   it("refer to nothing but their survey", async () => {
@@ -153,7 +153,7 @@ describe("the close (§13, §18)", () => {
       const author = w.students.findIndex((s) => t.text.endsWith(s.tag));
       const own = { pace: { point: author + 1 }, topics: { options: ["ptr"], other: true }, remarks: null }[t.itemId];
       expect(t.answer, t.text).toEqual(own);
-      expect(Object.keys(t).sort()).toEqual(["answer", "id", "itemId", "marked", "surveyId", "text"]);
+      expect(Object.keys(t).sort()).toEqual(["answer", "id", "itemId", "shown", "surveyId", "text"]);
     }
 
     // A fresh v4 id each (random, no clock in it — a v1 or a v7 encodes its insertion time,
@@ -185,7 +185,9 @@ describe("no answer beside an identity (§12, §14; 05 §5.7)", () => {
       expect(values.filter((v) => served.includes(v)), "the closed survey's answers are served").toEqual(values);
       expectNone(served, people, "a closed survey's staff response");
     }
-    // Every staff route of the module was searched: the close and the deletion are called on their own.
+    // Every staff route of the module was searched — the route tree's routes under `/app/api/surveys` and
+    // `/app/api/classrooms/:id/surveys` only, the student's are this file's other tests' —: the close and
+    // the deletion are called on their own.
     const registered = routesOf(server.app.printRoutes({ commonPrefix: false }))
       .map(({ method, path }) => `${method} ${path}`)
       .filter((r) => /^\w+ \/app\/api\/(surveys|classrooms\/:id\/surveys)/.test(r));
@@ -196,7 +198,9 @@ describe("no answer beside an identity (§12, §14; 05 §5.7)", () => {
     expectNone(JSON.stringify(entries), [...people, ...values], "an audit entry of the survey");
   });
 
-  it("serves a free text beside its own item's answer only, on screen and in the export (§18)", async () => {
+  it("never serves a free text beside an answer that joins it to its author's response row (§18)", async () => {
+    // Six respondents: points 1, 2, 3, 4, 5, 1 — none given five times —, and the same choice
+    // with "Other" by all six (everyoneSends).
     const room = await surveyWorld(server, 6);
     const id = await closedSurvey(server, room, { comments: "all" });
     const get = (path: string) => call(server, "GET", `/app/api/surveys/${id}/${path}`, room.owner.headers);
@@ -205,25 +209,31 @@ describe("no answer beside an identity (§12, §14; 05 §5.7)", () => {
       const point = (room.students.findIndex((s) => t.text.endsWith(s.tag)) % SCALE_POINTS) + 1;
       return { pace: { point }, topics: { options: ["ptr"], other: true }, remarks: null }[t.itemId]!;
     };
-    const cellOf = (answer: SurveyClosedAnswer | null) => (answer === null ? "" : "point" in answer ? String(answer.point) : "Pointers | Other");
-
-    for (const path of ["results", "presentation"]) {
-      const { texts } = SurveyResults.parse((await get(path)).json());
-      expect(texts, path).toHaveLength(3 * room.students.length);
-      for (const t of texts) expect(t.answer, `${path}: ${t.text}`).toEqual(own(t));
-    }
+    // How many response rows give each answer to each item: a text's answer must not single one out.
+    const rows = SurveyResponsesExport.parse((await get("responses.json")).json()).responses;
+    const sharing = (itemId: string, answer: SurveyClosedAnswer) => rows.filter((r) => JSON.stringify(r[itemId]) === JSON.stringify(answer)).length;
+    const expectUnjoinable = (texts: { itemId: string; text: string; answer: SurveyClosedAnswer | null }[], where: string) => {
+      expect(texts, where).toHaveLength(3 * room.students.length);
+      for (const t of texts) {
+        if (t.answer === null) continue;
+        expect(t.answer, `${where}: ${t.text}`).toEqual(own(t));
+        expect(sharing(t.itemId, t.answer), `${where}: ${t.text}`).toBeGreaterThanOrEqual(SURVEY_MIN_ANSWERS);
+      }
+      // The choice every respondent made is kept; no point, each given fewer than five times, is.
+      expect(texts.filter((t) => t.answer !== null).map((t) => t.itemId), where).toEqual(Array(room.students.length).fill("topics"));
+    };
+    for (const path of ["results", "presentation"]) expectUnjoinable(SurveyResults.parse((await get(path)).json()).texts, path);
     const { texts } = SurveyTextsExport.parse((await get("texts.json")).json());
-    expect(texts).toHaveLength(3 * room.students.length);
-    for (const t of texts) expect(t.answer, t.text).toEqual(own(t));
+    expectUnjoinable(texts, "texts.json");
 
-    // One line per text: its item, the text, its own item's answer; nothing else of its author.
-    const prompts = new Map(ITEMS.flatMap((i) => (i.type === "intro" ? [] : [[i.prompt, i.id]])));
+    // One line per text: its item, the text, the cell of the answer the JSON gives it; nothing else.
+    const cellOf = new Map(texts.map((t) => [t.text, t.answer === null ? "" : "Pointers | Other"]));
     const lines = (await get("texts.csv")).body.split("\r\n").slice(1, -1);
-    expect(lines).toHaveLength(3 * room.students.length);
+    expect(lines).toHaveLength(texts.length);
     for (const csvLine of lines) {
-      const [prompt, text, cell, ...rest] = csvLine.split(";");
+      const [, text, cell, ...rest] = csvLine.split(";");
       expect(rest, csvLine).toEqual([]);
-      expect(cell, csvLine).toBe(cellOf(own({ itemId: prompts.get(prompt!)!, text: text! })));
+      expect(cell, csvLine).toBe(cellOf.get(text!));
     }
     // And the responses, one row per respondent, hold no free text at all.
     for (const path of ["responses.csv", "responses.json"]) expectNone((await get(path)).body, answerValues(room.students), path);

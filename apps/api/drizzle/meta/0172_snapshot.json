@@ -1,5 +1,5 @@
 {
-  "id": "391ad7b6-6ec7-4415-9dfb-e7a79367033e",
+  "id": "0e27d33f-42d2-43b6-9389-699f7db27c59",
   "prevId": "016f17fa-fae1-440f-9583-2556af91059f",
   "version": "7",
   "dialect": "postgresql",
@@ -16047,8 +16047,8 @@
           "primaryKey": false,
           "notNull": false
         },
-        "marked": {
-          "name": "marked",
+        "shown": {
+          "name": "shown",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

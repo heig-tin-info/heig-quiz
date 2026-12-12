@@ -16,7 +16,7 @@ import { sendAttachment } from "../modules/http.js";
 export const EXPORT_FORMATS = ["md", "json", "pdf"] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
-const CONTENT_TYPE: Record<ExportFormat, string> = {
+export const CONTENT_TYPE: Record<ExportFormat, string> = {
   md: "text/markdown; charset=utf-8",
   json: "application/json; charset=utf-8",
   pdf: "application/pdf",
