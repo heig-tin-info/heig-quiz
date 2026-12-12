@@ -119,9 +119,11 @@ read beside results that move, gives each answer back its author.
    the answers when the loaded classroom is `delegated`; a write asks for
    the caller's own portal session on a claimed seat that is not a staff
    seat, the group sets' write rule (`selfFormingSeat`), in development
-   too. A read creates no row. Every route of the module, the staff's
-   included, admits the caller's own portal session only: a token gets the
-   404 (§25).
+   too. A read creates no row. Every route of the module refuses a token
+   (the 404, §25). The student's reads admit a portal or an impersonation
+   session, through `readableClassroom` once the token is refused; every
+   other route, the staff's included, admits the caller's own portal
+   session only.
 9. **Frozen at the opening**: the items, the comments setting (§20) and the
    notice (§10). A draft or a scheduled survey is edited freely; an open
    one changes its close date only.
@@ -175,10 +177,11 @@ read beside results that move, gives each answer back its author.
     Nothing in time or in order then relates a participation to a
     response: they were all written at once. Since the row is its
     author's until the close, a sent answer may be changed until then.
-    Every write of `survey_answers` locks its survey for share and checks
+    A student's write of their row locks its survey for share and checks
     under that lock, by the database's clock, that the survey is `open`
     and that its close date plus 3 s has not passed; otherwise `410
-    survey_closed` (invariant 5). The close takes the survey for update,
+    survey_closed` (invariant 5). §12's deletions take the same lock and
+    are never refused. The close takes the survey for update,
     so no row of a survey is written after its detachment.
 14. **During the opening the staff read a count and a rate**, nothing else:
     no result, no name of who answered, and no live event per sending. The
@@ -218,7 +221,8 @@ read beside results that move, gives each answer back its author.
 20. **The comments setting has three values**: `never` (the class sees no
     comment), `picked` (the teacher picks the comments shown) and `all`
     (every comment is shown unless the teacher hides it). The teacher
-    always reads every comment as written, and may always show less than
+    always reads every comment as written, within §18's minimum, and may
+    always show less than
     the setting allows, never more. Picking and hiding happen on a screen
     of their own, never on the projected one (ADR-071 §6).
 21. **The presentation screen** shows a closed survey's results to the
@@ -264,7 +268,7 @@ read beside results that move, gives each answer back its author.
   reaches a student. Tested (05 §5.7) by a second student's row, a staff
   seat's preview and an impersonation session: the other student's and
   the impersonated student's answer values are searched for in every
-  student response; after the close, every staff response, export, live
+  student response and event; after the close, every staff response, export, live
   event, audit payload and the personal file are searched for an answer
   value beside an enrollment id, a user id or a name.
 - While a survey is open its answers are nominative in the database, and a
