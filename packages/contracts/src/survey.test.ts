@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+
+import { SURVEY_LIMITS } from "@quiz/domain";
+
+import { StudentSurveyCard, SurveyAnswersWrite, SurveyCreate, SurveyItems, SurveyPatch } from "./survey.js";
+
+const scale = { id: "pace", type: "scale", prompt: "The pace", preset: "pace", comment: true, notApplicable: false, required: true };
+const choice = {
+  id: "topics",
+  type: "choice",
+  prompt: "Revisit",
+  multiple: true,
+  options: [{ id: "a", label: "Pointers" }],
+  other: true,
+  required: false,
+};
+const text = { id: "remarks", type: "text", prompt: "Anything else?", maxLength: 500, required: false };
+const intro = { id: "hello", type: "intro", markdown: "Thank you" };
+
+describe("a survey's items (ADR-153 §3)", () => {
+  it("takes the four types of item", () => {
+    expect(SurveyItems.parse([intro, scale, choice, text])).toHaveLength(4);
+    const custom = { ...scale, id: "load", preset: "custom", labels: ["1", "2", "3", "4", "5"], reading: "centered" };
+    expect(SurveyItems.safeParse([custom]).success).toBe(true);
+  });
+
+  it("refuses what the domain refuses across items, and a malformed item", () => {
+    expect(SurveyItems.safeParse([scale, scale]).error?.issues[0]?.message).toBe("duplicate_item");
+    const twice = { ...choice, options: [choice.options[0], choice.options[0]] };
+    expect(SurveyItems.safeParse([twice]).error?.issues[0]?.message).toBe("duplicate_option");
+    expect(SurveyItems.safeParse([{ ...scale, preset: "custom" }]).error?.issues[0]?.message).toBe("custom_labels");
+    expect(SurveyItems.safeParse([{ ...scale, labels: ["1", "2", "3", "4", "5"] }]).error?.issues[0]?.message).toBe("preset_fixed");
+    expect(SurveyItems.safeParse([{ ...scale, points: 7 }]).success).toBe(false);
+    expect(SurveyItems.safeParse([{ ...scale, id: "a b" }]).success).toBe(false);
+    expect(SurveyItems.safeParse([{ ...text, maxLength: SURVEY_LIMITS.text + 1 }]).success).toBe(false);
+    expect(SurveyItems.safeParse([{ ...choice, options: [] }]).success).toBe(false);
+    expect(SurveyItems.safeParse([{ ...intro, type: "matrix" }]).success).toBe(false);
+  });
+});
+
+describe("the staff's bodies", () => {
+  it("creates a draft from a title, everything else optional", () => {
+    expect(SurveyCreate.parse({ title: "  Mid-term  " })).toEqual({ title: "Mid-term" });
+    expect(SurveyCreate.safeParse({}).success).toBe(false);
+    expect(SurveyCreate.safeParse({ title: "x", state: "open" }).success).toBe(false);
+  });
+
+  it("patches any field, dates cleared or set with an offset", () => {
+    expect(SurveyPatch.parse({ closesAt: "2026-12-20T10:00:00+01:00", opensAt: null })).toEqual({
+      closesAt: "2026-12-20T10:00:00+01:00",
+      opensAt: null,
+    });
+    expect(SurveyPatch.safeParse({ closesAt: "tomorrow" }).success).toBe(false);
+  });
+});
+
+describe("the student's answers", () => {
+  it("takes a partial set, every field optional", () => {
+    const answers = { pace: { point: 3, comment: "ok" }, topics: { options: ["a"], other: "x" }, remarks: {} };
+    expect(SurveyAnswersWrite.parse({ answers })).toEqual({ answers });
+  });
+
+  it("refuses an unknown field, a point off the scale, an option twice, a malformed key", () => {
+    expect(SurveyAnswersWrite.safeParse({ answers: { pace: { point: 6 } } }).success).toBe(false);
+    expect(SurveyAnswersWrite.safeParse({ answers: { pace: { point: 2.5 } } }).success).toBe(false);
+    expect(SurveyAnswersWrite.safeParse({ answers: { topics: { options: ["a", "a"] } } }).success).toBe(false);
+    expect(SurveyAnswersWrite.safeParse({ answers: { pace: { grade: 6 } } }).success).toBe(false);
+    expect(SurveyAnswersWrite.safeParse({ answers: { "a/b": {} } }).success).toBe(false);
+  });
+
+  it("lists no draft on a student's card", () => {
+    const card = { id: "11111111-1111-4111-8111-111111111111", classroomId: "11111111-1111-4111-8111-111111111111", title: "t", opensAt: null, closesAt: null, sent: false };
+    expect(StudentSurveyCard.safeParse({ ...card, state: "open" }).success).toBe(true);
+    expect(StudentSurveyCard.safeParse({ ...card, state: "draft" }).success).toBe(false);
+  });
+});

@@ -1,0 +1,376 @@
+/**
+ * The `survey` module (ADR-153): a classroom's surveys for its staff — the
+ * list, the detail, the life cycle `draft → scheduled → open → closed` (§7)
+ * —, the ticker's opening and close, and the detachment of the answers at
+ * the close (§13). The student's side is `studentView.ts` (what a student
+ * reads) and `answers.ts` (what a student writes).
+ *
+ * What the staff read of the answers is a count (§14): `participation`, and
+ * nothing else of `survey_answers`, ever.
+ */
+import { randomInt, randomUUID } from "node:crypto";
+
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
+
+import type { SurveyCreate, SurveyDetail, SurveyParticipation, SurveyPatch, SurveySummary } from "@quiz/contracts";
+import {
+  detachSurveyAnswers,
+  hasAnswerableItem,
+  surveyDatesRefusal,
+  surveyEditState,
+  surveyFieldFrozen,
+  type RandomInt,
+  type SurveyStateName,
+} from "@quiz/domain";
+
+import { audit, SYSTEM_ACTOR, type AuditActor } from "../../audit.js";
+import { iso, isoOrNull } from "../../clock.js";
+import type { Db, Tx } from "../../db/client.js";
+import {
+  classrooms,
+  enrollments,
+  surveyAnswers,
+  surveyParticipations,
+  surveyResponses,
+  surveys,
+  surveyTexts,
+} from "../../db/schema.js";
+import { notFoundError } from "../http.js";
+import { SurveyError, type SurveyRow } from "./errors.js";
+
+export { SurveyError, type SurveyRow } from "./errors.js";
+
+export function surveySummary(row: SurveyRow): SurveySummary {
+  return {
+    id: row.id,
+    classroomId: row.classroomId,
+    title: row.title,
+    state: row.state,
+    comments: row.comments,
+    opensAt: isoOrNull(row.opensAt),
+    closesAt: isoOrNull(row.closesAt),
+    createdAt: iso(row.createdAt),
+    updatedAt: iso(row.updatedAt),
+  };
+}
+
+/**
+ * A sent row that is detached at the close (§13): its account still holds
+ * its line as a claimed student seat. A row whose line left its account
+ * went with it already (`releaseSurveyAnswers`); this holds whatever path
+ * changed the line.
+ */
+const SENT_BY_SEAT_HOLDER = and(
+  eq(surveyAnswers.sent, true),
+  eq(enrollments.id, surveyAnswers.enrollmentId),
+  eq(enrollments.userId, surveyAnswers.userId),
+  eq(enrollments.staff, false),
+);
+
+const counted = async (rows: Promise<{ n: number }[]>) => (await rows)[0]?.n ?? 0;
+
+/**
+ * §14: from the opening on, how many sent — the sent rows while open, the
+ * responses once closed — over the classroom's claimed student seats.
+ */
+async function participation(db: Db, row: SurveyRow): Promise<SurveyParticipation | null> {
+  if (row.state === "draft" || row.state === "scheduled") return null;
+  const sent =
+    row.state === "open"
+      ? db.select({ n: count() }).from(surveyAnswers).innerJoin(enrollments, SENT_BY_SEAT_HOLDER).where(eq(surveyAnswers.surveyId, row.id))
+      : db.select({ n: count() }).from(surveyResponses).where(eq(surveyResponses.surveyId, row.id));
+  const seats = db
+    .select({ n: count() })
+    .from(enrollments)
+    .where(and(eq(enrollments.classroomId, row.classroomId), isNotNull(enrollments.userId), eq(enrollments.staff, false)));
+  return { sent: await counted(sent), seats: await counted(seats) };
+}
+
+export async function surveyDetail(db: Db, row: SurveyRow): Promise<SurveyDetail> {
+  return { ...surveySummary(row), items: row.items, participation: await participation(db, row) };
+}
+
+export async function classroomSurveys(db: Db, classroomId: string): Promise<SurveySummary[]> {
+  const rows = await db.select().from(surveys).where(eq(surveys.classroomId, classroomId)).orderBy(desc(surveys.createdAt), asc(surveys.id));
+  return rows.map(surveySummary);
+}
+
+const dateOf = (value: string | null | undefined, current: Date | null) =>
+  value === undefined ? current : value === null ? null : new Date(value);
+
+type NewSurvey = Pick<typeof surveys.$inferInsert, "classroomId" | "title" | "items" | "comments" | "opensAt" | "closesAt" | "createdBy">;
+
+/** A draft (§7) in its own transaction's `tx`: the caller writes its own audit entry. */
+async function insertSurvey(tx: Tx, values: NewSurvey, now: Date): Promise<SurveyRow> {
+  const [row] = await tx
+    .insert(surveys)
+    .values({ id: randomUUID(), ...values, createdAt: now, updatedAt: now })
+    .returning();
+  return row!;
+}
+
+export async function createSurvey(
+  db: Db,
+  input: { classroomId: string; body: SurveyCreate; createdBy: string; actor: AuditActor; now: Date },
+): Promise<SurveyRow> {
+  const { body, classroomId } = input;
+  return db.transaction(async (tx) => {
+    const row = await insertSurvey(
+      tx,
+      {
+        classroomId,
+        title: body.title,
+        items: body.items ?? [],
+        comments: body.comments,
+        opensAt: dateOf(body.opensAt, null),
+        closesAt: dateOf(body.closesAt, null),
+        createdBy: input.createdBy,
+      },
+      input.now,
+    );
+    await audit(tx, { ...input.actor, action: "survey.create", subjectType: "survey", subjectId: row.id, payload: { classroomId } });
+    return row;
+  });
+}
+
+/** The survey's row under its lock, or null once deleted: every transition, and the detachment, serialize on it. */
+async function lockSurvey(tx: Tx, surveyId: string): Promise<SurveyRow | null> {
+  const [row] = await tx.select().from(surveys).where(eq(surveys.id, surveyId)).for("update");
+  return row ?? null;
+}
+
+async function lockedSurvey(tx: Tx, surveyId: string): Promise<SurveyRow> {
+  const row = await lockSurvey(tx, surveyId);
+  if (!row) throw notFoundError("survey");
+  return row;
+}
+
+/**
+ * An archived classroom opens no survey (`409 classroom_archived`, as a
+ * project's schedule): its students could no longer answer it. Its open
+ * surveys still close at their date.
+ */
+async function requireLiveClassroom(tx: Tx, classroomId: string): Promise<void> {
+  const [room] = await tx.select({ archivedAt: classrooms.archivedAt }).from(classrooms).where(eq(classrooms.id, classroomId)).for("share");
+  if (room?.archivedAt != null) throw new SurveyError("classroom_archived");
+}
+
+function requireDates(state: Exclude<SurveyStateName, "closed">, dates: Pick<SurveyRow, "opensAt" | "closesAt">, now: Date) {
+  const refusal = surveyDatesRefusal(state, dates, now);
+  if (refusal !== null) throw new SurveyError(refusal);
+}
+
+/**
+ * `PATCH`: a field its state freezes is `409 survey_frozen` (§9) — an
+ * open survey past its close date reads as closed (`surveyEditState`) —;
+ * the dates of a scheduled or open survey stay valid. The fields are the
+ * body's own keys, so a field added to `SurveyPatch` meets the freeze. Moving an open survey's
+ * close date is audited (§15); a draft's edits are not.
+ */
+export async function patchSurvey(db: Db, surveyId: string, body: SurveyPatch, actor: AuditActor, now: Date): Promise<SurveyRow> {
+  return db.transaction(async (tx) => {
+    const row = await lockedSurvey(tx, surveyId);
+    const state = surveyEditState(row.state, row.closesAt, now);
+    const fields = Object.keys(body);
+    if (fields.some((field) => surveyFieldFrozen(state, field))) throw new SurveyError("survey_frozen");
+    if (fields.length === 0 || state === "closed") return row;
+    const dates = { opensAt: dateOf(body.opensAt, row.opensAt), closesAt: dateOf(body.closesAt, row.closesAt) };
+    requireDates(state, dates, now);
+    // A scheduled survey keeps what its schedule required.
+    if (row.state === "scheduled" && body.items && !hasAnswerableItem(body.items)) throw new SurveyError("no_items");
+    const [next] = await tx
+      .update(surveys)
+      .set({ ...dates, title: body.title, items: body.items, comments: body.comments, updatedAt: now })
+      .where(eq(surveys.id, row.id))
+      .returning();
+    if (row.state === "open" && next!.closesAt!.getTime() !== row.closesAt!.getTime()) {
+      await audit(tx, {
+        ...actor,
+        action: "survey.close_date",
+        subjectType: "survey",
+        subjectId: row.id,
+        payload: { from: iso(row.closesAt!), to: iso(next!.closesAt!) },
+      });
+    }
+    return next!;
+  });
+}
+
+/** A draft announced, opened by the ticker at its date (§7); `409 wrong_state` otherwise. */
+export async function scheduleSurvey(db: Db, surveyId: string, actor: AuditActor, now: Date): Promise<SurveyRow> {
+  return db.transaction(async (tx) => {
+    const row = await lockedSurvey(tx, surveyId);
+    if (row.state !== "draft") throw new SurveyError("wrong_state");
+    if (!hasAnswerableItem(row.items)) throw new SurveyError("no_items");
+    await requireLiveClassroom(tx, row.classroomId);
+    requireDates("scheduled", row, now);
+    const [next] = await tx.update(surveys).set({ state: "scheduled", updatedAt: now }).where(eq(surveys.id, row.id)).returning();
+    await audit(tx, {
+      ...actor,
+      action: "survey.schedule",
+      subjectType: "survey",
+      subjectId: row.id,
+      payload: { opensAt: iso(row.opensAt!), closesAt: iso(row.closesAt!) },
+    });
+    return next!;
+  });
+}
+
+/** `row` opened at `now`, its lock held: audited `survey.open`, by `actor`. */
+async function markOpen(tx: Tx, row: SurveyRow, actor: AuditActor, now: Date): Promise<SurveyRow> {
+  const [next] = await tx.update(surveys).set({ state: "open", opensAt: now, updatedAt: now }).where(eq(surveys.id, row.id)).returning();
+  await audit(tx, { ...actor, action: "survey.open", subjectType: "survey", subjectId: row.id, payload: { closesAt: isoOrNull(row.closesAt) } });
+  return next!;
+}
+
+/** A draft or a scheduled survey opened now, its close date ahead; `409 wrong_state` otherwise. */
+export async function publishSurvey(db: Db, surveyId: string, actor: AuditActor, now: Date): Promise<SurveyRow> {
+  return db.transaction(async (tx) => {
+    const row = await lockedSurvey(tx, surveyId);
+    if (row.state !== "draft" && row.state !== "scheduled") throw new SurveyError("wrong_state");
+    if (!hasAnswerableItem(row.items)) throw new SurveyError("no_items");
+    await requireLiveClassroom(tx, row.classroomId);
+    requireDates("open", row, now);
+    return markOpen(tx, row, actor, now);
+  });
+}
+
+/**
+ * The close (§13), in ONE transaction under the survey's lock: the sets
+ * sent by their seat's holder detached into responses and texts, each
+ * inserted in its own random order under a fresh v4 id (never the answer
+ * row's); who sent kept as participations; every answer row of the survey
+ * deleted, sent or not. A student's write takes the same lock
+ * (`answers.ts`), so none lands between the read and the delete.
+ *
+ * `due` is the ticker's: the survey closes only if its close date has
+ * come, re-read under the lock — a date moved later since the ticker's
+ * selection keeps it open. Without it, Close now: the close date becomes
+ * now when it was still ahead. Null, and nothing done, when the survey is
+ * gone, not open, or (`due`) not due: a second run is a no-op.
+ */
+export async function closeSurvey(
+  db: Db,
+  surveyId: string,
+  input: { actor: AuditActor; now: Date; due: boolean; randomInt?: RandomInt },
+): Promise<SurveyRow | null> {
+  const { now, randomInt: draw = randomInt } = input;
+  return db.transaction(async (tx) => {
+    const row = await lockSurvey(tx, surveyId);
+    if (row?.state !== "open") return null;
+    if (input.due && (row.closesAt === null || row.closesAt > now)) return null;
+    const sent = await tx
+      .select({ enrollmentId: surveyAnswers.enrollmentId, userId: surveyAnswers.userId, answers: surveyAnswers.answers })
+      .from(surveyAnswers)
+      .innerJoin(enrollments, SENT_BY_SEAT_HOLDER)
+      .where(eq(surveyAnswers.surveyId, row.id))
+      // A fixed order, which owes nothing to the sending: the shuffle's output is then its draws' alone.
+      .orderBy(asc(surveyAnswers.enrollmentId));
+    const { responses, texts } = detachSurveyAnswers(row.items, sent.map((s) => s.answers), draw);
+    // One multi-row INSERT each: the rows land in the order given, the random one.
+    if (responses.length > 0) {
+      await tx.insert(surveyResponses).values(responses.map((answers) => ({ id: randomUUID(), surveyId: row.id, answers })));
+    }
+    if (texts.length > 0) {
+      await tx.insert(surveyTexts).values(texts.map((t) => ({ id: randomUUID(), surveyId: row.id, ...t })));
+    }
+    if (sent.length > 0) {
+      // By enrollment id, as read: an order that owes nothing to the sending nor to the responses'.
+      await tx.insert(surveyParticipations).values(sent.map(({ enrollmentId, userId }) => ({ surveyId: row.id, enrollmentId, userId })));
+    }
+    await tx.delete(surveyAnswers).where(eq(surveyAnswers.surveyId, row.id));
+    const closesAt = row.closesAt !== null && row.closesAt < now ? row.closesAt : now;
+    const [next] = await tx.update(surveys).set({ state: "closed", closesAt, updatedAt: now }).where(eq(surveys.id, row.id)).returning();
+    await audit(tx, { ...input.actor, action: "survey.close", subjectType: "survey", subjectId: row.id, payload: { responses: responses.length } });
+    return next!;
+  });
+}
+
+/** Close now (§7): `409 wrong_state` unless the survey is open. */
+export async function closeSurveyNow(db: Db, surveyId: string, actor: AuditActor, now: Date): Promise<SurveyRow> {
+  const row = await closeSurvey(db, surveyId, { actor, now, due: false });
+  if (row === null) throw new SurveyError("wrong_state");
+  return row;
+}
+
+/**
+ * The ticker's pass (ADR-006; §7), in order: every scheduled survey whose
+ * date has come opens — one in an archived classroom waits, scheduled —,
+ * then every open survey past its close date closes. Each survey is
+ * re-read under its lock, so a second process, a date moved meanwhile or
+ * a survey deleted meanwhile is a no-op. Returns how many of each.
+ */
+export async function surveyTick(db: Db, now: Date): Promise<{ opened: number; closed: number }> {
+  const scheduled = await db
+    .select({ id: surveys.id })
+    .from(surveys)
+    .innerJoin(classrooms, eq(classrooms.id, surveys.classroomId))
+    .where(and(eq(surveys.state, "scheduled"), lte(surveys.opensAt, now), isNull(classrooms.archivedAt)));
+  let opened = 0;
+  for (const { id } of scheduled) {
+    const row = await db.transaction(async (tx) => {
+      const locked = await lockSurvey(tx, id);
+      if (locked?.state !== "scheduled" || locked.opensAt === null || locked.opensAt > now) return null;
+      return markOpen(tx, locked, SYSTEM_ACTOR, now);
+    });
+    if (row) opened++;
+  }
+  const due = await db
+    .select({ id: surveys.id })
+    .from(surveys)
+    .where(and(eq(surveys.state, "open"), lte(surveys.closesAt, now)));
+  let closed = 0;
+  for (const { id } of due) if (await closeSurvey(db, id, { actor: SYSTEM_ACTOR, now, due: true })) closed++;
+  return { opened, closed };
+}
+
+/**
+ * A draft copy of `source` in `classroomId` (§6): its title, items — their
+ * ids kept — and comments setting; no dates.
+ */
+export async function duplicateSurvey(
+  db: Db,
+  source: SurveyRow,
+  input: { classroomId: string; createdBy: string; actor: AuditActor; now: Date },
+): Promise<SurveyRow> {
+  const { classroomId } = input;
+  return db.transaction(async (tx) => {
+    const row = await insertSurvey(
+      tx,
+      { classroomId, title: source.title, items: source.items, comments: source.comments, opensAt: null, closesAt: null, createdBy: input.createdBy },
+      input.now,
+    );
+    await audit(tx, { ...input.actor, action: "survey.duplicate", subjectType: "survey", subjectId: row.id, payload: { from: source.id, classroomId } });
+    return row;
+  });
+}
+
+/**
+ * A survey holds no students' work (§24, ADR-141 §1): deleted in any state,
+ * its rows with it (cascade).
+ */
+export async function deleteSurvey(db: Db, row: SurveyRow, actor: AuditActor): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.delete(surveys).where(eq(surveys.id, row.id));
+    await audit(tx, { ...actor, action: "survey.delete", subjectType: "survey", subjectId: row.id, payload: { title: row.title, state: row.state } });
+  });
+}
+
+/**
+ * §12, §24: an answer follows its author. A roster line that leaves its
+ * claimant — removed, unclaimed, re-addressed, turned into a staff seat
+ * (`org`'s `afterRevocation`, `{ enrollmentId }`) — or an account
+ * pseudonymized (`account`'s `pseudonymizeUser`, `{ userId }`) takes its
+ * rows of the open surveys with it, in the caller's transaction, never
+ * refused. Their surveys are locked `FOR SHARE` first, as a student's
+ * write locks them, so the deletion waits for a close holding one, or the
+ * close for it. A student's write is serialized with a roster change by
+ * the line itself: the roster write holds it `FOR UPDATE`, the student's
+ * write re-reads it `FOR SHARE` (`answers.ts`).
+ */
+export async function releaseSurveyAnswers(tx: Tx, of: { enrollmentId: string } | { userId: string }): Promise<void> {
+  const whose = "enrollmentId" in of ? eq(surveyAnswers.enrollmentId, of.enrollmentId) : eq(surveyAnswers.userId, of.userId);
+  const held = tx.select({ id: surveyAnswers.surveyId }).from(surveyAnswers).where(whose);
+  await tx.select({ id: surveys.id }).from(surveys).where(inArray(surveys.id, held)).for("share");
+  await tx.delete(surveyAnswers).where(whose);
+}

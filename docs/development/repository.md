@@ -217,7 +217,7 @@ The Drizzle schema is split by module under `apps/api/src/db/` (`assist.ts`,
 `evaluation.ts`, `github.ts`, `gradebook.ts`, `grading.ts`, `group.ts`,
 `journal.ts`, `kiosk.ts`, `library.ts`, `live.ts`, `llm.ts`,
 `notifications.ts`, `org.ts`, `poll.ts`, `pool.ts`, `project.ts`,
-`review.ts`, `system.ts`) and re-exported by `db/schema.ts`; `columns.ts`
+`review.ts`, `survey.ts`, `system.ts`) and re-exported by `db/schema.ts`; `columns.ts`
 holds shared column types and `client.ts` the connection. A table belongs to
 one module; another module may read it in a join but never writes it.
 

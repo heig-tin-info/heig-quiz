@@ -47,3 +47,4 @@ export * from "./privacy.js";
 export * from "./account.js";
 export * from "./paper.js";
 export * from "./library.js";
+export * from "./survey.js";

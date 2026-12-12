@@ -63,6 +63,7 @@ import {
   projects,
   sessions,
   STAFF_ROLES,
+  surveys,
   users,
 } from "../db/schema.js";
 import { first } from "../db/query.js";
@@ -406,15 +407,17 @@ async function notFound(reply: FastifyReply): Promise<null> {
  * The reply-aware door of a `find…` finder (invariant 6): its entity, or the
  * 404 of a missing one. The access predicate stays in the finder's query.
  * `admit` says which callers are let in at all, BEFORE anything is loaded
- * (anyone else gets the same 404): `any` (the default); `portal`, the
- * caller's own portal session only ({@link ownPortalSession}); or
- * `portalOrToken`, that or a personal or OAuth token (`authVia: "token"`,
+ * (anyone else gets the same 404): `any` (the default); `session`, any
+ * session but never a token nor the help assistant (`authVia: "session"`);
+ * `portal`, the caller's own portal session only ({@link ownPortalSession});
+ * or `portalOrToken`, that or a personal or OAuth token (`authVia: "token"`,
  * the MCP server's; never the help assistant's, ADR-022).
  */
-type Admit = "any" | "portal" | "portalOrToken";
+type Admit = "any" | "session" | "portal" | "portalOrToken";
 
 function admits(admit: Admit, req: FastifyRequest): boolean {
   if (admit === "any") return true;
+  if (admit === "session") return req.authVia === "session";
   return ownPortalSession(req.auth) || (admit === "portalOrToken" && req.authVia === "token");
 }
 
@@ -825,10 +828,11 @@ export function studentVisibleSet(now: Date): SQL {
 }
 
 /**
- * THE rule of who forms groups (F-PROJ-22): the caller's own portal session
- * (not delegated, not confined, not a token) on a claimed STUDENT seat of the
- * classroom — a staff seat (ADR-018), hence a teacher in the student view,
- * never does. The writes' loader and the student view's `writable` both ask it.
+ * THE rule of who forms groups (F-PROJ-22), and of who answers a survey
+ * (ADR-153 §8): the caller's own portal session (not delegated, not
+ * confined, not a token) on a claimed STUDENT seat of the classroom — a
+ * staff seat (ADR-018), hence a teacher in the student view, never does.
+ * The writes' loader and the student view's `writable` both ask it.
  */
 export function selfFormingSeat(
   auth: Pick<SessionAuth, "kind" | "actorUserId"> | null,
@@ -1104,6 +1108,67 @@ export const accessibleEnrollment = routeLoader(async (app, req, params: { id: s
   const match = and(eq(enrollments.id, params.eid), eq(enrollments.classroomId, params.id));
   return (await staffScoped(callerOf(req), query, match, classrooms.courseId))?.enrollment ?? null;
 });
+
+// ---------------------------------------------------------------------------
+// Surveys (ADR-153 §8): no route of the module serves a token (§25). The
+// staff's, and the student's writes, admit the caller's own portal session
+// only. The student's reads go through the student branch, the student
+// payload forced, for a session (`admit: "session"`): a portal or an
+// impersonation one, a `seb` or `kiosk` session being nobody there. What
+// each reader sees is the module's student view.
+// ---------------------------------------------------------------------------
+
+/** The survey, its classroom and course, if the caller is on the course's staff; null otherwise. */
+export function findAccessibleSurvey(db: Db, user: Caller, surveyId: string) {
+  const query = db
+    .select({ survey: surveys, room: classrooms, course: courses })
+    .from(surveys)
+    .innerJoin(classrooms, eq(surveys.classroomId, classrooms.id))
+    .innerJoin(courses, eq(classrooms.courseId, courses.id));
+  return staffScoped(user, query, eq(surveys.id, surveyId));
+}
+
+/** {@link findAccessibleSurvey} for the caller's own portal session, answering the 404 (invariant 6). */
+export const accessibleSurvey = routeLoader(
+  (app, req, params: { id: string }) => findAccessibleSurvey(app.db, callerOf(req), params.id),
+  { admit: "portal" },
+);
+
+/** A classroom as a student reads its surveys, through a session only. */
+export const surveyClassroom = routeLoader(
+  (app, req, params: { id: string }) => findReadableClassroom(app.db, callerOf(req), req.auth, params.id, { studentView: true }),
+  { admit: "session" },
+);
+
+/** A survey loaded through {@link findStudentSurvey}. */
+export interface StudentSurveyScope extends ReadableClassroom {
+  survey: typeof surveys.$inferSelect;
+}
+
+/** A survey that is not a draft, through its classroom's student branch; null otherwise. */
+export async function findStudentSurvey(
+  db: Db,
+  user: Caller,
+  auth: Pick<SessionAuth, "kind" | "actorUserId"> | null,
+  surveyId: string,
+): Promise<StudentSurveyScope | null> {
+  const survey = await first(db.select().from(surveys).where(and(eq(surveys.id, surveyId), ne(surveys.state, "draft"))));
+  if (!survey) return null;
+  const room = await findReadableClassroom(db, user, auth, survey.classroomId, { studentView: true });
+  return room && { ...room, survey };
+}
+
+const loadStudentSurvey = (app: FastifyInstance, req: FastifyRequest, params: { id: string }) =>
+  findStudentSurvey(app.db, callerOf(req), req.auth, params.id);
+
+/** {@link findStudentSurvey} to read: a portal or an impersonation session. */
+export const studentSurvey = routeLoader(loadStudentSurvey, { admit: "session" });
+
+/**
+ * {@link findStudentSurvey} to write: the caller's own portal session only,
+ * in development too; the seat that answers is `selfFormingSeat`'s.
+ */
+export const answeredSurvey = routeLoader(loadStudentSurvey, { admit: "portal" });
 
 // ---------------------------------------------------------------------------
 // Pool loaders — same motif, `poolAccess` instead of `staffAccess`.

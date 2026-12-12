@@ -47,6 +47,7 @@ import { journalSignals } from "../journal/service.js";
 import { DomainError } from "../http.js";
 import { projectWork, releaseLine, revokeEnrollmentAccess, RevokeFailed, type RevokeVia } from "../project/service.js";
 import { accessRevoked } from "../realtime/bus.js";
+import { releaseSurveyAnswers } from "../survey/service.js";
 import { rosterRefusal } from "./errors.js";
 
 /** The account a new staff seat goes to, or the 409 body that refuses it. */
@@ -624,7 +625,8 @@ export interface Revocation {
  * account away (a removal, an unclaim, an e-mail change, a self-enroll
  * turning it into a staff seat): its GitHub accesses revoked first, then
  * `write` in a transaction behind `releaseLine` — which refuses while an
- * account recorded for the line since is still live. `RevokeFailed` is
+ * account recorded for the line since is still live — and with the line's
+ * answers of the open surveys deleted (ADR-153 §12). `RevokeFailed` is
  * worded `502 revoke_failed` (`rosterRefusal`): nothing written, retry.
  */
 async function afterRevocation<T>(db: Db, enrollmentId: string, ctx: Revocation, via: RevokeVia, write: (tx: Tx) => Promise<T>): Promise<T> {
@@ -632,6 +634,8 @@ async function afterRevocation<T>(db: Db, enrollmentId: string, ctx: Revocation,
     await revokeEnrollmentAccess(db, ctx.config, enrollmentId, { ...ctx, via });
     return db.transaction(async (tx) => {
       await releaseLine(tx, enrollmentId);
+      // ADR-153 §12: an open survey's answers follow the person, not the line.
+      await releaseSurveyAnswers(tx, { enrollmentId });
       return write(tx);
     });
   });

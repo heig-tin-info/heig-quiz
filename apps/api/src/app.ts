@@ -79,6 +79,7 @@ import { libraryPlugin } from "./modules/library/routes.js";
 import { resultsPlugin } from "./modules/results/routes.js";
 import { createRunner } from "./modules/runner/index.js";
 import { statsPlugin } from "./modules/stats/routes.js";
+import { surveyPlugin } from "./modules/survey/routes.js";
 import { trainingPlugin } from "./modules/training/routes.js";
 import { registerSystemJobs } from "./modules/system/jobs.js";
 import { healthz, seedScheduledTasks } from "./modules/system/service.js";
@@ -285,6 +286,7 @@ export async function buildApp({ config, clock }: AppDeps): Promise<FastifyInsta
   // A course's library of documents (ADR-144): staff routes only in this first step.
   await app.register(libraryPlugin, { config });
   await app.register(statsPlugin);
+  await app.register(surveyPlugin);
   // The vocabulary of concepts (ADR-081): the registry alone, connected to nothing yet.
   await app.register(conceptPlugin);
   await app.register(drillPlugin);

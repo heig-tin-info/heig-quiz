@@ -34,7 +34,8 @@ portal (its own `CLAUDE.md`). `packages/contracts` owns HTTP schemas,
 `packages/diagram` the diagram engine, `packages/docrender` journal rendering and
 `packages/docexport` the export factory's document tree and Markdown renderer (ADR-121).
 `mockups/` holds the HTML origins of the circuit and diagram editors, the
-categorize board, the cloze labels (ADR-138) and the grading table (ADR-044); `extensions/kiosk-attestation/` the kiosk stations' Chrome
+categorize board, the cloze labels (ADR-138), the grading table (ADR-044)
+and the survey scale item (ADR-153); `extensions/kiosk-attestation/` the kiosk stations' Chrome
 extension (ADR-051); `infra/` the Keycloak development realm.
 
 `core` never imports a `qt-*` package: register types through both registry
@@ -111,6 +112,12 @@ Never work around these, not even "temporarily".
    their number only (ADR-079). Tested by a document not selected, another
    course's, an exam's practice attempt and a closed attempt, for each
    student caller (05 §5.7).
+   **A survey reaches a student only through the student view of the
+   `survey` module** (ADR-153 §8): no draft, a scheduled or closed survey
+   without its items, the caller's own answers only, and none to an
+   impersonation session. Tested by a second student's row, a staff seat's
+   preview and an impersonation session, their answer values searched for
+   in every student response (05 §5.7).
 5. **The server owns the clock.** A deadline is closed by the ticker, never
    by a client. The receipt time of a write is the server's, never the
    browser's. A write arriving after `deadline + 3 s` is refused with
@@ -226,6 +233,17 @@ volume, a git channel on an internal bridge).
     under ADR-078's conditions — or, `read` only, for a staff member's review
     session under ADR-129's — and audited without the token. ADR-078 owns
     the full rule set, the declared-head rule included.
+
+### Survey invariant (ADR-153)
+
+16. **A survey answer never reaches the staff with an identity**, through
+    anything the application serves: routes, exports, live events, logs,
+    the audit, notifications, the personal file. While a survey is open an
+    answer is its author's row, served by no staff route; the close
+    detaches the sent rows into tables that hold no user, no enrollment and
+    no time, and deletes the others (ADR-153 §11–§13).
+    `survey.anonymity.db.test.ts` asserts it: never add a column, a
+    timestamp, an event or a log line that relates a response to a person.
 
 ## Development
 
