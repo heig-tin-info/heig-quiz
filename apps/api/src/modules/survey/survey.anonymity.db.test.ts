@@ -6,7 +6,9 @@
  * only; and no response a staff member, an admin with Super Powers, another
  * student, a staff seat's preview or an impersonation can read — nor an
  * audit entry — ever holds a respondent's answer, nor, once closed, an
- * answer beside who gave it (05 §5.7). The module publishes no live event
+ * answer beside who gave it, the results, the presentation and the export
+ * files included; a free text is served beside its own item's answer only
+ * (05 §5.7). The module publishes no live event
  * of its own, and a student's save or send none (§14): there is no stream
  * to search.
  */
@@ -15,14 +17,27 @@ import { randomUUID } from "node:crypto";
 import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { SurveyResults, SurveyTextsExport } from "@quiz/contracts";
 import { rng } from "@quiz/core/rng";
-import { detachSurveyAnswers, type SurveyAnswerSet } from "@quiz/domain";
+import { detachSurveyAnswers, SCALE_POINTS, type SurveyAnswerSet, type SurveyClosedAnswer } from "@quiz/domain";
 
 import { SYSTEM_ACTOR } from "../../audit.js";
 import { auditLog, surveyAnswers, surveyResponses, surveyTexts } from "../../db/schema.js";
-import { sessionOf, testServer, type Actor, type TestServer } from "../../test/http.js";
-import { answer, answersOf, call, ITEMS, openSurvey, surveyWorld, textsOf, type Respondent, type SurveyWorld } from "../../test/survey.js";
+import { routesOf, sessionOf, testServer, type Actor, type TestServer } from "../../test/http.js";
+import {
+  answer,
+  answersOf,
+  call,
+  closedSurvey,
+  ITEMS,
+  openSurvey,
+  surveyWorld,
+  textsOf,
+  type Respondent,
+  type SurveyWorld,
+} from "../../test/survey.js";
 import { saveAnswers } from "./answers.js";
+import { SURVEY_EXPORT_FORMATS } from "./export.js";
 import { closeSurvey } from "./service.js";
 
 let server: TestServer;
@@ -50,13 +65,22 @@ function expectNone(haystack: string, needles: string[], where: string) {
   for (const needle of needles) expect(haystack.includes(needle), `${where} holds ${needle}`).toBe(false);
 }
 
-/** Every staff route that reads or writes a survey, as `who`: their bodies, concatenated. */
+/** The staff routes {@link everyStaffRoute} called, as registered (`GET /app/api/surveys/:id`). */
+const called = new Set<string>();
+
+/**
+ * Every staff route that reads or writes a survey, as `who`: their bodies,
+ * concatenated — the export files included. A route added to the module
+ * and missing here fails "covers every staff route".
+ */
 async function everyStaffRoute(classroomId: string, id: string, who: Actor): Promise<string> {
   const bodies: string[] = [];
-  const hit = async (method: "GET" | "POST" | "PATCH", url: string, payload?: object) => {
+  const hit = async (method: "GET" | "POST" | "PUT" | "PATCH", url: string, payload?: object) => {
     const res = await call(server, method, url, who.headers, payload);
     expect(res.statusCode, `${method} ${url}: ${res.body}`).toBeLessThan(500);
     bodies.push(res.body);
+    called.add(`${method} ${url.replace(id, ":id").replace(classroomId, ":id").replace(/texts\/[0-9a-f-]{36}/, "texts/:textId")}`);
+    return res;
   };
   await hit("GET", `/app/api/classrooms/${classroomId}/surveys`);
   await hit("GET", `/app/api/surveys/${id}`);
@@ -65,8 +89,15 @@ async function everyStaffRoute(classroomId: string, id: string, who: Actor): Pro
   await hit("POST", `/app/api/surveys/${id}/publish`);
   await hit("POST", `/app/api/surveys/${id}/duplicate`, {});
   await hit("POST", `/app/api/classrooms/${classroomId}/surveys`, { title: "Another" });
+  const results = await hit("GET", `/app/api/surveys/${id}/results`);
+  await hit("GET", `/app/api/surveys/${id}/presentation`);
+  // A real text once closed, so that the mark's reply and its audit entry are searched too.
+  const textId = results.statusCode === 200 ? (results.json() as SurveyResults).texts[0]?.id : undefined;
+  await hit("PUT", `/app/api/surveys/${id}/texts/${textId ?? randomUUID()}`, { shown: false });
+  for (const part of ["responses", "texts"]) for (const format of SURVEY_EXPORT_FORMATS) await hit("GET", `/app/api/surveys/${id}/${part}.${format}`);
   return bodies.join("\n");
 }
+
 
 describe("the detached tables (§11, §13)", () => {
   it("have no column that names a person, a seat or a time", async () => {
@@ -80,7 +111,7 @@ describe("the detached tables (§11, §13)", () => {
       expect(data_type, `${table_name}.${column_name}`).not.toMatch(/time|date|serial/);
     }
     const defaults = rows.map((r) => r.column_name).sort();
-    expect(defaults).toEqual(["answer", "answers", "id", "id", "item_id", "survey_id", "survey_id", "text"]);
+    expect(defaults).toEqual(["answer", "answers", "id", "id", "item_id", "marked", "survey_id", "survey_id", "text"]);
   });
 
   it("refer to nothing but their survey", async () => {
@@ -122,7 +153,7 @@ describe("the close (§13, §18)", () => {
       const author = w.students.findIndex((s) => t.text.endsWith(s.tag));
       const own = { pace: { point: author + 1 }, topics: { options: ["ptr"], other: true }, remarks: null }[t.itemId];
       expect(t.answer, t.text).toEqual(own);
-      expect(Object.keys(t).sort()).toEqual(["answer", "id", "itemId", "surveyId", "text"]);
+      expect(Object.keys(t).sort()).toEqual(["answer", "id", "itemId", "marked", "surveyId", "text"]);
     }
 
     // A fresh v4 id each (random, no clock in it — a v1 or a v7 encodes its insertion time,
@@ -134,10 +165,11 @@ describe("the close (§13, §18)", () => {
 });
 
 describe("no answer beside an identity (§12, §14; 05 §5.7)", () => {
-  it("serves the staff, owner or admin with Super Powers, a count only — while open and once closed — and audits no answer", async () => {
-    const room = await surveyWorld(server);
-    const id = await openSurvey(server, room);
-    for (const [n, s] of room.students.entries()) await answer(server, id, s, setOf(s, n));
+  it("serves the staff, owner or admin with Super Powers, a count while open, and once closed never an answer beside an identity; audits no answer", async () => {
+    // Above the minimum, so that the results and the export serve answers to search beside.
+    const room = await surveyWorld(server, 6);
+    const id = await openSurvey(server, room, { comments: "all" });
+    for (const [n, s] of room.students.entries()) await answer(server, id, s, answersOf(s.tag, (n % SCALE_POINTS) + 1));
     const admin = await server.signInWithSuperPowers();
     const people = identities(room.students);
     const values = answerValues(room.students);
@@ -147,12 +179,54 @@ describe("no answer beside an identity (§12, §14; 05 §5.7)", () => {
 
     const closed = await call(server, "POST", `/app/api/surveys/${id}/close`, room.owner.headers);
     expect(closed.statusCode).toBe(200);
-    // Closed: the respondents' identities never beside their answers — in this PR no answer is served at all.
-    for (const who of [room.owner, admin]) expectNone(closed.body + (await everyStaffRoute(room.classroomId, id, who)), [...people, ...values], "a closed survey's staff response");
+    // Closed: the answers are served — the results, the presentation, the export — and no identity with them.
+    for (const who of [room.owner, admin]) {
+      const served = closed.body + (await everyStaffRoute(room.classroomId, id, who));
+      expect(values.filter((v) => served.includes(v)), "the closed survey's answers are served").toEqual(values);
+      expectNone(served, people, "a closed survey's staff response");
+    }
+    // Every staff route of the module was searched: the close and the deletion are called on their own.
+    const registered = routesOf(server.app.printRoutes({ commonPrefix: false }))
+      .map(({ method, path }) => `${method} ${path}`)
+      .filter((r) => /^\w+ \/app\/api\/(surveys|classrooms\/:id\/surveys)/.test(r));
+    expect(registered.filter((r) => !called.has(r)).sort()).toEqual(["DELETE /app/api/surveys/:id", "POST /app/api/surveys/:id/close"]);
 
     const entries = await db().select().from(auditLog).where(sql`${auditLog.subjectId} = ${id} OR ${auditLog.payload}::text LIKE ${`%${id}%`}`);
     expect(entries.length).toBeGreaterThan(0);
     expectNone(JSON.stringify(entries), [...people, ...values], "an audit entry of the survey");
+  });
+
+  it("serves a free text beside its own item's answer only, on screen and in the export (§18)", async () => {
+    const room = await surveyWorld(server, 6);
+    const id = await closedSurvey(server, room, { comments: "all" });
+    const get = (path: string) => call(server, "GET", `/app/api/surveys/${id}/${path}`, room.owner.headers);
+    // Its author's answer to the text's own item: their point, their choice; a text item has none.
+    const own = (t: { itemId: string; text: string }): SurveyClosedAnswer | null => {
+      const point = (room.students.findIndex((s) => t.text.endsWith(s.tag)) % SCALE_POINTS) + 1;
+      return { pace: { point }, topics: { options: ["ptr"], other: true }, remarks: null }[t.itemId]!;
+    };
+    const cellOf = (answer: SurveyClosedAnswer | null) => (answer === null ? "" : "point" in answer ? String(answer.point) : "Pointers | Other");
+
+    for (const path of ["results", "presentation"]) {
+      const { texts } = SurveyResults.parse((await get(path)).json());
+      expect(texts, path).toHaveLength(3 * room.students.length);
+      for (const t of texts) expect(t.answer, `${path}: ${t.text}`).toEqual(own(t));
+    }
+    const { texts } = SurveyTextsExport.parse((await get("texts.json")).json());
+    expect(texts).toHaveLength(3 * room.students.length);
+    for (const t of texts) expect(t.answer, t.text).toEqual(own(t));
+
+    // One line per text: its item, the text, its own item's answer; nothing else of its author.
+    const prompts = new Map(ITEMS.flatMap((i) => (i.type === "intro" ? [] : [[i.prompt, i.id]])));
+    const lines = (await get("texts.csv")).body.split("\r\n").slice(1, -1);
+    expect(lines).toHaveLength(3 * room.students.length);
+    for (const csvLine of lines) {
+      const [prompt, text, cell, ...rest] = csvLine.split(";");
+      expect(rest, csvLine).toEqual([]);
+      expect(cell, csvLine).toBe(cellOf(own({ itemId: prompts.get(prompt!)!, text: text! })));
+    }
+    // And the responses, one row per respondent, hold no free text at all.
+    for (const path of ["responses.csv", "responses.json"]) expectNone((await get(path)).body, answerValues(room.students), path);
   });
 
   it("never shows a student another student's answers, nor an impersonation or a preview the impersonated student's", async () => {

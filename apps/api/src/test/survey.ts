@@ -1,6 +1,6 @@
 /**
  * The world of the survey tests (ADR-153): a course with an owner and an
- * assistant, a classroom of three students with distinctive names and
+ * assistant, a classroom of three students (or `size`) with distinctive names and
  * addresses, the owner's staff seat in it, a second classroom of the same
  * course and one of another course; and the routes as each caller calls
  * them. Test support only.
@@ -11,6 +11,7 @@ import { eq } from "drizzle-orm";
 import { expect } from "vitest";
 
 import type { SurveyAnswerSet, SurveyItem } from "@quiz/contracts";
+import { SCALE_POINTS } from "@quiz/domain";
 
 import { classrooms, courseStaff, courses, enrollments, users } from "../db/schema.js";
 import type { Actor, Method, Payload, TestServer } from "./http.js";
@@ -85,7 +86,7 @@ async function respondent(server: TestServer, classroomId: string, tag: string):
   return { ...actor, enrollmentId, tag, names: [given, family, email, nom, prenom] };
 }
 
-export async function surveyWorld(server: TestServer): Promise<SurveyWorld> {
+export async function surveyWorld(server: TestServer, size = 3): Promise<SurveyWorld> {
   const db = server.app.db;
   const owner = await server.signIn("teacher");
   const assistant = await server.signIn("teacher");
@@ -107,7 +108,7 @@ export async function surveyWorld(server: TestServer): Promise<SurveyWorld> {
     { id: siblingId, courseId, name: "B" },
     { id: foreignId, courseId: foreignCourse, name: "Z" },
   ]);
-  const tags = ["qxa", "qxb", "qxc"].map((t) => `${t}${randomUUID().slice(0, 6)}`);
+  const tags = Array.from({ length: size }, (_, n) => `qx${String.fromCharCode(97 + n)}${randomUUID().slice(0, 6)}`);
   const students = [];
   for (const tag of tags) students.push(await respondent(server, classroomId, tag));
   const outsider = await respondent(server, foreignId, `qxo${randomUUID().slice(0, 6)}`);
@@ -153,10 +154,19 @@ export const answer = (server: TestServer, id: string, who: Actor, answers: Surv
     ? call(server, "POST", `/app/api/student/surveys/${id}/send`, who.headers, { answers })
     : call(server, "PUT", `/app/api/student/surveys/${id}/answers`, who.headers, { answers });
 
-/** Every student sends {@link answersOf} their own tag (the first one's point 1, then 2, 3…). */
+/** Every student sends {@link answersOf} their own tag (the first one's point 1, then 2, 3…, round the scale). */
 export async function everyoneSends(server: TestServer, id: string, students: Respondent[]): Promise<void> {
   for (const [n, s] of students.entries()) {
-    const res = await answer(server, id, s, answersOf(s.tag, n + 1));
+    const res = await answer(server, id, s, answersOf(s.tag, (n % SCALE_POINTS) + 1));
     expect(res.statusCode, res.body).toBe(200);
   }
+}
+
+/** A survey of the classroom that every student answered ({@link everyoneSends}), closed by the owner: its id. */
+export async function closedSurvey(server: TestServer, w: SurveyWorld, over: Record<string, unknown> = {}): Promise<string> {
+  const id = await openSurvey(server, w, over);
+  await everyoneSends(server, id, w.students);
+  const closed = await call(server, "POST", `/app/api/surveys/${id}/close`, w.owner.headers);
+  expect(closed.statusCode, closed.body).toBe(200);
+  return id;
 }

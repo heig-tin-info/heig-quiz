@@ -394,6 +394,9 @@ async function world(server: TestServer, owner: Who, enrolled: Who): Promise<Wor
       gid,
       documentId,
       unlockId,
+      // A survey's free text (ADR-153 §20): the swept survey is a draft and holds none, and
+      // the mark is refused on its state and its body before any text is looked up.
+      textId: randomUUID(),
     },
   };
 }

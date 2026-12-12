@@ -105,6 +105,13 @@ export const surveyTexts = pgTable(
     itemId: text("item_id").notNull(),
     text: text("text").notNull(),
     answer: jsonb("answer").$type<SurveyClosedAnswer>(),
+    /**
+     * The teacher's mark against the comments setting's default (§20,
+     * `surveyTextShown`): under `picked` a marked text is shown, under `all`
+     * a marked text is hidden; under `never` none is marked. No time and no
+     * author: who marked is the audit log's (`survey.text_mark`).
+     */
+    marked: boolean("marked").notNull().default(false),
   },
   (t) => [index("survey_texts_survey_idx").on(t.surveyId)],
 );

@@ -22,6 +22,7 @@ const REFUSALS = {
   missing_required: [422, "a required item is unanswered"],
   preview_only: [403, "a staff member previews a survey and never answers it"],
   classroom_archived: [409, "the classroom is archived: none of its surveys opens or takes answers"],
+  comments_never: [409, "the survey shows the class no comment: there is none to show or hide (ADR-153 §20)"],
 } satisfies Record<SurveyErrorCode, Refusal>;
 
 export class SurveyError extends refusalClass("SurveyError", REFUSALS) {}
