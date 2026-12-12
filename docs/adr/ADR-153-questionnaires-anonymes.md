@@ -107,7 +107,10 @@ read beside results that move, gives each answer back its author.
 7. **Four states**, the vocabulary of ADR-127: `draft` → `scheduled` →
    `open` → `closed`. A close date is mandatory and the ticker closes
    (invariant 5); the teacher may also close now. A close date may be moved
-   while the survey is open. A closed survey never reopens.
+   while the survey is open. A closed survey never reopens. In an archived
+   classroom, as a project's, a survey is neither scheduled nor published
+   and takes no student's write (`409 classroom_archived`); the ticker
+   still closes an open one at its date.
 8. **A claimed student seat of the classroom answers**, including a student
    enrolled while the survey is open, from a portal session only: never a
    `seb` or `kiosk` session, nor a token. A staff seat in the student view
@@ -162,8 +165,9 @@ read beside results that move, gives each answer back its author.
     survey's lock, by the job that closes it:
     - each sent row whose account still holds its line as a claimed
       student seat becomes a row of `survey_responses` (a fresh random
-      identifier — a version 4 UUID, never the answer row's, whose
-      version 7 carries a time —, the survey, the closed answers),
+      identifier — a version 4 UUID, never one that carries a time or an
+      order, whatever the codebase's default becomes: the architecture
+      names UUID v7 —, the survey, the closed answers),
       inserted in random order, with no user, no enrollment and no
       timestamp;
     - each free text becomes a row of `survey_texts` (the survey, the item,
