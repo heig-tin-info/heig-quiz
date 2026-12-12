@@ -218,6 +218,16 @@ describe("the detachment (§13, §17, §18)", () => {
     for (const words of ["comment", "other one", "text one"]) expect(serialized).not.toContain(words);
   });
 
+  it("stores a choice in the item's order, whatever order the student ticked it in (§18)", () => {
+    const ticked = [{ q2: { options: ["b", "a"], other: "label" } }, { q2: { options: ["a", "b"] } }];
+    const { responses, texts } = detachSurveyAnswers(items, ticked, identity);
+    expect(responses.map((r) => r.q2)).toEqual([
+      { options: ["a", "b"], other: true },
+      { options: ["a", "b"], other: false },
+    ]);
+    expect(texts[0]!.answer).toEqual({ options: ["a", "b"], other: true });
+  });
+
   it("keeps each free text, trimmed, with its own item's closed answer only", () => {
     const { texts } = detachSurveyAnswers(items, sets, identity);
     expect(texts).toHaveLength(4);

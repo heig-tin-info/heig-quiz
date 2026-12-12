@@ -105,6 +105,13 @@ export const surveyTexts = pgTable(
     itemId: text("item_id").notNull(),
     text: text("text").notNull(),
     answer: jsonb("answer").$type<SurveyClosedAnswer>(),
+    /**
+     * Whether the class sees the text (§20): written at the close from the
+     * comments setting, frozen since the opening — true under `all` only —,
+     * then the teacher's choice, never under `never`. No time and no author:
+     * who chose is the audit log's (`survey.text_mark`).
+     */
+    shown: boolean("shown").notNull().default(false),
   },
   (t) => [index("survey_texts_survey_idx").on(t.surveyId)],
 );

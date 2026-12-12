@@ -18,8 +18,10 @@ import {
   SURVEY_ANSWER_PROBLEMS,
   SURVEY_STATES,
   surveyItemsProblem,
+  type SurveyClosedAnswer as DomainSurveyClosedAnswer,
   type SurveyItem as DomainSurveyItem,
   type SurveyItemAnswer as DomainSurveyItemAnswer,
+  type SurveyResults as DomainSurveyResults,
 } from "@quiz/domain";
 
 export const SurveyState = z.enum(SURVEY_STATES);
@@ -152,7 +154,8 @@ export type SurveyDetail = z.infer<typeof SurveyDetail>;
  * The refusals of the survey routes, `{ error, message, ...details }`:
  *   - `wrong_state` (409) — a schedule of a survey that is not a draft, a
  *     publication of one neither draft nor scheduled, a close of one that
- *     is not open;
+ *     is not open; the results, the presentation, the export or a text's
+ *     mark of one that is not closed (§16);
  *   - `survey_frozen` (409) — a field changed past what its state allows;
  *   - `no_items` (422) — scheduled or published without an item to answer;
  *   - `dates_required`, `opens_past`, `closes_before_opens`, `closes_past`
@@ -166,7 +169,10 @@ export type SurveyDetail = z.infer<typeof SurveyDetail>;
  *   - `preview_only` (403) — a staff member in the student view, or with a
  *     staff seat (ADR-018): they preview, they never answer (§8);
  *   - `classroom_archived` (409) — a schedule, a publication or a student's
- *     write in an archived classroom (§7).
+ *     write in an archived classroom (§7);
+ *   - `comments_never` (409) — a text's mark on a survey whose comments
+ *     setting is `never`: the class sees no text, so none is shown or
+ *     hidden (§20).
  * A course role a write needs is the guards' `403 owner_required`.
  */
 export const SURVEY_REFUSALS = [
@@ -182,6 +188,7 @@ export const SURVEY_REFUSALS = [
   "missing_required",
   "preview_only",
   "classroom_archived",
+  "comments_never",
 ] as const;
 export const SurveyErrorCode = z.enum(SURVEY_REFUSALS);
 export type SurveyErrorCode = z.infer<typeof SurveyErrorCode>;
@@ -254,3 +261,100 @@ export const StudentSurvey = StudentSurveyCard.extend({
   canAnswer: z.boolean(),
 });
 export type StudentSurvey = z.infer<typeof StudentSurvey>;
+
+// ---------------------------------------------------------------- the results (§16–§21)
+
+/** A point's or an option's count, and its share of the item's base (0 to 1). */
+const SurveyCount = z.object({ count: z.number().int().min(0), share: z.number().min(0).max(1) });
+
+/** A closed answer, as detached at the close (`SurveyClosedAnswer` of `@quiz/domain`). */
+export const SurveyClosedAnswer = z.union([
+  z.strictObject({ point: z.number().int().min(1).max(SCALE_POINTS) }),
+  z.strictObject({ notApplicable: z.literal(true) }),
+  z.strictObject({ options: z.array(SurveyKey), other: z.boolean() }),
+]) satisfies z.ZodType<DomainSurveyClosedAnswer>;
+export type SurveyClosedAnswer = z.infer<typeof SurveyClosedAnswer>;
+
+/** A scale's points over the points expressed, a choice's options and "Other" over its respondents (`surveyResults`). */
+export const SurveyTally = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("scale"),
+    reading: z.enum(SCALE_READINGS),
+    points: z.array(SurveyCount).length(SCALE_POINTS),
+    notApplicable: z.number().int().min(0),
+  }),
+  z.object({
+    type: z.literal("choice"),
+    options: z.array(SurveyCount.extend({ optionId: SurveyKey })),
+    other: SurveyCount.nullable(),
+  }),
+]);
+export type SurveyTally = z.infer<typeof SurveyTally>;
+
+/**
+ * `GET /app/api/surveys/:id/results`, and the reply of a text's mark: what
+ * may be shown of a closed survey (`surveyResults` of `@quiz/domain`).
+ * Under the minimum, `responses` and nothing else. An item's `tally` is null
+ * under the minimum (its `answered` count only) and for a `text` item; a
+ * text's `answer` is its own item's, null unless that item has its tally,
+ * at least the minimum of responses gave that same answer, and the item's
+ * texts without one hide among at least the minimum of rows (§18);
+ * `shown`, whether the class sees the text (§20). Never a response row
+ * (§16: no crossing on screen), never a respondent.
+ * `GET /app/api/surveys/:id/presentation` (§21), the same results with the
+ * texts the class sees only.
+ */
+export const SurveyResults = z.object({
+  responses: z.number().int().min(0),
+  items: z.array(z.object({ itemId: SurveyKey, answered: z.number().int().min(0), tally: SurveyTally.nullable() })),
+  texts: z.array(
+    z.object({ id: z.uuid(), itemId: SurveyKey, text: z.string(), answer: SurveyClosedAnswer.nullable(), shown: z.boolean() }),
+  ),
+}) satisfies z.ZodType<DomainSurveyResults>;
+export type SurveyResults = z.infer<typeof SurveyResults>;
+
+/** `PUT /app/api/surveys/:id/texts/:textId`: one free text of a closed survey. */
+export const SurveyTextParam = z.object({ id: z.uuid(), textId: z.uuid() });
+export type SurveyTextParam = z.infer<typeof SurveyTextParam>;
+
+/**
+ * The teacher shows a free text to the class or hides it (§20), any member
+ * of the course's staff: under `picked` a text is hidden until shown, under
+ * `all` shown until hidden (each text's default, written at the close);
+ * under `never` there is nothing to show (`409 comments_never`). The reply
+ * is the survey's {@link SurveyResults}.
+ */
+export const SurveyTextMark = z.strictObject({ shown: z.boolean() });
+export type SurveyTextMark = z.infer<typeof SurveyTextMark>;
+
+/**
+ * The two parts of a closed survey's export (§19), each as
+ * `GET /app/api/surveys/:id/<part>.csv` or `.json`: the responses, one per
+ * respondent, the answers of the items the results show only; the free
+ * texts, each beside its own item's answer under the same rule. Both empty
+ * under the minimum.
+ */
+export const SURVEY_EXPORT_PARTS = ["responses", "texts"] as const;
+export type SurveyExportPart = (typeof SURVEY_EXPORT_PARTS)[number];
+
+/** What both parts carry about their survey: its answerable items, for their prompts and labels. */
+const SurveyExportHead = z.object({
+  survey: z.object({ id: z.uuid(), title: z.string(), closesAt: z.iso.datetime() }),
+  items: z.array(SurveyItem),
+});
+
+/**
+ * `responses.json`: one record of closed answers per respondent, by item
+ * id, a choice in its item's order and its "Other" only when the minimum
+ * chose it (`surveyResponseRows`); nothing that names one.
+ */
+export const SurveyResponsesExport = SurveyExportHead.extend({
+  responses: z.array(z.record(SurveyKey, SurveyClosedAnswer)),
+});
+export type SurveyResponsesExport = z.infer<typeof SurveyResponsesExport>;
+
+/** `texts.json`: every free text, its item and its own item's answer, never another of its author's. */
+export const SurveyTextsExport = SurveyExportHead.extend({
+  texts: z.array(z.object({ itemId: SurveyKey, text: z.string(), answer: SurveyClosedAnswer.nullable() })),
+});
+export type SurveyTextsExport = z.infer<typeof SurveyTextsExport>;

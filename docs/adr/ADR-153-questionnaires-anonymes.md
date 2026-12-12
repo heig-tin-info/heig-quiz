@@ -209,14 +209,25 @@ read beside results that move, gives each answer back its author.
     shows no crossing on screen; one that does hides a cell under the
     minimum and every cell or total it could be computed from. A `diverging` scale is drawn as a diverging
     stacked bar, a `centered` one as a plain distribution, a `choice` as
-    bars with shares of the respondents, a `text` as its list.
+    bars with shares of the respondents, a `text` as its list. A `text`
+    item's list, like a comment, is not held to its item's minimum (§18).
 17. **One row per respondent is kept**, which is what crossing two items
     needs, and later a weighted index. It holds closed answers only.
 18. **Free texts live apart.** A comment, an "Other" label and a `text`
     answer are listed with the answer of their own item and never with the
     rest of the respondent's answers, on screen as in the export. A survey
     under the minimum shows and exports no free text, and a text carries
-    the answer of its own item only when that item is shown under §16.
+    the answer of its own item only when that item is shown under §16,
+    and only when at least five responses gave that same answer. A text
+    keeps its answer only while the texts of its item without one hide
+    among at least five rows that could have written them (for an "Other"
+    label, rows that chose "Other") whose answer no five responses share,
+    a comment's rows that left its scale unanswered included; otherwise no
+    text of that item carries its answer. A choice is stored in its item's order, whatever
+    order it was ticked in. A row shows an item's "Other" only when at
+    least five responses chose it; withheld, it leaves the row's options,
+    or reads as no answer, and the item leaves every row when the rows
+    reading as no answer would then be fewer than five.
 19. **The export** is portable and has two parts, CSV and JSON: the
     responses, one row each, from the minimum; the free texts. Its fixed
     words come from `packages/docexport` (N-I18N-01).
@@ -229,7 +240,9 @@ read beside results that move, gives each answer back its author.
     always reads every comment as written, within §18's minimum, and may
     always show less than
     the setting allows, never more. Picking and hiding happen on a screen
-    of their own, never on the projected one (ADR-071 §6).
+    of their own, never on the projected one (ADR-071 §6). The setting
+    applies to every free text of a survey: a scale's comment, an "Other"
+    label and a `text` answer.
 21. **The presentation screen** shows a closed survey's results to the
     class, under the minimum of §16 and the setting of §20. In this version
     it is the teacher's projection; a results page in the student's own

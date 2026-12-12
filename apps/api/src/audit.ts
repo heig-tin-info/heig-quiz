@@ -921,7 +921,10 @@ export type AuditAction =
    * (actor `system`): `closesAt`; `close_date`, an open survey's close date
    * moved: `from`, `to`; `close`, by the course owner's Close now or by the
    * ticker: `responses`, how many were detached (§13); `duplicate`, subject
-   * the copy: `from`, `classroomId`; `delete`: `title`, `state`.
+   * the copy: `from`, `classroomId`; `delete`: `title`, `state`;
+   * `export`, a part of a closed survey's export downloaded: `part`, `format`;
+   * `text_mark`, a free text shown to the class or hidden (§20): `textId`,
+   * `shown` — never the text.
    */
   | "survey.create"
   | "survey.schedule"
@@ -930,6 +933,8 @@ export type AuditAction =
   | "survey.close"
   | "survey.duplicate"
   | "survey.delete"
+  | "survey.export"
+  | "survey.text_mark"
   /**
    * An admin sent themselves the test e-mail of the System status (ADR-055
    * §6): actor and subject the admin, `payload.outcome` and `payload.error`

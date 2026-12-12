@@ -10,7 +10,9 @@
  * `accessibleSurvey`) — anyone else, an impersonation, a `seb` or `kiosk`
  * session get the 404 of a missing entity. Close now and delete are the
  * course owner's (`403 owner_required`, as a project's close); the rest is
- * every member's. What they read of the answers is a count (§14).
+ * every member's. What they read of the answers is a count (§14) until the
+ * close; then the results, the presentation, the export and a text's mark
+ * (`results.ts`, `export.ts`), each `409 wrong_state` before it (§16).
  *
  * The student's: their classroom's surveys and one survey, through the
  * student branch (`surveyClassroom`, `studentSurvey`: a portal or an
@@ -21,9 +23,25 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
-import { IdParam, StudentSurvey, SurveyAnswersWrite, SurveyCreate, SurveyDetail, SurveyDuplicate, SurveyPatch } from "@quiz/contracts";
+import {
+  IdParam,
+  StudentSurvey,
+  SURVEY_EXPORT_PARTS,
+  SurveyAnswersWrite,
+  SurveyCreate,
+  SurveyDetail,
+  SurveyDuplicate,
+  SurveyPatch,
+  SurveyResults,
+  SurveyTextMark,
+  SurveyTextParam,
+} from "@quiz/contracts";
+import { LABELS } from "@quiz/docexport";
+import { slugify, surveyPresentation } from "@quiz/domain";
 
 import { actorOf } from "../../audit.js";
+import { csvFilename } from "../../csv.js";
+import { CONTENT_TYPE } from "../../documents/files.js";
 import {
   accessibleSurvey,
   answeredSurvey,
@@ -35,8 +53,10 @@ import {
   withCourseRole,
   type StudentSurveyScope,
 } from "../guards.js";
-import { notFound, studentRoute, teacherRoute } from "../http.js";
+import { notFound, readerLocale, sendAttachment, sendCsv, studentRoute, teacherRoute } from "../http.js";
 import { saveAnswers } from "./answers.js";
+import { exportSurvey, SURVEY_EXPORT_FORMATS } from "./export.js";
+import { markSurveyText, readSurveyResults } from "./results.js";
 import * as service from "./service.js";
 import * as view from "./studentView.js";
 
@@ -119,6 +139,49 @@ export async function surveyPlugin(app: FastifyInstance) {
       return reply.code(204).send();
     }),
   );
+
+  // ------------------------------------------------------------ the results (§16–§21)
+
+  /** A closed survey's results (`409 wrong_state` before), seen through `view`. */
+  const results = (row: service.SurveyRow, view = (r: SurveyResults) => r) =>
+    readSurveyResults(app.db, row).then((r) => SurveyResults.parse(view(r.results)));
+
+  /** What the results screen shows: under the minimum, the count alone (§16); every text, and whether the class sees it. */
+  app.get("/app/api/surveys/:id/results", session, teacher(onSurvey, ({ scope }) => results(scope.survey)));
+
+  /** The teacher's projection (§21): the same results, the texts the class may see only (§20). */
+  app.get(
+    "/app/api/surveys/:id/presentation",
+    session,
+    teacher(onSurvey, ({ scope }) => results(scope.survey, surveyPresentation)),
+  );
+
+  /** A free text shown to the class or hidden (§20); the results again. */
+  app.put(
+    "/app/api/surveys/:id/texts/:textId",
+    session,
+    teacher({ params: SurveyTextParam, body: SurveyTextMark, load: onSurvey.load }, async ({ req, params, body, scope }) => {
+      await markSurveyText(app.db, scope.survey, { textId: params.textId, shown: body.shown, actor: actorOf(req) });
+      return results(scope.survey);
+    }),
+  );
+
+  /** §19: the responses and the free texts, each as CSV or JSON. */
+  for (const part of SURVEY_EXPORT_PARTS) {
+    for (const format of SURVEY_EXPORT_FORMATS) {
+      app.get(
+        `/app/api/surveys/:id/${part}.${format}`,
+        session,
+        teacher(onSurvey, async ({ req, reply, scope }) => {
+          const body = await exportSurvey(app.db, scope.survey, { part, format, labels: LABELS[readerLocale(req)], actor: actorOf(req) });
+          const name = `${scope.survey.title} ${part}`;
+          return format === "csv"
+            ? sendCsv(reply, csvFilename(name, part), body)
+            : sendAttachment(reply, CONTENT_TYPE.json, `${slugify(name) || part}.json`, body);
+        }),
+      );
+    }
+  }
 
   // ------------------------------------------------------------ the student's
 

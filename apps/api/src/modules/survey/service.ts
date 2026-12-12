@@ -272,7 +272,9 @@ export async function closeSurvey(
       await tx.insert(surveyResponses).values(responses.map((answers) => ({ id: randomUUID(), surveyId: row.id, answers })));
     }
     if (texts.length > 0) {
-      await tx.insert(surveyTexts).values(texts.map((t) => ({ id: randomUUID(), surveyId: row.id, ...t })));
+      // Each text's default for the class (§20): the setting, frozen since the opening.
+      const shown = row.comments === "all";
+      await tx.insert(surveyTexts).values(texts.map((t) => ({ id: randomUUID(), surveyId: row.id, ...t, shown })));
     }
     if (sent.length > 0) {
       // By enrollment id, as read: an order that owes nothing to the sending nor to the responses'.

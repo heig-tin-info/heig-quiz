@@ -1205,6 +1205,13 @@
       "when": 1797087561880,
       "tag": "0171_survey_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 172,
+      "version": "7",
+      "when": 1797093244337,
+      "tag": "0172_survey_text_shown",
+      "breakpoints": true
     }
   ]
 }

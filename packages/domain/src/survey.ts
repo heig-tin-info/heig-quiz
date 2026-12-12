@@ -105,6 +105,19 @@ export interface SurveyIntroItem {
 export type SurveyItem = SurveyScaleItem | SurveyChoiceItem | SurveyTextItem | SurveyIntroItem;
 export type SurveyAnswerableItem = Exclude<SurveyItem, SurveyIntroItem>;
 
+/** A preset's reading, fixed (§4): pace has its optimum in the middle. */
+const PRESET_READING: Record<Exclude<ScalePreset, "custom">, ScaleReading> = {
+  faces: "diverging",
+  satisfaction: "diverging",
+  agreement: "diverging",
+  pace: "centered",
+};
+
+/** How a scale's results are drawn (§16): its preset's, or the teacher's for a custom one. */
+export function scaleReading(item: SurveyScaleItem): ScaleReading {
+  return item.preset === "custom" ? (item.reading ?? "diverging") : PRESET_READING[item.preset];
+}
+
 /** What the per-item schemas cannot see: ids unique, a custom scale's five labels, a preset's fixed ones. */
 export type SurveyItemsProblem = "duplicate_item" | "duplicate_option" | "custom_labels" | "preset_fixed";
 
@@ -120,8 +133,12 @@ export function surveyItemsProblem(items: readonly SurveyItem[]): SurveyItemsPro
   return null;
 }
 
+/** The items that ask something, in the survey's order: every item but an intro. */
+export const answerableItems = (items: readonly SurveyItem[]): SurveyAnswerableItem[] =>
+  items.filter((i): i is SurveyAnswerableItem => i.type !== "intro");
+
 /** Whether a survey asks anything at all: an intro alone is no survey. */
-export const hasAnswerableItem = (items: readonly SurveyItem[]): boolean => items.some((i) => i.type !== "intro");
+export const hasAnswerableItem = (items: readonly SurveyItem[]): boolean => answerableItems(items).length > 0;
 
 // ---------------------------------------------------------------------------
 // Answers
@@ -234,7 +251,9 @@ export function surveyItemAnswered(item: SurveyItem, answer: SurveyItemAnswer | 
 
 /** The ids of the required items the set leaves unanswered, in the survey's order: what refuses a send. */
 export function missingRequiredItems(items: readonly SurveyItem[], answers: SurveyAnswerSet): string[] {
-  return items.filter((i) => i.type !== "intro" && i.required && !surveyItemAnswered(i, answers[i.id])).map((i) => i.id);
+  return answerableItems(items)
+    .filter((i) => i.required && !surveyItemAnswered(i, answers[i.id]))
+    .map((i) => i.id);
 }
 
 // ---------------------------------------------------------------------------
@@ -310,8 +329,20 @@ export interface SurveyDetachment {
 /** The closed part of an answer to `item`, or null when it holds none. */
 function closedAnswer(item: SurveyAnswerableItem, answer: SurveyItemAnswer): SurveyClosedAnswer | null {
   if (!surveyItemAnswered(item, answer) || item.type === "text") return null;
-  if (item.type === "choice") return { options: answer.options ?? [], other: answer.other !== undefined };
+  if (item.type === "choice") return canonicalAnswer(item, { options: answer.options ?? [], other: answer.other !== undefined });
   return answer.notApplicable ? { notApplicable: true } : { point: answer.point! };
+}
+
+/**
+ * A closed answer in its one form: a choice's options in the ITEM's order,
+ * each once, so that the order a student ticked them in marks no row nor
+ * text (§18). Stored so at the close, and applied again when read, for
+ * rows detached before.
+ */
+export function canonicalAnswer(item: SurveyAnswerableItem, answer: SurveyClosedAnswer): SurveyClosedAnswer {
+  if (!("options" in answer)) return answer;
+  const options = item.type === "choice" ? item.options.map((o) => o.id).filter((id) => answer.options.includes(id)) : [];
+  return { options, other: answer.other };
 }
 
 /** The free text of an answer to `item`, trimmed, or null when it holds none. */
@@ -333,7 +364,7 @@ export function detachSurveyAnswers(
   sent: readonly SurveyAnswerSet[],
   randomInt: RandomInt,
 ): SurveyDetachment {
-  const answerable = items.filter((i): i is SurveyAnswerableItem => i.type !== "intro");
+  const answerable = answerableItems(items);
   const responses: SurveyResponse[] = [];
   const texts: SurveyText[] = [];
   for (const set of sent) {

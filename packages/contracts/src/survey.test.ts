@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { SURVEY_LIMITS } from "@quiz/domain";
 
-import { StudentSurveyCard, SurveyAnswersWrite, SurveyCreate, SurveyItems, SurveyPatch } from "./survey.js";
+import { StudentSurveyCard, SurveyAnswersWrite, SurveyCreate, SurveyItems, SurveyPatch, SurveyResults, SurveyTextMark } from "./survey.js";
 
 const scale = { id: "pace", type: "scale", prompt: "The pace", preset: "pace", comment: true, notApplicable: false, required: true };
 const choice = {
@@ -72,5 +72,28 @@ describe("the student's answers", () => {
     const card = { id: "11111111-1111-4111-8111-111111111111", classroomId: "11111111-1111-4111-8111-111111111111", title: "t", opensAt: null, closesAt: null, sent: false };
     expect(StudentSurveyCard.safeParse({ ...card, state: "open" }).success).toBe(true);
     expect(StudentSurveyCard.safeParse({ ...card, state: "draft" }).success).toBe(false);
+  });
+});
+
+describe("a closed survey's results (ADR-153 §16–§20)", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const results = {
+    responses: 5,
+    items: [
+      { itemId: "pace", answered: 5, tally: { type: "scale", reading: "centered", points: [5, 0, 0, 0, 0].map((count) => ({ count, share: count / 5 })), notApplicable: 0 } },
+      { itemId: "remarks", answered: 1, tally: null },
+    ],
+    texts: [{ id, itemId: "pace", text: "Too fast", answer: { point: 1 }, shown: false }],
+  };
+
+  it("parses what the domain decides, and strips any field it does not name", () => {
+    expect(SurveyResults.parse({ ...results, texts: [{ ...results.texts[0], author: "x" }] })).toEqual(results);
+  });
+
+  it("refuses a scale without its five points, a closed answer of no known shape, a mark without its value", () => {
+    const fourPoints = { ...results.items[0]!.tally, points: results.items[0]!.tally!.points.slice(1) };
+    expect(SurveyResults.safeParse({ ...results, items: [{ ...results.items[0], tally: fourPoints }] }).success).toBe(false);
+    expect(SurveyResults.safeParse({ ...results, texts: [{ ...results.texts[0], answer: { point: 1, comment: "x" } }] }).success).toBe(false);
+    expect(SurveyTextMark.safeParse({}).success).toBe(false);
   });
 });
