@@ -407,6 +407,8 @@ export const studentRootKey = ["student"] as const;
 export const studentHomeKey = [...studentRootKey, "home"] as const;
 /** The student's project (F-PROJ-15), under the root the `projects` hint refreshes. */
 export const studentProjectKey = (id: string) => [...studentRootKey, "project", id] as const;
+/** One survey, the student's page (`GET /student/surveys/:id`, ADR-153 §8), under the student root. */
+export const studentSurveyKey = (id: string) => [...studentRootKey, "survey", id] as const;
 export const studentClassroomsKey = ["student", "classrooms"] as const;
 /** The student's Grades (`GET /student/results`), under the `student` root the `results` hint refreshes. */
 export const studentGradesKey = ["student", "grades"] as const;

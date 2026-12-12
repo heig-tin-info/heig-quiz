@@ -5,7 +5,7 @@ import { IdParam } from "@quiz/contracts";
 import { surveysOn, type AppConfig } from "../../config.js";
 import { codespaceOn } from "../codespace/service.js";
 
-import { callerOf, ownPortalSession, readableClassroom, teacherGuard } from "../guards.js";
+import { callerOf, ownPortalSession, readableClassroom, surveyStudentSession, teacherGuard } from "../guards.js";
 import { studentRoute } from "../http.js";
 import * as service from "./service.js";
 
@@ -17,6 +17,8 @@ export async function activityPlugin(app: FastifyInstance, opts: { config: AppCo
   // ADR-153 §8: a survey is listed where the survey module would serve it — flag on, own portal session.
   const surveys = surveysOn(opts.config);
   const lists = (req: FastifyRequest): service.StaffLists => ({ surveys: surveys && ownPortalSession(req.auth) });
+  // ADR-153 §8: a student's survey cards reach the sessions the survey module's student reads admit.
+  const cards = (req: FastifyRequest) => ({ codespace, surveys: surveys && surveyStudentSession(req) });
 
   /**
    * The Activities section (issue #190): every activity of the classrooms
@@ -46,7 +48,7 @@ export async function activityPlugin(app: FastifyInstance, opts: { config: AppCo
    * input, so no schema.
    */
   app.get("/app/api/student/home", { preHandler: (req, reply) => app.requireSession(req, reply) }, async (req) =>
-    service.studentHome(app.db, callerOf(req), req.auth, app.clock.now(), { codespace }),
+    service.studentHome(app.db, callerOf(req), req.auth, app.clock.now(), cards(req)),
   );
 
   /**
@@ -66,7 +68,7 @@ export async function activityPlugin(app: FastifyInstance, opts: { config: AppCo
         params: IdParam,
         load: (req, reply, p) => readableClassroom(app, req, reply, p, { studentView: true }),
       },
-      ({ req, now, scope }) => service.studentClassroomPage(app.db, callerOf(req), scope, now, { codespace }),
+      ({ req, now, scope }) => service.studentClassroomPage(app.db, callerOf(req), scope, now, cards(req)),
     ),
   );
 }

@@ -121,7 +121,7 @@ export type Route =
   | { view: "projectRepo"; id: string; rowId: string; filter?: RepoFilter }
   /** The grading screen of a project graded by criteria (ADR-106 §8; `project/grading/ProjectGradingPage`); `?repo=` the repository on screen. */
   | { view: "projectGrading"; id: string }
-  /** One survey, the staff's page (ADR-153; `survey/SurveyPage`). */
+  /** One survey: the staff's page, or the student's answering screen (ADR-153; `survey/SurveyPage`, `survey/StudentSurveyPage`). */
   | { view: "survey"; id: string }
   /**
    * A kiosk station's project sitting (ADR-089 §3): the bar and the framed
@@ -587,13 +587,17 @@ export const ROUTES: { readonly [V in Route["view"]]: RouteSpec<V> } = {
     section: "activities",
     bottomSlot: { teacher: "activities" },
   },
-  // ADR-153: the staff's survey page, an activity of the classroom.
+  // ADR-153: one address, two pages, as a project's: the staff's survey
+  // page, and the student's answering screen (a student, a teacher in the
+  // student view, an impersonation), under the Courses slot. The student
+  // answers there, and the autosave may hold a change: never a full load.
   survey: {
     path: (r) => `/surveys/${r.id}`,
     match: ([head, id, tail]) => (head === "surveys" && id && tail === undefined ? { view: "survey", id } : null),
-    studentSafe: false,
+    studentSafe: true,
     section: "activities",
-    bottomSlot: { teacher: "activities" },
+    bottomSlot: { student: "courses", teacher: "activities" },
+    answering: true,
   },
   // ADR-106 §8: the staff's grading screen of a project graded by criteria, a tail of the project.
   projectGrading: {

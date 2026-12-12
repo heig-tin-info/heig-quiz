@@ -171,6 +171,7 @@ describe("queryKeys — each factory is the literal it replaced", () => {
     ["studentRootKey", keys.studentRootKey, ["student"]],
     ["studentHomeKey", keys.studentHomeKey, ["student", "home"]],
     ["studentProjectKey", keys.studentProjectKey("p1"), ["student", "project", "p1"]],
+    ["studentSurveyKey", keys.studentSurveyKey("s1"), ["student", "survey", "s1"]],
     ["studentClassroomsKey", keys.studentClassroomsKey, ["student", "classrooms"]],
     ["studentGradesKey", keys.studentGradesKey, ["student", "grades"]],
     ["studentClassroomKey", keys.studentClassroomKey("r1"), ["student", "classrooms", "r1"]],

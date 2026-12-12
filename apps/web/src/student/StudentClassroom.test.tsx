@@ -2,7 +2,14 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { EvaluationCard, PracticeCard, StudentClassroomPage, StudentPollCard, StudentProjectCard } from "@quiz/contracts";
+import type {
+  EvaluationCard,
+  PracticeCard,
+  StudentClassroomPage,
+  StudentPollCard,
+  StudentProjectCard,
+  StudentSurveyActivityCard,
+} from "@quiz/contracts";
 
 import { fail, mockFetch, ok, renderWithProviders } from "../test/render";
 import { mostUrgent, StudentClassroom } from "./StudentClassroom";
@@ -424,6 +431,32 @@ describe("mostUrgent", () => {
     expect(mostUrgent({ polls: [], open: [ready] })).toBeNull();
     expect(mostUrgent({ polls: [], open: [ready, project({ id: "pj-link", githubLinked: false, deadlineAt: inMinutes(90) })] })).toBe("pj-link");
   });
+
+  // ADR-153: a survey not sent yet ranks with the cards that have no grade at stake, whatever
+  // its close; a sent one asks nothing (its changes are optional) and is never ranked.
+  it("ranks a survey not sent after a card with a deadline, and never a sent one", () => {
+    const toAnswer = survey({ id: "sv", closesAt: inMinutes(5) });
+    const sent = survey({ id: "sv-sent", sent: true });
+    const quiz = card({ id: "e", closesAt: inMinutes(60) });
+    expect(mostUrgent({ polls: [], open: [toAnswer, quiz] })).toBe("e");
+    expect(mostUrgent({ polls: [], open: [toAnswer] })).toBe("sv");
+    expect(mostUrgent({ polls: [], open: [sent] })).toBeNull();
+  });
+});
+
+const survey = (over: Partial<StudentSurveyActivityCard>): StudentSurveyActivityCard => ({
+  kind: "survey",
+  id: "sv",
+  classroomId: "r1",
+  classroomName: "PRG1-2026",
+  courseCode: "PRG1",
+  title: "Mid-term feedback",
+  state: "open",
+  opensAt: inMinutes(-60),
+  closesAt: inMinutes(600),
+  sent: false,
+  started: false,
+  ...over,
 });
 
 const project = (over: Partial<StudentProjectCard>): StudentProjectCard => ({

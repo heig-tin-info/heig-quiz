@@ -12,6 +12,7 @@ import { z } from "zod";
 import { StudentGroupSetCard } from "./group.js";
 import { EvaluationCard, PracticeCard, StudentPollCard } from "./live.js";
 import { StudentProjectCard } from "./project.js";
+import { StudentSurveyActivityCard } from "./survey.js";
 
 /** One card of the Courses list: a classroom where the caller holds a claimed seat. */
 export const StudentClassroom = z.object({
@@ -30,11 +31,13 @@ export type StudentClassroom = z.infer<typeof StudentClassroom>;
 /**
  * An activity as the student's pages show it, whatever its kind (ADR-035
  * §2): a union on `kind`, like `ActivitySummary`. An evaluation's is the
- * evaluation card, tagged; a project's is {@link StudentProjectCard}.
+ * evaluation card, tagged; a project's is {@link StudentProjectCard}; a
+ * survey's {@link StudentSurveyActivityCard} (ADR-153).
  */
 export const StudentActivityCard = z.discriminatedUnion("kind", [
   EvaluationCard.extend({ kind: z.literal("evaluation") }),
   StudentProjectCard,
+  StudentSurveyActivityCard,
 ]);
 export type StudentActivityCard = z.infer<typeof StudentActivityCard>;
 

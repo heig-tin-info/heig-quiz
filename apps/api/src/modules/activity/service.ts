@@ -6,9 +6,10 @@
  * `KINDS` is a plain list, not a registry: a kind is added here by hand, in
  * the same pull request as its kind (the projects: M3-01, filled by M3-02;
  * the surveys: ADR-153). `CARD_KINDS` and `GRADED_KINDS` are the kinds of
- * the two narrower levels (`kind.ts`): a survey is in neither, so it reaches
- * no student's Activities yet and never the gradebook. The staff's lists
- * carry the surveys only when the route says so ({@link StaffLists}).
+ * the two narrower levels (`kind.ts`): a survey gives cards but is never
+ * graded, so it never reaches the gradebook. The staff's lists carry the
+ * surveys only when the route says so ({@link StaffLists}), the student's
+ * cards only when their scope does (`StudentScope.surveys`).
  */
 import { and, eq, inArray } from "drizzle-orm";
 
@@ -38,8 +39,8 @@ import { projectActivity } from "./project.js";
 import { surveyActivity } from "./survey.js";
 
 const GRADED_KINDS = [evaluationActivity, projectActivity] as const;
-const CARD_KINDS = GRADED_KINDS;
-const KINDS = [...CARD_KINDS, surveyActivity] as const;
+const CARD_KINDS = [...GRADED_KINDS, surveyActivity] as const;
+const KINDS = CARD_KINDS;
 
 /**
  * What the staff's lists may carry beyond the graded kinds: the surveys,
@@ -52,7 +53,7 @@ export interface StaffLists {
 
 /** `GET /activities`: what the caller manages in their own name, every kind the route lets in. */
 export async function listForTeacher(db: Db, caller: Caller, now: Date, lists: StaffLists): Promise<ActivitySummary[]> {
-  const kinds = lists.surveys ? KINDS : CARD_KINDS;
+  const kinds = lists.surveys ? KINDS : GRADED_KINDS;
   return (await Promise.all(kinds.map((k) => k.listForTeacher(db, caller, now)))).flat();
 }
 
@@ -140,10 +141,10 @@ export async function studentHome(
   caller: Caller,
   auth: SessionAuth | null,
   now: Date,
-  { codespace }: { codespace: boolean } = { codespace: false },
+  { codespace = false, surveys = false }: { codespace?: boolean; surveys?: boolean } = {},
 ): Promise<StudentHome> {
   const isConfined = confined(auth);
-  const { practice, ...cards } = await studentCards(db, caller, now, { confined: isConfined, codespace });
+  const { practice, ...cards } = await studentCards(db, caller, now, { confined: isConfined, codespace, surveys });
   // ADR-122, "Past series": never on a trusted client, which sits one evaluation.
   return { ...cards, practice: isConfined ? [] : practice, serverNow: iso(now) };
 }
@@ -162,13 +163,13 @@ export async function studentClassroomPage(
   caller: Caller,
   scope: ReadableClassroom,
   now: Date,
-  { codespace }: { codespace: boolean } = { codespace: false },
+  { codespace = false, surveys = false }: { codespace?: boolean; surveys?: boolean } = {},
 ): Promise<StudentClassroomPage> {
   // A confined session never reaches this route (`readableClassroom`), so
   // the past series (ADR-122) need no trusted-client guard here.
   const [classroom, { practice, ...activities }, journal, groups] = await Promise.all([
     studentClassroomHeader(db, scope),
-    studentCards(db, caller, now, { classroomId: scope.room.id, confined: false, codespace }),
+    studentCards(db, caller, now, { classroomId: scope.room.id, confined: false, codespace, surveys }),
     hasJournal(db, scope.room.id),
     hasStudentGroupSets(db, scope.room.id, now),
   ]);

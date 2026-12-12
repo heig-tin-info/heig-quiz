@@ -1,14 +1,23 @@
 /*
- * The staff's survey reads and writes (ADR-153), one place for their keys
- * and URLs. A write's answer is the survey's page; every write refreshes
+ * The survey reads and writes (ADR-153), the staff's then the student's,
+ * one place for their keys and URLs. A write's answer is the survey's page; every write refreshes
  * its classroom's list and the Activities.
  */
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
-import type { SurveyActivitySummary, SurveyCreate, SurveyDetail, SurveyDuplicate, SurveyPatch } from "@quiz/contracts";
+import type {
+  StudentSurvey,
+  SurveyActivitySummary,
+  SurveyAnswerSet,
+  SurveyAnswersWrite,
+  SurveyCreate,
+  SurveyDetail,
+  SurveyDuplicate,
+  SurveyPatch,
+} from "@quiz/contracts";
 
 import { api, usePublicConfig } from "../api";
-import { activitiesKey, classroomSurveysKey, surveyKey } from "../queryKeys";
+import { activitiesKey, classroomSurveysKey, studentClassroomKey, studentHomeKey, studentSurveyKey, surveyKey } from "../queryKeys";
 
 /**
  * Whether the platform has surveys (`SURVEYS`, the public configuration):
@@ -93,5 +102,36 @@ export function useDeleteSurvey(id: string, classroomId: string | null) {
   return useMutation({
     mutationFn: () => api<void>(`/app/api/surveys/${id}`, { method: "DELETE" }),
     onSuccess: () => invalidateSurveyLists(qc, classroomId),
+  });
+}
+
+// ------------------------------------------------------------ the student's
+
+/** One survey as its student reads it (ADR-153 §8): the student view's payload. */
+export function useStudentSurvey(id: string) {
+  return useQuery<StudentSurvey>({ queryKey: studentSurveyKey(id), queryFn: () => api(`/app/api/student/surveys/${id}`) });
+}
+
+/**
+ * The student's write (§12): `PUT …/answers` saves the set as it stands
+ * (`send` false, the autosave), `POST …/send` sends it. The answer is the
+ * page, set as is; the cards that say where the caller stands (the home
+ * and the classroom page) are refreshed.
+ */
+export function useStudentSurveyWrite(id: string, classroomId: string, send: boolean) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (answers: SurveyAnswerSet) =>
+      api<StudentSurvey>(`/app/api/student/surveys/${id}/${send ? "send" : "answers"}`, {
+        method: send ? "POST" : "PUT",
+        body: JSON.stringify({ answers } satisfies SurveyAnswersWrite),
+      }),
+    onSuccess: async (survey) => {
+      qc.setQueryData(studentSurveyKey(id), survey);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: studentHomeKey }),
+        qc.invalidateQueries({ queryKey: studentClassroomKey(classroomId) }),
+      ]);
+    },
   });
 }

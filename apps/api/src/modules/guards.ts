@@ -1134,6 +1134,18 @@ export const accessibleSurvey = routeLoader(
   { admit: "portal" },
 );
 
+/**
+ * Who reads a student's surveys (§8), as their loaders admit them: a session,
+ * never a token nor the help assistant (`admit: "session"`), and among
+ * sessions the portal or an impersonation one — never a `seb`, a `kiosk`
+ * or any kind added later, fail closed as `findReadableClassroom` is. What
+ * the Activities' survey cards need, since they lead to those loaders.
+ */
+export function surveyStudentSession(req: FastifyRequest): boolean {
+  const auth = req.auth;
+  return admits("session", req) && auth !== null && (auth.kind === "portal" || delegated(auth));
+}
+
 /** A classroom as a student reads its surveys, through a session only. */
 export const surveyClassroom = routeLoader(
   (app, req, params: { id: string }) => findReadableClassroom(app.db, callerOf(req), req.auth, params.id, { studentView: true }),

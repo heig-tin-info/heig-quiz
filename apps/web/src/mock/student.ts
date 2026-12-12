@@ -73,6 +73,7 @@ import { findEvaluation } from "./evaluation";
 import { mockStudentDocuments } from "./library";
 import { roomOr404, studentRooms } from "./org";
 import { me } from "./session";
+import { studentSurveyCards } from "./survey";
 
 // --- 4. The student: home, lobby and player (WP9) --------------------------
 //
@@ -1162,12 +1163,14 @@ const studentHome = (): StudentHomeData => {
     };
     groups[studentProjectGroup(facts, new Date(now))].push(card);
   }
+  // ADR-153: the survey cards, under `?surveys=1`.
+  const surveys = studentSurveyCards();
   return {
     polls: home.polls,
     groupSets: flags.empty ? [] : studentGroupSetCards(),
-    open: [...tag(home.open), ...groups.open],
-    upcoming: [...tag(home.upcoming), ...groups.upcoming],
-    past: [...tag(home.past), ...groups.past],
+    open: [...tag(home.open), ...groups.open, ...surveys.open],
+    upcoming: [...tag(home.upcoming), ...groups.upcoming, ...surveys.upcoming],
+    past: [...tag(home.past), ...groups.past, ...surveys.past],
     practice: flags.empty ? [] : practiceCards(),
     serverNow: new Date().toISOString(),
   };

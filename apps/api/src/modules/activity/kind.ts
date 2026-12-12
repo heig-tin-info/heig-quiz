@@ -65,6 +65,12 @@ export interface StudentScope {
   confined: boolean;
   /** The online workspace is on (`codespaceOn`): a project card says its mode (ADR-047). */
   codespace: boolean;
+  /**
+   * The survey cards are served (ADR-153 §8): surveys are on and the
+   * session is one the survey module's student reads admit
+   * (`surveyStudentSession`) — never a token, a `seb` or `kiosk` session.
+   */
+  surveys: boolean;
 }
 
 /** A claimed student seat of the classroom: the roster line and its account. */

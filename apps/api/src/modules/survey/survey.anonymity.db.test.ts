@@ -327,7 +327,13 @@ describe("no answer beside an identity (§12, §14; 05 §5.7)", () => {
     ];
     for (const [who, headers] of readers) {
       const bodies: string[] = [];
-      for (const url of [`/app/api/student/classrooms/${room.classroomId}/surveys`, `/app/api/student/surveys/${id}`]) {
+      // The survey's routes, and the Activities that carry its card (ADR-153 §1): the home and the classroom page.
+      for (const url of [
+        `/app/api/student/classrooms/${room.classroomId}/surveys`,
+        `/app/api/student/surveys/${id}`,
+        "/app/api/student/home",
+        `/app/api/student/classrooms/${room.classroomId}`,
+      ]) {
         const res = await call(server, "GET", url, headers);
         expect(res.statusCode, `${who} ${url}`).toBe(200);
         bodies.push(res.body);

@@ -189,6 +189,27 @@ const scenes = [
   { name: "survey-open", role: "teacher", path: "/surveys/s3?surveys=1" },
   { name: "survey-close-confirm", role: "teacher", path: "/surveys/s3?surveys=1", fold: true, act: (p) => p.getByRole("button", { name: /^(close survey|clôturer)$/i }).click() },
   { name: "survey-closed", role: "teacher", path: "/surveys/s4?surveys=1" },
+  // ADR-153, F-SURV-15/16: the student's side — the cards in each state, the notice, an answer under way,
+  // a required item missing on Send, sent, a staff seat's preview, an impersonation, scheduled and closed.
+  { name: "survey-student-classroom", role: "student", path: "/classrooms/r1?surveys=1" },
+  { name: "survey-student-home", role: "student", path: "/?surveys=1" },
+  { name: "survey-student-notice", role: "student", path: "/surveys/s3?surveys=1", fold: true },
+  { name: "survey-student-answering", role: "student", path: "/surveys/s3?surveys=1", act: async (p) => {
+    // The answer cards: the native input is hidden, its label takes the click.
+    await p.locator("label:has(input[type=radio])").nth(3).click();
+    await p.getByRole("textbox").first().fill("Les pointeurs sont allés un peu vite.");
+    await p.locator("label:has(input[type=checkbox].sr-only)").nth(0).click();
+    await p.waitForTimeout(900);
+  } },
+  { name: "survey-student-required", role: "student", path: "/surveys/s3?surveys=1", act: async (p) => {
+    await p.getByRole("button", { name: /^(send|envoyer)$/i }).click();
+    await p.waitForTimeout(600);
+  } },
+  { name: "survey-student-sent", role: "student", path: "/surveys/s5?surveys=1" },
+  { name: "survey-student-preview", role: "teacher", path: "/surveys/s3?surveys=1", ss: { "quiz-view-as": "student", "quiz-view-as-return": "/surveys/s3" } },
+  { name: "survey-student-impersonation", role: "student", path: "/surveys/s5?surveys=1&impersonating=1", fold: true },
+  { name: "survey-student-scheduled", role: "student", path: "/surveys/s2?surveys=1" },
+  { name: "survey-student-closed", role: "student", path: "/surveys/s4?surveys=1" },
   // Teacher home (the courses)
   { name: "teacher-home", role: "teacher", path: "/" },
   { name: "teacher-home-empty", role: "teacher", path: "/?empty=1" },
