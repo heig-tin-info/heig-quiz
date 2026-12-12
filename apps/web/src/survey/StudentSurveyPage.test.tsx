@@ -1,0 +1,239 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
+import { describe, expect, it, vi } from "vitest";
+
+import type { StudentSurvey, SurveyAnswerSet, SurveyItem } from "@quiz/contracts";
+
+import { at, DAY } from "../test/fixtures";
+import { fail, mockFetch, ok, renderWithProviders, type RecordedCall, type Reply } from "../test/render";
+import { StudentSurveyPage } from "./StudentSurveyPage";
+
+/*
+ * The student's answering screen (ADR-153 §4–§10, F-SURV-15): each change
+ * saved as it is made, Send after the autosave settled, a required item
+ * missing said at the item and above Send, a sent set changed until the
+ * close, a staff member's preview and an impersonation that write nothing,
+ * and a closed survey read-only.
+ */
+
+const ID = "0190d3c4-0000-7000-8000-00000000b601";
+const PATH = `/app/api/student/surveys/${ID}`;
+
+const ITEMS: SurveyItem[] = [
+  { id: "welcome", type: "intro", markdown: "Thank you for your time." },
+  { id: "pace", type: "scale", prompt: "The pace", preset: "pace", comment: true, notApplicable: true, required: true },
+  { id: "remarks", type: "text", prompt: "Anything else?", maxLength: 500, required: false },
+];
+
+function survey(over: Partial<StudentSurvey> = {}): StudentSurvey {
+  return {
+    id: ID,
+    classroomId: "r1",
+    classroomName: "PRG1-2026",
+    title: "Mid-term feedback",
+    state: "open",
+    opensAt: at(-DAY),
+    closesAt: at(3 * DAY),
+    sent: false,
+    started: false,
+    reader: "student",
+    comments: "picked",
+    items: ITEMS,
+    answers: {},
+    canAnswer: true,
+    ...over,
+  };
+}
+
+/** The page on `read`; a write answers the set it carries, or `put` / `post`. A PUT waits for `release()` when `hold` is set. */
+function renderPage(read: StudentSurvey, { put, post, hold = false, strict = false }: { put?: Reply; post?: Reply; hold?: boolean; strict?: boolean } = {}) {
+  const echo = (sent: boolean) => (call: RecordedCall) =>
+    ok({ ...read, sent: read.sent || sent, started: !(read.sent || sent), answers: (call.body as { answers: SurveyAnswerSet }).answers });
+  const { calls, fetchMock } = mockFetch({
+    [`GET ${PATH}`]: ok(read),
+    [`PUT ${PATH}/answers`]: put ?? echo(false),
+    [`POST ${PATH}/send`]: post ?? echo(true),
+  });
+  let release = () => {};
+  if (hold) {
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const answer = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init = {}) => {
+      if (init.method === "PUT") await gate;
+      return answer(input, init);
+    });
+  }
+  const page = <StudentSurveyPage id={ID} navigate={vi.fn()} />;
+  renderWithProviders(strict ? <StrictMode>{page}</StrictMode> : page);
+  /** Whether a request of `method` left the page, answered or not. */
+  const left = (method: string) => fetchMock.mock.calls.filter(([, init]) => init?.method === method).length;
+  return { calls, left, release: () => release(), fetchMock };
+}
+
+const writes = (calls: RecordedCall[], method: "PUT" | "POST") => calls.filter((c) => c.method === method && c.url.startsWith(PATH));
+const sendButton = () => screen.findByRole("button", { name: "Send" });
+
+describe("the student's answering screen", () => {
+  it("shows the notice before the first item, with the survey's comments setting", async () => {
+    renderPage(survey());
+    expect(await screen.findByText(/Your answers are anonymous/)).toBeInTheDocument();
+    expect(screen.getByText(/The comments the teaching team picks may be shown to the class/)).toBeInTheDocument();
+    expect(screen.getByText(/an unusual combination, like the wording of a comment/)).toBeInTheDocument();
+  });
+
+  it("writes nothing on opening, its effects run twice (strict mode)", async () => {
+    const { left } = renderPage(survey({ answers: { pace: { point: 2 } } }), { strict: true });
+    expect(await screen.findByRole("radio", { name: "A little too slow" })).toBeChecked();
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(left("PUT")).toBe(0);
+  });
+
+  it("saves a chosen point as the student goes, and a comment with it", async () => {
+    const { calls } = renderPage(survey());
+    await userEvent.click(await screen.findByRole("radio", { name: "About right" }));
+    await waitFor(() => expect(writes(calls, "PUT")).toHaveLength(1));
+    expect(writes(calls, "PUT")[0]!.body).toEqual({ answers: { pace: { point: 3 } } });
+    await userEvent.type(screen.getByRole("textbox", { name: /Comment/ }), "ok");
+    await waitFor(() => expect(writes(calls, "PUT").at(-1)!.body).toEqual({ answers: { pace: { point: 3, comment: "ok" } } }));
+  });
+
+  it("ticks Not applicable in place of the point, and clears the answer", async () => {
+    const { calls } = renderPage(survey({ answers: { pace: { point: 2 } } }));
+    expect(await screen.findByRole("radio", { name: "A little too slow" })).toBeChecked();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Not applicable" }));
+    expect(screen.getByRole("radio", { name: "A little too slow" })).not.toBeChecked();
+    await waitFor(() => expect(writes(calls, "PUT").at(-1)?.body).toEqual({ answers: { pace: { notApplicable: true } } }));
+    await userEvent.click(screen.getByRole("button", { name: "Clear my answer" }));
+    await waitFor(() => expect(writes(calls, "PUT").at(-1)?.body).toEqual({ answers: {} }));
+  });
+
+  it("sends once the write in flight has landed, with what the screen shows", async () => {
+    const { calls, left, release } = renderPage(survey(), { hold: true });
+    await userEvent.click(await screen.findByRole("radio", { name: "Much too fast" }));
+    await userEvent.click(await sendButton());
+    // The autosave's PUT is on the wire, its answer held: the send waits.
+    await waitFor(() => expect(left("PUT")).toBe(1));
+    expect(left("POST")).toBe(0);
+    release();
+    await waitFor(() => expect(writes(calls, "POST")).toHaveLength(1));
+    expect(writes(calls, "POST")[0]!.body).toEqual({ answers: { pace: { point: 5 } } });
+    expect(await screen.findByText("Answers sent")).toBeInTheDocument();
+    expect(screen.getByText("Each change is saved as you go.")).toBeInTheDocument();
+    // Sent, there is nothing more to send: changes are saved into the sent set.
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+  });
+
+  it("sends nothing when the save before it failed on the network", async () => {
+    const { fetchMock, left } = renderPage(survey());
+    const answer = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init = {}) => {
+      if (init.method === "PUT") throw new TypeError("Failed to fetch");
+      return answer(input, init);
+    });
+    await userEvent.click(await screen.findByRole("radio", { name: "About right" }));
+    await userEvent.click(await sendButton());
+    await waitFor(() => expect(left("PUT")).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByRole("alert").length).toBeGreaterThan(0));
+    expect(left("POST")).toBe(0);
+    expect(screen.queryByText("Answers sent")).toBeNull();
+  });
+
+  it("sends once on a double click, the flush included", async () => {
+    const { calls, left, release } = renderPage(survey(), { hold: true });
+    await userEvent.click(await screen.findByRole("radio", { name: "About right" }));
+    await userEvent.dblClick(await sendButton());
+    await waitFor(() => expect(left("PUT")).toBe(1));
+    release();
+    await waitFor(() => expect(writes(calls, "POST")).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(left("POST")).toBe(1);
+  });
+
+  it("stops a send on the first required item left unanswered, and says so there", async () => {
+    const { calls } = renderPage(survey());
+    await userEvent.click(await sendButton());
+    expect(await screen.findByText("This question needs an answer.")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Not sent: 1 required question has no answer.");
+    expect(document.activeElement).toBe(screen.getByRole("radio", { name: "Much too slow" }));
+    expect(writes(calls, "POST")).toHaveLength(0);
+    // Answered, the item's error goes.
+    await userEvent.click(screen.getByRole("radio", { name: "About right" }));
+    expect(screen.queryByText("This question needs an answer.")).toBeNull();
+  });
+
+  it("says the server's missing items at the items, when the send is refused", async () => {
+    renderPage(survey({ answers: { pace: { point: 1 } } }), { post: fail(422, { error: "missing_required", message: "missing", items: ["pace"] }) });
+    await userEvent.click(await sendButton());
+    expect(await screen.findByText("This question needs an answer.")).toBeInTheDocument();
+  });
+
+  it("keeps a sent set changeable until the close, and says where a refused save stopped", async () => {
+    const { calls } = renderPage(survey({ sent: true, answers: { pace: { point: 3 } } }), {
+      put: fail(422, { error: "missing_required", message: "missing", items: ["pace"] }),
+    });
+    expect(await screen.findByText("Answers sent")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Clear my answer" }));
+    await waitFor(() => expect(writes(calls, "PUT")).toHaveLength(1));
+    expect(await screen.findByText("This question needs an answer.")).toBeInTheDocument();
+    expect(screen.getByText(/Your sent answers stay as they were/)).toBeInTheDocument();
+  });
+
+  it("turns read-only when the server says the survey closed meanwhile", async () => {
+    renderPage(survey({ answers: { pace: { point: 3 } } }), { post: fail(410, { error: "survey_closed", message: "closed" }) });
+    await userEvent.click(await sendButton());
+    expect((await screen.findAllByText(/The survey closed meanwhile/)).length).toBeGreaterThan(0);
+    expect(screen.getByRole("radio", { name: "About right" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+
+  it("lets a staff member's preview click through, saves nothing and holds Send with its reason", async () => {
+    const { calls } = renderPage(survey({ reader: "preview", sent: null, started: null, answers: null, canAnswer: false }));
+    expect(await screen.findByText("Preview")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "About right" }));
+    expect(screen.getByRole("radio", { name: "About right" })).toBeChecked();
+    expect(await sendButton()).toBeDisabled();
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(writes(calls, "PUT")).toHaveLength(0);
+  });
+
+  it("shows an impersonation whether the student sent, never the answers, every control off (§8)", async () => {
+    renderPage(survey({ reader: "impersonation", sent: true, started: null, answers: null, canAnswer: false }));
+    expect(await screen.findByText("Read only")).toBeInTheDocument();
+    expect(screen.getByText("In read-only mode, the answers are not shown.")).toBeInTheDocument();
+    expect(screen.getByText("sent")).toBeInTheDocument();
+    // "Each change is saved as you go" is the student's, untrue to a read-only reader.
+    expect(screen.queryByText("Answers sent")).toBeNull();
+    expect(screen.getByRole("radio", { name: "About right" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "About right" })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+
+  it("announces a scheduled survey without its items", async () => {
+    renderPage(survey({ state: "scheduled", opensAt: at(DAY), items: null, answers: null, canAnswer: false }));
+    expect(await screen.findByText(/^Opens on/)).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).toBeNull();
+  });
+
+  it("says a closed survey is closed to a preview, never whether anyone sent", async () => {
+    renderPage(survey({ reader: "preview", state: "closed", sent: null, started: null, items: null, answers: null, canAnswer: false }));
+    expect(await screen.findByText("Survey closed")).toBeInTheDocument();
+    expect(screen.queryByText(/sent before the close/)).toBeNull();
+    expect(screen.queryByText(/^(sent|not sent)$/)).toBeNull();
+  });
+
+  it("holds Send on an open survey that no longer takes answers, and says why", async () => {
+    renderPage(survey({ answers: { pace: { point: 3 } }, canAnswer: false }));
+    const send = await sendButton();
+    expect(send).toBeDisabled();
+    await userEvent.hover(send.parentElement ?? send);
+    expect((await screen.findAllByText("This survey no longer takes answers.")).length).toBeGreaterThan(0);
+  });
+
+  it("says a closed survey is closed, and whether the student sent", async () => {
+    renderPage(survey({ state: "closed", sent: true, items: null, answers: null, canAnswer: false }));
+    expect(await screen.findByText("Survey closed")).toBeInTheDocument();
+    expect(screen.getByText("Your answers were sent before the close.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+  });
+});

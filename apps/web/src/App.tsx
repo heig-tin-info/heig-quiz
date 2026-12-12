@@ -86,8 +86,9 @@ const ProjectGradingPage = lazyPage(() =>
   import("./project/grading/ProjectGradingPage").then((m) => ({ default: m.ProjectGradingPage })),
 );
 const RepoPage = lazyPage(() => import("./project/RepoPage").then((m) => ({ default: m.RepoPage })));
-// ADR-153: the staff's survey page.
+// ADR-153: the staff's survey page, and the student's answering screen.
 const SurveyPage = lazyPage(() => import("./survey/SurveyPage").then((m) => ({ default: m.SurveyPage })));
+const StudentSurveyPage = lazyPage(() => import("./survey/StudentSurveyPage").then((m) => ({ default: m.StudentSurveyPage })));
 const GroupSetPage = lazyPage(() => import("./group/GroupSetPage").then((m) => ({ default: m.GroupSetPage })));
 const StudentProjectPage = lazyPage(() =>
   import("./student/StudentProjectPage").then((m) => ({ default: m.StudentProjectPage })),
@@ -422,7 +423,8 @@ const PAGES: { readonly [V in Route["view"]]: Page<V> } = {
   projectRepo: (r, c) => <RepoPage key={r.rowId} projectId={r.id} rowId={r.rowId} navigate={c.navigate} />,
   projectNew: (r, c) => <NewProjectPage classroomId={r.classroomId} navigate={c.navigate} />,
   // ADR-153: keyed, so a duplicate's page starts fresh, its autosave included.
-  survey: (r, c) => <SurveyPage key={r.id} id={r.id} navigate={c.navigate} />,
+  survey: (r, c) =>
+    c.teacherUi ? <SurveyPage key={r.id} id={r.id} navigate={c.navigate} /> : <StudentSurveyPage key={r.id} id={r.id} navigate={c.navigate} />,
   activities: (_, c) => <ActivitiesPage navigate={c.navigate} />,
   polls: (_, c) => <PollLauncher navigate={c.navigate} />,
   // The projection is for a beamer: no sidebar, no chrome.

@@ -234,7 +234,16 @@ export type SurveyMissingRequired = z.infer<typeof SurveyMissingRequired>;
 /**
  * A survey on a student's list (`GET /app/api/student/classrooms/:id/surveys`):
  * a scheduled one announced, an open one, a closed one — never a draft —
- * and whether the caller sent their answers. Nothing about anyone else.
+ * and where the caller's own answers stand: `sent`, or `started` (saved,
+ * not sent yet; while open only, the row going at the close). Nothing
+ * about anyone else, and nothing of the answers themselves.
+ *
+ * Null means the reader is NOT TOLD (ADR-153 §8), rather than a false
+ * that would say something untrue: `started` is null for a staff
+ * member's preview and for an impersonation session; `sent` is null for a
+ * preview only, an impersonation being told whether the student sent. A
+ * route that refuses both readers (the personal file's, say) always
+ * carries booleans.
  */
 export const StudentSurveyCard = z.object({
   id: z.uuid(),
@@ -243,9 +252,23 @@ export const StudentSurveyCard = z.object({
   state: SurveyState.exclude(["draft"]),
   opensAt: z.iso.datetime().nullable(),
   closesAt: z.iso.datetime().nullable(),
-  sent: z.boolean(),
+  sent: z.boolean().nullable(),
+  started: z.boolean().nullable(),
 });
 export type StudentSurveyCard = z.infer<typeof StudentSurveyCard>;
+
+/**
+ * A survey among the student's Activities (the home, the classroom page;
+ * the `survey` member of `StudentActivityCard`, ADR-153 §1): the list's
+ * card and where it is. Scheduled in Upcoming, open in Open now, closed in
+ * Past — only to a session the survey module's student reads admit (§8).
+ */
+export const StudentSurveyActivityCard = StudentSurveyCard.extend({
+  kind: z.literal("survey"),
+  classroomName: z.string(),
+  courseCode: z.string(),
+});
+export type StudentSurveyActivityCard = z.infer<typeof StudentSurveyActivityCard>;
 
 /**
  * One survey for a student (`GET /app/api/student/surveys/:id`): the card,
@@ -253,8 +276,13 @@ export type StudentSurveyCard = z.infer<typeof StudentSurveyCard>;
  * items and the caller's own saved answers — null when none, and always
  * for a preview or an impersonation session (§8). `canAnswer`: the
  * caller's own portal session on a student seat, while it takes answers.
+ * `reader` says who reads (§8): the student, a staff member's preview, or
+ * an impersonation session — what the screen says it is.
  */
 export const StudentSurvey = StudentSurveyCard.extend({
+  /** The classroom's name, for the page's trail. */
+  classroomName: z.string(),
+  reader: z.enum(["student", "preview", "impersonation"]),
   comments: SurveyComments,
   items: z.array(SurveyItem).nullable(),
   answers: SurveyAnswerSet.nullable(),

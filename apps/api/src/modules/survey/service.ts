@@ -48,6 +48,8 @@ import { notFoundError } from "../http.js";
 import { SurveyError, type SurveyRow } from "./errors.js";
 
 export { SurveyError, type SurveyRow } from "./errors.js";
+// The student's Activities read a survey's cards through the module's entry (ADR-153 §1).
+export { studentSurveyCards } from "./studentView.js";
 
 export function surveySummary(row: SurveyRow): SurveySummary {
   return {

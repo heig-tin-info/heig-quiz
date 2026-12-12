@@ -112,6 +112,43 @@ describe("the survey page's primary action", () => {
     for (const name of ["Publish", "Schedule", "Publish now", "Close survey", "Move the close date"]) expect(names).not.toContain(name);
   });
 
+  it("says an edit not stored yet was lost when the survey opened meanwhile (the ticker)", async () => {
+    let state: SurveyDetail = survey({ state: "scheduled", opensAt: at(DAY) });
+    const patched: unknown[] = [];
+    mockFetch({
+      [`GET ${PATH}`]: () => ok(state),
+      [`PATCH ${PATH}`]: (call) => {
+        patched.push(call.body);
+        return fail(409, { error: "survey_frozen", message: "frozen" });
+      },
+      "GET /app/api/classrooms/r1": ok(makeClassroomDetail()),
+      "GET /app/api/courses": ok([makeCourseSummary({ myRole: "owner" })]),
+    });
+    const { queryClient } = renderWithProviders(<SurveyPage id={ID} navigate={vi.fn()} />);
+    await userEvent.type(await screen.findByRole("textbox", { name: "Question" }), " des séances");
+    // Before the autosave's delay, the ticker opens the survey and the page reads it open.
+    state = survey({ state: "open", opensAt: at(-1000), participation: { sent: 0, seats: 20 } });
+    await queryClient.invalidateQueries();
+    expect(await screen.findByText("The survey opened meanwhile: your last change was not saved.")).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(patched).toEqual([]);
+  });
+
+  it("says nothing of a loss when the survey opens with every edit stored", async () => {
+    let state: SurveyDetail = survey({ state: "scheduled", opensAt: at(DAY) });
+    mockFetch({
+      [`GET ${PATH}`]: () => ok(state),
+      "GET /app/api/classrooms/r1": ok(makeClassroomDetail()),
+      "GET /app/api/courses": ok([makeCourseSummary({ myRole: "owner" })]),
+    });
+    const { queryClient } = renderWithProviders(<SurveyPage id={ID} navigate={vi.fn()} />);
+    await screen.findByRole("textbox", { name: "Question" });
+    state = survey({ state: "open", opensAt: at(-1000), participation: { sent: 0, seats: 20 } });
+    await queryClient.invalidateQueries();
+    expect(await screen.findByText("0 of 20")).toBeInTheDocument();
+    expect(screen.queryByText(/opened meanwhile/)).toBeNull();
+  });
+
   it("answers a missing survey with its own 404", async () => {
     mockFetch({ [`GET ${PATH}`]: fail(404, { error: "not_found", message: "Not found" }) });
     renderWithProviders(<SurveyPage id={ID} navigate={vi.fn()} />);

@@ -748,6 +748,8 @@ const UNCHECKED = [
   "/app/api/evaluations/:id/attempts/:attemptId/paper", // PaperSheet: only once a copy was handed in
   "/app/api/classrooms/:id/surveys", // SurveyActivitySummary[]: under `?surveys=1`, checked by the behaviour test
   "/app/api/surveys/:id", // SurveyDetail: under the same flag
+  "/app/api/student/classrooms/:id/surveys", // StudentSurveyCard[]: under the same flag
+  "/app/api/student/surveys/:id", // StudentSurvey: under the same flag, checked by the behaviour test
 ];
 
 // ADR-051 §7: one pending pairing (the mock keeps it in localStorage, which

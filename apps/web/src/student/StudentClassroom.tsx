@@ -67,6 +67,7 @@ import {
 import { useJoinClassroom } from "./joinClassroom";
 import { PastSeries } from "./PastSeries";
 import { needsStudentAction } from "./projectRow";
+import { surveyNeedsAction } from "./SurveyRow";
 
 export type ClassroomTab = "activities" | "journal" | "groups" | "grades";
 
@@ -80,8 +81,13 @@ const TAB_ROUTE: Record<ClassroomTab, (id: string) => Route> = {
 
 type Header = StudentClassroomPage["classroom"];
 
-/** What an open card is due by: an attempt's deadline, else the evaluation's closing; a project's deadline. */
+/**
+ * What an open card is due by, when a grade is at stake: an attempt's
+ * deadline, else the evaluation's closing; a project's deadline. A survey's
+ * close is no deadline (nothing is graded), so it is due by nothing.
+ */
 function dueAt(card: StudentActivityCard): string | null {
+  if (card.kind === "survey") return null;
   return card.kind === "project" ? card.deadlineAt : (card.deadlineAt ?? card.closesAt);
 }
 
@@ -92,16 +98,18 @@ function dueAt(card: StudentActivityCard): string | null {
  *      evaluation's closing; a project's deadline), the soonest first — a
  *      grade is at stake;
  *   1. a running poll — it happens in the room, now, and lasts minutes;
- *   2. a card still to do with no deadline;
+ *   2. a card still to do with no deadline, and a survey not sent yet —
+ *      no grade is at stake, whatever its close;
  *   3. a card already done and open to a retake.
  * A project whose repository is ready asks nothing of the student and is
- * not ranked at all (M3-13): its "Open repository" never takes the accent.
+ * not ranked at all (M3-13): its "Open repository" never takes the accent;
+ * nor is a survey already sent (ADR-153), whose changes are optional.
  * Ties keep the server's order. `null` when nothing is open.
  */
 export function mostUrgent({ polls, open }: Pick<StudentActivities, "polls" | "open">, now = Date.now()): string | null {
   const ranked = [
     ...open
-      .filter((card) => card.kind !== "project" || needsStudentAction(card, now))
+      .filter((card) => (card.kind === "project" ? needsStudentAction(card, now) : card.kind !== "survey" || surveyNeedsAction(card)))
       .map((card) => {
         const due = dueAt(card);
         const rank = card.kind === "evaluation" && finished(card) ? 3 : due === null ? 2 : 0;

@@ -27,6 +27,11 @@ export interface SurveyDraft {
   flush: () => Promise<boolean>;
   /** Lets the page go without asking: the survey is gone (its deletion). */
   release: () => void;
+  /**
+   * The survey opened (the ticker, or another tab) while an edit was not
+   * stored yet: the opening froze the items without it, and the page says so.
+   */
+  lostOnOpen: boolean;
 }
 
 /**
@@ -47,7 +52,8 @@ export interface SurveyDraft {
  *
  * The draft is the editor's own copy from the moment the page opens: what
  * it saves is what the teacher typed, never overwritten by a save's answer.
- * `enabled` is false once the survey is open: nothing is watched then.
+ * `enabled` is false once the survey is open: nothing is watched then, and
+ * what was not stored is dropped — said, never silent (`lostOnOpen`).
  */
 export function useSurveyDraft(survey: SurveyDetail, write: (body: SurveyPatch) => Promise<unknown>, enabled: boolean): SurveyDraft {
   const t = useT();
@@ -64,6 +70,15 @@ export function useSurveyDraft(survey: SurveyDetail, write: (body: SurveyPatch) 
   const saved = useMemo(() => JSON.parse(savedKey) as SurveyDraftValue, [savedKey]);
   const autosave = useAutosave<SurveyDraftValue>({ value: saved, save: write, enabled });
   const incomplete = enabled && value.items.some((item) => !itemComplete(item));
+
+  // The render where `enabled` turns false still sees the edit not stored
+  // (the autosave drops it in its effect, after this render): remember it.
+  const [wasEnabled, setWasEnabled] = useState(enabled);
+  const [lostOnOpen, setLostOnOpen] = useState(false);
+  if (wasEnabled !== enabled) {
+    setWasEnabled(enabled);
+    if (!enabled && (autosave.dirty || value.items.some((item) => !itemComplete(item)))) setLostOnOpen(true);
+  }
 
   const released = useRef(false);
   const askLeave = useCallback(
@@ -90,5 +105,6 @@ export function useSurveyDraft(survey: SurveyDetail, write: (body: SurveyPatch) 
     release: () => {
       released.current = true;
     },
+    lostOnOpen,
   };
 }

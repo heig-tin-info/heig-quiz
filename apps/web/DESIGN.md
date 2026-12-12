@@ -2646,6 +2646,47 @@ face per state, each with at most one primary (ADR-127 §2):
   (`useSurveyActions`), the same in the "…" of the survey's row in its
   classroom's Activities.
 
+## The survey, the student's side
+
+`/surveys/:id` for a student (`survey/StudentSurveyPage.tsx`, ADR-153). What
+it does for each reader, and when, is F-SURV-15; this section keeps the
+visual rules. One page, never paged; its one primary is Send, in the card
+after the last item, with the count answered beside it.
+
+The notice is a `Card` before the first item, a shield beside its title, and
+no button of its own: the items follow. An item is a `rounded-card` with its
+"Question n" in small caps and a zinc Required badge, the question as its
+fieldset's legend (16 px semibold). A scale follows
+`mockups/survey-scale.html`: five answer cards (48 px tall, `rounded-field`,
+the native radio hidden but reachable, a dot, or a face then its word),
+stacked with the negative end on top while the item is narrow and a row of
+five from a 36 rem item (a container query, `@xl:`, so the layout follows
+the width alone). The chosen card takes the accent border, a 1 px accent
+ring and `accent-soft`. "Not applicable" is a `Checkbox` after a dashed
+hairline, never a sixth card; the comment is a `Textarea` with "Optional" as
+its hint; "Clear my answer" is a small ghost button. A choice is the same
+cards, a dot for one answer and a square box for several, "Other" last. A
+free text is a `Textarea` with its `n / max`. An intro is Markdown between
+the cards.
+
+A missing item turns its card red (border and ring), its message under the
+question (`FieldError`, named by its controls); the line above Send is an
+`ErrorText`. The header carries the trail, the card's status badge in the
+same words (none to a preview), the time left and the `SyncBadge` while the
+student answers. Sent is a success `Alert` in Send's place. A preview and an
+impersonation each open with a neutral `Alert` (an eye); Send is a
+`HeldButton` with its reason. Scheduled and closed are an `EmptyState` under
+the header; a `410` met while answering keeps the items, disabled, under a
+warning `Alert`.
+
+The card among the student's Activities is `student/SurveyRow.tsx` (an
+`ActivityRow`, a heart-bubble kind icon). Its badge is short and lowercase,
+in the cards' one tone rule: amber "to answer" or "in progress", green
+"sent", zinc "not sent" once closed; none while scheduled. An impersonation
+reads "sent" or "not sent" only, and a staff seat's preview no badge; both
+get View, never the accent. Its button is secondary once sent, nothing
+being owed.
+
 ## The pool's concept map (Concepts tab, "Map")
 
 A drill-down treemap of the pool's concepts (`pool/ConceptMap.tsx`, view

@@ -313,8 +313,8 @@ describe("who reaches what (invariant 6, §8, §25)", () => {
   it("lets a staff member preview in the student view, never answer — an owner on their staff seat, an assistant without one", async () => {
     const id = await openSurvey(server, w);
     for (const who of [w.owner, w.assistant]) {
-      expect(await studentRead(id, who)).toMatchObject({ state: "open", items: ITEMS, answers: null, canAnswer: false });
-      expect((await cards(who)).find((c) => c.id === id)).toMatchObject({ sent: false });
+      expect(await studentRead(id, who)).toMatchObject({ state: "open", reader: "preview", sent: null, started: null, items: ITEMS, answers: null, canAnswer: false });
+      expect((await cards(who)).find((c) => c.id === id)).toMatchObject({ sent: null, started: null });
       expect(refusal(await answer(server, id, who, answersOf("staff")))).toEqual([403, "preview_only"]);
       expect(refusal(await answer(server, id, who, answersOf("staff"), false))).toEqual([403, "preview_only"]);
     }
@@ -327,8 +327,14 @@ describe("who reaches what (invariant 6, §8, §25)", () => {
     await answer(server, id, student, answersOf(student.tag));
     const admin = await server.signInWithSuperPowers();
     const as = await sessionOf(db(), student.id, { kind: "impersonation", actorUserId: admin.id });
-    expect((await cards({ headers: as })).find((c) => c.id === id)).toMatchObject({ state: "open", sent: true });
-    expect(await studentRead(id, { id: student.id, headers: as })).toMatchObject({ sent: true, answers: null, canAnswer: false });
+    expect((await cards({ headers: as })).find((c) => c.id === id)).toMatchObject({ state: "open", sent: true, started: null });
+    expect(await studentRead(id, { id: student.id, headers: as })).toMatchObject({
+      reader: "impersonation",
+      sent: true,
+      started: null,
+      answers: null,
+      canAnswer: false,
+    });
     for (const send of [true, false]) {
       expect(refusal(await answer(server, id, { id: student.id, headers: as }, answersOf("imp"), send))).toEqual([403, "impersonation_read_only"]);
     }
@@ -341,7 +347,7 @@ describe("a student's answers (§5, §12, §13)", () => {
     const student = w.students[0]!;
     const partial = { pace: { comment: "only words" }, topics: { options: ["rec"] } };
     const saved = await answer(server, id, student, partial, false);
-    expect(StudentSurvey.parse(saved.json())).toMatchObject({ answers: partial, sent: false, canAnswer: true });
+    expect(StudentSurvey.parse(saved.json())).toMatchObject({ reader: "student", answers: partial, sent: false, started: true, canAnswer: true });
     const elsewhere = await server.app.inject({
       method: "GET",
       url: `/app/api/student/surveys/${id}`,

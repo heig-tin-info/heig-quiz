@@ -226,6 +226,11 @@ function SurveyScreen({ survey, navigate }: { survey: SurveyDetail; navigate: Na
           {refused}
         </Alert>
       ) : null}
+      {draft.lostOnOpen && !editable ? (
+        <Alert tone="warning" icon={AlertTriangle}>
+          {t("survey.openedMeanwhile")}
+        </Alert>
+      ) : null}
 
       {editable ? (
         // Nothing is typed while the survey opens: a keystroke then would reach a frozen survey.

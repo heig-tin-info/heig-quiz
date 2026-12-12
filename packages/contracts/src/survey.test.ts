@@ -69,9 +69,16 @@ describe("the student's answers", () => {
   });
 
   it("lists no draft on a student's card", () => {
-    const card = { id: "11111111-1111-4111-8111-111111111111", classroomId: "11111111-1111-4111-8111-111111111111", title: "t", opensAt: null, closesAt: null, sent: false };
+    const card = { id: "11111111-1111-4111-8111-111111111111", classroomId: "11111111-1111-4111-8111-111111111111", title: "t", opensAt: null, closesAt: null, sent: false, started: false };
     expect(StudentSurveyCard.safeParse({ ...card, state: "open" }).success).toBe(true);
     expect(StudentSurveyCard.safeParse({ ...card, state: "draft" }).success).toBe(false);
+  });
+
+  it("carries a standing, or null for a reader who is not told (§8), never a missing one", () => {
+    const card = { id: "11111111-1111-4111-8111-111111111111", classroomId: "11111111-1111-4111-8111-111111111111", title: "t", opensAt: null, closesAt: null, state: "open" };
+    expect(StudentSurveyCard.safeParse({ ...card, sent: null, started: null }).success).toBe(true);
+    expect(StudentSurveyCard.safeParse({ ...card, sent: true, started: false }).success).toBe(true);
+    expect(StudentSurveyCard.safeParse(card).success).toBe(false);
   });
 });
 

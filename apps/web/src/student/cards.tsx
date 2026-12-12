@@ -61,6 +61,7 @@ import {
 } from "../ui";
 import { ActivityRow, leftLine, startsLine, type RowAction, type RowStatus } from "./ActivityRow";
 import { ProjectRow } from "./ProjectRow";
+import { SurveyRow } from "./SurveyRow";
 import { useRetake } from "./retake";
 import { SebLaunchModal } from "./SebLaunchModal";
 
@@ -213,13 +214,14 @@ export function evaluationStatus(card: EvaluationCardData, group: StudentActivit
     : { label: t("shome.status.open"), tone: "amber" };
 }
 
-/** The instant a card's "coming up" line counts down to: an evaluation opens, a project starts. */
+/** The instant a card's "coming up" line counts down to: an evaluation or a survey opens, a project starts. */
 export const opensAt = (card: StudentActivityCard): string | null => (card.kind === "project" ? card.startAt : card.opensAt);
 
 /**
  * One card of the student's Activities, whatever its kind (M3-09a): an
- * evaluation's row with the line and the button of its group, or a project's
- * row with its one action (`ProjectRow`, M3-13). `actions` are the page's
+ * evaluation's row with the line and the button of its group, a project's
+ * row with its one action (`ProjectRow`, M3-13), or a survey's (`SurveyRow`,
+ * ADR-153). `actions` are the page's
  * `useCardActions`; absent in Upcoming, which never has a button.
  */
 export function ActivityCard({
@@ -242,6 +244,9 @@ export function ActivityCard({
   const t = useT();
   if (card.kind === "project") {
     return <ProjectRow card={card} group={group} now={now} navigate={navigate} primary={primary} showWhere={showWhere} />;
+  }
+  if (card.kind === "survey") {
+    return <SurveyRow card={card} now={now} navigate={navigate} primary={primary} showWhere={showWhere} />;
   }
   if (group === "open") {
     return <EvaluationRow card={card} group={group} meta={openMeta(card, now, t)} showWhere={showWhere} action={actions?.open(card, primary)} />;

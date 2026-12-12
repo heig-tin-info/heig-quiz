@@ -55,6 +55,9 @@ import {
   GroupErrorCode,
   GroupSetDetail,
   GroupSetSummary,
+  StudentClassroomPage,
+  StudentHome,
+  StudentSurvey,
   SurveyActivitySummary,
   SurveyDetail,
 } from "@quiz/contracts";
@@ -918,10 +921,30 @@ describe("the mock's surveys (?surveys=1)", () => {
     const list = (await get(`/app/api/classrooms/${classroomId}/surveys`)) as unknown[];
     expect(list.flatMap((row) => issuesOf(SurveyActivitySummary, row))).toEqual([]);
     const rows = list as SurveyActivitySummary[];
-    expect(rows.map((r) => r.state).sort()).toEqual(["closed", "draft", "open", "scheduled"]);
+    expect(rows.map((r) => r.state).sort()).toEqual(["closed", "draft", "open", "open", "scheduled"]);
     for (const row of rows) expect(issuesOf(SurveyDetail, await get(`/app/api/surveys/${row.id}`))).toEqual([]);
     const all = (await get("/app/api/activities")) as { kind: string }[];
-    expect(all.filter((a) => a.kind === "survey")).toHaveLength(4);
+    expect(all.filter((a) => a.kind === "survey")).toHaveLength(5);
+  });
+
+  it("gives the student's Activities a card per survey that is not a draft, and its page to a preview without answers", async () => {
+    const home = await get("/app/api/student/home");
+    expect(issuesOf(StudentHome, home)).toEqual([]);
+    const cards = [...(home as StudentHome).open, ...(home as StudentHome).upcoming, ...(home as StudentHome).past].filter(
+      (c) => c.kind === "survey",
+    );
+    expect(cards.map((c) => c.state).sort()).toEqual(["closed", "open", "open", "scheduled"]);
+    const page = await get(`/app/api/student/classrooms/${classroomId}`);
+    expect(issuesOf(StudentClassroomPage, page)).toEqual([]);
+    for (const card of cards) {
+      const survey = await get(`/app/api/student/surveys/${card.id}`);
+      expect(issuesOf(StudentSurvey, survey)).toEqual([]);
+      // The mock's persona is a teacher: a preview, which reads no answers and sends nothing (§8).
+      expect(survey).toMatchObject({ reader: "preview", answers: null, canAnswer: false, sent: null, started: null });
+      expect((survey as StudentSurvey).items === null).toBe(card.state !== "open");
+    }
+    const open = cards.find((c) => c.state === "open")!;
+    expect((await send(`/app/api/student/surveys/${open.id}/send`, "POST", { answers: {} })).body).toMatchObject({ error: "preview_only" });
   });
 
   /** The mock's ids are readable, not UUIDs: every other issue fails. */

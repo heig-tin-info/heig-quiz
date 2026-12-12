@@ -305,6 +305,8 @@ describe("ROUTES", () => {
       // F-ORG-14: the student's Courses (M5-02) and Grades.
       "studentCourses",
       "studentGrades",
+      // ADR-153: one address, the student's answering screen for a student (F-SURV-15).
+      "survey",
       "teamsLink",
       "teamsTab",
       // ADR-087: the history of What's new, for every account.
