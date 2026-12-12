@@ -59,7 +59,7 @@ export const users = pgTable(
     dateFormat: text("date_format", { enum: DATE_FORMATS }),
     /**
      * Default MCQ scoring policy of the evaluations this teacher creates
-     * (docs/04 §4.4); null falls back to `all_or_nothing`. It is a SEED, read
+     * (docs/04 §4.4); null falls back to `DEFAULT_MCQ_POLICY`. It is a SEED, read
      * once at creation: changing it never moves an existing evaluation.
      */
     mcqPolicy: text("mcq_policy", { enum: MCQ_SCORE_POLICIES }),

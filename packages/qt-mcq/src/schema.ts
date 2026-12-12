@@ -53,8 +53,8 @@ export type McqQuestionPolicy = z.infer<typeof McqQuestionPolicySchema>;
  * The `mcq` entry of `GradeContext.defaults`: the evaluation's own policy,
  * what an `inherit` question defers to. `GradeContext.defaults` is typed
  * `Record<string, unknown>` — the core knows no type's settings — so the type
- * parses its own entry and falls back to `all_or_nothing` when it is absent
- * (the teacher's Try panel, which has no evaluation).
+ * parses its own entry and falls back to `DEFAULT_MCQ_SCORE_POLICY` when it
+ * is absent (the teacher's Try panel, which has no evaluation).
  */
 export const McqDefaultsSchema = z.object({
   policy: McqPolicySchema,
@@ -63,6 +63,11 @@ export const McqDefaultsSchema = z.object({
    * (ADR-026): it overrides `policy` and the question's own policy alike.
    */
   negativeMarking: z.boolean().optional(),
+  /**
+   * False on a poll, which tallies its answers rather than scoring them: its
+   * student view then states no scoring rule (ADR-153). Absent reads as true.
+   */
+  scored: z.boolean().optional(),
 });
 
 const McqConfigShape = z.object({
@@ -181,6 +186,14 @@ export const McqStudentSchema = z.object({
    * travels.
    */
   negativeMarking: z.literal(true).optional(),
+  /**
+   * Present, and true, when a wrong tick takes away part of THIS question's
+   * points, never below zero (ADR-153): a multiple-answer question whose
+   * resolved policy is `symmetric`, in a scored evaluation without negative
+   * marking, which has its own line. Computed from the resolved policy only,
+   * never from the key; the policy's name never travels.
+   */
+  wrongTickCosts: z.literal(true).optional(),
 });
 export type McqStudent = z.infer<typeof McqStudentSchema>;
 

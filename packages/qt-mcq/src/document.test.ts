@@ -88,5 +88,15 @@ describe("the mcq question as a document (ADR-121 §2, ADR-125)", () => {
     expect(body).toContain(FR_LABELS.severalAnswers);
     expect(body).toContain(FR_LABELS.negativeMarking);
     expect(mcqServer.statementDoc!(student, FR_LABELS).find((b) => b.kind === "choices")).toMatchObject({ multiple: true });
+    // Negative marking has precedence: the proportional line is not printed beside it.
+    expect(body).not.toContain(FR_LABELS.wrongTickCosts);
+  });
+
+  it("prints the proportional policy's line on the statement (ADR-153)", () => {
+    const config = { ...SECRET_CONFIG, mode: "multiple" as const, policy: "inherit" as const };
+    const student = mcqServer.toStudent(config, { ...teacher, defaults: { mcq: { policy: "symmetric", scored: true } } });
+    const body = md(mcqServer.statementDoc!(student, EN_LABELS));
+    expect(body).toContain(EN_LABELS.wrongTickCosts);
+    expect(body).not.toContain(EN_LABELS.negativeMarking);
   });
 });

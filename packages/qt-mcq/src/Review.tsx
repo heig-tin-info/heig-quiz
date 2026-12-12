@@ -101,7 +101,11 @@ export function McqReview({
           </span>
         ) : null}
       </ScoreHeader>
-      {details?.negativeMarking ? <p className={caption}>{s.negativeMarking}</p> : null}
+      {details?.negativeMarking ? (
+        <p className={caption}>{s.negativeMarking}</p>
+      ) : student.wrongTickCosts ? (
+        <p className={caption}>{s.wrongTickCosts}</p>
+      ) : null}
       {details?.truncated ? <p className={caption}>{s.truncated}</p> : null}
     </div>
   );

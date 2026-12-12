@@ -262,6 +262,7 @@ allievo, professore, insegnante, feedback, sottomettere, and
 | Weighting of an essay's criteria (points, or weights sharing a total) | weighting | pondération | Gewichtung | ponderazione | barème |
 | Normalize (an essay's criteria become weights sharing a total; not a gradebook column's weight) | normalize | normaliser | normalisieren | normalizzare | — |
 | All-or-nothing policy | all or nothing | tout ou rien | alles oder nichts | tutto o niente | exact |
+| Proportional policy (MCQ; stored `symmetric`, the default since ADR-153, 2026-12-12) | proportional | proportionnelle | proportional | proporzionale | symétrique (and *symmetric* in English) |
 | Navigation checkpoint of an evaluation (closes what precedes it) | checkpoint | verrou | Sperre | blocco | jalon, étape, séparation de section |
 | Review checkpoint of a project | checkpoint | point de contrôle | Kontrollpunkt | punto di controllo | jalon |
 | Lobby | lobby | salle d'attente | Warteraum | sala d'attesa | salle, anneau |

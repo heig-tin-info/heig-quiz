@@ -39,7 +39,7 @@ export const discover = {
   "discover.qt.mcq.policy1": "All or nothing",
   "discover.qt.mcq.policy2": "True / false per choice",
   "discover.qt.mcq.policy3": "Discordance",
-  "discover.qt.mcq.policy4": "Symmetric",
+  "discover.qt.mcq.policy4": "Proportional",
   "discover.qt.mcq.policy5": "Ripkey",
   "discover.qt.short.name": "Short answer",
   "discover.qt.short.body": "A word, a number, a date: several accepted answers, each with its own share of the points.",

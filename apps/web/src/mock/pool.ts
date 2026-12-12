@@ -22,6 +22,7 @@ import {
   mcqFraction,
   parseCloze,
   splitTemplate,
+  DEFAULT_MCQ_SCORE_POLICY,
   reviewPill,
   truncateSelection,
   UNREVIEWED_TYPES,
@@ -2398,8 +2399,8 @@ export interface CodeCaseLike {
  */
 /**
  * The applied MCQ policy (docs/04 §4.4): the question's own, or the
- * evaluation's when it says `inherit`, or `all_or_nothing` when there is no
- * evaluation at all — which is what the teacher's Try panel is.
+ * evaluation's when it says `inherit`, or the platform's default when there
+ * is no evaluation at all — which is what the teacher's Try panel is.
  */
 function mcqPolicyOf(
   config: Record<string, unknown>,
@@ -2408,7 +2409,7 @@ function mcqPolicyOf(
   if (config.mode === "single") return "all_or_nothing";
   const own = config.policy;
   if (typeof own === "string" && own !== "inherit") return own as McqScorePolicy;
-  return evaluationPolicy ?? "all_or_nothing";
+  return evaluationPolicy ?? DEFAULT_MCQ_SCORE_POLICY;
 }
 
 

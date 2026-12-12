@@ -40,7 +40,7 @@ describe("the negative-marking choice", () => {
     const { calls } = mockFetch({ [PATCH]: ok(detail) });
     renderWithProviders(<Harness detail={detail} />);
     await open();
-    await userEvent.selectOptions(scoring(), "Symmetric");
+    await userEvent.selectOptions(scoring(), "Proportional");
     await waitFor(() => expect(patchBody(calls)).toEqual({ mcqPolicy: "symmetric" }));
   });
 

@@ -78,6 +78,16 @@ export function McqPlayer({
           {s.negativeMarking}
         </p>
       ) : null}
+      {/*
+       * The proportional policy (ADR-153): a wrong tick costs within the
+       * question, never below zero. A rule of the question, not a warning:
+       * said in the instructions' own voice, right under them.
+       */}
+      {student.wrongTickCosts ? (
+        <p className={cx(caption, "-mt-3")} role="note">
+          {s.wrongTickCosts}
+        </p>
+      ) : null}
       <ul className="flex flex-col gap-2">
         {student.choices.map((choice, index) => {
           const checked = selected.includes(choice.id);

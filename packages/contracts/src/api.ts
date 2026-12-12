@@ -128,7 +128,7 @@ export const Account = z.object({
   dateFormat: z.enum(DATE_FORMATS).nullable(),
   /**
    * Default MCQ scoring policy for the evaluations this user creates; null
-   * means `all_or_nothing`. Only the creation of an evaluation reads it —
+   * means `DEFAULT_MCQ_POLICY`. Only the creation of an evaluation reads it —
    * changing it never moves an evaluation that already exists.
    */
   mcqPolicy: McqPolicy.nullable(),

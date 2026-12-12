@@ -16,8 +16,9 @@
  *      policy overrides both.
  *
  * `POST /questions/:id/try` — the teacher's Try panel — has NO evaluation, so
- * it passes no `defaults`: an `inherit` question is then graded
- * `all_or_nothing`, the same thing an evaluation would default to.
+ * it passes no `defaults`: an `inherit` question is then graded with the
+ * platform's default (`DEFAULT_MCQ_SCORE_POLICY`, proportional since
+ * ADR-153), not with the teacher's preference.
  *
  * Above the three levels sits the evaluation's NEGATIVE MARKING (ADR-026,
  * `defaults.mcq.negativeMarking`): when it is on, every choice question of
@@ -55,6 +56,20 @@ export function resolvePolicy(
 export function negativeMarkingOf(defaults: GradeContext["defaults"] | undefined): boolean {
   const parsed = McqDefaultsSchema.safeParse(defaults?.["mcq"]);
   return parsed.success && parsed.data.negativeMarking === true;
+}
+
+/**
+ * Whether the student is told that a wrong tick takes away part of this
+ * question's points (ADR-153): a view built for an evaluation (without
+ * `defaults` no rule is stated), a scored one (never a poll), without
+ * negative marking (which says it its own way), and the RESOLVED policy
+ * `symmetric`, so never a `single` question. It reads the mode and the policies, never the key: hiding it
+ * when there is no distractor would tell the student so.
+ */
+export function wrongTickCostsOf(config: McqConfig, defaults: GradeContext["defaults"] | undefined): boolean {
+  const parsed = McqDefaultsSchema.safeParse(defaults?.["mcq"]);
+  if (!parsed.success || parsed.data.scored === false || parsed.data.negativeMarking === true) return false;
+  return resolvePolicy(config, defaults) === "symmetric";
 }
 
 export function gradeMcq(

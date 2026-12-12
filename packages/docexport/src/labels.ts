@@ -43,6 +43,8 @@ export interface Labels {
   /** What a statement tells a student before they answer. */
   severalAnswers: string;
   negativeMarking: string;
+  /** A wrong tick costs within the question, never below zero (an mcq's proportional policy, ADR-153). */
+  wrongTickCosts: string;
   expectNumber: string;
   expectDate: string;
   expectTime: string;
@@ -180,6 +182,7 @@ export const EN_LABELS: Labels = {
   wrong: "wrong",
   severalAnswers: "Several answers may be right.",
   negativeMarking: "A wrong answer costs points. No answer costs nothing.",
+  wrongTickCosts: "A wrong tick takes away part of the question's points, never below zero.",
   expectNumber: "Answer with a number.",
   expectDate: "Answer with a date.",
   expectTime: "Answer with a time.",
@@ -292,6 +295,7 @@ export const FR_LABELS: Labels = {
   wrong: "faux",
   severalAnswers: "Plusieurs réponses peuvent être justes.",
   negativeMarking: "Une réponse fausse coûte des points. Ne pas répondre ne coûte rien.",
+  wrongTickCosts: "Une case fausse retire une partie des points de la question, jamais sous zéro.",
   expectNumber: "Répondez par un nombre.",
   expectDate: "Répondez par une date.",
   expectTime: "Répondez par une heure.",
@@ -409,6 +413,7 @@ export const DE_LABELS: Labels = {
   wrong: "falsch",
   severalAnswers: "Mehrere Antworten können richtig sein.",
   negativeMarking: "Eine falsche Antwort kostet Punkte. Keine Antwort kostet nichts.",
+  wrongTickCosts: "Ein falsches Kreuz zieht einen Teil der Punkte der Frage ab, nie unter null.",
   expectNumber: "Antworten Sie mit einer Zahl.",
   expectDate: "Antworten Sie mit einem Datum.",
   expectTime: "Antworten Sie mit einer Uhrzeit.",
@@ -526,6 +531,7 @@ export const IT_LABELS: Labels = {
   wrong: "errata",
   severalAnswers: "Più risposte possono essere corrette.",
   negativeMarking: "Una risposta errata toglie punti. Non rispondere non toglie nulla.",
+  wrongTickCosts: "Una crocetta errata toglie una parte dei punti della domanda, mai sotto lo zero.",
   expectNumber: "Rispondere con un numero.",
   expectDate: "Rispondere con una data.",
   expectTime: "Rispondere con un orario.",

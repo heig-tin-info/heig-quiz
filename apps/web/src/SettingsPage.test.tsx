@@ -21,11 +21,12 @@ describe("SettingsPage — multiple-answer scoring", () => {
     const { calls } = mockFetch(routes);
     renderWithProviders(<SettingsPage me={makeMe({ mcqPolicy: null })} />);
 
-    // No preference means all or nothing, and the row says what that does.
+    // No preference means the platform's default, proportional (ADR-153),
+    // and the row says what that does.
     const select = screen.getByRole("combobox", { name: /multiple-answer scoring/i });
-    expect(select).toHaveValue("all_or_nothing");
+    expect(select).toHaveValue("symmetric");
     expect(
-      screen.getByText(/full marks for exactly the right set of choices/i),
+      screen.getByText(/each right tick earns a share of the points/i),
     ).toBeInTheDocument();
 
     await user.selectOptions(select, "discordance");

@@ -22,6 +22,11 @@ floor is unchanged: one `attemptTotal`, bonus items included.
 
 Amended 2026-10-09: the Rollback section is removed (the runbook owns operational procedures).
 
+Amended by [ADR-153](ADR-153-notation-proportionnelle-par-defaut.md)
+(2026-12-12): §4's student view of `mcq` gains a second flag,
+`wrongTickCosts`, for the proportional policy; negative marking keeps
+precedence, and the policy's name still never reaches a student.
+
 ## Context
 
 The first MCQ configuration (docs/spec/04 §4.4, v1) carried a `penalty`
@@ -110,6 +115,10 @@ far below zero a sum went.
   flag, `negativeMarking: true`, and nothing else of the scoring — the
   question's policy still never reaches a student. An exercise without a
   waiting room has only this line, which is why it is there.
+  *Amended 2026-12-12 ([ADR-153](ADR-153-notation-proportionnelle-par-defaut.md)):
+  without negative marking, a multiple-answer question whose resolved policy
+  is `symmetric` publishes a second flag, `wrongTickCosts: true`; the
+  policy's name still never reaches a student.*
 
 ### 5. Manual corrections
 

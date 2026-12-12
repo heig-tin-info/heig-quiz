@@ -13,6 +13,7 @@ import { ViewModeToggle } from "./Header";
 import { type LocaleChoice, useI18n, useT } from "./i18n";
 import {
   DATE_FORMATS,
+  DEFAULT_MCQ_POLICY,
   McqPolicy,
   type DateFormat,
   type Me,
@@ -55,9 +56,9 @@ import {
 function McqPolicyRow({ me }: { me: Me }) {
   const { t } = useI18n();
   const save = useMePatch();
-  // A teacher who never opened this page has no preference: the default is
-  // the one nobody has to be told about.
-  const current = me.mcqPolicy ?? "all_or_nothing";
+  // A teacher who never opened this page has no preference: the platform's
+  // default is what their next evaluation would get (ADR-153).
+  const current = me.mcqPolicy ?? DEFAULT_MCQ_POLICY;
   return (
     <SettingRow
       title={t("mcq.policy.title")}

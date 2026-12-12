@@ -26,7 +26,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { reasonOf, type McqPolicy } from "@quiz/contracts";
+import { DEFAULT_MCQ_POLICY, reasonOf, type McqPolicy } from "@quiz/contracts";
 import { RunnerBusy, type PendingRunnerResult, type RunnerOutcome, type RunnerService } from "@quiz/core/server";
 import { registerForTests } from "@quiz/registry/server";
 
@@ -718,7 +718,7 @@ async function publishMcq(
 }
 
 describe("the evaluation is seeded from its creator's preference", () => {
-  it("copies the preference at creation, and falls back to all or nothing", async () => {
+  it("copies the preference at creation, and falls back to the proportional default (ADR-153)", async () => {
     const seed = await seedLive(db, { questions: 0 });
 
     const plain = await createEvaluation(db, {
@@ -727,7 +727,16 @@ describe("the evaluation is seeded from its creator's preference", () => {
       mode: "exam",
       createdBy: seed.teacherId,
     });
-    expect(plain.mcqPolicy).toBe("all_or_nothing");
+    expect(plain.mcqPolicy).toBe(DEFAULT_MCQ_POLICY);
+    expect(plain.mcqPolicy).toBe("symmetric");
+    // A course's template (F-EVAL-24) is seeded the same way.
+    const template = await createEvaluation(db, {
+      courseId: seed.courseId,
+      title: "Template, no preference",
+      mode: "exam",
+      createdBy: seed.teacherId,
+    });
+    expect(template.mcqPolicy).toBe("symmetric");
 
     await db
       .update(users)
@@ -819,6 +828,63 @@ describe("the grading pass applies the hierarchy", () => {
     const overridden = detailsOf(byQuestion.get(overriding)!);
     expect(overridden.policy).toBe("ripkey");
     expect(overridden.fraction).toBeCloseTo(0.5, 10);
+  });
+});
+
+/*
+ * ADR-153 changed the DEFAULT, never a stored policy: an evaluation created
+ * before it stored `all_or_nothing`, and its grading pass and every regrade
+ * read that stored row (`gradeDefaults`), never the default. One tick of two
+ * keys therefore still scores 0, where the default would give 0.5.
+ */
+describe("an evaluation stored all or nothing grades as it did before the default changed", () => {
+  it("scores a partly right answer 0, at the grading pass and at a regrade", async () => {
+    expect(DEFAULT_MCQ_POLICY).not.toBe("all_or_nothing");
+    const app = await testApp(db);
+    app.clock.set("2026-09-21T09:00:00.000Z");
+    const seed = await seedLive(db, { students: 1, questions: 0 });
+    const inheriting = await publishMcq(seed.poolId, seed.teacherId, "mcq-stored-exact", "inherit");
+    // The row as an evaluation created before ADR-153 holds it; its creator has no preference.
+    await db.update(evaluations).set({ mcqPolicy: "all_or_nothing" }).where(eq(evaluations.id, seed.evaluationId));
+    let evaluation = (await byId(db, seed.evaluationId))!;
+    await evaluationService.addItems(
+      db,
+      evaluation,
+      [inheriting],
+      (type, version) => typeOf(type).defaultPoints(loadConfig(type, version)),
+      { attemptCount: 0 },
+    );
+    evaluation = await applyState(db, await reload(db, seed.evaluationId), "running", app.clock.now());
+    const [item] = await joinedItems(db, evaluation.id);
+    const participant = (await live.participantOf(db, evaluation, seed.studentIds[0]!))!;
+    const created = await live.ensureAttempt(db, evaluation, participant, app.clock.now());
+    const attempt = await live.beginAttempt(db, evaluation, created, participant, app.clock.now());
+    // One of the two keys, and no distractor: 0.5 under the proportional default.
+    await live.saveAnswer(db, {
+      evaluation,
+      attempt,
+      itemId: item!.item.id,
+      payload: { selected: [0] },
+      revision: 1,
+      now: app.clock.now(),
+    });
+    evaluation = await live.closeEvaluation(db, evaluation, app.clock.now());
+
+    /** The latest grading of the cell: a regrade appends to its history. */
+    const graded = async () => {
+      const rows = await db.select().from(gradings).where(eq(gradings.attemptId, attempt.id)).orderBy(gradings.createdAt);
+      const row = rows.at(-1)!;
+      return { points: row.points, details: row.details as { policy: string; fraction: number } };
+    };
+    await runEvaluationGrading(app, { evaluationId: evaluation.id });
+    const first = await graded();
+    expect(first.details.policy).toBe("all_or_nothing");
+    expect(first.details.fraction).toBe(0);
+    expect(Number(first.points)).toBe(0);
+
+    // A regrade (F-GRADE-06) reads the same stored row, never the default.
+    await runEvaluationGrading(app, { evaluationId: evaluation.id, regradeNote: "default changed" });
+    expect(await graded()).toEqual(first);
   });
 });
 

@@ -144,6 +144,9 @@ const RULES: Rule[] = [
   { name: "word-account-deleted", langs: EN, fix: "anonymized: the results stay, only the identity leaves", test: (t, k) => ACCOUNT_KEY.test(k) && has(/\bdelet/i)(t) },
   { name: "word-account-archived", langs: FR, fix: "en sommeil (a dormant account); archivé is a classroom's", test: (t, k) => ACCOUNT_KEY.test(k) && has(/archiv/i)(t) },
   { name: "word-account-archived", langs: EN, fix: "dormant; archived is a classroom's", test: (t, k) => ACCOUNT_KEY.test(k) && has(/archiv/i)(t) },
+  // The MCQ policy stored `symmetric` (ADR-153): proportional on screen, never symmetric.
+  { name: "word-symmetric", langs: FR, fix: "proportionnelle", test: has(/\bsymétriques?\b/i) },
+  { name: "word-symmetric", langs: EN, fix: "proportional", test: has(/\bsymmetric\b/i) },
   // A student's request on a graded question (ADR-139): a contestation, never a claim nor an appeal.
   { name: "word-contestation", langs: FR, fix: "contestation, contester", test: has(/\b(réclamations?|recours)\b/i) },
   // The German never-words of the glossary (§1.5), each wrong wherever it stands: Schüler,

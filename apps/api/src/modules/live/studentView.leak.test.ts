@@ -416,6 +416,38 @@ describe("studentView never leaks the key (invariant 4)", () => {
     for (const column of payload.columns) expect(column).not.toHaveProperty("cards");
   });
 
+  it("hands `mcq` the evaluation's proportional policy as one flag, never its name (ADR-153)", () => {
+    // What studentView adds to the type's own toStudent (tested in
+    // packages/qt-mcq): the evaluation's defaults reach the type, which says
+    // that a wrong tick costs, and nothing of the policy nor of the key.
+    const type = questionType("mcq");
+    const config = {
+      configVersion: type.configVersion,
+      prompt: "Which are prime?",
+      choices: [
+        { text: "2", correct: true },
+        { text: "3", correct: true },
+        { text: "4", correct: false },
+      ],
+      mode: "multiple",
+      policy: "inherit",
+      shuffleChoices: false,
+    };
+    const payload = studentView({
+      type: "mcq",
+      version: { config, configVersion: type.configVersion, variables: null },
+      seed: 0,
+      itemId: "66666666-6666-4666-8666-666666666666",
+      shuffle: false,
+      defaults: { mcq: { policy: "symmetric", negativeMarking: false, scored: true } },
+    }) as { wrongTickCosts?: boolean };
+    expect(payload.wrongTickCosts).toBe(true);
+    const serialized = JSON.stringify(payload);
+    for (const secret of ['"correct"', '"policy"', '"scored"', "symmetric", "inherit"]) {
+      expect(serialized).not.toContain(secret);
+    }
+  });
+
   it("keeps the reference diagram of `diagram` out, and its starter in (ADR-046)", () => {
     // The key of a diagram is a SCENE, whose texts sit under keys (`name`,
     // `body`) the value search above does not sow: this test does it by
