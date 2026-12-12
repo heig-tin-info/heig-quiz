@@ -1,5 +1,5 @@
 import { AlertTriangle, CalendarClock, Rocket, Square, Users } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type { SurveyDetail, SurveyItem, SurveyPatch } from "@quiz/contracts";
 
@@ -97,7 +97,19 @@ function SurveyScreen({ survey, navigate }: { survey: SurveyDetail; navigate: Na
   const worded = (error: unknown) => wordedRefusal(error, SURVEY_REFUSAL, t);
   const failed = (error: unknown) => toast(worded(error), "error");
   const patch = useSurveyPatch(id, classroomId);
-  const write = (body: SurveyPatch, onError: (error: unknown) => void = failed) => patch.mutate(body, { onError });
+  /** The title's and the dates' writes still in flight, each true once stored. */
+  const inFlight = useRef(new Set<Promise<boolean>>());
+  const write = (body: SurveyPatch, onError: (error: unknown) => void = failed) => {
+    const sent = patch.mutateAsync(body).then(
+      () => true,
+      (error: unknown) => {
+        onError(error);
+        return false;
+      },
+    );
+    inFlight.current.add(sent);
+    void sent.finally(() => inFlight.current.delete(sent));
+  };
   const editable = survey.state === "draft" || survey.state === "scheduled";
   const draft = useSurveyDraft(
     survey,
@@ -125,13 +137,29 @@ function SurveyScreen({ survey, navigate }: { survey: SurveyDetail; navigate: Na
   const publish = useSurveyMove(id, classroomId, "publish");
   const schedule = useSurveyMove(id, classroomId, "schedule");
   const close = useSurveyMove(id, classroomId, "close");
-  /** Publish or Schedule: the editor's last keystrokes reach the server first, as the opening freezes them. */
+  /**
+   * Everything typed is stored: the title's or a date's write still in
+   * flight, then the editor's autosave. False when one of them was
+   * refused — its refusal is said where it always is, the stored value is
+   * back on screen, and what waited on it (a move, a copy) is not done.
+   */
+  const settled = async (): Promise<boolean> => {
+    const writes = await Promise.all([...inFlight.current]);
+    return writes.every(Boolean) && (await draft.flush());
+  };
+  /** Publish or Schedule: the last edits reach the server first, as the opening freezes them. */
   const open = async (move: typeof publish, done: "survey.published" | "survey.scheduledToast") => {
-    if (await draft.flush()) move.mutate(undefined, moveOptions(done));
+    if (await settled()) move.mutate(undefined, moveOptions(done));
   };
   const opening = publish.isPending || schedule.isPending;
   const heldReason = draft.incomplete ? t("survey.publish.incomplete") : null;
-  const actions = useSurveyActions(survey, navigate, () => navigate({ view: "classroom", id: classroomId }));
+  const actions = useSurveyActions(survey, navigate, {
+    before: settled,
+    onDeleted: () => {
+      draft.release();
+      navigate({ view: "classroom", id: classroomId });
+    },
+  });
   const primary = surveyPrimary(survey, now);
 
   const onClose = async () => {
@@ -200,10 +228,11 @@ function SurveyScreen({ survey, navigate }: { survey: SurveyDetail; navigate: Na
       ) : null}
 
       {editable ? (
-        <div className="space-y-8">
+        // Nothing is typed while the survey opens: a keystroke then would reach a frozen survey.
+        <fieldset disabled={opening} className="min-w-0 space-y-8">
           <SurveySchedule survey={survey} write={write} refusal={worded} />
           <SurveyEditor draft={draft} />
-        </div>
+        </fieldset>
       ) : (
         <div className="space-y-8">
           <Participation survey={survey} owner={owner} onMove={() => setMoving(true)} />

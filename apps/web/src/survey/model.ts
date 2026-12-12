@@ -4,11 +4,10 @@
  * editor's arithmetic on items — new, moved, duplicated, removed — with the
  * stable ids of §6. No component, so every rule is tested on its own.
  */
-import { SurveyItem, type SurveyActivitySummary, type SurveyDetail, type SurveyErrorCode, type SurveyState } from "@quiz/contracts";
+import { SurveyItem, type SurveyActivitySummary, type SurveyComments, type SurveyDetail, type SurveyErrorCode, type SurveyState } from "@quiz/contracts";
 import { SCALE_POINTS, surveyDraftOpensLater, type ScalePreset, type SurveyDatesRefusal, type SurveyItemType } from "@quiz/domain";
 
 import type { Dict, TFunction } from "../i18n";
-import type { SurveyComments } from "@quiz/contracts";
 import type { BadgeStyle } from "../ui";
 
 /**
@@ -55,7 +54,7 @@ export const SURVEY_REFUSAL: Partial<Record<SurveyErrorCode | "owner_required", 
   owner_required: "error.ownerRequired",
 };
 
-/** The refusals of the dates (`surveyDatesRefusal`): said under the date card, not above the page. */
+/** The refusals of the dates (`surveyDatesRefusal`): a move refused for one puts the focus on that date, its words in the page's alert. */
 export const DATE_REFUSALS: ReadonlySet<string> = new Set<SurveyDatesRefusal>(["dates_required", "opens_past", "closes_before_opens", "closes_past"]);
 
 // --- Items -------------------------------------------------------------------

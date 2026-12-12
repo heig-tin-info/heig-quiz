@@ -64,7 +64,7 @@ export const survey: Record<keyof typeof en, string> = {
   "survey.move.title": "Déplacer la date de clôture",
   "survey.move.current": "Clôture actuelle : {date}",
   "survey.answers": "Réponses",
-  "survey.answers.desc": "Vous voyez combien ont répondu : jamais qui a répondu, ni qui a répondu quoi.",
+  "survey.answers.desc": "Vous voyez combien ont répondu, jamais qui.",
   "survey.responses": "Réponses reçues",
   "survey.responses.desc": "Les réponses sont détachées de leurs auteurs et ne changent plus.",
   "survey.answeredOf": "{n} / {seats} réponses",

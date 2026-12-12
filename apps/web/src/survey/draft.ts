@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { SurveyComments, SurveyDetail, SurveyItem, SurveyPatch } from "@quiz/contracts";
 
@@ -25,6 +25,8 @@ export interface SurveyDraft {
   state: SyncState;
   /** Sends what the delay still holds; true once the server has it (`useAutosave`). */
   flush: () => Promise<boolean>;
+  /** Lets the page go without asking: the survey is gone (its deletion). */
+  release: () => void;
 }
 
 /**
@@ -35,10 +37,13 @@ export interface SurveyDraft {
  *
  * Saved as it is typed (`useAutosave`: half a second after the last change,
  * one request at a time). What is saved is the complete items, in their
- * order, and the comments setting: an item still incomplete — its question
- * or a label empty, which the contract refuses — is left out of the saved
- * list until it is complete, when it takes its place again. The rest is
- * saved meanwhile; the badge says "not saved" and leaving the page asks.
+ * order, and the comments setting. An item still incomplete — its question
+ * or a label empty, which the contract refuses — is saved as the server
+ * holds it: a stored item being retyped keeps its stored version, in the
+ * draft's order, so that neither a save nor an opening by the ticker in the
+ * meantime drops it; one never stored is left out until it is complete.
+ * The rest is saved meanwhile; the badge says "not saved" and leaving the
+ * page asks. A removed item leaves the draft, so the next save removes it.
  *
  * The draft is the editor's own copy from the moment the page opens: what
  * it saves is what the teacher typed, never overwritten by a save's answer.
@@ -49,19 +54,28 @@ export function useSurveyDraft(survey: SurveyDetail, write: (body: SurveyPatch) 
   const confirm = useConfirm();
   const [value, setValue] = useState<SurveyDraftValue>({ items: survey.items, comments: survey.comments });
   // Keyed by content: typing in an incomplete item changes nothing that is saved, so sends nothing.
-  const savedKey = JSON.stringify({ items: value.items.filter(itemComplete), comments: value.comments });
+  const stored = new Map(survey.items.map((item) => [item.id, item]));
+  const kept = value.items.flatMap((item) => {
+    if (itemComplete(item)) return [item];
+    const before = stored.get(item.id);
+    return before === undefined ? [] : [before];
+  });
+  const savedKey = JSON.stringify({ items: kept, comments: value.comments });
   const saved = useMemo(() => JSON.parse(savedKey) as SurveyDraftValue, [savedKey]);
   const autosave = useAutosave<SurveyDraftValue>({ value: saved, save: write, enabled });
   const incomplete = enabled && value.items.some((item) => !itemComplete(item));
 
+  const released = useRef(false);
   const askLeave = useCallback(
     () =>
-      confirm({
-        title: t("survey.leave.title"),
-        message: t("survey.leave.body"),
-        confirmLabel: t("survey.leave.action"),
-        danger: true,
-      }),
+      released.current
+        ? Promise.resolve(true)
+        : confirm({
+            title: t("survey.leave.title"),
+            message: t("survey.leave.body"),
+            confirmLabel: t("survey.leave.action"),
+            danger: true,
+          }),
     [confirm, t],
   );
   useLeaveGuard(incomplete, askLeave);
@@ -73,5 +87,8 @@ export function useSurveyDraft(survey: SurveyDetail, write: (body: SurveyPatch) 
     incomplete,
     state: incomplete && autosave.state === "saved" ? "unsaved" : autosave.state,
     flush: autosave.flush,
+    release: () => {
+      released.current = true;
+    },
   };
 }

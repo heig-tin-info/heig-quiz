@@ -2618,12 +2618,14 @@ face per state, each with at most one primary (ADR-127 §2):
   Each item is an `ItemCard` (its heading "Question n · Type" in small caps,
   up, down and a `Menu` with Duplicate and Remove), then the comments
   setting, a `Segmented` whose sub-text quotes the sentence the students
-  will read. An item not complete is left out of the save and says so
-  under its card, while the rest is saved; the badge then reads "Not
-  saved" and leaving the page asks. Removing a complete item asks first.
+  will read. An item not complete is saved as the server holds it (left
+  out if never stored) and says so under its card, while the rest is
+  saved; the badge then reads "Not saved" and leaving the page asks. Removing a complete item asks first.
   Primary: Publish, or Schedule when the opening is to come; a scheduled
-  survey has Publish now as a secondary and no primary. Each flushes the
-  editor first and is a `HeldButton` while an item is incomplete.
+  survey has Publish now as a secondary and no primary. Each waits for the
+  title's and dates' writes and flushes the editor first, the editor
+  disabled while the move runs, and is a `HeldButton` while an item is
+  incomplete.
 - **The scale editor** follows `mockups/survey-scale.html`: the presets as
   a radiogroup of cards (picture, then the first and last words, or "Ideal
   middle"), the checked one in accent border and `accent-soft`; Custom

@@ -29,12 +29,14 @@ export const surveyRefOf = (row: SurveyActivitySummary): SurveyRef => ({
  * classroom's row alike: Duplicate, which asks where and opens the copy,
  * and the course owner's Delete, which asks first and says whether answers
  * go with it. `dialog` is the duplicate's, rendered by the caller;
- * `onDeleted` is where the caller goes once the survey is gone.
+ * `onDeleted` is where the caller goes once the survey is gone; `before`,
+ * the page's, sends its last edits before the copy is made, and false
+ * keeps the copy from being made.
  */
 export function useSurveyActions(
   survey: SurveyRef,
   navigate: Navigate,
-  onDeleted?: () => void,
+  { onDeleted, before }: { onDeleted?: () => void; before?: () => Promise<boolean> } = {},
 ): { items: MenuItem[]; dialog: ReactNode } {
   const t = useT();
   const toast = useToast();
@@ -46,7 +48,8 @@ export function useSurveyActions(
   const remove = useDeleteSurvey(id, classroomId);
   const failed = (error: unknown) => toast(wordedRefusal(error, SURVEY_REFUSAL, t), "error");
 
-  const onDuplicate = (target: string) =>
+  const onDuplicate = async (target: string) => {
+    if (before && !(await before())) return;
     duplicate.mutate(target === classroomId ? {} : { classroomId: target }, {
       onSuccess: (copy) => {
         setDuplicating(false);
@@ -55,6 +58,7 @@ export function useSurveyActions(
       },
       onError: failed,
     });
+  };
   const onDelete = async () => {
     if (
       await confirm({
@@ -85,7 +89,7 @@ export function useSurveyActions(
       <DuplicateDialog
         classroomId={classroomId}
         pending={duplicate.isPending}
-        onDuplicate={onDuplicate}
+        onDuplicate={(target) => void onDuplicate(target)}
         onClose={() => setDuplicating(false)}
       />
     ) : null,

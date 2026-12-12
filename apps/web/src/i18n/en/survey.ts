@@ -63,7 +63,7 @@ export const survey = {
   "survey.move.title": "Move the close date",
   "survey.move.current": "Current close: {date}",
   "survey.answers": "Answers",
-  "survey.answers.desc": "You see how many answered: never who answered, nor who answered what.",
+  "survey.answers.desc": "You see how many answered, never who.",
   "survey.responses": "Responses",
   "survey.responses.desc": "The answers are detached from their authors and can no longer change.",
   "survey.answeredOf": "{n} / {seats} answers",
