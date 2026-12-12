@@ -245,6 +245,7 @@ allievo, professore, insegnante, feedback, sottomettere, and
 |---|---|---|---|---|---|
 | Pool | pool | banque | Fragenpool | banca di domande | pool |
 | Poll | poll | sondage | Umfrage | sondaggio | poll |
+| Survey ([ADR-153](../adr/ADR-153-questionnaires-anonymes.md)) | survey | questionnaire | Fragebogen | questionario | sondage, enquête, formulaire |
 | Concept | concept | notion | Konzept | concetto | concept |
 | Evaluation, mode unknown | evaluation | évaluation | Test | valutazione | quiz |
 | Exam / exercise, mode known | exam / exercise | examen / exercice | Prüfung / Übung | esame / esercizio | quiz, épreuve |
