@@ -69,6 +69,7 @@ export const McqDefaultsSchema = z.object({
    */
   scored: z.boolean().optional(),
 });
+export type McqDefaults = z.infer<typeof McqDefaultsSchema>;
 
 const McqConfigShape = z.object({
   configVersion: z.literal(MCQ_CONFIG_VERSION),

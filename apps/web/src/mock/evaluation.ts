@@ -1,5 +1,7 @@
 /** Section 3 of the mock — see `index.ts` for the layout. */
-import { countsAsCompleted, providedDocumentsAllowedFor,
+import {
+  DEFAULT_MCQ_SCORE_POLICY,
+  countsAsCompleted, providedDocumentsAllowedFor,
   trustedClientsOf,
   evaluationDeletionRole,
   evaluationTotal,
@@ -39,7 +41,6 @@ import { countsAsCompleted, providedDocumentsAllowedFor,
   isEvaluationOver,
   makeupCandidate,
   requestedAudience,
-  DEFAULT_MCQ_SCORE_POLICY,
 } from "@quiz/domain";
 import type { BlocksAnswer, BlocksConfig } from "@quiz/qt-blocks/client";
 import { blocksServer } from "@quiz/qt-blocks/server";

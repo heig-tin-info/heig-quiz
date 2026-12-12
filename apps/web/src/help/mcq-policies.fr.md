@@ -20,7 +20,7 @@ nombre de choix corrects cochés et `w` le nombre de faux cochés.
 - **Exact** (tout ou rien) — 1 si l'ensemble coché est exactement la clé, 0 sinon.
 - **Vrai-faux** — chaque proposition est un vrai-faux à part entière : `(c + (W - w)) / (C + W)`. Ne rien cocher rapporte déjà `W / (C + W)`.
 - **Distance** (discordances) — on compte les propositions prises à l'envers, dans un sens comme dans l'autre : `d = (C - c) + w`. Aucune discordance vaut 1, une vaut 0,5, deux valent 0,2, trois ou plus valent 0.
-- **Proportionnelle** — `c/C - w/W` : chaque case juste rapporte `1/C`, chaque case fausse retire `1/W`, jamais en dessous de zéro. Sous la question, les étudiants lisent qu'une case fausse retire une partie des points de la question, jamais en dessous de zéro.
+- **Proportionnelle** — `c/C - w/W` : chaque choix juste coché rapporte `1/C`, chaque choix faux coché retire `1/W`, jamais sous zéro. Sous la question, les étudiants lisent : « Un choix faux retire une partie des points de la question, jamais sous zéro. »
 - **Ripkey** — `c/C`, annulé à 0 par une seule croix fausse. Récompense l'étudiant qui ne coche que ce dont il est sûr.
 
 Aucune politique ne descend sous zéro : répondre n'est jamais pire que ne

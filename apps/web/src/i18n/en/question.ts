@@ -153,7 +153,7 @@ export const question = {
   "mcq.policy.desc.true_false": "Each choice is scored as its own true/false question.",
   "mcq.policy.desc.discordance":
     "Full marks with no mistake, half with one, a fifth with two, nothing beyond.",
-  "mcq.policy.desc.symmetric": "Each right tick earns a share of the points and each wrong tick takes one away, never below zero.",
+  "mcq.policy.desc.symmetric": "Each correct choice ticked earns a share of the points and each wrong one costs a share, never below zero.",
   "mcq.policy.desc.ripkey": "The share of correct choices ticked, zero from the first wrong tick.",
   "issue.math.duplicate_symbol": "This variable is declared twice.",
   "issue.math.reserved_symbol": "e, i and pi are constants, not variable names.",

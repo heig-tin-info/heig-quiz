@@ -155,7 +155,7 @@ export const question: Record<keyof typeof en, string> = {
   "mcq.policy.desc.true_false": "Jede Option wird als eigene Richtig/falsch-Frage bewertet.",
   "mcq.policy.desc.discordance":
     "Volle Punktzahl ohne Fehler, die Hälfte mit einem, ein Fünftel mit zwei, darüber nichts.",
-  "mcq.policy.desc.symmetric": "Jedes richtige Kreuz bringt einen Teil der Punkte, jedes falsche zieht einen ab, nie unter null.",
+  "mcq.policy.desc.symmetric": "Jede angekreuzte richtige Option bringt einen Teil der Punkte, jede falsche kostet einen Teil, nie unter null.",
   "mcq.policy.desc.ripkey": "Der Anteil der angekreuzten richtigen Optionen, null ab dem ersten falschen Kreuz.",
   "issue.math.duplicate_symbol": "Diese Variable ist zweimal deklariert.",
   "issue.math.reserved_symbol": "e, i und pi sind Konstanten, keine Variablennamen.",

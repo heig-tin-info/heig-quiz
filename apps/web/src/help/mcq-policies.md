@@ -20,7 +20,7 @@ many correct ones the student ticked and `w` how many wrong ones.
 - **Exact** (all or nothing) — 1 if the ticked set is exactly the key, 0 otherwise.
 - **True/false** — every choice is its own true/false question: `(c + (W - w)) / (C + W)`. Ticking nothing already scores `W / (C + W)`.
 - **Distance** (discordances) — count the choices the student got the wrong way round, in either direction: `d = (C - c) + w`. No discordance scores 1, one scores 0.5, two score 0.2, three or more score 0.
-- **Proportional** — `c/C - w/W`: each right tick earns `1/C`, each wrong tick costs `1/W`, never below zero. Under the question, students read that a wrong tick takes away part of the question's points, never below zero.
+- **Proportional** — `c/C - w/W`: each correct choice ticked earns `1/C`, each wrong choice ticked costs `1/W`, never below zero. Under the question, students read: "A wrong choice ticked costs part of the question's points, never below zero."
 - **Ripkey** — `c/C`, cancelled to 0 by a single wrong tick. It pays a student who ticks only what they are sure of.
 
 No policy ever goes below zero: answering is never worse than not answering.

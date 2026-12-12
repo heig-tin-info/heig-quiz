@@ -143,7 +143,7 @@ export const question: Record<keyof typeof en, string> = {
   "mcq.policy.desc.true_false": "Chaque proposition est notée comme un vrai-faux.",
   "mcq.policy.desc.discordance":
     "Tous les points sans erreur, la moitié avec une, un cinquième avec deux, rien au-delà.",
-  "mcq.policy.desc.symmetric": "Chaque case juste rapporte une part des points et chaque case fausse en retire une, jamais sous zéro.",
+  "mcq.policy.desc.symmetric": "Chaque choix juste coché rapporte une part des points, chaque faux en retire une, jamais sous zéro.",
   "mcq.policy.desc.ripkey": "Part des bonnes réponses cochées, zéro dès une erreur.",
   "issue.math.duplicate_symbol": "Cette variable est déclarée deux fois.",
   "issue.math.reserved_symbol": "e, i et pi sont des constantes, pas des noms de variable.",

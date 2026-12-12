@@ -95,7 +95,7 @@ export const mcqPlayerStrings = {
   /** Negative marking (ADR-026): shown on every choice question it applies to. */
   negativeMarking: "Wrong answers cost points; not answering costs nothing.",
   /** The proportional policy (ADR-153): shown under a multiple-answer question it scores. */
-  wrongTickCosts: "A wrong tick takes away part of the question's points, never below zero.",
+  wrongTickCosts: "A wrong choice ticked costs part of the question's points, never below zero.",
   /** Beside a right choice when a teacher's preview shows the key (`answerKey`, #554). */
   correctAnswer: "Correct answer",
 } as const;
@@ -116,7 +116,7 @@ export const mcqReviewStrings = {
   /** Negative marking (ADR-026): why the score may be below zero. */
   negativeMarking: "Negative marking: wrong answers cost points.",
   /** The proportional policy (ADR-153): what the player said under the question. */
-  wrongTickCosts: "A wrong tick takes away part of the question's points, never below zero.",
+  wrongTickCosts: "A wrong choice ticked costs part of the question's points, never below zero.",
 } as const;
 
 export type McqReviewStringKey = keyof typeof mcqReviewStrings;

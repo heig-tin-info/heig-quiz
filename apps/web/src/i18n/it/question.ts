@@ -154,7 +154,7 @@ export const question: Record<keyof typeof en, string> = {
   "mcq.policy.desc.all_or_nothing": "Tutti i punti per l'esatto insieme di opzioni corrette, niente altrimenti.",
   "mcq.policy.desc.true_false": "Ogni opzione è valutata come una domanda vero/falso a sé.",
   "mcq.policy.desc.discordance": "Tutti i punti senza errori, la metà con uno, un quinto con due, niente oltre.",
-  "mcq.policy.desc.symmetric": "Ogni crocetta corretta vale una parte dei punti e ogni crocetta errata ne toglie una, mai sotto lo zero.",
+  "mcq.policy.desc.symmetric": "Ogni opzione corretta selezionata vale una parte dei punti e ogni opzione errata ne costa una, mai sotto zero.",
   "mcq.policy.desc.ripkey": "La quota di opzioni corrette spuntate, zero dalla prima crocetta errata.",
   "issue.math.duplicate_symbol": "Questa variabile è dichiarata due volte.",
   "issue.math.reserved_symbol": "e, i e pi sono costanti, non nomi di variabile.",

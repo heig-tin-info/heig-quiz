@@ -14,6 +14,7 @@ import {
   type ZodIssueLite,
 } from "@quiz/contracts";
 import {
+  DEFAULT_MCQ_SCORE_POLICY,
   conceptMap,
   describeBlank,
   displayName,
@@ -22,7 +23,6 @@ import {
   mcqFraction,
   parseCloze,
   splitTemplate,
-  DEFAULT_MCQ_SCORE_POLICY,
   reviewPill,
   truncateSelection,
   UNREVIEWED_TYPES,

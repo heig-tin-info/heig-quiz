@@ -25,7 +25,8 @@ Amended 2026-10-09: the Rollback section is removed (the runbook owns operationa
 Amended by [ADR-153](ADR-153-notation-proportionnelle-par-defaut.md)
 (2026-12-12): §4's student view of `mcq` gains a second flag,
 `wrongTickCosts`, for the proportional policy; negative marking keeps
-precedence, and the policy's name still never reaches a student.
+precedence, and the student view before answering (`toStudent`) still never
+names the policy.
 
 ## Context
 
@@ -118,7 +119,7 @@ far below zero a sum went.
   *Amended 2026-12-12 ([ADR-153](ADR-153-notation-proportionnelle-par-defaut.md)):
   without negative marking, a multiple-answer question whose resolved policy
   is `symmetric` publishes a second flag, `wrongTickCosts: true`; the
-  policy's name still never reaches a student.*
+  student view before answering still never names the policy.*
 
 ### 5. Manual corrections
 

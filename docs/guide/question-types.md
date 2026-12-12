@@ -80,7 +80,7 @@ The last row weights each case by its count: it is what a student who ticks ever
 
 The choices are large buttons with a letter, under the hint **Choose one answer.** or **Choose every correct answer.** The letters follow the student's order, not yours, when the evaluation shuffles. The answer is saved as it changes, and the question reads **Answered** as soon as a choice is ticked. **Clear my selection** withdraws every choice, which matters when a wrong one costs points.
 
-Under a multiple-answer question scored **Proportional**, one line tells the student that a wrong tick takes away part of the question's points, never below zero; under negative marking, its own line replaces it. The other policies are not announced to the student, although a wrong tick costs under **True/false**, **Distance** and **Ripkey** too.
+Under a multiple-answer question scored **Proportional**, one line tells the student: "A wrong choice ticked costs part of the question's points, never below zero."; under negative marking, its own line replaces it. The other policies are not announced to the student, although a wrong tick costs under **True/false**, **Distance** and **Ripkey** too.
 
 !!! tip
     Write wrong choices that a student with a specific misconception would pick. A choice nobody picks teaches you nothing in the results.

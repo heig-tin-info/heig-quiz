@@ -26,7 +26,7 @@ describe("SettingsPage — multiple-answer scoring", () => {
     const select = screen.getByRole("combobox", { name: /multiple-answer scoring/i });
     expect(select).toHaveValue("symmetric");
     expect(
-      screen.getByText(/each right tick earns a share of the points/i),
+      screen.getByText(/each correct choice ticked earns a share of the points/i),
     ).toBeInTheDocument();
 
     await user.selectOptions(select, "discordance");

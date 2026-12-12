@@ -10,7 +10,7 @@ import { McqEditor } from "./Editor.js";
 import { McqPlayer } from "./Player.js";
 import { McqReview } from "./Review.js";
 import { multipleConfig, SECRET_CONFIG } from "./test/fixtures.js";
-import { emptyMcqDraft, MCQ_MAX_CHOICES, type McqConfig } from "./schema.js";
+import { emptyMcqDraft, MCQ_MAX_CHOICES, type McqConfig, type McqStudent } from "./schema.js";
 import { mcqServer } from "./server.js";
 
 const student = mcqServer.toStudent(SECRET_CONFIG, { seed: 3, itemId: "i", shuffle: false });
@@ -767,7 +767,7 @@ describe("McqPlayer — negative marking (ADR-026)", () => {
 });
 
 describe("McqPlayer — the proportional policy (ADR-153)", () => {
-  const LINE = "A wrong tick takes away part of the question's points, never below zero.";
+  const LINE = "A wrong choice ticked costs part of the question's points, never below zero.";
 
   it("says under the question that a wrong tick costs, never below zero", () => {
     render(
@@ -794,7 +794,7 @@ describe("McqPlayer — the proportional policy (ADR-153)", () => {
     expect(screen.getByRole("note")).toHaveTextContent("Une case fausse retire des points.");
   });
 
-  it("is said in the review too, unless negative marking scored the answer", () => {
+  it("is said in the review by the rule that scored the answer", () => {
     const details = {
       policy: "symmetric" as const,
       correct: [1],
@@ -807,18 +807,30 @@ describe("McqPlayer — the proportional policy (ADR-153)", () => {
       truncated: false,
     };
     const proportional = { ...student, mode: "multiple" as const, wrongTickCosts: true as const };
-    const { unmount } = render(
-      <McqReview student={proportional} answer={{ selected: [0] }} solution={null} details={details}
-        points={0} maxPoints={1} audience="student" />,
-    );
+    const review = (shown: McqStudent, graded: unknown) =>
+      render(
+        <McqReview student={shown} answer={{ selected: [0] }} solution={null} details={graded as never}
+          points={0} maxPoints={1} audience="student" />,
+      );
+
+    // Graded proportionally: said, even if the current view no longer carries the flag.
+    let view = review({ ...student, mode: "multiple" }, details);
     expect(screen.getByText(LINE)).toBeInTheDocument();
-    unmount();
-    render(
-      <McqReview student={proportional} answer={{ selected: [0] }} solution={null}
-        details={{ ...details, negativeMarking: true }} points={0} maxPoints={1} audience="student" />,
-    );
+    view.unmount();
+    // Under negative marking, its own line only.
+    view = review(proportional, { ...details, negativeMarking: true });
     expect(screen.queryByText(LINE)).toBeNull();
     expect(screen.getByText("Negative marking: wrong answers cost points.")).toBeInTheDocument();
+    view.unmount();
+    // Graded all or nothing, or overridden by hand: nothing, whatever the view says now.
+    for (const graded of [{ ...details, policy: "all_or_nothing" }, { manual: true }]) {
+      view = review(proportional, graded);
+      expect(screen.queryByText(LINE)).toBeNull();
+      view.unmount();
+    }
+    // Not graded yet: the view's own flag.
+    review(proportional, null);
+    expect(screen.getByText(LINE)).toBeInTheDocument();
   });
 });
 

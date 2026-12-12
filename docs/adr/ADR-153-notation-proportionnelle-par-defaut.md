@@ -2,8 +2,8 @@
 
 ## Status
 
-Accepted (2026-12-12, product owner, issue #1256), items 1 to 4; item 5 was
-added at implementation, for the owner's review. No migration.
+Accepted (2026-12-12, product owner, issue #1256); item 5 was added at
+implementation and reported to the product owner (2026-12-12). No migration.
 
 Scope: the default of the MCQ policy hierarchy (`DEFAULT_MCQ_SCORE_POLICY`,
 `@quiz/domain/mcqScore`) and what `toStudent` of `mcq` tells a student about
@@ -43,8 +43,9 @@ which a student must know before answering.
    stays as it is and no migration runs.
 3. On screen the policy is called "Proportional" / « Proportionnelle »; the
    stored identifier stays `symmetric` (glossary, docs/spec/01 §1.5).
-4. The student is told. `McqStudent` gains one flag, `wrongTickCosts: true`,
-   and never the policy's name. It is set when the view is built for an
+4. The student is told. `McqStudent`, the student view of the question
+   before answering, gains one flag, `wrongTickCosts: true`, and never the
+   policy's name. It is set when the view is built for an
    evaluation (`StudentView.defaults` present), the evaluation is scored (not
    a poll: `gradeDefaults` hands `mcq.scored`), negative marking is off (it
    has its own line and takes precedence), and the RESOLVED policy is
@@ -53,7 +54,10 @@ which a student must know before answering.
    there is no distractor would tell the student so. The line shows wherever
    the student view is rendered: the player, the drill, the teacher's preview,
    the review and the paper statement; not in the waiting room, nor in the
-   announced conditions.
+   announced conditions. Under a graded answer, the review follows the rule
+   that scored it (`details`), not the evaluation's current setting: a policy
+   patched after grading, or a manual override, shows no line it did not
+   apply.
 5. The editor stops pinning a question's policy to `all_or_nothing` when its
    key drops to one choice: a `single` question is scored all or nothing
    whatever it says, and the pin made every question typed with one key first
@@ -66,9 +70,12 @@ which a student must know before answering.
   they create; existing evaluations, templates and their instances keep the
   policy they stored. A template instantiated later copies the template's own
   policy, not the default.
-- A view built for no evaluation (the Try panel, a pool's question preview, a
-  poll's payload) states no rule: the Try panel grades with the default but
-  does not show the line.
+- A view built for no evaluation (the Try panel, a pool's question preview)
+  states no rule: the Try panel grades with the default but does not show the
+  line. A poll's views state none either (`mcq.scored` is false).
+- The student view before answering never names the policy; the feedback
+  after grading already carried the resolved policy in `details.policy`
+  (`studentDetails`), which this record does not change.
 - Known limit: under `ripkey`, `discordance` and `true_false` a wrong tick also
   costs within the question, and the student is still not told. Only
   `symmetric` gets a line.
@@ -83,8 +90,9 @@ which a student must know before answering.
 - Change the database default and backfill evaluations. Rejected: it would
   move grades already given and released.
 - Resolve an absent `defaults` to the default and show the line in the Try
-  panel too. Rejected: a poll's payload has no `defaults` either, and a line
-  that may appear without an evaluation saying so fails open.
+  panel too. Rejected: a view built without an evaluation must not state an
+  evaluation's rule, so the line fails closed: it appears only when an
+  evaluation's defaults say it applies.
 - Publish the policy's name to the student. Rejected: ADR-026 §4 keeps the
   name home; one flag says what the student needs, nothing more.
 - Tell the student under every policy where a wrong tick costs. Deferred: the
