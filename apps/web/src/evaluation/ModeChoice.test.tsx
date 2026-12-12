@@ -60,16 +60,41 @@ describe("ModeControl", () => {
     expect(screen.getByText("Exam")).toBeInTheDocument();
   });
 
-  it("disables the exam option, with its hint, while retakes are on", () => {
+  it("offers the exam while retakes are on, and says the server dropped them", async () => {
     const base = detailOf("exercise");
     const detail = detailOf("exercise", {
-      settings: { ...base.evaluation.settings, retakes: { enabled: true, keep: "best", maxAttempts: null } },
+      settings: { ...base.evaluation.settings, retakes: { enabled: true, keep: "best", maxAttempts: 3 } },
     });
-    mockFetch({});
+    // The server answers with the evaluation as it now stands: an exam, its retake rule gone.
+    const { retakes: _dropped, ...withoutRetakes } = detail.evaluation.settings;
+    const { calls } = mockFetch({ [PATCH]: ok(detailOf("exam", { settings: withoutRetakes })) });
     renderWithProviders(<Harness detail={detail} />);
-    expect(screen.getByRole("radio", { name: "Exam" })).toBeDisabled();
-    expect(screen.getByRole("radio", { name: "Exercise" })).toBeEnabled();
-    expect(screen.getAllByText("Turn off “Several attempts” first.").length).toBeGreaterThan(0);
+    expect(screen.getByRole("radio", { name: "Exam" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("radio", { name: "Exam" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ mode: "exam" }));
+    expect(await screen.findByText("Several attempts removed: an exam takes one attempt.")).toBeInTheDocument();
+  });
+
+  it("says so when the server turns retakes on going to an exercise, and nothing when they stay off", async () => {
+    const detail = detailOf("exam");
+    const answer = detailOf("exercise", {
+      settings: { ...detail.evaluation.settings, retakes: { enabled: true, keep: "best", maxAttempts: null } },
+    });
+    mockFetch({ [PATCH]: ok(answer) });
+    renderWithProviders(<Harness detail={detail} />);
+    await userEvent.click(screen.getByRole("radio", { name: "Exercise" }));
+    expect(await screen.findByText("Several attempts turned on, the best one kept.")).toBeInTheDocument();
+  });
+
+  it("says nothing of retakes when a rule switched off stays as stored", async () => {
+    const base = detailOf("exercise");
+    const off = { ...base.evaluation.settings, retakes: { enabled: false, keep: "best" as const, maxAttempts: null } };
+    const { calls } = mockFetch({ [PATCH]: ok(detailOf("exam", { settings: off })) });
+    renderWithProviders(<Harness detail={detailOf("exercise", { settings: off })} />);
+    await userEvent.click(screen.getByRole("radio", { name: "Exam" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PATCH")).toBeDefined());
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Exam" })).toBeChecked());
+    expect(screen.queryByText(/Several attempts/)).toBeNull();
   });
 
   it("asks first when the evaluation is scheduled, and writes nothing on Cancel", async () => {

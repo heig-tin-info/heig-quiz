@@ -22,7 +22,7 @@ import { registerForTests } from "@quiz/registry/server";
 
 import { evaluations, questions } from "../../db/schema.js";
 import { type Payload, testServer, type TestServer } from "../../test/http.js";
-import { seedLive, reload } from "../../test/live.js";
+import { NO_RETAKES, seedLive, reload } from "../../test/live.js";
 import { addItems, byId, applyState, joinedItems } from "../evaluation/service.js";
 import { writeGrading } from "../grading/service.js";
 import { loadConfig, typeOf } from "../pool/config.js";
@@ -593,7 +593,7 @@ describe("pending cells", () => {
       questions: 3,
       mode,
       ...(mode === "exercise"
-        ? { durationS: null, settings: { timing: "manual", lobby: "skip" } }
+        ? { durationS: null, settings: { timing: "manual", lobby: "skip", retakes: NO_RETAKES } }
         : {}),
     });
     await db

@@ -36,7 +36,7 @@ import { testApp } from "../../test/db.js";
 import { fakeRunnableCode, fakeShort } from "../../test/fakeType.js";
 import { type Payload, sessionOf, testServer, type TestServer } from "../../test/http.js";
 import { keysOf } from "../../test/keys.js";
-import { enterStarted, reload, seedLive, type Seeded } from "../../test/live.js";
+import { enterStarted, NO_RETAKES, reload, seedLive, type Seeded } from "../../test/live.js";
 import { EXPLANATION, fallOf, markersIn, PARAMETERIZED, showsKey, VARIABLES } from "../../test/parameterized.js";
 import { addItems, applyState, byId, joinedItems } from "../evaluation/service.js";
 import { registerGradingJobs } from "../grading/jobs.js";
@@ -237,7 +237,8 @@ beforeAll(async () => {
     questions: 0,
     mode: "exercise",
     durationS: null,
-    settings: { timing: "manual", lobby: "skip" },
+    // One attempt per student: a reopen is what the cases below exercise.
+    settings: { timing: "manual", lobby: "skip", retakes: NO_RETAKES },
   });
   // Stored `none`: an exercise shows its correction whatever it stores (ADR-124 §1).
   await db

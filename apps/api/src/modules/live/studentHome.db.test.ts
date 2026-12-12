@@ -12,13 +12,14 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { EvaluationCard, FeedbackPolicy, RetakeSettings } from "@quiz/contracts";
+import { defaultRetakesFor } from "@quiz/domain";
 import { registerForTests } from "@quiz/registry/server";
 
 import type { Db } from "../../db/client.js";
 import { evaluations } from "../../db/schema.js";
 import { testApp, testDb } from "../../test/db.js";
 import { fakeShort } from "../../test/fakeType.js";
-import { enterStarted, reload, seedLive } from "../../test/live.js";
+import { enterStarted, NO_RETAKES, reload, seedLive } from "../../test/live.js";
 import { applyState, joinedItems, type EvaluationRecord } from "../evaluation/service.js";
 import * as results from "../results/service.js";
 import * as live from "./service.js";
@@ -48,7 +49,7 @@ async function runningEvaluation(
     settings: {
       timing: "manual",
       lobby: "skip",
-      ...(retakes ? { retakes: { enabled: true, keep: "best", maxAttempts: null, ...retakes } } : {}),
+      retakes: retakes ? { ...defaultRetakesFor("exercise")!, ...retakes } : NO_RETAKES,
       ...seedOptions.settings,
     },
   });

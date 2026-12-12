@@ -107,6 +107,14 @@ export async function publishQuestion(
   return id;
 }
 
+/**
+ * The retake rule of an exercise WITHOUT retakes, said explicitly: a new
+ * exercise takes retakes by default (ADR-025 §2, amended 2026-12-12), so a
+ * world that means one attempt per student (a reopen, an attempt count)
+ * switches the rule off in `settings`.
+ */
+export const NO_RETAKES = { enabled: false, keep: "best", maxAttempts: null } as const;
+
 export async function seedLive(db: Db, options: SeedOptions = {}): Promise<Seeded> {
   const teacherId = options.teacherId ?? (await makeUser(db, "teacher"));
   const studentIds =

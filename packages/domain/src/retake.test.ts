@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   acquiredItems,
+  defaultRetakesFor,
   gradableNow,
   itemStanding,
   keptAttempt,
@@ -11,6 +12,7 @@ import {
   retakeRefusal,
   retakeScopeFits,
   retakeScopeOf,
+  retakesAfterModeChange,
   retakesAllowedFor,
   retakesOn,
   patchFieldWritable,
@@ -44,6 +46,30 @@ describe("retakesAllowedFor / retakesOn (F-EVAL-15)", () => {
     expect(retakesOn("exercise", { ...base.retakes, enabled: false })).toBe(false);
     expect(retakesOn("exam", base.retakes)).toBe(false);
     expect(retakesOn("exercise", base.retakes)).toBe(true);
+  });
+});
+
+describe("defaultRetakesFor / retakesAfterModeChange (ADR-092, amended 2026-12-12)", () => {
+  const custom: RetakePolicy = { enabled: true, keep: "last", maxAttempts: 4, scope: "to_review" };
+  const off: RetakePolicy = { enabled: false, keep: "last", maxAttempts: 3 };
+
+  it("creates an exercise with several attempts, the best kept, no maximum, every question, and nothing else with a rule", () => {
+    expect(defaultRetakesFor("exercise")).toEqual({ enabled: true, keep: "best", maxAttempts: null });
+    expect(retakeScopeOf(defaultRetakesFor("exercise")!)).toBe("all");
+    expect(defaultRetakesFor("exam")).toBeUndefined();
+    expect(defaultRetakesFor("poll")).toBeUndefined();
+  });
+
+  it("drops a rule switched on toward an exam, and keeps one switched off as stored", () => {
+    expect(retakesAfterModeChange("exam", custom)).toBeUndefined();
+    expect(retakesAfterModeChange("exam", off)).toEqual(off);
+    expect(retakesAfterModeChange("exam", undefined)).toBeUndefined();
+  });
+
+  it("writes the default toward an exercise when no rule was ever expressed, and keeps an expressed one", () => {
+    expect(retakesAfterModeChange("exercise", undefined)).toEqual(defaultRetakesFor("exercise"));
+    expect(retakesAfterModeChange("exercise", off)).toEqual(off);
+    expect(retakesAfterModeChange("exercise", custom)).toEqual(custom);
   });
 });
 

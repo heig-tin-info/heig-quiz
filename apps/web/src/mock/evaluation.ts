@@ -10,7 +10,10 @@ import { countsAsCompleted, providedDocumentsAllowedFor,
   itemListLock,
   missingTimingFields,
   modeChangeable,
+  defaultRetakesFor,
+  retakesAfterModeChange,
   retakesAllowedFor,
+  type RetakePolicy,
   patchFieldWritable,
   feedbackWhenFor,
   drillAllowedOn,
@@ -708,6 +711,18 @@ export function makeEvaluation(
     }
   }
   e.present = e.rows.filter((r) => r.online).length;
+  return e;
+}
+
+/** The stored retake rule of `e`, written, or removed when `undefined`. */
+function setRetakes(e: MockEvaluation, retakes: RetakePolicy | undefined): void {
+  const { retakes: _old, ...rest } = e.settings;
+  e.settings = retakes === undefined ? rest : { ...rest, retakes };
+}
+
+/** `createEvaluation`'s rule: a new exercise takes several attempts (ADR-025 §2, amended 2026-12-12). */
+function withCreationRetakes(e: MockEvaluation): MockEvaluation {
+  setRetakes(e, defaultRetakesFor(e.mode));
   return e;
 }
 
@@ -1430,6 +1445,7 @@ on("POST", "/app/api/classrooms/:id/evaluations", (m, body) => {
       mcqPolicy: me?.mcqPolicy ?? "all_or_nothing",
     },
   );
+  withCreationRetakes(e);
   evaluations.push(e);
   return toEvaluation(e);
 });
@@ -1556,11 +1572,10 @@ function assertConfigPatch(e: MockEvaluation, body: Record<string, unknown>): vo
   }
   // ADR-092: every gate runs against the mode the write leaves behind.
   const mode = (body.mode as MockEvaluation["mode"] | undefined) ?? e.mode;
-  const modeChanged = mode !== e.mode;
-  // F-EVAL-15: an exam takes one attempt, as on the server.
-  const retakes =
-    settings?.retakes?.enabled ?? (modeChanged ? (e.settings as { retakes?: { enabled?: boolean } }).retakes?.enabled : undefined);
-  if (retakes === true && !retakesAllowedFor(mode)) {
+  // F-EVAL-15: an exam takes one attempt, as on the server. A change of mode
+  // drops a stored rule that is on (`applyConfigPatch`), so only the patch's
+  // own rule can be refused.
+  if (settings?.retakes?.enabled === true && !retakesAllowedFor(mode)) {
     throw new MockPayload(422, {
       error: "retakes_not_allowed",
       message: `an evaluation of mode "${mode}" takes one attempt (F-EVAL-15)`,
@@ -1625,6 +1640,8 @@ function applyConfigPatch(e: MockEvaluation, body: Record<string, unknown>): voi
   const modeChanged = typeof body.mode === "string" && body.mode !== e.mode; // the single no-op exemption
   const from = e.mode;
   if (modeChanged) e.mode = body.mode as MockEvaluation["mode"];
+  // ADR-092 (amended 2026-12-12): the stored retake rule follows the mode, before the patch's own.
+  if (modeChanged) setRetakes(e, retakesAfterModeChange(e.mode, (e.settings as { retakes?: RetakePolicy }).retakes));
   if (body.settings) e.settings = { ...e.settings, ...(body.settings as object) };
   // The drill is frozen at what the old mode gave it, unless the patch set it.
   if (modeChanged) {
@@ -2165,11 +2182,13 @@ on("POST", "/app/api/courses/:id/templates", (m, body) => {
   }
   const made = makeTemplate(
     course.id,
-    makeEvaluation("", String(body.title), "draft", 0, {
-      mode: (body.mode as MockEvaluation["mode"]) ?? "exam",
-      mcqPolicy: me?.mcqPolicy ?? "all_or_nothing",
-      createdAt: iso(0),
-    }),
+    withCreationRetakes(
+      makeEvaluation("", String(body.title), "draft", 0, {
+        mode: (body.mode as MockEvaluation["mode"]) ?? "exam",
+        mcqPolicy: me?.mcqPolicy ?? "all_or_nothing",
+        createdAt: iso(0),
+      }),
+    ),
   );
   templates.unshift(made);
   return templateSummary(made);

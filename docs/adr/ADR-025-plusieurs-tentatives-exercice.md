@@ -39,6 +39,12 @@ Amended 2026-11-27 (§2, §5, Consequences; product owner): while an exercise
 is `running` or `paused`, its retake rule is no longer wholly frozen — it may
 be WIDENED, and only widened. See the amendment in §2.
 
+Amended 2026-12-12 (§2, §5, Consequences; product owner): a new exercise is
+created with the rule ON, the best attempt kept, no maximum; absent still
+reads as one attempt. A change of mode moves the stored rule
+([ADR-092](ADR-092-changer-le-mode-d-une-evaluation.md), amendment of
+2026-12-12). See the amendment in §2.
+
 ## Context
 
 F-EVAL-15 asks that an `exercise` may allow several attempts, keeping the
@@ -85,6 +91,22 @@ dropped last, in the same transaction.
 structural setting: frozen once an attempt exists and while the evaluation
 runs, like the rest of `settings`. The server refuses `enabled` on an exam
 (`422 retakes_not_allowed`).
+
+*Amended 2026-12-12 (product owner): an exercise is CREATED with the rule
+on — `{ enabled: true, keep: "best", maxAttempts: null }`, the scope absent
+(`all`), `defaultRetakesFor` of `@quiz/domain`. `createEvaluation`
+writes it when the created evaluation's mode is `exercise`, whatever preset
+the request names, so a classroom's evaluation, a course's template
+(F-EVAL-24) and the MCP `create_evaluation` and `create_template` get it
+alike; an exam sent the exercise preset and a poll never do. Existing rows
+are untouched (no migration): an evaluation or a template stored without
+the rule, and an instance of such a template, keep one attempt. The absent
+rule keeps one more meaning, "never expressed", which a change of mode
+reads: on the way to an exam a rule switched on is dropped rather than
+refused, and on the way to an exercise an absent rule becomes the default
+([ADR-092](ADR-092-changer-le-mode-d-une-evaluation.md), amendment of
+2026-12-12). The refusal above still answers a patch that sends a rule
+switched on to an exam.*
 
 *Amended 2026-11-27 (product owner): while an EXERCISE runs (`configLock`
 `running`: `running` or `paused`), the rule may be widened, and nothing else
@@ -223,7 +245,9 @@ retakes (`409 retakes_enabled`) and not offered in the grid: the student
 retakes instead, and a reopened attempt that was already graded would keep
 its first grades. *Amended 2026-11-27: once a running exercise's rule is
 widened on (§2), the refusal applies from then on, with no special case; an
-attempt reopened before is handed in normally.* The staff attempt of ADR-018 is unchanged: its reset
+attempt reopened before is handed in normally.* *Amended 2026-12-12: since a
+new exercise is created with retakes on (§2), the refusal covers every new
+exercise unless its teacher switches the rule off.* The staff attempt of ADR-018 is unchanged: its reset
 deletes every attempt of the teacher's own seat.
 
 Closing ONE attempt from the grid (F-LIVE-11) stays available, and on such
@@ -255,7 +279,8 @@ through (`scoreVisible`).
   the player (`Player.tsx`, `ClosedScreen.tsx`) is unchanged. *Superseded
   by the addendum below (issues #120, #121).*
 - Reopening an attempt is refused on an exercise with retakes
-  (`409 retakes_enabled`), and the grid does not offer it.
+  (`409 retakes_enabled`), and the grid does not offer it. *Amended
+  2026-12-12: by default, that is every new exercise (§2).*
 - The evaluation list counts STUDENTS who took the evaluation
   (`count(distinct owner)`), not attempt rows.
 - Migration `0015` is not undone by redeploying the previous code: the old

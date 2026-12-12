@@ -9,6 +9,14 @@ Amended 2026-11-16 by [ADR-131](ADR-131-composantes-de-la-moyenne.md) §13
 settings are written from the draft on), whose `counts` a change of mode
 keeps like any stored column's.
 
+Amended 2026-12-12 (product owner): the retake rule follows the mode — §1's
+"no preset is reapplied" and its refusal of an exercise with retakes on
+becoming an exam, §6's disabled Exam option, and the answer to the first
+rejected alternative
+([amendment](#amendment-2026-12-12-the-retake-rule-follows-the-mode)). A new
+exercise takes retakes by default since the same day
+([ADR-025](ADR-025-plusieurs-tentatives-exercice.md) §2).
+
 Scope: the `mode` of an evaluation and of a template (`exam` or `exercise`),
 the cutoff after which it freezes, what a change writes besides the mode, and
 the controls that offer it.
@@ -47,6 +55,9 @@ what a student sees.
    - Every mode-gated setting is validated against the NEW mode in the same
      write (`MODE_SETTINGS`): an exercise with retakes on cannot become an
      exam (`422 retakes_not_allowed`); the teacher turns them off first.
+     *Replaced 2026-12-12 for the retake rule: the server drops a rule
+     switched on instead
+     ([amendment](#amendment-2026-12-12-the-retake-rule-follows-the-mode)).*
    - `logVisibility` stays as stored (ADR-088 §2). SEB and kiosk stay stored,
      inert outside an exam (`trustedClientsOf`).
    - `allowDrill` is FROZEN at the value the old mode gave it when nothing
@@ -78,7 +89,9 @@ what a student sees.
    template's mode, read-only, and says it can be changed afterwards. In the
    configuration the header badge becomes a segmented control while the mode
    can change (always for a template), with the Exam option disabled while
-   retakes are on. The MCP `update_evaluation` tool takes `mode` under the
+   retakes are on (*no longer disabled since 2026-12-12: a note says what
+   moved instead,
+   [amendment](#amendment-2026-12-12-the-retake-rule-follows-the-mode)*). The MCP `update_evaluation` tool takes `mode` under the
    same server rules.
 
 ## Consequences
@@ -97,6 +110,8 @@ what a student sees.
 - **Reapply the target mode's preset field by field.** Rejected: it
   contradicts ADR-086, cannot know which fields the teacher left untouched,
   and could turn on the key or immediate feedback of a class sitting together.
+  *Still rejected as a whole; for the retake rule alone, the absent rule is
+  that knowledge (amendment of 2026-12-12).*
 - **Remove the mode from the creation dialogs** and make it a configuration
   setting only. Rejected: the mode names the preset a blank creation applies;
   a teacher chooses it first.
@@ -104,3 +119,40 @@ what a student sees.
   students would be sitting under rules other than the ones they were
   announced, and attempts already stored under the old mode would be
   reinterpreted.
+
+## Amendment 2026-12-12: the retake rule follows the mode
+
+Decided by the product owner on 2026-12-12, with the default of
+[ADR-025](ADR-025-plusieurs-tentatives-exercice.md) §2 (a new exercise is
+created with retakes on). Without it, every exercise turned exam would first
+need its retakes switched off by hand, now that nearly every exercise has
+them.
+
+1. **Exercise to exam.** No longer refused for its retakes. When the stored
+   rule is switched on, the server removes `settings.retakes` from the
+   stored settings, in the same write as the mode; a rule the teacher had
+   switched off stays as stored. A patch that sends `mode: "exam"` together
+   with a rule switched on is still refused (`422 retakes_not_allowed`):
+   the drop applies to the stored rule, never to one the patch chooses.
+2. **Exam to exercise.** When `settings.retakes` is absent, never expressed,
+   the server writes the exercise default (`defaultRetakesFor`,
+   `@quiz/domain`); a rule expressed, even switched off, stays as stored. A
+   rule the same patch sends wins.
+3. **One rule.** `retakesAfterModeChange(to, stored)` (`@quiz/domain`) says
+   what the stored rule becomes; the `evaluation` service applies it before
+   the patch's own settings are merged, for an evaluation and a template
+   alike, and the browser mock mirrors it.
+4. **The absent rule is the knowledge the first rejected alternative
+   lacked**, for this one field only: absent means "never expressed",
+   because no writer stores the read default (an ordinary settings patch of
+   an exam leaves it absent; a test holds this). Every other field keeps
+   §1's rule: no preset is reapplied.
+5. **A round trip loses a custom rule.** An exercise with, say, a maximum of
+   three attempts, turned exam and then exercise again, comes back with the
+   default rule (no maximum): the exam dropped the rule, so nothing was left
+   to restore. Accepted: the teacher sets the maximum again.
+6. **Screens.** The Exam option is no longer disabled while retakes are on,
+   and its hint is gone. As for the feedback that falls (§1), a note read
+   from the refreshed configuration says when the retakes were removed or
+   turned on; nothing is guessed before the answer. The MCP
+   `update_evaluation` tool describes the same rule.
