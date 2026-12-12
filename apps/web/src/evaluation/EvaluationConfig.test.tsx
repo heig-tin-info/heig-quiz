@@ -345,9 +345,10 @@ describe("EvaluationConfig", () => {
       bonus: number[] = [],
       audience: string[] | null = null,
       editable = true,
+      closesAtShiftS = 0,
     ) => {
       const base = makeEvaluationDetail();
-      const detail = makeEvaluationDetail({ evaluation: { ...base.evaluation, ...over }, audience, editable });
+      const detail = makeEvaluationDetail({ evaluation: { ...base.evaluation, ...over }, audience, editable, closesAtShiftS });
       const roster = [
         ...bonus.map((p, i) => makeRosterEntry({ id: `s${i}`, timeBonusPercent: p })),
         // A staff seat's accommodation never counts (ADR-018).
@@ -420,6 +421,18 @@ describe("EvaluationConfig", () => {
       expect(b.getByText("To get all of it, start by 08:05 at the latest.")).toBeInTheDocument();
       expect(b.getByText("Last full start")).toBeInTheDocument();
       expect(await b.findByText(/the extra time comes after the closing: until 09:12 at the latest/i)).toBeInTheDocument();
+    });
+
+    it("Automatic without a limit: counts an accommodation on the announced window, the server's shift taken out (D8)", async () => {
+      const user = userEvent.setup();
+      // A 60-minute window that "+10 min to all" closed at 09:10 before the start: 50 % of 60 min, not of 70.
+      const deadline = { settings: { ...makeEvaluationDetail().evaluation.settings, timing: "deadline" as const, lobby: "skip" as const } };
+      render({ ...deadline, opensAt: at(8), closesAt: at(9, 10), durationS: null }, [50], null, true, 600);
+      const b = await block();
+      expect(await b.findByText(/a share of the whole window \(1 h\): until .*09:40\.$/)).toBeInTheDocument();
+      // An end changed on the card: its write resets the shift, so the draft is read without one.
+      await user.selectOptions(screen.getByRole("combobox", { name: "Closes at, minutes" }), "20");
+      expect(await b.findByText(/a share of the whole window \(1 h 20 min\): until .*10:00\.$/)).toBeInTheDocument();
     });
 
     it("shows no preview, nor warning, once the configuration is locked: the live dashboard is the truth", async () => {

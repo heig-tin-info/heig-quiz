@@ -18,6 +18,7 @@ const input = (over: Partial<ScheduleInput>): ScheduleInput => ({
   timing: "duration",
   opensAt: at("10:00"),
   closesAt: at("11:00"),
+  closesAtShiftS: 0,
   durationS: 45 * MIN,
   accommodations: none,
   ...over,
@@ -144,6 +145,17 @@ describe("schedulePreview, Automatic without a limit", () => {
   it("counts an accommodation on the announced window (D8)", () => {
     const p = as(schedulePreview(deadline({ accommodations: { count: 1, maxPercent: 50 } })), "deadline");
     expect(p.accommodation).toEqual({ count: 1, percent: 50, bonusS: 30 * MIN, until: at("11:30") });
+  });
+
+  it("counts it on the announced window: +10 min to all before the start adds nothing to it (D8, #253)", () => {
+    // A 60-minute window closed at 11:10 by "+10 min to all": 33 % of 60 min, not of 70.
+    const p = as(
+      schedulePreview(deadline({ closesAt: at("11:10"), closesAtShiftS: 10 * MIN, accommodations: { count: 1, maxPercent: 33 } })),
+      "deadline",
+    );
+    expect(p.windowS).toBe(60 * MIN);
+    expect(p.accommodation).toEqual({ count: 1, percent: 33, bonusS: 1188, until: new Date(at("11:10").getTime() + 1188_000) });
+    expect(p.accommodation!.until!.getTime() - at("11:10").getTime()).toBeLessThan(20 * MIN * 1000);
   });
 
   it("says nothing without both ends", () => {

@@ -7,12 +7,13 @@
  * (a start at the opening, the last start that gets the whole limit, a start
  * two minutes later), and every extra time a `bonusSeconds`: the block can
  * never say something the ticker and the autosave gate do not do. No clock
- * is read: the instants come from the schedule the teacher set. Once the
+ * is read: the instants come from the schedule the teacher set, and the
+ * shift the live controls added to it, as the server stored it. Once the
  * evaluation is no longer editable, the live dashboard is the truth and the
  * card shows no preview.
  */
 import type { ClockMode } from "./clockMode.js";
-import { attemptDeadline, bonusSeconds, type EvaluationTiming } from "./deadline.js";
+import { announcedWindowS, attemptDeadline, bonusSeconds, type EvaluationTiming } from "./deadline.js";
 
 /** How late the "late" row starts after the last start that gets the whole limit: two minutes. */
 export const LATE_START_S = 120;
@@ -52,6 +53,13 @@ export interface ScheduleInput {
   timing: EvaluationTiming;
   opensAt: Date | null;
   closesAt: Date | null;
+  /**
+   * What the live controls added to `closesAt` (the server's
+   * `closes_at_shift_s`): taken back out of the window an accommodation is
+   * counted on (D8, #253). 0 for ends the teacher has just changed: the
+   * write that carries them resets it.
+   */
+  closesAtShiftS: number;
   durationS: number | null;
   accommodations: Accommodations;
 }
@@ -153,10 +161,7 @@ function deadlineOf(input: ScheduleInput, start: Date, percent: number): Date | 
     timing: input.timing,
     opensAt: input.opensAt,
     closesAt: input.closesAt,
-    // The window as the card shows it. The live controls' shift (D8, #253) is
-    // not known here: the block is a planning aid, shown only while the
-    // configuration is editable (ADR-086, amendment 2026-12-12).
-    closesAtShiftS: 0,
+    closesAtShiftS: input.closesAtShiftS,
     durationS: input.durationS,
     timeBonusPercent: percent,
     startedAt: start,
@@ -174,7 +179,7 @@ function accommodationOf(input: ScheduleInput, latestStart: Date | null): Schedu
   return {
     count,
     percent: maxPercent,
-    bonusS: bonusSeconds({ ...input, closesAtShiftS: 0, timeBonusPercent: maxPercent }),
+    bonusS: bonusSeconds({ ...input, timeBonusPercent: maxPercent }),
     until: latestStart === null ? null : deadlineOf(input, latestStart, maxPercent),
   };
 }
@@ -248,7 +253,14 @@ export function schedulePreview(input: ScheduleInput): SchedulePreview {
       // A common end with a waiting room (a pair outside ADR-086's table) is read by its timing all the same.
       return windowS === null
         ? { kind: "incomplete" }
-        : { kind: "deadline", windowS, closesAt: input.closesAt!, accommodation: accommodationOf(input, input.opensAt!) };
+        : {
+            kind: "deadline",
+            // The announced window, the one an accommodation is counted on; never null here, the shift
+            // only ever adding to a window already positive.
+            windowS: announcedWindowS(input) ?? windowS,
+            closesAt: input.closesAt!,
+            accommodation: accommodationOf(input, input.opensAt!),
+          };
     case "manual":
       // Every attempt ends at the safety deadline whatever its start, or never by itself.
       return { kind: "manual", closesAt: input.closesAt, accommodation: accommodationOf(input, input.closesAt) };

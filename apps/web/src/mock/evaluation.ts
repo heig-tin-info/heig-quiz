@@ -480,6 +480,8 @@ export interface MockEvaluation {
   mcqPolicy: McqScorePolicy;
   opensAt: string | null;
   closesAt: string | null;
+  /** What "+N min" to all added to `closesAt` (`closes_at_shift_s`): reset by a date written from the configuration. */
+  closesAtShiftS?: number;
   durationS: number | null;
   accessCode: string | null;
   ipAllowlist: string[];
@@ -1203,6 +1205,7 @@ const evaluationDetail = (e: MockEvaluation) => ({
   deletionRole: deletionRoleOf(e),
   holdsStudentWork: holdsStudentWorkOf(e),
   editable: isConfigEditable(e.state, attemptCountOf(e)),
+  closesAtShiftS: e.closesAtShiftS ?? 0,
   self: selfOf(e),
   roster: rosterOf(e),
   templateRevision: templateRevisionOf(e),
@@ -1532,6 +1535,8 @@ on("PATCH", "/app/api/evaluations/:id", (m, body) => {
   if (audience !== undefined) e.audience = audience;
   if ("opensAt" in body) e.opensAt = body.opensAt as string | null;
   if ("closesAt" in body) e.closesAt = body.closesAt as string | null;
+  // Like the server: a timing set from the configuration is the announced one again (D8, #253).
+  if ("opensAt" in body || "closesAt" in body) e.closesAtShiftS = 0;
   return evaluationDetail(e);
 });
 

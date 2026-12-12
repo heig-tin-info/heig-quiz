@@ -628,6 +628,14 @@ export const EvaluationDetail = z.object({
   holdsStudentWork: z.boolean(),
   /** False once an attempt exists: the structure is frozen (F-EVAL-03). */
   editable: z.boolean(),
+  /**
+   * What the live controls added to the closing, in seconds (an extension
+   * to all, a pause): `closes_at` minus this is the ANNOUNCED window, the
+   * base of an accommodation in `deadline` timing (D8, #253). Staff only —
+   * the timing step's "What students get" reads it (ADR-086, amendment
+   * 2026-12-12); a date written from the configuration resets it to 0.
+   */
+  closesAtShiftS: z.number().int().nonnegative(),
   /** The reader's own seat and test attempt (ADR-018). */
   self: EvaluationSelf,
   /**

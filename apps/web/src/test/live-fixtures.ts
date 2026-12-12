@@ -205,6 +205,7 @@ export function makeEvaluationDetail(overrides: Partial<EvaluationDetail> = {}):
     deletionRole: "assistant",
     holdsStudentWork: false,
     editable: true,
+    closesAtShiftS: 0,
     self: { seat: false, staffSeat: false, attemptId: null },
     editableQuestionIds: items.map((i) => i.questionId),
     roster: { enrolled: 24, unlinked: 2, conflicts: 0 },

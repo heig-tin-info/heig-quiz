@@ -163,7 +163,8 @@ export function ScheduleDates({
   const startLabel = t(words.start);
   const endLabel = t(words.end);
   const state = stateOf(draft);
-  const unsaved = (changed(draft.start, stored.start) || changed(draft.end, stored.end)) && state !== "writable";
+  const edited = changed(draft.start, stored.start) || changed(draft.end, stored.end);
+  const unsaved = edited && state !== "writable";
 
   const preview = locked
     ? null
@@ -172,6 +173,9 @@ export function ScheduleDates({
         timing,
         opensAt: dateOf(draft.start),
         closesAt: dateOf(draft.end),
+        // The server's shift (D8, #253) belongs to the stored ends: the write that carries an end the
+        // teacher changed resets it to 0 (`columnsOf`, evaluation writes), so a changed draft has none.
+        closesAtShiftS: edited ? 0 : detail.closesAtShiftS,
         durationS: evaluation.durationS,
         accommodations: accommodationsOf(classroom.data?.roster ?? [], detail.audience),
       });

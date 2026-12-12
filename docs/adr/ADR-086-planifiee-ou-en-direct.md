@@ -295,17 +295,17 @@ would do to the class. Presentation only: the stored fields, the rule of
    accommodation is a share of the announced window (D8); Live without a
    limit says an accommodation gives no extra time (`bonusSeconds` is 0).
    The block, and the warning below, are a planning aid shown only while
-   the configuration is editable (`EvaluationDetail.editable`): the rule
-   reads the window as the card shows it, with no shift of the live
-   controls (`closes_at_shift_s`, D8, #253), which the client does not
-   receive. On a running, paused, closed or attempt-locked evaluation the
-   card shows the stored values, disabled, and no preview: the live
-   dashboard is the truth there. One case stays open: before the start, the
-   live "+N min" of a scheduled or lobby evaluation (`extendClosesAt` with
-   `fromNow`) moves the end and adds to the shift while the configuration
-   is still editable, so until the next date written from the card (which
-   resets the shift to 0) a `deadline`-timed block overstates an
-   accommodation by the shift's share.
+   the configuration is editable (`EvaluationDetail.editable`). On a
+   running, paused, closed or attempt-locked evaluation the card shows the
+   stored values, disabled, and no preview: the live dashboard is the truth
+   there. While it is editable, the live "+N min" of a scheduled or lobby
+   evaluation (`extendClosesAt` with `fromNow`) may already have moved the
+   end: the staff detail carries the stored shift
+   (`EvaluationDetail.closesAtShiftS`, never in a student payload) and the
+   rule takes it, so an accommodation is counted on the announced window
+   (D8, #253) and the window the note prints is that one. A draft whose
+   ends differ from the stored ones is read with a shift of 0, the write
+   that carries them resetting it on the server.
 5. **The one-click margin.** When a limit, both ends and a window no
    longer than the limit coincide, a warning offers to close at the
    opening + the limit + 5 minutes, rounded up to the next multiple of 5
