@@ -861,3 +861,39 @@ describe("the mock's proposals on an exam's contestations", () => {
     expect((await send(`/app/api/contestations/${stale.id}/proposal`, "DELETE")).body).toMatchObject({ error: "no_proposal" });
   });
 });
+
+// ADR-025 §2 and ADR-092, amended 2026-12-12: the mock creates and changes a mode as the server does.
+describe("the mock's retake rule across creation and a change of mode", () => {
+  const send = async (path: string, method: string, body?: unknown) => {
+    const res = await fetch(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: res.status, body: (await res.json()) as { error?: string; evaluation?: { settings: { retakes?: unknown } } } };
+  };
+  const created = async (mode: "exam" | "exercise", preset: "exam" | "exercise" = mode) =>
+    ((await send(`/app/api/classrooms/${classroomId}/evaluations`, "POST", { title: `New ${mode}`, mode, preset })).body as unknown as Ref).id;
+  const retakesOf = async (id: string) =>
+    ((await get(`/app/api/evaluations/${id}`)) as { evaluation: { settings: { retakes?: unknown } } }).evaluation.settings.retakes;
+  const DEFAULT = { enabled: true, keep: "best", maxAttempts: null };
+
+  it("creates an exercise with several attempts, and an exam without, whatever the preset", async () => {
+    expect(await retakesOf(await created("exercise"))).toEqual(DEFAULT);
+    expect(await retakesOf(await created("exam", "exercise"))).toBeUndefined();
+  });
+
+  it("drops the rule on the way to an exam, writes the default on the way back, refuses an exam sent with retakes", async () => {
+    const id = await created("exercise");
+    const path = `/app/api/evaluations/${id}`;
+    await send(path, "PATCH", { settings: { retakes: { enabled: true, keep: "last", maxAttempts: 4 } } });
+    const refused = await send(path, "PATCH", { mode: "exam", settings: { retakes: { enabled: true, keep: "best", maxAttempts: null } } });
+    expect([refused.status, refused.body.error]).toEqual([422, "retakes_not_allowed"]);
+    expect((await send(path, "PATCH", { mode: "exam" })).status).toBe(200);
+    expect(await retakesOf(id)).toBeUndefined();
+    await send(path, "PATCH", { mode: "exercise" });
+    expect(await retakesOf(id)).toEqual(DEFAULT);
+    // A rule switched off is expressed: it crosses both ways as stored.
+    const off = { enabled: false, keep: "best", maxAttempts: null };
+    await send(path, "PATCH", { settings: { retakes: off } });
+    await send(path, "PATCH", { mode: "exam" });
+    await send(path, "PATCH", { mode: "exercise" });
+    expect(await retakesOf(id)).toEqual(off);
+  });
+});

@@ -17,7 +17,7 @@ import { attemptEvents, attempts, auditLog, courseStaff, evaluations, gradings }
 import { subscribe, type Topic } from "../../events.js";
 import { type Payload, testServer, type TestServer } from "../../test/http.js";
 import { fakeShort } from "../../test/fakeType.js";
-import { reload, seedLive } from "../../test/live.js";
+import { NO_RETAKES, reload, seedLive } from "../../test/live.js";
 import { applyState, joinedItems } from "../evaluation/service.js";
 import * as live from "./service.js";
 import { PASTES_PER_MINUTE } from "./integrity.js";
@@ -931,7 +931,8 @@ describe("reopening once the key was shown (ADR-068 §3, ADR-124)", () => {
       questions: 1,
       mode: "exercise",
       durationS: null,
-      settings: { timing: "manual", lobby: "skip" },
+      // One attempt per student: the reopen is the case.
+      settings: { timing: "manual", lobby: "skip", retakes: NO_RETAKES },
     });
     const policy = (showKey: boolean) =>
       db

@@ -7,9 +7,9 @@ An evaluation is an ordered list of questions taken from the pools of a course, 
 Open the classroom and its **Activities** tab (see [Classrooms](classrooms.md)), then click **New evaluation**. Give it a **Title** and pick a **Mode**:
 
 - **Exam**: graded, taken in one sitting, no feedback before you release the results.
-- **Exercise**: practice, its mark indicative only: each student sees the whole correction (answer key and explanation included) as soon as they hand in; it starts Live, open until you close it, and **Automatic** gives it a deadline.
+- **Exercise**: practice, its mark indicative only: each student sees the whole correction (answer key and explanation included) as soon as they hand in, and may try again (**Several attempts**, on by default); it starts Live, open until you close it, and **Automatic** gives it a deadline.
 
-The mode is not a lock. It picks the starting settings and decides which feedback timings are offered, and everything else stays yours to change. Click **Create evaluation**: the new evaluation opens in `draft` on its first step.
+The mode is not a lock. It picks the starting settings and decides which feedback timings are offered, and everything else stays yours to change. Until somebody starts, the mode itself changes from the header of the configuration: an exercise turned exam loses its **Several attempts**, and an exam turned exercise gets them, unless you had switched them off; a note says what moved. Click **Create evaluation**: the new evaluation opens in `draft` on its first step.
 
 The configuration screen has three tabs, **Questions**, **Format** and **Launch**. They are tabs, not a wizard: you can come back to any of them, and the step is part of the address (`?step=timing`), so a bookmark or a shared link lands on the right one. The title in the header renames itself: click it, type, press Enter.
 
@@ -106,7 +106,7 @@ Picking a mode changes the time and the waiting room only; an exercise keeps sho
 
 ### Several attempts (exercises)
 
-An **exercise** shows a **Several attempts** switch under the timing; an exam never does, it is one sitting. Switched on:
+An **exercise** shows a **Several attempts** switch under the timing, on for a new exercise (the best attempt kept, no maximum); an exam never does, it is one sitting. An exercise created before this default, or made from a template that never set the switch, keeps one attempt. Switched on:
 
 - once a student has handed in (or run out of time), their home page offers **Try again** for as long as the exercise is open: until its common end, or until you close it. Each attempt starts blank, with the questions in a new order and the choices shuffled again;
 - after each attempt the student sees its whole correction — points, answer key, explanation — and decides on a retake with it in hand;

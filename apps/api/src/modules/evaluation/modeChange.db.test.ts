@@ -32,6 +32,9 @@ afterAll(async () => {
   restore();
 });
 
+/** The rule a new exercise is created with (ADR-025 §2, amended 2026-12-12). */
+const DEFAULT_RETAKES = { enabled: true, keep: "best", maxAttempts: null };
+
 const patch = (who: Caller, url: string, payload: unknown) =>
   server.app.inject({ method: "PATCH", url, headers: who.headers, payload: payload as object });
 
@@ -70,9 +73,12 @@ describe("changing the mode of a draft (ADR-092)", () => {
     await changeMode(teacher, url, "exercise");
     const after = await reload(server.app.db, seed.evaluationId);
     expect(after.mode).toBe("exercise");
-    expect(service.settingsOf(after)).toMatchObject({
+    // The forced consequences only: the drill frozen, and the retake rule an
+    // exam never expressed becomes the new exercise's default (amended 2026-12-12).
+    expect(service.settingsOf(after)).toEqual({
       ...service.settingsOf(before),
       allowDrill: false,
+      retakes: DEFAULT_RETAKES,
     });
     expect(service.storedFeedbackOf(after)).toEqual(service.storedFeedbackOf(before));
     expect(after.durationS).toBe(before.durationS);
@@ -145,13 +151,12 @@ describe("changing the mode of a draft (ADR-092)", () => {
     expect((await reload(server.app.db, seed.evaluationId)).mode).toBe("exam");
   });
 
-  it("refuses an exam while retakes are on (422 retakes_not_allowed), the mode unchanged", async () => {
+  it("refuses an exam sent with retakes on (422 retakes_not_allowed), the mode and the rule unchanged", async () => {
     const { teacher, seed, url } = await world("exercise");
-    const retakes = await patch(teacher, url, { settings: { retakes: { enabled: true, keep: "best", maxAttempts: 2 } } });
-    expect(retakes.statusCode).toBe(200);
-    const refused = await changeMode(teacher, url, "exam");
-    expect([refused.status, refused.body.error]).toEqual([422, "retakes_not_allowed"]);
-    expect((await reload(server.app.db, seed.evaluationId)).mode).toBe("exercise");
+    const refused = await patch(teacher, url, { mode: "exam", settings: { retakes: { enabled: true, keep: "best", maxAttempts: 2 } } });
+    expect([refused.statusCode, refused.json().error]).toEqual([422, "retakes_not_allowed"]);
+    const row = await reload(server.app.db, seed.evaluationId);
+    expect([row.mode, service.settingsOf(row).retakes]).toEqual(["exercise", DEFAULT_RETAKES]);
   });
 
   it("keeps SEB and kiosk stored when an exam becomes an exercise", async () => {
@@ -178,6 +183,114 @@ describe("changing the mode of a draft (ADR-092)", () => {
       .from(auditLog)
       .where(and(eq(auditLog.subjectId, seed.evaluationId), eq(auditLog.action, "evaluation.update")));
     expect(entry?.payload).toEqual({ fields: ["mode"], mode: { from: "exam", to: "exercise" } });
+  });
+});
+
+describe("the retake rule follows the mode (ADR-092, amended 2026-12-12)", () => {
+  const retakesOf = async (id: string) => service.settingsOf(await reload(server.app.db, id)).retakes;
+  const CUSTOM = { enabled: true, keep: "last", maxAttempts: 4 } as const;
+  const OFF = { enabled: false, keep: "last", maxAttempts: 3 } as const;
+
+  it("creates an exercise with the default rule, and never an exam, whatever the preset", async () => {
+    const { teacher, seed } = await world();
+    const create = async (mode: string, preset: string) => {
+      const res = await server.app.inject({
+        method: "POST",
+        url: `/app/api/classrooms/${seed.classroomId}/evaluations`,
+        headers: teacher.headers,
+        payload: { title: `${mode} with ${preset}`, mode, preset },
+      });
+      expect(res.statusCode).toBe(201);
+      return (res.json() as { id: string }).id;
+    };
+    expect(await retakesOf(await create("exercise", "exercise"))).toEqual(DEFAULT_RETAKES);
+    expect(await retakesOf(await create("exercise", "exam"))).toEqual(DEFAULT_RETAKES);
+    // An exam sent the exercise preset stores no rule at all.
+    const exam = await reload(server.app.db, await create("exam", "exercise"));
+    expect(exam.settings).not.toHaveProperty("retakes");
+  });
+
+  it("drops a rule switched on going to an exam, so the change is no longer refused", async () => {
+    const { teacher, seed, url } = await world("exercise");
+    expect((await patch(teacher, url, { settings: { retakes: CUSTOM } })).statusCode).toBe(200);
+    const done = await changeMode(teacher, url, "exam");
+    expect(done.status).toBe(200);
+    const row = await reload(server.app.db, seed.evaluationId);
+    expect(row.mode).toBe("exam");
+    expect(row.settings).not.toHaveProperty("retakes");
+    expect(EvaluationDetail.parse(done.body).evaluation.settings.retakes).toBeUndefined();
+  });
+
+  it("keeps a rule switched off as stored, both ways", async () => {
+    const { teacher, seed, url } = await world("exercise");
+    await patch(teacher, url, { settings: { retakes: OFF } });
+    await changeMode(teacher, url, "exam");
+    expect(await retakesOf(seed.evaluationId)).toEqual(OFF);
+    await changeMode(teacher, url, "exercise");
+    expect(await retakesOf(seed.evaluationId)).toEqual(OFF);
+  });
+
+  it("takes the rule a patch sends with the mode over the default", async () => {
+    const { teacher, seed, url } = await world();
+    const res = await patch(teacher, url, { mode: "exercise", settings: { retakes: OFF } });
+    expect(res.statusCode).toBe(200);
+    expect(await retakesOf(seed.evaluationId)).toEqual(OFF);
+  });
+
+  it("comes back from an exam with the default rule: a custom maximum does not survive the round trip", async () => {
+    const { teacher, seed, url } = await world("exercise");
+    await patch(teacher, url, { settings: { retakes: CUSTOM } });
+    await changeMode(teacher, url, "exam");
+    await changeMode(teacher, url, "exercise");
+    expect(await retakesOf(seed.evaluationId)).toEqual(DEFAULT_RETAKES);
+  });
+
+  it("never stores the read default on an exam patched through its settings", async () => {
+    const { teacher, seed, url } = await world();
+    const res = await patch(teacher, url, { settings: { navigation: "forward_only", shuffleItems: true } });
+    expect(res.statusCode).toBe(200);
+    const row = await reload(server.app.db, seed.evaluationId);
+    expect(service.settingsOf(row)).toMatchObject({ navigation: "forward_only", shuffleItems: true });
+    expect(row.settings).not.toHaveProperty("retakes");
+  });
+
+  it("moves a template's rule the same way", async () => {
+    const { teacher, seed } = await world();
+    const res = await server.app.inject({
+      method: "POST",
+      url: `/app/api/courses/${seed.courseId}/templates`,
+      headers: teacher.headers,
+      payload: { title: "Exercise template", mode: "exercise", preset: "exercise" },
+    });
+    const id = EvaluationTemplate.parse(res.json()).id;
+    expect(await retakesOf(id)).toEqual(DEFAULT_RETAKES);
+    expect((await patch(teacher, `/app/api/templates/${id}`, { mode: "exam" })).statusCode).toBe(200);
+    expect((await reload(server.app.db, id)).settings).not.toHaveProperty("retakes");
+    expect((await patch(teacher, `/app/api/templates/${id}`, { mode: "exercise" })).statusCode).toBe(200);
+    expect(await retakesOf(id)).toEqual(DEFAULT_RETAKES);
+  });
+
+  it("instantiates a stored exercise template without a rule as one attempt, as it is stored", async () => {
+    const { teacher, seed } = await world();
+    const res = await server.app.inject({
+      method: "POST",
+      url: `/app/api/courses/${seed.courseId}/templates`,
+      headers: teacher.headers,
+      payload: { title: "Old exercise template", mode: "exercise", preset: "exercise" },
+    });
+    const id = EvaluationTemplate.parse(res.json()).id;
+    // A template stored before the default: no rule at all.
+    const { retakes: _none, ...older } = service.settingsOf(await reload(server.app.db, id));
+    await server.app.db.update(evaluations).set({ settings: older }).where(eq(evaluations.id, id));
+    const instance = await server.app.inject({
+      method: "POST",
+      url: `/app/api/templates/${id}/instances`,
+      headers: teacher.headers,
+      payload: { classroomId: seed.classroomId, title: "From the old template" },
+    });
+    expect(instance.statusCode).toBe(201);
+    const made = await reload(server.app.db, (instance.json() as { evaluation: { id: string } }).evaluation.id);
+    expect(made.settings).not.toHaveProperty("retakes");
   });
 });
 

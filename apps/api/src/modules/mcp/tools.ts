@@ -863,7 +863,8 @@ export const TOOLS: Tool[] = [
     title: "Create an evaluation",
     description:
       "Creates an evaluation in DRAFT directly in a classroom — `exercise` (practice, never graded: each " +
-      "student sees the whole correction after handing in) or " +
+      "student sees the whole correction after handing in, and may retake it, the best attempt kept, unless the " +
+      "teacher turns retakes off) or " +
       "`exam` — and adds the given questions. Call it ONLY when the teacher explicitly asks for an " +
       "evaluation in a classroom; to make a new quiz, use `create_template` instead (and `instantiate_template` " +
       "when they also want it in a class), so the quiz is kept in the course for next year. Every " +
@@ -892,7 +893,9 @@ export const TOOLS: Tool[] = [
     description:
       "Changes an evaluation's title, `mode` (`exam` or `exercise`, only while it is a draft or scheduled with " +
       "no attempt, else 409 `mode_frozen`; nothing but the forced consequences changes with it: `immediate` " +
-      "feedback becomes `on_release` for an exam, and an exam refuses retakes), settings, feedback policy, grading scale (linear, its rounding) or schedule (`opensAt`, " +
+      "feedback becomes `on_release` for an exam; retakes switched on are removed going to an exam, which refuses " +
+      "them in the same patch; an exercise that never set retakes gets the default, several attempts with the best " +
+      "kept), settings, feedback policy, grading scale (linear, its rounding) or schedule (`opensAt`, " +
       "`closesAt` as ISO date-times, `durationS` in seconds). Does not start it, and setting `opensAt` or " +
       "`closesAt` does NOT schedule it: it stays a draft that never opens, not even at `opensAt`, until the " +
       "teacher schedules it in the Launch step of the web app (#921). Tell the teacher so, with the returned " +
@@ -988,7 +991,8 @@ export const TOOLS: Tool[] = [
     description:
       "THE default way to make a new quiz, exam or exercise: a template of the COURSE, not an evaluation of " +
       "a classroom, because a quiz is reused year to year and the template keeps it. Creates it with the " +
-      "mode's preset and adds the given questions. Every question must be PUBLISHED and come from a pool " +
+      "mode's preset (an exercise takes several attempts, the best kept) and adds the given questions. Every " +
+      "question must be PUBLISHED and come from a pool " +
       "linked to the course (`link_pool_to_course`). Needs a seat on the course's staff: 404 otherwise, " +
       "like any course the teacher does not staff; do not retry elsewhere. If the questions are refused, " +
       "the template already exists, empty: do not create it again; fix the cause (publish, link the pool), " +

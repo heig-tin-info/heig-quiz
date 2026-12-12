@@ -34,6 +34,8 @@ leaves alone no longer includes it.
 Amended by [ADR-092](ADR-092-changer-le-mode-d-une-evaluation.md)
 (2026-10-09): the mode is editable until students are let in; a change reapplies
 no preset and leaves the clock fields alone (`assertStaysScheduled` holds).
+*Amended 2026-12-12: one exception to "reapplies no preset", the retake
+rule, which follows the mode (ADR-092, amendment of 2026-12-12).*
 
 Relations: amends F-EVAL-04 (an exam may be closed by the teacher when it
 has a safety deadline), F-EVAL-05 (the extra time is added after the cut),

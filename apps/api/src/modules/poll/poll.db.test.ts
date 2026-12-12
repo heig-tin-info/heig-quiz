@@ -173,6 +173,8 @@ describe("creating and starting a poll", () => {
     const [row] = await server.app.db.select().from(evaluations).where(eq(evaluations.id, evaluationId));
     expect(row).toMatchObject({ classroomId: null, createdBy: teacher.id, mode: "poll" });
     expect((row!.settings as { poll: unknown }).poll).toEqual({ revealed: false, votes: false });
+    // The exercise preset's settings, never a new exercise's retakes (ADR-025 §2, amended 2026-12-12).
+    expect(row!.settings).not.toHaveProperty("retakes");
     const [entry] = await server.app.db
       .select()
       .from(auditLog)

@@ -31,7 +31,7 @@ import { GRADING_EVALUATION_QUEUE, GRADING_RUNNER_QUEUE, type JobQueue } from ".
 import { codeConfig } from "../../test/codeFixture.js";
 import { testApp, testDb } from "../../test/db.js";
 import { fakeRunnableCode, fakeShort } from "../../test/fakeType.js";
-import { enterStarted, reload, seedLive } from "../../test/live.js";
+import { enterStarted, NO_RETAKES, reload, seedLive } from "../../test/live.js";
 import { addItems, applyState, joinedItems, type EvaluationRecord } from "../evaluation/service.js";
 import { registerGradingJobs } from "../grading/jobs.js";
 import { manualOverride } from "../grading/service.js";
@@ -138,7 +138,7 @@ async function running(
     students: 1,
     questions: 0,
     durationS: null,
-    settings: { timing: "manual", lobby: "skip" },
+    settings: { timing: "manual", lobby: "skip", retakes: NO_RETAKES },
   });
   const mcq = await publish(seed.poolId, seed.teacherId, "mcq", mcqConfig("all_or_nothing"));
   const code = await publish(seed.poolId, seed.teacherId, "code", codeConfig);

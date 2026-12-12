@@ -15,7 +15,7 @@ import { registerForTests } from "@quiz/registry/server";
 import { attempts, auditLog, evaluations, gradings, questionVersions } from "../../db/schema.js";
 import { testServer, type TestServer } from "../../test/http.js";
 import { fakeShort } from "../../test/fakeType.js";
-import { reload, seedLive } from "../../test/live.js";
+import { NO_RETAKES, reload, seedLive } from "../../test/live.js";
 import { applyState, joinedItems, type EvaluationRecord } from "../evaluation/service.js";
 import * as live from "../live/service.js";
 import { keyShownTo, releaseResults } from "./service.js";
@@ -70,9 +70,7 @@ async function running(
           settings: {
             timing: "manual",
             lobby: "skip",
-            ...(options.retakes
-              ? { retakes: { enabled: true, keep: "best", maxAttempts: null, ...options.retakes } }
-              : {}),
+            retakes: options.retakes ? { enabled: true, keep: "best", maxAttempts: null, ...options.retakes } : NO_RETAKES,
           },
         }
       : {}),

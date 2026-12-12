@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 
 import { retakesOf, type EvaluationMode } from "@quiz/contracts";
-import { retakesAllowedFor } from "@quiz/domain";
 
 import { useConfirm } from "../confirm";
 import { useT, type TFunction } from "../i18n";
@@ -13,8 +12,8 @@ import type { ConfigPatch, ConfigView } from "./editTarget";
 export type CreatedMode = Exclude<EvaluationMode, "poll">;
 
 /** The two pills, written once for the creation dialogs and the configuration. */
-const modeOptions = (t: TFunction, disabledExam = false, title?: string) => [
-  { value: "exam" as const, label: t("eval.mode.exam"), disabled: disabledExam, ...(disabledExam && title ? { title } : {}) },
+const modeOptions = (t: TFunction) => [
+  { value: "exam" as const, label: t("eval.mode.exam") },
   { value: "exercise" as const, label: t("eval.mode.exercise") },
 ];
 
@@ -49,12 +48,13 @@ export function ModeChoice({
  * attempted, or a template (`modeChangeable`, `@quiz/domain`) — and the badge
  * it always was otherwise.
  *
- * Only the mode moves: the server reapplies no preset. The exam option is
- * disabled while retakes are on and an exam refuses them (the teacher turns
- * them off first); a scheduled evaluation asks first, since its card is
- * already on the students' screens; and the one setting the server forces
- * (`immediate` feedback does not exist in an exam) is said in a note, read
- * from the refreshed configuration, not guessed before the answer.
+ * Only the mode moves: the server reapplies no preset. A scheduled
+ * evaluation asks first, since its card is already on the students' screens.
+ * What the server moves with the mode is said in a note, read from the
+ * refreshed configuration, not guessed before the answer: `immediate`
+ * feedback does not exist in an exam, and the retake rule follows the mode
+ * (dropped on the way to an exam, the exercise default written where none
+ * was ever set; ADR-092, amended 2026-12-12).
  */
 export function ModeControl({
   config,
@@ -76,17 +76,20 @@ export function ModeControl({
   const toast = useToast();
   const { mode, settings, feedbackPolicy } = config;
 
-  // The note: the mode just changed and the server moved the feedback with it.
-  const seen = useRef({ mode, when: feedbackPolicy.when });
+  // The notes: the mode just changed and the server moved the feedback or the retakes with it.
+  const retakes = retakesOf(settings).enabled;
+  const seen = useRef({ mode, when: feedbackPolicy.when, retakes });
   useEffect(() => {
-    if (seen.current.mode !== mode && seen.current.when !== feedbackPolicy.when) toast(t("eval.mode.feedbackFell"), "info");
-    seen.current = { mode, when: feedbackPolicy.when };
-  }, [mode, feedbackPolicy.when, toast, t]);
+    const was = seen.current;
+    if (was.mode !== mode) {
+      if (was.when !== feedbackPolicy.when) toast(t("eval.mode.feedbackFell"), "info");
+      if (was.retakes !== retakes) toast(t(retakes ? "eval.mode.retakesOn" : "eval.mode.retakesDropped"), "info");
+    }
+    seen.current = { mode, when: feedbackPolicy.when, retakes };
+  }, [mode, feedbackPolicy.when, retakes, toast, t]);
 
   if (!changeable || mode === "poll") return <Badge tone="zinc">{t(`eval.mode.${mode}`)}</Badge>;
 
-  const retakes = retakesOf(settings).enabled && !retakesAllowedFor("exam");
-  const hint = t("eval.mode.retakesFirst");
   const change = async (next: CreatedMode) => {
     if (next === mode) return;
     if (
@@ -103,15 +106,12 @@ export function ModeControl({
   };
 
   return (
-    <div className="flex flex-col items-end gap-1">
-      <Segmented
-        name="eval-mode-change"
-        label={t("eval.mode")}
-        value={mode}
-        onChange={(next) => void change(next)}
-        options={modeOptions(t, retakes, hint)}
-      />
-      {retakes ? <span className="text-xs text-fg-muted">{hint}</span> : null}
-    </div>
+    <Segmented
+      name="eval-mode-change"
+      label={t("eval.mode")}
+      value={mode}
+      onChange={(next) => void change(next)}
+      options={modeOptions(t)}
+    />
   );
 }

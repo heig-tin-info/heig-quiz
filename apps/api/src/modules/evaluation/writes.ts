@@ -38,11 +38,13 @@ import {
   isFeedbackAllowed,
   logVisibilityDefault,
   drillAllowedOn,
+  exerciseRetakesDefault,
   feedbackWhenFor,
   modeChangeable,
   negativeMarkingAllowedFor,
   OVER_STATES,
   providedDocumentsAllowedFor,
+  retakesAfterModeChange,
   retakesAllowedFor,
   retakeScopeFits,
   isLiveState,
@@ -135,10 +137,13 @@ export async function createEvaluation(
       title: input.title,
       mode: input.mode,
       state: "draft",
-      // Whatever the preset, the integrity journal follows the MODE (ADR-088 §2).
+      // Whatever the preset, the integrity journal follows the MODE (ADR-088 §2),
+      // and so do the retakes: only an exercise is created with them on
+      // (ADR-025 §2, amended 2026-12-12), never an exam sent the exercise preset.
       settings: {
         ...preset.settings,
         logVisibility: logVisibilityDefault(input.mode),
+        ...(retakesAllowedFor(input.mode) ? { retakes: exerciseRetakesDefault() } : {}),
         ...(input.allowDrill === undefined ? {} : { allowDrill: input.allowDrill }),
       },
       gradingScale: defaultGradingScale(),
@@ -423,7 +428,13 @@ function patchedSettings(
   kioskAvailable: boolean | undefined,
 ): EvaluationSettings | undefined {
   if (patch.settings === undefined && !changed) return undefined;
-  const settings = EvaluationSettings.parse({ ...settingsOf(row), ...patch.settings });
+  // ADR-092 (amended 2026-12-12): the STORED retake rule follows the mode —
+  // dropped on the way to an exam when it was on, the exercise default
+  // written when none was ever expressed — before the patch's own settings
+  // are merged, so a rule the patch sends is judged as sent.
+  const { retakes: storedRetakes, ...stored } = settingsOf(row);
+  const retakes = changed ? retakesAfterModeChange(mode, storedRetakes) : storedRetakes;
+  const settings = EvaluationSettings.parse({ ...stored, ...(retakes === undefined ? {} : { retakes }), ...patch.settings });
   if (changed) {
     // ADR-041 §2: the drill is frozen at what the old mode gave it, so the
     // change does not silently flip it.
