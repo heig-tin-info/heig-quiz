@@ -31,7 +31,7 @@ import {
   teacherProjects,
   type ProjectRow,
 } from "../project/service.js";
-import type { ActivityKind, GradebookBeneath, GradebookEntryFacts, StudentGradebookEntry } from "./kind.js";
+import type { GradebookBeneath, GradebookEntryFacts, GradedKind, StudentGradebookEntry } from "./kind.js";
 
 function facts(project: ProjectRow): GradebookEntryFacts {
   return {
@@ -54,7 +54,7 @@ const NO_SCORE: GradebookBeneath = {
   hasGrade: false,
 };
 
-export const projectActivity: ActivityKind<"project"> = {
+export const projectActivity: GradedKind<"project"> = {
   kind: "project",
   listForTeacher: (db, caller) => teacherProjects(db, caller),
   studentCards: async (db, caller, now, scope) => ({

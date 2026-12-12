@@ -4,12 +4,15 @@
  * and groups the rows itself (`activities/model.ts`).
  *
  * `KINDS` is a plain list, not a registry: a kind is added here by hand, in
- * the same pull request as its kind (the projects: M3-01, filled by M3-02).
+ * the same pull request as its kind (the projects: M3-01, filled by M3-02;
+ * the surveys: ADR-153). `CARD_KINDS` and `GRADED_KINDS` are the kinds of
+ * the two narrower levels (`kind.ts`): a survey is in neither, so it reaches
+ * no student's Activities yet and never the gradebook.
  */
 import { and, eq, inArray } from "drizzle-orm";
 
 import type {
-  ActivityKindName,
+  GradebookActivityKind,
   PracticeCard,
   ActivityStats,
   ActivitySummary,
@@ -31,8 +34,11 @@ import { studentClassroomHeader } from "../org/service.js";
 import { evaluationActivity } from "./evaluation.js";
 import type { GradebookColumnFacts, GradebookEntry, StudentGradebookEntry, StudentScope } from "./kind.js";
 import { projectActivity } from "./project.js";
+import { surveyActivity } from "./survey.js";
 
-const KINDS = [evaluationActivity, projectActivity] as const;
+const GRADED_KINDS = [evaluationActivity, projectActivity] as const;
+const CARD_KINDS = GRADED_KINDS;
+const KINDS = [...CARD_KINDS, surveyActivity] as const;
 
 /** `GET /activities`: what the caller manages in their own name, every kind. */
 export async function listForTeacher(db: Db, caller: Caller, now: Date): Promise<ActivitySummary[]> {
@@ -98,7 +104,7 @@ async function studentCards(
   scope: StudentScope,
 ): Promise<StudentActivities & { practice: PracticeCard[] }> {
   const [kinds, groupSets] = await Promise.all([
-    Promise.all(KINDS.map((k): Promise<KindCards> => k.studentCards(db, caller, now, scope))),
+    Promise.all(CARD_KINDS.map((k): Promise<KindCards> => k.studentCards(db, caller, now, scope))),
     scope.confined ? [] : studentGroupSetCards(db, caller.id, now, scope.classroomId),
   ]);
   return {
@@ -172,7 +178,7 @@ export async function studentClassroomPage(
  * payload: the classroom is loaded through `staffAccess` first.
  */
 export async function gradebookEntries(db: Db, classroomId: string): Promise<GradebookEntry[]> {
-  return (await Promise.all(KINDS.map((k) => k.gradebookEntries(db, classroomId)))).flat();
+  return (await Promise.all(GRADED_KINDS.map((k) => k.gradebookEntries(db, classroomId)))).flat();
 }
 
 /**
@@ -185,10 +191,10 @@ export async function gradebookEntries(db: Db, classroomId: string): Promise<Gra
 export async function gradebookColumnFacts(
   db: Db,
   home: EvaluationHome,
-  kind: ActivityKindName,
+  kind: GradebookActivityKind,
   activityId: string,
 ): Promise<GradebookColumnFacts | null> {
-  const owner = KINDS.find((k) => k.kind === kind);
+  const owner = GRADED_KINDS.find((k) => k.kind === kind);
   return owner === undefined ? null : owner.columnFacts(db, home, activityId);
 }
 
@@ -203,5 +209,5 @@ export async function studentGradebookEntries(
   classroomId: string,
   now: Date,
 ): Promise<StudentGradebookEntry[]> {
-  return (await Promise.all(KINDS.map((k) => k.studentGradebookEntries(db, userId, classroomId, now)))).flat();
+  return (await Promise.all(GRADED_KINDS.map((k) => k.studentGradebookEntries(db, userId, classroomId, now)))).flat();
 }

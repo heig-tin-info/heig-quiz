@@ -60,9 +60,10 @@ describe("isLiveNow", () => {
 });
 
 describe("activityBucket", () => {
-  it("sorts both kinds' states into three ages", () => {
+  it("sorts every kind's states into three ages", () => {
     expect((["draft", "scheduled"] as const).map(activityBucket)).toEqual(["upcoming", "upcoming"]);
-    expect((["lobby", "running", "paused", "published"] as const).map(activityBucket)).toEqual([
+    expect((["lobby", "running", "paused", "published", "open"] as const).map(activityBucket)).toEqual([
+      "open",
       "open",
       "open",
       "open",

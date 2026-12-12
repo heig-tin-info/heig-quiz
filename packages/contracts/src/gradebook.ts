@@ -37,12 +37,18 @@ import {
   WEIGHT_MIN,
 } from "@quiz/domain";
 
+import { ActivityKindName } from "./activity.js";
+
 /** What a column is of; a poll never has one. */
 export const GradebookColumnKind = z.enum(GRADEBOOK_COLUMN_KINDS);
 export type GradebookColumnKind = z.infer<typeof GradebookColumnKind>;
 
-/** How a column's activity is addressed in a route: an evaluation or a project. */
-export const GradebookActivityKind = z.enum(["evaluation", "project"]);
+/**
+ * The kinds of activity that are graded, and so have a column: an evaluation
+ * or a project, never a survey (ADR-153 §1). The gradebook's whole code takes
+ * this union, so none of it compiles with a kind that has no grade.
+ */
+export const GradebookActivityKind = ActivityKindName.extract(["evaluation", "project"]);
 export type GradebookActivityKind = z.infer<typeof GradebookActivityKind>;
 
 export const GradebookMarkKind = z.enum(GRADEBOOK_MARK_KINDS);

@@ -5,7 +5,7 @@ import fp from "fastify-plugin";
 import { eq, sql } from "drizzle-orm";
 
 import { audit } from "../audit.js";
-import type { AppConfig } from "../config.js";
+import { surveysOn, type AppConfig } from "../config.js";
 import { users } from "../db/schema.js";
 import { publish } from "../events.js";
 import { errorClass, tracked } from "../serviceHealth.js";
@@ -430,6 +430,7 @@ async function authPluginImpl(app: FastifyInstance, opts: { config: AppConfig })
       devLogin: development,
       // The probe runs once per process (`typst/service.ts`).
       pdf: (await app.pdf.status()).available,
+      surveys: surveysOn(config),
       kiosk:
         config.KIOSK_ATTESTATION === "off"
           ? null

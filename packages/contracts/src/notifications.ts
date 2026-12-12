@@ -90,10 +90,12 @@ export const NotificationPayload = z.discriminatedUnion("kind", [
      * An activity of the recipient's classroom can be done now (§c): today
      * an exercise that moved to `running`. The kind, id and title of the
      * activity, nothing of its content. Kind-neutral (ADR-030, addendum of
-     * 2026-09-30): another kind reuses it without a new payload shape.
+     * 2026-09-30): another kind reuses it without a new payload shape. Not a
+     * survey yet: its opening is told under a rule of its own (ADR-153 §23),
+     * which adds it here with its link.
      */
     kind: z.literal("activity_available"),
-    activityKind: ActivityKindName,
+    activityKind: ActivityKindName.exclude(["survey"]),
     activityId: z.uuid(),
     activityTitle: z.string(),
   }),

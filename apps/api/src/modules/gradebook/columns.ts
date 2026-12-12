@@ -9,7 +9,7 @@
  */
 import { and, asc, eq, isNotNull, type SQL } from "drizzle-orm";
 
-import type { ActivityKindName } from "@quiz/contracts";
+import type { GradebookActivityKind } from "@quiz/contracts";
 import { countsByDefault, WEIGHT_DEFAULT, type GradebookColumnKind, type MarkOutcome } from "@quiz/domain";
 
 import type { AuditActor } from "../../audit.js";
@@ -90,7 +90,7 @@ export interface RoomScope extends ColumnScope {
 export const homeOf = (scope: ColumnScope) => (scope.room ? { classroomId: scope.room.id } : { courseId: scope.course.id });
 
 /** The column the classroom's gradebook lists for this activity — a mark's —, or the 404 of a missing one. */
-export async function entryOf(db: Db, classroomId: string, kind: ActivityKindName, activityId: string): Promise<GradebookEntry> {
+export async function entryOf(db: Db, classroomId: string, kind: GradebookActivityKind, activityId: string): Promise<GradebookEntry> {
   const entry = (await gradebookEntries(db, classroomId)).find((e) => e.kind === kind && e.activityId === activityId);
   if (!entry) throw notFoundError("column");
   return entry;
@@ -103,7 +103,7 @@ export async function entryOf(db: Db, classroomId: string, kind: ActivityKindNam
  * ungraded project; with a course for home, anything but its own template
  * (§15).
  */
-export async function columnFactsOf(db: Db, scope: ColumnScope, kind: ActivityKindName, activityId: string): Promise<GradebookColumnFacts> {
+export async function columnFactsOf(db: Db, scope: ColumnScope, kind: GradebookActivityKind, activityId: string): Promise<GradebookColumnFacts> {
   const facts = await gradebookColumnFacts(db, homeOf(scope), kind, activityId);
   if (facts === null) throw notFoundError("column");
   return facts;

@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import { desc, eq, gt, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { StudentSurvey, StudentSurveyCard, SurveyDetail, SurveySummary } from "@quiz/contracts";
+import { StudentSurvey, StudentSurveyCard, SurveyActivitySummary, SurveyDetail } from "@quiz/contracts";
 
 import { createApiToken } from "../../auth/tokens.js";
 import type { AppConfig } from "../../config.js";
@@ -84,7 +84,7 @@ describe("the staff's life cycle (§7, §9)", () => {
     const survey = await create();
     expect(survey).toMatchObject({ state: "draft", comments: "never", opensAt: null, closesAt: null, participation: null, items: ITEMS });
     const list = await staff("GET", `/app/api/classrooms/${w.classroomId}/surveys`, w.assistant);
-    expect(SurveySummary.array().parse(list.json()).map((s) => s.id)).toContain(survey.id);
+    expect(SurveyActivitySummary.array().parse(list.json()).map((s) => s.id)).toContain(survey.id);
     expect((await auditOf(survey.id)).map((a) => a.action)).toEqual(["survey.create"]);
   });
 

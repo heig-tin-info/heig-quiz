@@ -2,10 +2,17 @@
  * What every kind of activity offers the rest of the platform (ADR-035 §2–3).
  *
  * THIN on purpose: an interface that the module owning a kind implements,
- * not a shared table nor a registry in the style of the question types. Two
+ * not a shared table nor a registry in the style of the question types. The
  * kinds share too little behaviour to pay for more: each keeps its own
  * tables, state machine and routes, and meets the others only where a page
  * lists them together.
+ *
+ * Three levels, each a kind's capability rather than an optional method:
+ * every kind is listed for the teacher ({@link ActivityKind}); a kind the
+ * student's Activities show gives cards ({@link CardKind}); a graded kind
+ * gives the gradebook its columns ({@link GradedKind}), and only an
+ * evaluation or a project is one (`GradebookActivityKind`), so no gradebook
+ * code compiles with a survey (ADR-153 §1).
  *
  * A member lands with the first task that calls it through `KINDS`
  * (`docs/merge/history/09-tasks-delivered.md`, M1-03 "As delivered"): the
@@ -17,6 +24,7 @@
 import type {
   ActivityKindName,
   ActivitySummary,
+  GradebookActivityKind,
   GradebookColumnKind,
   GradebookSource,
   GradebookStudentCell,
@@ -72,7 +80,7 @@ export interface GradebookSeat {
  * grade (an evaluation's, a project's: never one scale for both).
  */
 export interface GradebookEntryFacts {
-  kind: ActivityKindName;
+  kind: GradebookActivityKind;
   activityId: string;
   mode: GradebookColumnKind;
   title: string;
@@ -131,6 +139,7 @@ export interface StudentGradebookEntry extends GradebookEntryFacts {
   markShown: boolean;
 }
 
+/** Every kind: what the teacher's Activities list of it. */
 export interface ActivityKind<K extends ActivityKindName> {
   readonly kind: K;
 
@@ -141,7 +150,10 @@ export interface ActivityKind<K extends ActivityKindName> {
    * filtered afterwards (invariant 6).
    */
   listForTeacher(db: Db, caller: Caller, now: Date): Promise<SummaryOf<K>[]>;
+}
 
+/** A kind the student's Activities show: its cards too. */
+export interface CardKind<K extends ActivityKindName> extends ActivityKind<K> {
   /**
    * The student's Activities (F-ORG-14, F-ORG-15): the caller's own cards,
    * drawn through their claimed seats — in every classroom for the home, in
@@ -150,7 +162,10 @@ export interface ActivityKind<K extends ActivityKindName> {
    * draft, nothing of another student.
    */
   studentCards(db: Db, caller: Caller, now: Date, scope: StudentScope): Promise<StudentCardsOf<K>>;
+}
 
+/** A graded kind: its columns of the gradebook too. */
+export interface GradedKind<K extends GradebookActivityKind> extends CardKind<K> {
   /**
    * The gradebook's columns of this kind in a classroom (M5-03a, F-GBOOK):
    * what the activity says of itself and, per column, the staff's cells. The

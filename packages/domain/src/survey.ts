@@ -381,3 +381,14 @@ export function detachSurveyAnswers(
   }
   return { responses: shuffle(responses, randomInt), texts: shuffle(texts, randomInt) };
 }
+
+/**
+ * How a scale reads (§4, §16): a preset's reading is fixed — `pace` has its
+ * optimum in the middle, the others two poles —, a custom scale's is the
+ * teacher's, `diverging` when unsaid. What its results draw, and what the
+ * editor's picture of it shows.
+ */
+export function scaleReading(item: Pick<SurveyScaleItem, "preset" | "reading">): ScaleReading {
+  if (item.preset === "custom") return item.reading ?? "diverging";
+  return item.preset === "pace" ? "centered" : "diverging";
+}
