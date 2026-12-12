@@ -16,7 +16,9 @@ import { testServer, type TestServer } from "../../test/http.js";
 import { ApiError, injectedApi } from "./service.js";
 import { TOOLS, toolScope } from "./tools.js";
 
-const READING = TOOLS.filter((t) => toolScope(t) === "quiz:read").map((t) => t.name);
+/** What this server offers: every tool but the GitHub projects', whose App it lacks (`ToolFeature`). */
+const OFFERED = TOOLS.filter((t) => t.feature !== "github");
+const READING = OFFERED.filter((t) => toolScope(t) === "quiz:read").map((t) => t.name);
 
 let server: TestServer;
 let teacher: { id: string; headers: Record<string, string> };
@@ -87,7 +89,7 @@ describe("enforced where the token is resolved (ADR-113 §2)", () => {
     });
     expect(missing.statusCode).toBe(404);
     // …and the MCP endpoint, every tool listed.
-    expect((await rpc(tokens.api, "tools/list")).result.tools).toHaveLength(TOOLS.length);
+    expect((await rpc(tokens.api, "tools/list")).result.tools).toHaveLength(OFFERED.length);
   });
 
   it("refuses a quiz:read token's write on a tool's own call, and lets a quiz token's through", async () => {
@@ -111,7 +113,7 @@ describe("a quiz:read token over MCP (ADR-113 §4)", () => {
     const { result } = await rpc(tokens["quiz:read"], "tools/list");
     const names = result.tools.map((t: { name: string }) => t.name).sort();
     expect(names).toEqual([...READING].sort());
-    expect((await rpc(tokens.quiz, "tools/list")).result.tools).toHaveLength(TOOLS.length);
+    expect((await rpc(tokens.quiz, "tools/list")).result.tools).toHaveLength(OFFERED.length);
   });
 
   it("is told early that a writing tool is out of its scope, and nothing is created", async () => {
@@ -143,17 +145,15 @@ describe("a quiz:read token over MCP (ADR-113 §4)", () => {
       get_classroom_insights: { classroomId: room.id, students: true },
       list_templates: { courseId: course.id },
       get_template: { templateId: randomUUID() },
-      list_projects: { classroomId: room.id },
-      list_project_sources: { classroomId: room.id },
-      get_project_grading: { projectId: randomUUID() },
       list_surveys: { classroomId: room.id },
       get_survey: { surveyId: randomUUID() },
     };
     expect(Object.keys(args).sort()).toEqual([...READING].sort());
     for (const name of READING) {
       const { data } = await call(tokens["quiz:read"], name, args[name]);
-      // A 404 or a refusal of the tool itself is fine here (a missing question,
-      // no GitHub App in this server); a scope refusal is not.
+      // A 404 or a refusal of the tool itself is fine here (a missing
+      // question); a scope refusal is not. The project reads are offered with
+      // Quiz's GitHub App only, which this server lacks.
       expect(JSON.stringify(data), name).not.toContain("insufficient_scope");
     }
   });
