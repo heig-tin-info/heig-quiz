@@ -34,6 +34,11 @@ scope §8's wipe list: the person's GitHub id is renumbered inside
 `push_receipts.authors` too (migration 0147), as in `github_accounts` and
 `project_repo_access`.
 
+Amended 2026-12-12 by [ADR-153](ADR-153-questionnaires-anonymes.md) §12,
+scope §8's wipe list: the account's answer rows of every open survey
+(`survey_answers`) are deleted in the same transaction; a closed survey's
+participation stays on the pseudonymous account, as its roster lines do.
+
 ## Context
 
 Quiz keeps a classroom's data until the teacher deletes it (N-DATA-03), and an

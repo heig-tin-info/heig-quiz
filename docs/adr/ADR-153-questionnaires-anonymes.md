@@ -158,7 +158,8 @@ read beside results that move, gives each answer back its author.
     follows the person, not the line: removing, unclaiming or
     re-addressing a line, or turning it into a staff seat, deletes its
     rows of every open survey in the same transaction, and so does the
-    account's pseudonymization. Answers are validated in
+    account's pseudonymization (a write in flight at that moment may still
+    land, under the pseudonym). Answers are validated in
     `packages/domain` before the write, and the table carries no
     constraint on their content: a database error must never print a row.
 13. **Answers are detached at the close**, in one transaction under the

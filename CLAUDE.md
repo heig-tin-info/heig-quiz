@@ -239,17 +239,9 @@ volume, a git channel on an internal bridge).
 16. **A survey answer never reaches the staff with an identity**, through
     anything the application serves: routes, exports, live events, logs,
     the audit, notifications, the personal file. While a survey is open an
-    answer is its author's row (`survey_answers`), served by no staff route:
-    the staff read a count and a rate. The close detaches the sent rows, in
-    one transaction under the survey's lock, into `survey_responses` and
-    `survey_texts`, which hold no user, no enrollment and no timestamp,
-    under fresh random identifiers and in random order, the free texts
-    apart from the respondent's row; every `survey_answers` row of the
-    survey is then deleted. A student's write locks the survey and checks
-    the database's clock, so nothing is written after the detachment; a row
-    follows its author, not the roster line. No audit entry records a
-    student's sending, and a failed write logs no answer. Whoever reads the
-    database or its backups is outside this promise (§11).
+    answer is its author's row, served by no staff route; the close
+    detaches the sent rows into tables that hold no user, no enrollment and
+    no time, and deletes the others (ADR-153 §11–§13).
     `survey.anonymity.db.test.ts` asserts it: never add a column, a
     timestamp, an event or a log line that relates a response to a person.
 
