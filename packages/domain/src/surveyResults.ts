@@ -131,9 +131,11 @@ const none = () => false;
  * texts may carry (§18): one that at least the minimum of responses gave,
  * on a tallied item. Unless the item has a text that carries none (a rarer
  * answer, or none at all) while the responses that could be its author's —
- * the item's rows whose answer is not a common one, unanswered included —
- * are fewer than the minimum: the bare text would be placed among them by
- * elimination, so no text of the item carries its answer.
+ * the rows that could have written it (any row for a scale's comment, a
+ * row that chose "Other" for an "Other" label) whose answer is not a
+ * common one, unanswered included — are fewer than the minimum: the bare
+ * text would be placed among them by elimination, so no text of the item
+ * carries its answer.
  */
 function readItem(item: SurveyAnswerableItem, rows: readonly SurveyResponse[], texts: readonly SurveyText[]): ItemReading {
   const own = texts.filter((t) => t.itemId === item.id);
@@ -145,7 +147,8 @@ function readItem(item: SurveyAnswerableItem, rows: readonly SurveyResponse[], t
   const counts = new Map<string, number>();
   for (const key of answers.map(answerKey)) counts.set(key, (counts.get(key) ?? 0) + 1);
   const common = (a: SurveyClosedAnswer | null) => a !== null && (counts.get(answerKey(a)) ?? 0) >= SURVEY_MIN_ANSWERS;
-  const candidates = rows.length - [...counts.values()].filter((n) => n >= SURVEY_MIN_ANSWERS).reduce((sum, n) => sum + n, 0);
+  const mayWrite = (a: SurveyClosedAnswer | undefined) => item.type !== "choice" || (a !== undefined && "options" in a && a.other);
+  const candidates = rows.filter((r) => mayWrite(r[item.id]) && !common(r[item.id] ?? null)).length;
   return { result, labels: candidates < SURVEY_MIN_ANSWERS && own.some((t) => !common(t.answer)) ? none : common };
 }
 

@@ -105,7 +105,8 @@ async function everyStaffRoute(classroomId: string, id: string, who: Actor): Pro
  * an answer a text carries is shared by at least five rows; a choice reads
  * in its item's order in every row; an "Other" fewer than five rows show
  * is shown by none; and an item's texts without an answer hide among at
- * least five rows whose answer no text carries. The texts of `texts.json`.
+ * least five rows that could have written them (for a choice, rows that
+ * show "Other" when any does) whose answer no text carries. The texts of `texts.json`.
  */
 async function expectUnjoinable(room: SurveyWorld, id: string) {
   const get = (path: string) => call(server, "GET", `/app/api/surveys/${id}/${path}`, room.owner.headers);
@@ -131,7 +132,12 @@ async function expectUnjoinable(room: SurveyWorld, id: string) {
     const labels = new Set(own.flatMap((t) => (t.answer === null ? [] : [key(t.answer)])));
     for (const label of labels) expect(rows.filter((r) => key(r[itemId]) === label).length, `${itemId} ${label}`).toBeGreaterThanOrEqual(SURVEY_MIN_ANSWERS);
     if (own.some((t) => t.answer === null)) {
-      expect(rows.filter((r) => !labels.has(key(r[itemId]))).length, `${itemId}: rows a bare text may be`).toBeGreaterThanOrEqual(SURVEY_MIN_ANSWERS);
+      // A choice's text is an "Other" label: its author is a row that shows "Other", or any row when none does.
+      const other = (a: SurveyClosedAnswer | undefined) => a !== undefined && "options" in a && a.other;
+      const choice = ITEMS.find((i) => i.id === itemId)?.type === "choice" && rows.some((r) => other(r[itemId]));
+      const mayWrite = (a: SurveyClosedAnswer | undefined) => !choice || other(a);
+      const authors = rows.filter((r) => mayWrite(r[itemId]) && !labels.has(key(r[itemId])));
+      expect(authors.length, `${itemId}: rows a bare text may be`).toBeGreaterThanOrEqual(SURVEY_MIN_ANSWERS);
     }
   }
   // One line per text in the CSV: its item, the text, the cell of the answer the JSON gives it.
@@ -280,6 +286,29 @@ describe("no answer beside an identity (§12, §14; 05 §5.7)", () => {
     expect(texts.filter((t) => t.itemId === "pace").map((t) => t.answer)).toEqual(Array(6).fill(null));
     const rows = SurveyResponsesExport.parse((await call(server, "GET", `/app/api/surveys/${id}/responses.json`, room.owner.headers)).json()).responses;
     expect(new Set(rows.map((r) => JSON.stringify(r.topics)))).toEqual(new Set([JSON.stringify({ options: ["ptr", "rec"], other: false })]));
+  });
+
+  it("hides an Other label only among the rows that chose Other (§18)", async () => {
+    // {ptr}×14, {ptr, Other}×5, {rec}×3, {ptr, rec}×2, {rec, Other}×1: six rare rows, one of them with an "Other".
+    const sets = [
+      ...Array<string[]>(14).fill(["ptr"]),
+      ...Array<string[]>(5).fill(["ptr", "Other"]),
+      ...Array<string[]>(3).fill(["rec"]),
+      ...Array<string[]>(2).fill(["ptr", "rec"]),
+      ["rec", "Other"],
+    ];
+    const room = await surveyWorld(server, sets.length);
+    const id = await openSurvey(server, room, { comments: "all" });
+    for (const [n, s] of room.students.entries()) {
+      const options = sets[n]!.filter((o) => o !== "Other");
+      const topics = { options, ...(sets[n]!.includes("Other") ? { other: `other-label-${s.tag}` } : {}) };
+      const res = await answer(server, id, s, { pace: { point: 3 }, topics, remarks: { text: `remarks-text-${s.tag}` } });
+      expect(res.statusCode, res.body).toBe(200);
+    }
+    expect((await call(server, "POST", `/app/api/surveys/${id}/close`, room.owner.headers)).statusCode).toBe(200);
+    const texts = await expectUnjoinable(room, id);
+    // The lone {rec, Other} label would be its row's by elimination among the rows that chose "Other".
+    expect(texts.filter((t) => t.itemId === "topics").map((t) => t.answer)).toEqual(Array(6).fill(null));
   });
 
   it("never shows a student another student's answers, nor an impersonation or a preview the impersonated student's", async () => {

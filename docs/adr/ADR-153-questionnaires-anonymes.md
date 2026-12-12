@@ -220,9 +220,10 @@ read beside results that move, gives each answer back its author.
     the answer of its own item only when that item is shown under §16,
     and only when at least five responses gave that same answer. A text
     keeps its answer only while the texts of its item without one hide
-    among at least five rows (those whose answer no five responses share,
-    or that left the item unanswered); otherwise no text of that item
-    carries its answer. A choice is stored in its item's order, whatever
+    among at least five rows that could have written them (for an "Other"
+    label, rows that chose "Other") whose answer no five responses share,
+    a comment's rows that left its scale unanswered included; otherwise no
+    text of that item carries its answer. A choice is stored in its item's order, whatever
     order it was ticked in. A row shows an item's "Other" only when at
     least five responses chose it; withheld, it leaves the row's options,
     or reads as no answer, and the item leaves every row when the rows

@@ -141,6 +141,25 @@ describe("surveyResults: a text's own answer (§18)", () => {
     expect(surveyResults(ITEMS, ten, texts).texts.map((t) => t.answer)).toEqual([point(2), null]);
   });
 
+  it("counts as an Other label's possible authors only the rows that chose Other", () => {
+    // {a}×14, {a,Other}×5 (labelled), {b}×3, {a,b}×2, {b,Other}×1: six rare rows, but one alone chose Other.
+    const sets = [
+      ...Array(14).fill(picked(["a"])),
+      ...Array(5).fill(picked(["a"], true)),
+      ...Array(3).fill(picked(["b"])),
+      ...Array(2).fill(picked(["a", "b"])),
+      picked(["b"], true),
+    ] as SurveyClosedAnswer[];
+    const rs = sets.map((topics) => ({ topics }));
+    const texts = [...Array.from({ length: 5 }, () => stored("topics", picked(["a"], true))), stored("topics", picked(["b"], true))];
+    expect(surveyResults(ITEMS, rs, texts).texts.map((t) => t.answer)).toEqual(Array(6).fill(null));
+    // Rare "Other" sets that together reach five: the bare labels hide among them, the common set keeps its label.
+    const rare = [picked(["b"], true), picked(["b"], true), picked(["b"], true), picked(["a", "b"], true), picked(["a", "b"], true)];
+    const five = [...sets.slice(0, -1), ...rare].map((topics) => ({ topics }));
+    const many = [...texts.slice(0, 5), ...rare.map((answer) => stored("topics", answer))];
+    expect(surveyResults(ITEMS, five, many).texts.map((t) => t.answer)).toEqual([...Array(5).fill(picked(["a"], true)), ...Array(5).fill(null)]);
+  });
+
   it("reads a set in the item's order, whatever order it was stored in", () => {
     const sets = responses(5, (i) => ({ mood: point(3), topics: picked(i % 2 ? ["a", "b"] : ["b", "a"]) }));
     const [text] = surveyResults(ITEMS, sets, [stored("topics", picked(["b", "a"]))]).texts;
