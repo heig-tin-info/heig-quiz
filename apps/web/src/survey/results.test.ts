@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { SurveyItem, SurveyResults } from "@quiz/contracts";
 
 import type { TFunction } from "../i18n";
-import { answerWords, divergingSpan, marksTexts, resultsView, scaleThirds, textsHeading, wholePercents, type SurveyAnswerable } from "./results";
+import { answerWords, divergingSpan, marksTexts, resultsView, scaleThirds, textsHeading, type SurveyAnswerable } from "./results";
 
 const t = ((key: string) => key) as TFunction;
 
@@ -29,13 +29,9 @@ const RESULTS: SurveyResults = {
 };
 
 describe("resultsView", () => {
-  it("says nobody, or the count alone under the minimum", () => {
+  it("says nobody, or the count alone when the server sends no item (under the minimum)", () => {
     expect(resultsView(ITEMS, { responses: 0, items: [], texts: [] })).toEqual({ kind: "nobody" });
     expect(resultsView(ITEMS, { responses: 4, items: [], texts: [] })).toEqual({ kind: "under", responses: 4 });
-  });
-
-  it("says there is no question when the results list none", () => {
-    expect(resultsView([ITEMS[0]!], { responses: 7, items: [], texts: [] })).toEqual({ kind: "empty", responses: 7 });
   });
 
   it("pairs each listed item with its result, numbered among the questions, and its texts in the server's order", () => {
@@ -58,12 +54,6 @@ describe("resultsView", () => {
 });
 
 describe("the arithmetic of drawing", () => {
-  it("rounds five counts to whole percentages that add up to 100", () => {
-    expect(wholePercents([1, 1, 1])).toEqual([34, 33, 33]);
-    expect(wholePercents([2, 5, 8, 17, 6]).reduce((a, b) => a + b, 0)).toBe(100);
-    expect(wholePercents([0, 0, 0, 0, 0])).toEqual([0, 0, 0, 0, 0]);
-  });
-
   it("sums the low end, the middle and the high end", () => {
     expect(scaleThirds([5, 13, 21, 45, 16])).toEqual([18, 21, 61]);
   });
@@ -94,7 +84,7 @@ describe("the words of a text", () => {
   it("names a text by its item's type", () => {
     expect(textsHeading(pace)).toBe("survey.results.comments");
     expect(textsHeading(pick)).toBe("survey.results.others");
-    expect(textsHeading(ITEMS[3] as SurveyAnswerable)).toBe("survey.results.texts");
+    expect(textsHeading(ITEMS[3] as SurveyAnswerable)).toBe("survey.col.answers");
   });
 
   it("marks texts under picked and all, never under never (§20)", () => {

@@ -1,11 +1,16 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { SurveyDetail, SurveyResults } from "@quiz/contracts";
 
-import { at, DAY } from "../test/fixtures";
+import { surveyPresentation } from "@quiz/domain";
+
+import type { Route } from "../router";
+import { at, DAY, makeClassroomDetail, makeCourseSummary } from "../test/fixtures";
 import { fail, mockFetch, ok, renderWithProviders, type RouteHandler } from "../test/render";
+import { SurveyPage } from "./SurveyPage";
 import { SurveyPresentation } from "./SurveyPresentation";
 
 /*
@@ -87,7 +92,7 @@ describe("the survey's projection", () => {
 
   it("shows the count alone under the minimum, and why", async () => {
     renderWall(ok({ responses: 3, items: [], texts: [] }));
-    expect(await screen.findByText(/Under 5 responses, only their number is shown/)).toBeInTheDocument();
+    expect(await screen.findByText("Under 5 responses, only their number is shown.")).toBeInTheDocument();
     expect(screen.getByText("3")).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Questions" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Question 1" })).toBeNull();
@@ -95,6 +100,58 @@ describe("the survey's projection", () => {
 
   it("says that results wait for the close", async () => {
     renderWall(fail(409, { error: "wrong_state", message: "wrong state" }));
-    expect(await screen.findByText("The results exist once the survey is closed.")).toBeInTheDocument();
+    expect(await screen.findByText("Results show after the close.")).toBeInTheDocument();
+  });
+
+  it("never projects a text hidden since the last visit, not even before it reads afresh", async () => {
+    const TEXT = "0190d3c4-0000-7000-8000-000000000011";
+    const results = (shown: boolean): SurveyResults => ({ ...PRESENTED, texts: [{ ...PRESENTED.texts[0]!, shown }] });
+    let shown = true;
+    /** The presentation's replies: the first answered at once, later ones held until released. */
+    let calls = 0;
+    let release: () => void = () => {};
+    mockFetch({
+      [`GET ${PATH}`]: ok(SURVEY),
+      [`GET ${PATH}/results`]: () => ok(results(shown)),
+      [`PUT ${PATH}/texts/${TEXT}`]: (call) => {
+        shown = (call.body as { shown: boolean }).shown;
+        return ok(results(shown));
+      },
+      "GET /app/api/classrooms/r1": ok(makeClassroomDetail()),
+      "GET /app/api/courses": ok([makeCourseSummary({ myRole: "owner" })]),
+    });
+    const answered = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) !== `${PATH}/presentation`) return answered(input, init);
+      const body = () => new Response(JSON.stringify(surveyPresentation(results(shown))), { status: 200 });
+      calls += 1;
+      return calls === 1 ? Promise.resolve(body()) : new Promise<Response>((resolve) => (release = () => resolve(body())));
+    });
+    /** The page and the wall, one cache, as the router switches them. */
+    function Screens() {
+      const [route, setRoute] = useState<Route>({ view: "survey", id: ID });
+      const navigate = (r: Route) => setRoute(r);
+      return route.view === "surveyPresentation" ? <SurveyPresentation id={ID} navigate={navigate} /> : <SurveyPage id={ID} navigate={navigate} />;
+    }
+    renderWithProviders(<Screens />);
+    await userEvent.click(await screen.findByRole("button", { name: "Present" }));
+    expect(await screen.findByText("Merci pour les corrigés.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Back to the survey" }));
+    await userEvent.click(within(await screen.findByRole("region", { name: "Answers" })).getByRole("button", { name: "Shown to the class" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Hidden" })).toBeEnabled());
+    // Every frame from here on is watched for the hidden text.
+    let seen = false;
+    const watch = new MutationObserver(() => {
+      if (document.body.textContent?.includes("Merci pour les corrigés.") && screen.queryByRole("navigation", { name: "Questions" })) seen = true;
+    });
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+    await userEvent.click(screen.getByRole("button", { name: "Present" }));
+    // The wall starts from its skeleton while it reads afresh.
+    await waitFor(() => expect(document.querySelector("main[aria-busy]")).not.toBeNull());
+    release();
+    expect(await screen.findByRole("region", { name: "Question 2" })).toBeInTheDocument();
+    watch.disconnect();
+    expect(seen).toBe(false);
+    expect(screen.queryByText("Merci pour les corrigés.")).toBeNull();
   });
 });

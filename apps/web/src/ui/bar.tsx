@@ -25,8 +25,8 @@ export const BAR_TONES: Record<BarTone, string> = {
   // green (nobody is marked wrong); the lighter step of each is the point
   // next to the middle, which itself is `muted`. A plain distribution's
   // points take `info-light`, its ideal middle `info`.
-  "warning-light": "bg-[color-mix(in_srgb,var(--warning)_38%,var(--surface))]",
-  "info-light": "bg-[color-mix(in_srgb,var(--info)_38%,var(--surface))]",
+  "warning-light": "bg-warning-light",
+  "info-light": "bg-info-light",
   // Ink: a measure with no verdict, such as the time a project has used (the Activities summary).
   fg: "bg-fg",
 };

@@ -1,6 +1,5 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { BarChart3, ListX, ShieldCheck, UserX } from "lucide-react";
-import { useState } from "react";
+import { BarChart3, ShieldCheck, UserX } from "lucide-react";
 
 import type { SurveyDetail, SurveyResults } from "@quiz/contracts";
 import { SURVEY_MIN_ANSWERS } from "@quiz/domain";
@@ -46,25 +45,12 @@ export function SurveyResultsSection({ survey, results }: { survey: SurveyDetail
 function ResultsBody({ survey, view }: { survey: SurveyDetail; view: ResultsView }) {
   const t = useT();
   const toast = useToast();
-  const mark = useSurveyTextMark(survey.id);
-  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
+  const { mark, pending } = useSurveyTextMark(survey.id);
   const marks: TextMarks | undefined = marksTexts(survey.comments)
     ? {
         pending,
-        onMark: (textId, shown) => {
-          setPending((p) => new Set(p).add(textId));
-          // `mutateAsync`: the callbacks of `mutate` fire for the latest call only, and several marks may be on their way.
-          mark
-            .mutateAsync({ textId, shown })
-            .catch((error: unknown) => toast(wordedRefusal(error, SURVEY_REFUSAL, t), "error"))
-            .finally(() =>
-              setPending((p) => {
-                const next = new Set(p);
-                next.delete(textId);
-                return next;
-              }),
-            );
-        },
+        // `mutateAsync`: the callbacks of `mutate` fire for the latest call only, and several marks may be on their way.
+        onMark: (textId, shown) => void mark({ textId, shown }).catch((error: unknown) => toast(wordedRefusal(error, SURVEY_REFUSAL, t), "error")),
       }
     : undefined;
 
@@ -83,17 +69,8 @@ function ResultsBody({ survey, view }: { survey: SurveyDetail; view: ResultsView
       return (
         <section className="space-y-4">
           {heading}
-          <EmptyState icon={ShieldCheck} title={t("survey.results.under.title", { n: view.responses })}>
+          <EmptyState icon={ShieldCheck} title={t("survey.results.under.title")}>
             {t("survey.results.under.desc", { min: SURVEY_MIN_ANSWERS })}
-          </EmptyState>
-        </section>
-      );
-    case "empty":
-      return (
-        <section className="space-y-4">
-          {heading}
-          <EmptyState icon={ListX} title={t("survey.results.empty.title")}>
-            {t("survey.results.empty.desc")}
           </EmptyState>
         </section>
       );

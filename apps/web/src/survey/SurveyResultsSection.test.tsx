@@ -11,7 +11,7 @@ import { SurveyPage } from "./SurveyPage";
 /*
  * A closed survey's results on the staff's page (ADR-153 §16–§20,
  * F-SURV-09, F-SURV-10, F-SURV-22..24): every state of the results — loading,
- * nobody, under the minimum, no question, an error, the results —, the
+ * nobody, under the minimum, an error, the results —, the
  * marks of the free texts by the comments setting, and the page's Present
  * and Export only when there is something to show.
  */
@@ -107,11 +107,11 @@ describe("the results of a closed survey", () => {
     expect(within(section).getByText("Strongly agree")).toBeInTheDocument();
     expect(within(section).getByText("Shares of the 10 answers on a point.")).toBeInTheDocument();
     // An item under its own minimum says its count and nothing else.
-    expect(within(section).getByText("Answers: 3. Under 5, the distribution is not shown.")).toBeInTheDocument();
+    expect(within(section).getByText("Answers: 3. Too few placed on the scale to show the distribution.")).toBeInTheDocument();
     expect(within(section).queryByText("About right")).toBeNull();
     // A choice: its options then Other, over the respondents.
     expect(within(section).getByText("Pointeurs")).toBeInTheDocument();
-    expect(within(section).getByText(/the total may pass 100%/)).toBeInTheDocument();
+    expect(within(section).getByText(/Several options possible: the total may pass 100%/)).toBeInTheDocument();
     // A text keeps the answer the server gave it, and nothing else.
     expect(within(within(section).getByRole("region", { name: "Comments" })).getByText("Rather agree")).toBeInTheDocument();
     // The questions are not listed a second time.
@@ -134,15 +134,10 @@ describe("the results of a closed survey", () => {
   it("shows the count alone under the minimum, with why, and the questions as they were asked", async () => {
     renderPage(survey(), ok({ responses: 4, items: [], texts: [] }));
     expect(await screen.findByText("Too few responses")).toBeInTheDocument();
-    expect(screen.getByText(/Under 5 responses, only their number is shown/)).toBeInTheDocument();
+    expect(screen.getByText("Under 5 responses, only their number is shown.")).toBeInTheDocument();
     expect(screen.queryByText("Points 1 and 2")).toBeNull();
     expect(screen.queryByRole("button", { name: "Present" })).toBeNull();
     expect(screen.getByText("Frozen since the opening.")).toBeInTheDocument();
-  });
-
-  it("says a survey with no question has nothing to show", async () => {
-    renderPage(survey("picked", [ITEMS[0]!]), ok({ responses: 6, items: [], texts: [] }));
-    expect(await screen.findByText("No question to show")).toBeInTheDocument();
   });
 
   it("says the results could not be loaded and asks again", async () => {
@@ -188,7 +183,7 @@ describe("the marks of the free texts (§20)", () => {
     return ok(results({ [textId]: (call.body as { shown: boolean }).shown }));
   };
 
-  it("under picked, turns a text shown, and back", async () => {
+  it("under picked, turns a text shown, and back, its label saying its state", async () => {
     const puts: { method: string; url: string; body: unknown }[] = [];
     let current = results();
     renderPage(survey("picked"), () => ok(current), {
@@ -200,15 +195,55 @@ describe("the marks of the free texts (§20)", () => {
     });
     expect(await screen.findByText("The class sees only the texts you show. They start hidden.")).toBeInTheDocument();
     const comments = screen.getByRole("region", { name: "Comments" });
-    const chip = within(comments).getByRole("button", { name: "Shown to the class" });
-    expect(chip).toHaveAttribute("aria-pressed", "false");
-    await userEvent.click(chip);
+    const hidden = within(comments).getByRole("button", { name: "Hidden" });
+    expect(hidden).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(hidden);
     await waitFor(() => expect(within(comments).getByRole("button", { name: "Shown to the class" })).toHaveAttribute("aria-pressed", "true"));
     await userEvent.click(within(comments).getByRole("button", { name: "Shown to the class" }));
-    await waitFor(() => expect(within(comments).getByRole("button", { name: "Shown to the class" })).toHaveAttribute("aria-pressed", "false"));
+    await waitFor(() => expect(within(comments).getByRole("button", { name: "Hidden" })).toHaveAttribute("aria-pressed", "false"));
     expect(puts.map((p) => p.body)).toEqual([{ shown: true }, { shown: false }]);
     // The count of what the class sees, at a glance.
     expect(within(screen.getByRole("region", { name: "Answers" })).getByText("1 of 2 shown to the class")).toBeInTheDocument();
+  });
+
+  it("keeps both of two marks in flight when the first answers last", async () => {
+    // The server's state, and the replies: each reply holds its own mark only, as it was read.
+    let state = results();
+    const replies: Record<string, () => void> = {};
+    mockFetch({
+      [`GET ${PATH}`]: ok(survey("picked")),
+      "GET /app/api/classrooms/r1": ok(makeClassroomDetail()),
+      "GET /app/api/courses": ok([makeCourseSummary({ myRole: "owner" })]),
+    });
+    const answered = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === `${PATH}/results`) return Promise.resolve(new Response(JSON.stringify(state), { status: 200 }));
+      if (init?.method === "PUT") {
+        const textId = url.split("/").pop()!;
+        const shown = (JSON.parse(String(init.body)) as { shown: boolean }).shown;
+        state = { ...state, texts: state.texts.map((x) => (x.id === textId ? { ...x, shown } : x)) };
+        const own = results({ [textId]: shown, [T2]: true });
+        return new Promise<Response>((resolve) => {
+          replies[textId] = () => resolve(new Response(JSON.stringify(own), { status: 200 }));
+        });
+      }
+      return answered(input, init);
+    });
+    renderWithProviders(<SurveyPage id={ID} navigate={vi.fn()} />);
+    const comments = await screen.findByRole("region", { name: "Comments" });
+    const answers = screen.getByRole("region", { name: "Answers" });
+    await userEvent.click(within(comments).getByRole("button", { name: "Hidden" }));
+    await userEvent.click(within(answers).getByRole("button", { name: "Hidden" }));
+    // Both in flight: both held.
+    expect(within(comments).getByRole("button", { name: "Hidden" })).toBeDisabled();
+    expect(within(answers).getByRole("button", { name: "Hidden" })).toBeDisabled();
+    replies[T3]!();
+    await waitFor(() => expect(within(answers).getByRole("button", { name: "Hidden" })).toBeEnabled());
+    replies[T1]!();
+    // The first's reply knows nothing of the second: the results are read again, and both stand.
+    await waitFor(() => expect(within(comments).getByRole("button", { name: "Shown to the class" })).toHaveAttribute("aria-pressed", "true"));
+    await waitFor(() => expect(within(answers).getAllByRole("button", { name: "Shown to the class" })).toHaveLength(2));
   });
 
   it("under all, every text can be hidden", async () => {
@@ -216,6 +251,7 @@ describe("the marks of the free texts (§20)", () => {
     expect(await screen.findByText("The class sees every text you do not hide.")).toBeInTheDocument();
     const chips = screen.getAllByRole("button", { name: "Shown to the class" });
     expect(chips.map((c) => c.getAttribute("aria-pressed"))).toEqual(["true", "true", "true"]);
+    expect(screen.queryByRole("button", { name: "Hidden" })).toBeNull();
   });
 
   it("under never, says what the setting does and offers no mark", async () => {
@@ -223,6 +259,7 @@ describe("the marks of the free texts (§20)", () => {
     expect(await screen.findByText("The class sees no text: the presentation shows the figures only.")).toBeInTheDocument();
     expect(screen.getByText("Merci pour les corrigés.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Shown to the class" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Hidden" })).toBeNull();
   });
 
   it("says a refused mark in its own words", async () => {
@@ -230,7 +267,7 @@ describe("the marks of the free texts (§20)", () => {
       [`PUT ${PATH}/texts/${T1}`]: fail(409, { error: "comments_never", message: "never" }),
     });
     const comments = await screen.findByRole("region", { name: "Comments" });
-    await userEvent.click(within(comments).getByRole("button", { name: "Shown to the class" }));
+    await userEvent.click(within(comments).getByRole("button", { name: "Hidden" }));
     expect(await screen.findByText("This survey shows no text to the class.")).toBeInTheDocument();
   });
 });

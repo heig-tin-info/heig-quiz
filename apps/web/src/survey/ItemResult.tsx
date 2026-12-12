@@ -1,12 +1,12 @@
-import { Eye } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 
 import type { SurveyTally } from "@quiz/contracts";
-import { SURVEY_MIN_ANSWERS } from "@quiz/domain";
+import { wholePercents } from "@quiz/domain";
 
 import { useI18n, useT } from "../i18n";
 import { Badge, BAR_TONES, Bars, cx, percent, SegmentedBar, ToggleChip, type BarTone } from "../ui";
 import { scaleLabels } from "./model";
-import { answerWords, divergingSpan, scaleThirds, textsHeading, wholePercents, type ItemResults, type SurveyAnswerable } from "./results";
+import { answerWords, divergingSpan, scaleThirds, textsHeading, type ItemResults, type SurveyAnswerable } from "./results";
 
 /*
  * One item's results (ADR-153 §16, `mockups/survey-scale.html`), drawn the
@@ -85,7 +85,8 @@ function ScaleResult({
   const labels = scaleLabels(item, t);
   const counts = tally.points.map((p) => p.count);
   const expressed = counts.reduce((a, b) => a + b, 0);
-  const whole = wholePercents(counts);
+  // The server's shares, rounded to whole percents that add up to 100: the legend and the bar read one source.
+  const whole = wholePercents(tally.points.map((p) => p.share));
   const thirds = scaleThirds(whole);
   const centered = tally.reading === "centered";
   const tones = centered ? CENTERED : DIVERGING;
@@ -205,7 +206,7 @@ export function ItemTally({ entry, responses, density }: { entry: ItemResults; r
   if (result.tally === null) {
     return (
       <p className={cx("text-fg-muted", SCALE[density].label)}>
-        {t("survey.results.itemUnder", { n: result.answered, min: SURVEY_MIN_ANSWERS })}
+        {t(item.type === "scale" ? "survey.results.itemUnder.scale" : "survey.results.itemUnder.choice", { n: result.answered })}
       </p>
     );
   }
@@ -262,8 +263,9 @@ export function ItemTexts({ entry, density, marks }: { entry: ItemResults; densi
               {marks ? (
                 <ToggleChip
                   tone="neutral"
-                  icon={Eye}
-                  label={t("survey.results.shown")}
+                  icon={x.shown ? Eye : EyeOff}
+                  // The label says the state; pressed, the class sees the text.
+                  label={t(x.shown ? "survey.results.shown" : "survey.results.hidden")}
                   pressed={x.shown}
                   disabled={marks.pending.has(x.id)}
                   onToggle={() => marks.onMark(x.id, !x.shown)}

@@ -37,6 +37,7 @@ raw values live in `src/style.css` and swap in dark mode without any
 | `danger` / `danger-soft` | `#c2242a` / `#fbe9e9` | `#f26d72` / `rgb(242 109 114 / 0.14)` | destructive actions, failures |
 | `info` / `info-soft` | `#1268a0` / `#e8f2f9` | `#58a9e0` / `rgb(88 169 224 / 0.14)` | "a set of possibilities", the progress half of a cell state, and a `SegmentedBar` share that is no verdict (the pool's choices picked, ADR-043) |
 | `info-mid` / `on-info-mid` | `#b8d7f0` / `#0d5286` | `rgb(88 169 224 / 0.35)` / `#a6d3f3` | the ANSWERED cell of the live grid only |
+| `warning-light` / `info-light` | `warning` / `info` at 38 % over `surface` | the same mix | a survey scale's results only: the lighter step of the diverging pair, and a plain distribution's points beside its ideal middle (ADR-153 §16); a fill, never ink |
 
 A grade (`<Grade>`, `apps/web/src/Grade.tsx`) is written in `danger` below
 4.0 and in `warning` from 4.0 to 4.4, in the ink from 4.5; its ECTS label
@@ -2641,8 +2642,10 @@ face per state, each with at most one primary (ADR-127 §2):
 - **Closed**: the Responses card, then the Results (`SurveyResultsSection`,
   F-SURV-22): one `ItemCard` per question, its prompt and "Answers: n",
   then its drawing (`ItemResult.tsx`), then its free texts. Under the
-  minimum, with nobody, or with no question, an `EmptyState` says so and
-  the items follow read-only as when open; nothing that promises a date.
+  minimum (the server sends the count and no item) or with nobody, an
+  `EmptyState` says so and the items follow read-only as when open;
+  nothing that promises a date. A question under its own minimum says its
+  count and that there are too few to show the distribution.
   The primary is Present, from the minimum only; Export is a secondary
   menu of four links (responses and free texts, CSV and JSON).
 - **The drawings** follow `mockups/survey-scale.html` and reuse `ui/bar.tsx`:
@@ -2657,12 +2660,15 @@ face per state, each with at most one primary (ADR-127 §2):
   answer" and the base of the shares. A choice is one row per option, its
   label and its count and share, over an 8 px `info` `SegmentedBar`.
 - **The free texts** are a hairline list under a small-caps heading with
-  their count ("Comments", "Other, as written", "Answers"), each as
-  written, its own item's answer a zinc `Badge` when the server sent one.
-  Under `picked` and `all` each carries a neutral `ToggleChip` "Shown to the
-  class" (filled `fg` when the class sees it; a hidden text reads
-  `fg-muted`), and the heading says how many are shown; under `never`, one
-  muted line under the Results heading says so, and no chip.
+  their count ("Comments", "Other labels", "Answers"), each as written,
+  its own item's answer a zinc `Badge` when the server sent one. Under
+  `picked` and `all` each carries a neutral `ToggleChip` whose label says
+  the state: "Hidden" (outline, `EyeOff`, the text `fg-muted`) or "Shown
+  to the class" (filled `fg`, `Eye`), and the heading says how many are
+  shown; under `never`, one muted line under the Results heading says so,
+  and no chip. A chip whose mark is on its way is disabled; several marks
+  may be in flight, and the results are read again when the last settles
+  after another ran beside it.
 - Open or closed, the comments setting is one muted line under the items'
   heading.
 - **The presentation** (`/surveys/:id/present`, `SurveyPresentation.tsx`) is
@@ -2672,9 +2678,11 @@ face per state, each with at most one primary (ADR-127 §2):
   responses in large mono; a question is "Question n" and its count in
   small caps, the prompt at `clamp(26px,3.6vw,56px)` (two smaller steps by
   length), the page's drawing at the wall's density, then the texts the
-  class sees at `clamp(17px,1.6vw,26px)`, no chip. It scrolls its own box,
-  never the document (`scrollIntoView` would take the sticky strip away).
-  No accent: walking the questions is its one action.
+  class sees at `clamp(17px,1.6vw,26px)`, no chip. No accent: walking the
+  questions is its one action. It keeps no copy of its results: opened,
+  by Present, the back button or a reload, it starts from its skeleton and
+  reads afresh, so a text just hidden is never projected. A wall left open
+  in another window reads afresh only when it is focused, not on a timer.
 - **Menu**: Duplicate (a `FormDialog` with the classroom `Select`, the
   current one preselected) and the course owner's Delete
   (`useSurveyActions`), the same in the "…" of the survey's row in its
@@ -2948,7 +2956,12 @@ says the assistant no longer reads the rows.
 
 `/evaluations/:id/correction` (`results/CorrectionProjection.tsx`, ADR-033):
 the Results "Questions" tab on the wall. It takes the projection's
-`clamp()` scale and its dark-by-default theme.
+`clamp()` scale and its dark-by-default theme. The wall itself (the
+strip, the snapped screens and their footers, the keys, theme and full
+screen) is `ui/projectionWall.tsx`, shared with the survey's presentation;
+it holds no translation key. A move scrolls the wall's own box, never the
+document (`scrollIntoView` would scroll the document too and take the
+sticky strip away).
 
 - **One screen per question**, snapped, under a 64 px sticky strip: the way
   back, the title, a stepper of question numbers only, the controls. The one

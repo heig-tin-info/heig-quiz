@@ -1,14 +1,14 @@
 /*
  * The pure half of a closed survey's results screens (ADR-153 §16–§21):
  * the results of `GET /surveys/:id/results` (or `…/presentation`) beside
- * the items they belong to, and the arithmetic of drawing them — whole
- * percentages, the span of a diverging bar, the words of a text's own
+ * the items they belong to, and the arithmetic of drawing them — the
+ * span of a diverging bar, the ends of a scale, the words of a text's own
  * answer. Nothing here computes a figure the server did not send: every
  * count is the server's, and a text keeps the order and the answer the
  * server gave it (§18).
  */
 import type { SurveyClosedAnswer, SurveyComments, SurveyItem, SurveyResults } from "@quiz/contracts";
-import { answerableItems, SURVEY_MIN_ANSWERS } from "@quiz/domain";
+import { answerableItems } from "@quiz/domain";
 
 import type { TFunction } from "../i18n";
 import { scaleLabels } from "./model";
@@ -27,14 +27,14 @@ export interface ItemResults {
 }
 
 /**
- * What the screen draws of a closed survey's results: nothing but a count
- * under the minimum (`under`, §16), no question at all (`empty`), or one
- * entry per answerable item the results list, in the survey's order.
+ * What the screen draws of a closed survey's results: nobody, nothing but
+ * a count under the minimum (`under`, §16), or one entry per answerable
+ * item the results list, in the survey's order. A survey always has a
+ * question to answer once it opened (`no_items`, its items frozen since).
  */
 export type ResultsView =
   | { kind: "nobody" }
   | { kind: "under"; responses: number }
-  | { kind: "empty"; responses: number }
   | { kind: "items"; responses: number; items: ItemResults[] };
 
 /**
@@ -42,11 +42,13 @@ export type ResultsView =
  * the survey's order and the texts by item (§18): an item is paired with
  * its result by id, and its texts are those the server put under it, in
  * the order it gave them. An item the results do not list is not drawn.
+ * Under the minimum the server sends the count and no item: that, and not
+ * a second comparison with the minimum here, is what `under` reads.
  */
 export function resultsView(items: readonly SurveyItem[], results: SurveyResults): ResultsView {
   const { responses } = results;
   if (responses === 0) return { kind: "nobody" };
-  if (responses < SURVEY_MIN_ANSWERS) return { kind: "under", responses };
+  if (results.items.length === 0) return { kind: "under", responses };
   const answerable = answerableItems(items);
   const number = new Map(answerable.map((item, n) => [item.id, n + 1]));
   const byId = new Map(answerable.map((item) => [item.id, item]));
@@ -55,26 +57,7 @@ export function resultsView(items: readonly SurveyItem[], results: SurveyResults
     if (!item) return [];
     return [{ item, number: number.get(item.id)!, result, texts: results.texts.filter((x) => x.itemId === item.id) }];
   });
-  return paired.length === 0 ? { kind: "empty", responses } : { kind: "items", responses, items: paired };
-}
-
-/**
- * Whole percentages of `counts` over their sum that add up to 100 (the
- * largest remainder): five points read as a whole, never 99 % nor 101 %.
- */
-export function wholePercents(counts: readonly number[]): number[] {
-  const total = counts.reduce((a, b) => a + b, 0);
-  if (total === 0) return counts.map(() => 0);
-  const raw = counts.map((c) => (c / total) * 100);
-  const floors = raw.map(Math.floor);
-  let left = 100 - floors.reduce((a, b) => a + b, 0);
-  const order = raw.map((r, i) => [r - floors[i]!, i] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
-  for (const [, i] of order) {
-    if (left <= 0) break;
-    floors[i]! += 1;
-    left -= 1;
-  }
-  return floors;
+  return { kind: "items", responses, items: paired };
 }
 
 /**
@@ -107,8 +90,8 @@ export function answerWords(item: SurveyAnswerable, answer: SurveyClosedAnswer, 
 }
 
 /** What a text is, by its item's type: a scale's comment, a choice's "Other" label, a free text's answer. */
-export const textsHeading = (item: SurveyAnswerable): "survey.results.comments" | "survey.results.others" | "survey.results.texts" =>
-  item.type === "scale" ? "survey.results.comments" : item.type === "choice" ? "survey.results.others" : "survey.results.texts";
+export const textsHeading = (item: SurveyAnswerable): "survey.results.comments" | "survey.results.others" | "survey.col.answers" =>
+  item.type === "scale" ? "survey.results.comments" : item.type === "choice" ? "survey.results.others" : "survey.col.answers";
 
 /** Whether the staff may mark a text shown or hidden (§20): under `picked` and `all`; under `never` the class sees none. */
 export const marksTexts = (comments: SurveyComments): boolean => comments !== "never";
