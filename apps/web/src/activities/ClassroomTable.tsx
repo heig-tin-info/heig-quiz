@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { EvaluationSummary, ProjectActivitySummary } from "@quiz/contracts";
+import type { EvaluationSummary, ProjectActivitySummary, SurveyActivitySummary } from "@quiz/contracts";
 import { templatePullable } from "@quiz/domain";
 
 import { AudienceCount } from "../evaluation/audience";
@@ -34,8 +34,8 @@ import { openerOf, StateBadge, StateText } from "./views";
  * badge, destination and actions whichever table holds it.
  */
 
-/** A row of the tab: one of the classroom's evaluations, or one of its projects. */
-export type ClassroomRow = EvaluationSummary | ProjectActivitySummary;
+/** A row of the tab: one of the classroom's evaluations, projects or surveys. */
+export type ClassroomRow = EvaluationSummary | ProjectActivitySummary | SurveyActivitySummary;
 
 /** What a row's cells and actions reach: the page's navigation and each kind's row actions. */
 export interface RowContext {
@@ -65,6 +65,11 @@ interface RowSpec<R extends ClassroomRow> {
   /** Null where the kind has none — a project's questions, a poll's points — drawn as a dash and sorted last. */
   questions(row: R): number | null;
   points(row: R): number | null;
+  /**
+   * Who took part: a count, and for a survey the seats it is over (§14,
+   * "3 / 25"). Null where nobody can yet — a survey before its opening.
+   */
+  participants(row: R): { n: number; of?: number } | null;
   /** The row's badges: its state, the time left inside it (ADR-104), an evaluation's template pull (F-EVAL-26) and partial audience (ADR-152). */
   Badges(props: { row: R; ctx: RowContext }): ReactNode;
   /** Where a click on the row leads. */
@@ -79,6 +84,7 @@ const EVALUATION: RowSpec<EvaluationSummary> = {
   end: (row) => row.closesAt,
   questions: (row) => row.itemCount,
   points: (row) => (row.mode === "poll" ? null : row.totalPoints),
+  participants: (row) => ({ n: row.participantCount }),
   Badges: function EvaluationBadges({ row, ctx }) {
     const t = useT();
     return (
@@ -113,14 +119,28 @@ const PROJECT: RowSpec<ProjectActivitySummary> = {
   end: (row) => row.deadlineAt,
   questions: () => null,
   points: () => null,
+  participants: (row) => ({ n: row.participantCount }),
   Badges: ({ row, ctx }) => <StateBadge row={row} timer={!ctx.archived} />,
   open: openerOf,
   Actions: ({ row, ctx }) => <ActivityMenu row={row} navigate={ctx.navigate} onRename={ctx.project.rename} />,
 };
 
-/** The spec of a row's kind; the classroom's evaluations carry no `kind`, only a project does. */
+/** ADR-153: a survey's moves are on its page, so its row has no actions. */
+const SURVEY: RowSpec<SurveyActivitySummary> = {
+  type: () => "survey",
+  start: (row) => row.opensAt,
+  end: (row) => row.closesAt,
+  questions: () => null,
+  points: () => null,
+  participants: (row) => (row.participation === null ? null : { n: row.participation.sent, of: row.participation.seats }),
+  Badges: ({ row }) => <StateBadge row={row} timer />,
+  open: openerOf,
+  Actions: () => null,
+};
+
+/** The spec of a row's kind; the classroom's evaluations carry no `kind`, a project and a survey do. */
 const specOf = (row: ClassroomRow): RowSpec<ClassroomRow> =>
-  ("kind" in row ? PROJECT : EVALUATION) as RowSpec<ClassroomRow>;
+  (!("kind" in row) ? EVALUATION : row.kind === "project" ? PROJECT : SURVEY) as RowSpec<ClassroomRow>;
 
 /** What a row is: an evaluation's mode, or "project". */
 export const typeOfRow = (row: ClassroomRow): ActivityType => specOf(row).type(row);
@@ -193,9 +213,13 @@ const COLUMNS: Record<
     width: 6,
     className: T.colLow,
     right: true,
-    rank: (row) => row.participantCount,
-    // Nobody yet reads as a dash, as the attempts did.
-    cell: (row) => orDash(row.participantCount || null),
+    rank: (row) => specOf(row).participants(row)?.n ?? null,
+    // Nobody yet reads as a dash, as the attempts did; a survey's count is over its seats.
+    cell: (row) => {
+      const p = specOf(row).participants(row);
+      if (p === null || (p.n === 0 && p.of === undefined)) return <Dash />;
+      return p.of === undefined ? p.n : `${p.n} / ${p.of}`;
+    },
   },
 };
 
@@ -211,6 +235,7 @@ const LAYOUTS: Record<TableLayout, { columns: readonly DataKey[]; labels?: Parti
   exercise: { columns: ["start", "end", "questions", "points", "participants"] },
   project: { columns: ["start", "end", "participants"], labels: { end: "project.deadline" } },
   poll: { columns: ["start", "end", "questions", "participants"] },
+  survey: { columns: ["start", "end", "participants"], labels: { participants: "survey.col.answers" } },
   all: { columns: ["mode", "start", "end", "questions", "points", "participants"], labels: { end: "activities.col.end" } },
 };
 

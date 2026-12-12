@@ -34,6 +34,8 @@ export const ASSIST_SCREEN_LABELS: { readonly [V in Route["view"]]: keyof Dict |
   classroom: "assist.screen.classroom",
   project: null,
   projectGrading: null,
+  // ADR-153 §25: no assistant access to surveys in this version.
+  survey: null,
   projectRepo: null,
   projectStation: null,
   activities: "nav.activities",

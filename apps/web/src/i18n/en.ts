@@ -16,6 +16,7 @@ import { qt } from "./en/qt";
 import { question } from "./en/question";
 import { shell } from "./en/shell";
 import { student } from "./en/student";
+import { survey } from "./en/survey";
 
 /**
  * The English dictionary: the reference locale and the fallback of every
@@ -42,6 +43,7 @@ export const en = {
   ...gradebook,
   ...drill,
   ...project,
+  ...survey,
   ...journal,
 };
 

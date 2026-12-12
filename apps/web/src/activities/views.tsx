@@ -1,4 +1,4 @@
-import { ClipboardCheck, FolderGit2, Hand, NotebookPen, Vote } from "lucide-react";
+import { ClipboardCheck, FolderGit2, Hand, MessageSquareHeart, NotebookPen, Vote } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import type { ActivitySummary } from "@quiz/contracts";
@@ -51,6 +51,7 @@ export const TYPE_ICON: Record<ActivityType, IconType> = {
   exercise: NotebookPen,
   poll: Vote,
   project: FolderGit2,
+  survey: MessageSquareHeart,
 };
 
 /** What a click on a row does: open its kind's `home`. */

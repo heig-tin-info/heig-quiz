@@ -17,6 +17,7 @@ import { qt } from "./fr/qt";
 import { question } from "./fr/question";
 import { shell } from "./fr/shell";
 import { student } from "./fr/student";
+import { survey } from "./fr/survey";
 
 /**
  * The French dictionary. Typed `Record<keyof Dict, string>`: a key missing
@@ -42,5 +43,6 @@ export const fr: Record<keyof Dict, string> = {
   ...gradebook,
   ...drill,
   ...project,
+  ...survey,
   ...journal,
 };

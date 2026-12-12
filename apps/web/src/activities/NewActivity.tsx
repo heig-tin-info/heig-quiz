@@ -1,4 +1,4 @@
-import { ChevronDown, ClipboardList, FolderGit2, Plus } from "lucide-react";
+import { ChevronDown, ClipboardList, FolderGit2, MessageSquareHeart, Plus } from "lucide-react";
 
 import type { GithubClassroom } from "@quiz/contracts";
 
@@ -8,7 +8,7 @@ import { Button, type ButtonVariant, Menu, type MenuItem } from "../ui";
 
 /**
  * The classroom's one primary on its activities tab (M3-10, `docs/merge/
- * 05-web.md` §5.3): "New ▾", Evaluation or Project.
+ * 05-web.md` §5.3): "New ▾", Evaluation, Project or Survey (ADR-153).
  *
  * Stateless: the classroom page holds the GitHub read (F-PROJ-01, F-GH-02)
  * and hands over its answer, `undefined` while it is not a success — still
@@ -20,6 +20,9 @@ import { Button, type ButtonVariant, Menu, type MenuItem } from "../ui";
  * then returns to the Settings, not to a form (F-GH-02). On a connected one
  * it opens the new project.
  *
+ * Survey creates a draft and opens its page; it is offered only while
+ * surveys are on (`useNewSurvey`).
+ *
  * No Poll: the poll launcher takes no classroom (its audience is a remembered
  * choice of its own), so a Poll item here could not land on this classroom.
  */
@@ -29,6 +32,7 @@ export function NewActivity({
   navigate,
   onEvaluation,
   onConnect,
+  onSurvey,
   variant = "primary",
 }: {
   classroomId: string;
@@ -39,6 +43,8 @@ export function NewActivity({
   onEvaluation: () => void;
   /** Opens the Settings' connect sheet (`ClassroomView`'s `openConnect`). */
   onConnect: () => void;
+  /** Creates a survey (`useNewSurvey`); absent while surveys are off. */
+  onSurvey?: () => void;
   /**
    * `secondary` on the training classroom while the progress card's button
    * is the screen's one accent (ADR-105 §4, `trainingAccent`).
@@ -47,7 +53,7 @@ export function NewActivity({
 }) {
   const t = useT();
   const project = newProjectAction(classroomId, github, navigate, onConnect, t);
-  if (!project) {
+  if (!project && !onSurvey) {
     return (
       <Button variant={variant} onClick={onEvaluation}>
         <Plus /> {t("eval.new")}
@@ -56,7 +62,8 @@ export function NewActivity({
   }
   const items: MenuItem[] = [
     { label: t("activity.new.evaluation"), icon: ClipboardList, onSelect: onEvaluation },
-    { label: t("activity.new.project"), icon: FolderGit2, ...project },
+    ...(project ? [{ label: t("activity.new.project"), icon: FolderGit2, ...project }] : []),
+    ...(onSurvey ? [{ label: t("survey.kind"), icon: MessageSquareHeart, onSelect: onSurvey }] : []),
   ];
   return (
     <Menu

@@ -40,6 +40,7 @@ import { useJoinClassroom } from "./student/joinClassroom";
 import { RosterTable } from "./RosterTable";
 import { useSearchParam, type Navigate, type Route } from "./router";
 import { useScreenCommands } from "./screenCommands";
+import { useNewSurvey } from "./survey/useNewSurvey";
 import { useTrainingStatus } from "./training/api";
 import { TrainingCard, trainingAccent } from "./training/TrainingCard";
 import {
@@ -235,6 +236,8 @@ export function ClassroomView({
   // ADR-070 §2: a new set, named by the server, opened at once.
   const newSet = useCreateGroupSet(id, (created) => navigate({ view: "groupSet", classroomId: id, id: created.set.id }));
   const createSet = () => newSet.mutate();
+  /** ADR-153: "New ▾ › Survey", while surveys are on. */
+  const newSurvey = useNewSurvey(id, navigate);
 
   /** A tab: a route of its own (`ROUTE_TABS`), or a `?tab=` on the classroom's address. */
   const openTab = (next: Tab) => {
@@ -344,6 +347,7 @@ export function ClassroomView({
                 navigate={navigate}
                 onEvaluation={() => setLayer("evaluation")}
                 onConnect={openConnect}
+                onSurvey={newSurvey}
                 variant={cardAccent ? "secondary" : "primary"}
               />
             ) : tab === "groups" && !data.archivedAt ? (
@@ -433,6 +437,7 @@ export function ClassroomView({
               doors={{
                 onNew: () => setLayer("evaluation"),
                 newProject: newProjectAction(id, github.isSuccess ? github.data : undefined, navigate, openConnect, t),
+                newSurvey,
                 newVariant: cardAccent ? "secondary" : "primary",
               }}
             />

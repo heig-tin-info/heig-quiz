@@ -17,6 +17,7 @@ import { qt } from "./de/qt";
 import { question } from "./de/question";
 import { shell } from "./de/shell";
 import { student } from "./de/student";
+import { survey } from "./de/survey";
 
 /**
  * The German dictionary, a translated language (ADR-140 §2): machine-drafted
@@ -48,5 +49,6 @@ export const de: Record<keyof Dict, string> = {
   ...gradebook,
   ...drill,
   ...project,
+  ...survey,
   ...journal,
 };

@@ -121,6 +121,8 @@ export type Route =
   | { view: "projectRepo"; id: string; rowId: string; filter?: RepoFilter }
   /** The grading screen of a project graded by criteria (ADR-106 §8; `project/grading/ProjectGradingPage`); `?repo=` the repository on screen. */
   | { view: "projectGrading"; id: string }
+  /** One survey, the staff's page (ADR-153; `survey/SurveyPage`). */
+  | { view: "survey"; id: string }
   /**
    * A kiosk station's project sitting (ADR-089 §3): the bar and the framed
    * workspace, for a `kiosk` session confined to that project only. Its
@@ -581,6 +583,14 @@ export const ROUTES: { readonly [V in Route["view"]]: RouteSpec<V> } = {
     path: (r) => withQuery(`/projects/${r.id}/repos/${r.rowId}`, r.filter ? { filter: r.filter } : undefined),
     match: ([head, id, tail, rowId, rest]) =>
       head === "projects" && id && tail === "repos" && rowId && rest === undefined ? { view: "projectRepo", id, rowId } : null,
+    studentSafe: false,
+    section: "activities",
+    bottomSlot: { teacher: "activities" },
+  },
+  // ADR-153: the staff's survey page, an activity of the classroom.
+  survey: {
+    path: (r) => `/surveys/${r.id}`,
+    match: ([head, id, tail]) => (head === "surveys" && id && tail === undefined ? { view: "survey", id } : null),
     studentSafe: false,
     section: "activities",
     bottomSlot: { teacher: "activities" },

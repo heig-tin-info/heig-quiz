@@ -746,6 +746,8 @@ const UNCHECKED = [
   "/app/api/projects/:id/repos/:rid/criteria/:criterionId/ci-log", // CriterionCiLog: checked under the same flag
   "/app/api/evaluations/:id/paper/items", // PaperItems: under `?paper=1` and a student's `?user=` (ADR-125)
   "/app/api/evaluations/:id/attempts/:attemptId/paper", // PaperSheet: only once a copy was handed in
+  "/app/api/classrooms/:id/surveys", // SurveyActivitySummary[]: under `?surveys=1`, checked by the behaviour test
+  "/app/api/surveys/:id", // SurveyDetail: under the same flag
 ];
 
 // ADR-051 §7: one pending pairing (the mock keeps it in localStorage, which
