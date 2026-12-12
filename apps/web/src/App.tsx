@@ -89,6 +89,7 @@ const RepoPage = lazyPage(() => import("./project/RepoPage").then((m) => ({ defa
 // ADR-153: the staff's survey page, and the student's answering screen.
 const SurveyPage = lazyPage(() => import("./survey/SurveyPage").then((m) => ({ default: m.SurveyPage })));
 const StudentSurveyPage = lazyPage(() => import("./survey/StudentSurveyPage").then((m) => ({ default: m.StudentSurveyPage })));
+const SurveyPresentation = lazyPage(() => import("./survey/SurveyPresentation").then((m) => ({ default: m.SurveyPresentation })));
 const GroupSetPage = lazyPage(() => import("./group/GroupSetPage").then((m) => ({ default: m.GroupSetPage })));
 const StudentProjectPage = lazyPage(() =>
   import("./student/StudentProjectPage").then((m) => ({ default: m.StudentProjectPage })),
@@ -425,6 +426,8 @@ const PAGES: { readonly [V in Route["view"]]: Page<V> } = {
   // ADR-153: keyed, so a duplicate's page starts fresh, its autosave included.
   survey: (r, c) =>
     c.teacherUi ? <SurveyPage key={r.id} id={r.id} navigate={c.navigate} /> : <StudentSurveyPage key={r.id} id={r.id} navigate={c.navigate} />,
+  // The projection is for a beamer: no sidebar, no chrome.
+  surveyPresentation: (r, c) => <SurveyPresentation id={r.id} navigate={c.navigate} />,
   activities: (_, c) => <ActivitiesPage navigate={c.navigate} />,
   polls: (_, c) => <PollLauncher navigate={c.navigate} />,
   // The projection is for a beamer: no sidebar, no chrome.
@@ -466,7 +469,7 @@ function renderPage(route: Route, ctx: PageContext): ReactNode {
  * The views drawn on the whole screen, with no sidebar. The attempt: a zen
  * player beside a navigation sidebar is not a zen player, and an exam is the
  * one place the rest of the app must go away. The question and evaluation previews,
- * for the same reason. The poll and correction projections, for a beamer. And the join page, which a
+ * for the same reason. The poll, correction and survey projections, for a beamer. And the join page, which a
  * guest with no account reaches as well.
  */
 const FULL_SCREEN: ReadonlySet<Route["view"]> = new Set([
@@ -477,6 +480,7 @@ const FULL_SCREEN: ReadonlySet<Route["view"]> = new Set([
   "paperEntry",
   "poll",
   "correction",
+  "surveyPresentation",
   "join",
   "oauthConsent",
   "teamsLink",

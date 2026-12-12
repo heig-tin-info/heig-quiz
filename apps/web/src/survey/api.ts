@@ -13,11 +13,23 @@ import type {
   SurveyCreate,
   SurveyDetail,
   SurveyDuplicate,
+  SurveyExportPart,
   SurveyPatch,
+  SurveyResults,
+  SurveyTextMark,
 } from "@quiz/contracts";
 
 import { api, usePublicConfig } from "../api";
-import { activitiesKey, classroomSurveysKey, studentClassroomKey, studentHomeKey, studentSurveyKey, surveyKey } from "../queryKeys";
+import {
+  activitiesKey,
+  classroomSurveysKey,
+  studentClassroomKey,
+  studentHomeKey,
+  studentSurveyKey,
+  surveyKey,
+  surveyPresentationKey,
+  surveyResultsKey,
+} from "../queryKeys";
 
 /**
  * Whether the platform has surveys (`SURVEYS`, the public configuration):
@@ -104,6 +116,48 @@ export function useDeleteSurvey(id: string, classroomId: string | null) {
     onSuccess: () => invalidateSurveyLists(qc, classroomId),
   });
 }
+
+// ------------------------------------------------------------ the results (§16–§21)
+
+/** A closed survey's results, for its staff: asked once the page says it is closed (`409 wrong_state` before). */
+export function useSurveyResults(id: string, enabled: boolean) {
+  return useQuery<SurveyResults>({ queryKey: surveyResultsKey(id), queryFn: () => api(`/app/api/surveys/${id}/results`), enabled });
+}
+
+/** The same results with the texts the class sees only (§21): the projection's, never filtered in the browser. */
+export function useSurveyPresentation(id: string) {
+  return useQuery<SurveyResults>({ queryKey: surveyPresentationKey(id), queryFn: () => api(`/app/api/surveys/${id}/presentation`) });
+}
+
+/**
+ * A free text shown to the class or hidden (§20, `PUT …/texts/:textId`):
+ * the answer is the results, set as they are. Several marks may be in
+ * flight; the reply of one may then predate another's, so the last one to
+ * settle reads the results again. The projection reads afresh.
+ */
+export function useSurveyTextMark(id: string) {
+  const qc = useQueryClient();
+  const mutationKey = ["survey", id, "textMark"];
+  return useMutation({
+    mutationKey,
+    mutationFn: ({ textId, shown }: { textId: string; shown: boolean }) =>
+      api<SurveyResults>(`/app/api/surveys/${id}/texts/${textId}`, { method: "PUT", body: JSON.stringify({ shown } satisfies SurveyTextMark) }),
+    onSuccess: (results) => {
+      if (qc.isMutating({ mutationKey }) <= 1) qc.setQueryData(surveyResultsKey(id), results);
+    },
+    onSettled: async () => {
+      if (qc.isMutating({ mutationKey }) > 1) return;
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: surveyResultsKey(id) }),
+        qc.invalidateQueries({ queryKey: surveyPresentationKey(id) }),
+      ]);
+    },
+  });
+}
+
+/** One part of the export as one format (§19): a plain link, the server names and audits the file. */
+export const surveyExportPath = (id: string, part: SurveyExportPart, format: "csv" | "json"): string =>
+  `/app/api/surveys/${id}/${part}.${format}`;
 
 // ------------------------------------------------------------ the student's
 

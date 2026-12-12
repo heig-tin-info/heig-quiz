@@ -51,6 +51,7 @@ export const SURVEY_REFUSAL: Partial<Record<SurveyErrorCode | "owner_required", 
   closes_past: "survey.refusal.closesPast",
   classroom_archived: "survey.refusal.classroomArchived",
   wrong_state: "survey.refusal.wrongState",
+  comments_never: "survey.refusal.commentsNever",
   owner_required: "error.ownerRequired",
 };
 

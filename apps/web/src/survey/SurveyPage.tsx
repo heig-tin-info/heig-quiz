@@ -1,4 +1,4 @@
-import { AlertTriangle, CalendarClock, Rocket, Square, Users } from "lucide-react";
+import { AlertTriangle, Braces, CalendarClock, ChevronDown, Download, Presentation, Rocket, Sheet, Square, Users } from "lucide-react";
 import { useRef, useState } from "react";
 
 import type { SurveyDetail, SurveyItem, SurveyPatch } from "@quiz/contracts";
@@ -21,6 +21,7 @@ import {
   InstantDialog,
   isoDateTime,
   Menu,
+  type MenuItem,
   PageError,
   PageHeader,
   PageSkeleton,
@@ -30,7 +31,7 @@ import {
   useNow,
 } from "../ui";
 import { useSurveyActions } from "./actions";
-import { useSurvey, useSurveyMove, useSurveyPatch } from "./api";
+import { surveyExportPath, useSurvey, useSurveyMove, useSurveyPatch, useSurveyResults } from "./api";
 import { useSurveyDraft } from "./draft";
 import { ItemCard } from "./ItemEditors";
 import {
@@ -44,7 +45,9 @@ import {
   surveyStateStyle,
 } from "./model";
 import { Face } from "./ScalePicture";
+import { resultsView } from "./results";
 import { itemHeadings, SurveyEditor } from "./SurveyEditor";
+import { SurveyResultsSection } from "./SurveyResultsSection";
 import { SURVEY_DATE_ID, SurveySchedule } from "./SurveySchedule";
 
 /**
@@ -61,7 +64,11 @@ import { SURVEY_DATE_ID, SurveySchedule } from "./SurveySchedule";
  *   (read when the page is, never pushed per sending), its close date and
  *   the button that moves it; the course owner's Close, in red ink, asks
  *   first and says that the close is final;
- * - a CLOSED survey says how many responded.
+ * - a CLOSED survey says how many responded, then its results (§16–§20,
+ *   `SurveyResultsSection`), where the staff mark the free texts the class
+ *   sees. From the minimum its one primary is Present, the projection of
+ *   what the class may see (§21); the export's four files are a secondary
+ *   menu. Under the minimum it has neither: there is nothing to show.
  *
  * Duplicate (here or into another classroom of the caller's) and the
  * course owner's Delete are in the overflow menu, the same as the
@@ -161,6 +168,10 @@ function SurveyScreen({ survey, navigate }: { survey: SurveyDetail; navigate: Na
     },
   });
   const primary = surveyPrimary(survey, now);
+  const closed = survey.state === "closed";
+  const results = useSurveyResults(id, closed);
+  /** From the minimum, with a question: something to project and to export (§16). */
+  const presentable = results.data !== undefined && resultsView(survey.items, results.data).kind === "items";
 
   const onClose = async () => {
     if (
@@ -207,6 +218,14 @@ function SurveyScreen({ survey, navigate }: { survey: SurveyDetail; navigate: Na
                 {close.isPending ? null : <Square />} {t("survey.close")}
               </Button>
             ) : null}
+            {presentable ? (
+              <>
+                <SurveyExport id={id} />
+                <Button onClick={() => navigate({ view: "surveyPresentation", id })}>
+                  <Presentation /> {t("results.present")}
+                </Button>
+              </>
+            ) : null}
             {primary === "publish" ? (
               <HeldButton disabledReason={heldReason} onClick={() => void open(publish, "survey.published")} loading={opening}>
                 {opening ? null : <Rocket />} {t("survey.publish")}
@@ -241,7 +260,9 @@ function SurveyScreen({ survey, navigate }: { survey: SurveyDetail; navigate: Na
       ) : (
         <div className="space-y-8">
           <Participation survey={survey} owner={owner} onMove={() => setMoving(true)} />
-          <ReadOnlyItems survey={survey} />
+          {closed ? <SurveyResultsSection survey={survey} results={results} /> : null}
+          {/* Once the results draw the questions, the list of them would say it twice. */}
+          {closed && (results.isPending || presentable) ? null : <ReadOnlyItems survey={survey} />}
         </div>
       )}
 
@@ -266,6 +287,36 @@ function SurveyScreen({ survey, navigate }: { survey: SurveyDetail; navigate: Na
       ) : null}
       {actions.dialog}
     </div>
+  );
+}
+
+/**
+ * "Export ▾" (§19): the responses and the free texts, each as CSV or JSON,
+ * as plain links — the server names the file and audits the download.
+ */
+function SurveyExport({ id }: { id: string }) {
+  const t = useT();
+  const items: MenuItem[] = (["responses", "texts"] as const).flatMap((part) =>
+    (["csv", "json"] as const).map(
+      (format, n): MenuItem => ({
+        label: t(`survey.export.${part}.${format}`),
+        ...(n === 0 ? { description: t(`survey.export.${part}.desc`) } : {}),
+        icon: format === "csv" ? Sheet : Braces,
+        href: surveyExportPath(id, part, format),
+        separator: part === "texts" && n === 0,
+      }),
+    ),
+  );
+  return (
+    <Menu
+      label={t("export.menu")}
+      items={items}
+      trigger={
+        <Button variant="secondary">
+          <Download /> {t("export.menu")} <ChevronDown />
+        </Button>
+      }
+    />
   );
 }
 

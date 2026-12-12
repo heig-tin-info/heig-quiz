@@ -15,6 +15,13 @@
  * Without it the Activities show no survey and the routes answer the 404
  * of a platform with surveys off, as the server does.
  *
+ * The results (F-SURV-09, F-SURV-10): the closed survey's detached rows
+ * and free texts ({@link DETACHED}), read through the domain's own rule
+ * (`surveyResults`, `surveyPresentation`) as the server reads them, and a
+ * text's mark; a second closed survey has three responses, under the
+ * minimum. The export's four files are plain links the mock does not
+ * serve.
+ *
  * The student's side (F-SURV-15, F-SURV-16): the cards of the home and the
  * classroom page ({@link studentSurveyCards}), one survey's page and its
  * two writes, as the student view serves them — the reader is the student
@@ -32,7 +39,17 @@ import type {
   SurveyItem,
   SurveyPatch,
 } from "@quiz/contracts";
-import { hasAnswerableItem, missingRequiredItems, surveyAnswerSetProblems, surveyDatesRefusal, type StudentActivityGroup } from "@quiz/domain";
+import {
+  hasAnswerableItem,
+  missingRequiredItems,
+  surveyAnswerSetProblems,
+  surveyDatesRefusal,
+  surveyPresentation,
+  surveyResults,
+  type StudentActivityGroup,
+  type SurveyResponse,
+  type SurveyTextResult,
+} from "@quiz/domain";
 
 import { courses, rooms, studentRooms } from "./org";
 import { D, flags, H, iso, MockError, nextId, on, refuse, role } from "./runtime";
@@ -98,7 +115,80 @@ seed("s2", {
 });
 seed("s3", { title: "Retour sur le rythme", state: "open", comments: "all", items: ITEMS, opensAt: iso(-2 * D), closesAt: iso(3 * D), createdAt: iso(-5 * D) }, 9);
 seed("s5", { title: "Bilan du laboratoire 3", state: "open", comments: "never", items: ITEMS.slice(0, 3), opensAt: iso(-3 * D), closesAt: iso(4 * D), createdAt: iso(-4 * D) }, 12);
-seed("s4", { title: "Début de semestre", state: "closed", items: ITEMS.slice(0, 3), opensAt: iso(-30 * D), closesAt: iso(-23 * D), createdAt: iso(-32 * D) }, 18);
+seed("s4", { title: "Début de semestre", state: "closed", comments: "picked", items: ITEMS, opensAt: iso(-30 * D), closesAt: iso(-23 * D), createdAt: iso(-32 * D) }, 18);
+seed("s6", { title: "Bilan du projet", state: "closed", comments: "all", items: ITEMS.slice(0, 3), opensAt: iso(-20 * D), closesAt: iso(-14 * D), createdAt: iso(-21 * D) }, 3);
+
+/** A row's answers, item by item: a point, "na" for not applicable, a choice's options (`+` for "Other"), or nothing. */
+type Row = [pace: number | null, labs: number | "na" | null, topics: string | null];
+
+/** The 18 responses of `s4`, in no order of sending (the server reads them by their random ids). */
+const S4_ROWS: Row[] = [
+  [3, 4, "ptr"], [3, 5, "ptr rec"], [4, 4, "mem"], [3, 3, "ptr +"], [2, 4, "rec"], [3, "na", "ptr mem"],
+  [4, 5, "ptr"], [3, 4, null], [5, 2, "rec mem"], [3, 4, "ptr"], [4, 3, "+"], [3, 4, "ptr rec mem"],
+  [2, 5, "mem"], [3, "na", "ptr"], [4, 4, "rec +"], [3, 1, "ptr"], [3, 4, null], [null, null, "mem"],
+];
+
+function response([pace, labs, topics]: Row): SurveyResponse {
+  const r: SurveyResponse = {};
+  if (pace !== null) r.pace = { point: pace };
+  if (labs !== null) r.labs = labs === "na" ? { notApplicable: true } : { point: labs };
+  if (topics !== null) {
+    const words = topics.split(" ");
+    r.topics = { options: words.filter((w) => w !== "+"), other: words.includes("+") };
+  }
+  return r;
+}
+
+/** A free text of `s4`: its id, its item, its words, its own item's answer as detached, whether the class sees it. */
+const text = (id: string, itemId: string, words: string, answer: SurveyTextResult["answer"], shown = false): SurveyTextResult => ({
+  id,
+  itemId,
+  text: words,
+  answer,
+  shown,
+});
+
+/**
+ * What the close of each closed survey detached (§13): rows that name
+ * nobody, the free texts apart (§18). Under `picked` a text starts hidden;
+ * two are shown already.
+ */
+const DETACHED = new Map<string, { responses: SurveyResponse[]; texts: SurveyTextResult[] }>([
+  [
+    "s4",
+    {
+      responses: S4_ROWS.map(response),
+      texts: [
+        text("t01", "pace", "Le rythme convient, mais les deux dernières séances étaient denses.", { point: 3 }, true),
+        text("t02", "pace", "Un peu plus de temps sur les exercices en classe.", { point: 3 }),
+        text("t03", "pace", "Parfois trop rapide quand on passe aux pointeurs.", { point: 4 }),
+        text("t04", "pace", "Bien.", { point: 3 }),
+        text("t05", "pace", "Les pauses arrivent au bon moment.", { point: 3 }),
+        text("t06", "topics", "Les fichiers", { options: ["ptr"], other: true }),
+        text("t07", "topics", "Le débogage avec gdb", { options: [], other: true }),
+        text("t08", "topics", "Les structures", { options: ["rec"], other: true }),
+        text("t09", "remarks", "Les corrigés publiés le soir même aident beaucoup.", null, true),
+        text("t10", "remarks", "J'aimerais un exercice de révision par semaine.", null),
+        text("t11", "remarks", "La salle est froide le matin.", null),
+        text("t12", "remarks", "Merci pour les exemples au tableau.", null),
+      ],
+    },
+  ],
+  [
+    "s6",
+    {
+      responses: [{ pace: { point: 3 } }, { pace: { point: 4 }, labs: { point: 4 } }, { pace: { point: 3 } }],
+      texts: [text("t21", "pace", "Bon rythme.", { point: 3 }, true)],
+    },
+  ],
+]);
+
+/** A closed survey's results, as `readSurveyResults` builds them: the domain's rule over its detached rows. */
+function resultsOf(s: MockSurvey) {
+  if (s.detail.state !== "closed") throw refuse(409, "wrong_state", "wrong state");
+  const detached = DETACHED.get(s.detail.id) ?? { responses: [], texts: [] };
+  return surveyResults(s.detail.items, detached.responses, detached.texts);
+}
 
 const seatsOf = (classroomId: string) => (rooms.find((r) => r.id === classroomId)?.roster ?? []).filter((s) => !s.staff && s.status === "claimed").length;
 
@@ -232,6 +322,20 @@ on("POST", "/app/api/surveys/:id/duplicate", (m, body) => {
     updatedAt: new Date().toISOString(),
   });
   return detailOf(SURVEYS.get(id)!);
+});
+
+on("GET", "/app/api/surveys/:id/results", (m) => resultsOf(surveyOr404(m.groups!.id!)));
+on("GET", "/app/api/surveys/:id/presentation", (m) => surveyPresentation(resultsOf(surveyOr404(m.groups!.id!))));
+
+/** A text shown or hidden (§20): `409 comments_never` under `never`, the 404 of a missing text for another survey's. */
+on("PUT", "/app/api/surveys/:id/texts/:textId", (m, body) => {
+  const s = surveyOr404(m.groups!.id!);
+  resultsOf(s);
+  if (s.detail.comments === "never") throw refuse(409, "comments_never", "comments never");
+  const found = DETACHED.get(s.detail.id)?.texts.find((x) => x.id === m.groups!.textId);
+  if (!found) throw new MockError(404, "Not found");
+  found.shown = body.shown === true;
+  return resultsOf(s);
 });
 
 on("DELETE", "/app/api/surveys/:id", (m) => {

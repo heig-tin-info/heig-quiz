@@ -153,6 +153,10 @@ export const classroomProjectsKey = (id: string) => ["classroom", id, "projects"
 export const classroomSurveysKey = (id: string) => ["classroom", id, "surveys"] as const;
 /** One survey's page (`GET /surveys/:id`, ADR-153), the staff's. */
 export const surveyKey = (id: string) => ["survey", id] as const;
+/** A closed survey's results (`GET /surveys/:id/results`, ADR-153 §16), under its page: a write to the page refreshes them. */
+export const surveyResultsKey = (id: string) => [...surveyKey(id), "results"] as const;
+/** What the class sees of them (`GET /surveys/:id/presentation`, §21). */
+export const surveyPresentationKey = (id: string) => [...surveyKey(id), "presentation"] as const;
 /**
  * The organization's repositories a project may hand out, and one of them
  * read in detail (M3-11's form): beside the projects, not under them, so a

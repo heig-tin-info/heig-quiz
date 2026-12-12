@@ -30,6 +30,8 @@ describe("queryKeys — each factory is the literal it replaced", () => {
     ["conceptsKey", keys.conceptsKey, ["concepts"]],
     ["classroomSurveysKey", keys.classroomSurveysKey("c1"), ["classroom", "c1", "surveys"]],
     ["surveyKey", keys.surveyKey("s1"), ["survey", "s1"]],
+    ["surveyResultsKey", keys.surveyResultsKey("s1"), ["survey", "s1", "results"]],
+    ["surveyPresentationKey", keys.surveyPresentationKey("s1"), ["survey", "s1", "presentation"]],
     ["adminConceptsKey", keys.adminConceptsKey, ["admin-teachers", "concepts"]],
     ["adminConceptCandidatesKey", keys.adminConceptCandidatesKey, ["admin-concept-candidates"]],
     ["adminKioskKey", keys.adminKioskKey, ["admin-kiosk-devices"]],

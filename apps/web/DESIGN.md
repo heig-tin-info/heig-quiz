@@ -1648,8 +1648,8 @@ nothing else on it leaves the system.
   product uses, multiplied by the room: the viewport IS the projector, so the
   sizes are measured against it rather than picked from the 12–28 px scale.
   Nothing else in `apps/web` may use a `clamp()` type size, except the
-  correction projection below, which is the same wall, and the kiosk
-  station, read from two metres (below).
+  correction projection and the survey's presentation below, which are the
+  same wall, and the kiosk station, read from two metres (below).
   The question's own step is picked from its LENGTH (`questionScale`): a
   one-line question gets the full 68 px, and two longer steps follow, because
   a four-line question at 68 px pushes the last bars off the wall — and
@@ -2638,9 +2638,43 @@ face per state, each with at most one primary (ADR-127 §2):
   read-only, each with its labels and its switches as zinc badges. The
   course owner's Close is `danger-quiet` in the header and its confirmation
   says the close is final; an assistant reads a line instead.
-- **Closed**: the Responses card and the items, nothing that promises a
-  date. Open or closed, the comments setting is one muted line under the
-  items' heading.
+- **Closed**: the Responses card, then the Results (`SurveyResultsSection`,
+  F-SURV-22): one `ItemCard` per question, its prompt and "Answers: n",
+  then its drawing (`ItemResult.tsx`), then its free texts. Under the
+  minimum, with nobody, or with no question, an `EmptyState` says so and
+  the items follow read-only as when open; nothing that promises a date.
+  The primary is Present, from the minimum only; Export is a secondary
+  menu of four links (responses and free texts, CSV and JSON).
+- **The drawings** follow `mockups/survey-scale.html` and reuse `ui/bar.tsx`:
+  a `diverging` scale is a `SegmentedBar` placed about a 2 px `fg` axis at
+  the middle, each half reaching the next quarter above its larger side,
+  in the diverging pair `warning`, `warning-light`, `muted`, `info-light`,
+  `info` (amber against blue, never red against green: nobody is marked
+  wrong); a `centered` one is `Bars`, the ideal middle `info`, the rest
+  `info-light`. Under either, the three ends summed in one 12 px line,
+  then a legend table (swatch, label, count, whole percent); beside it,
+  from a 42 rem card (`@2xl:`), a dashed box with "Not applicable", "No
+  answer" and the base of the shares. A choice is one row per option, its
+  label and its count and share, over an 8 px `info` `SegmentedBar`.
+- **The free texts** are a hairline list under a small-caps heading with
+  their count ("Comments", "Other, as written", "Answers"), each as
+  written, its own item's answer a zinc `Badge` when the server sent one.
+  Under `picked` and `all` each carries a neutral `ToggleChip` "Shown to the
+  class" (filled `fg` when the class sees it; a hidden text reads
+  `fg-muted`), and the heading says how many are shown; under `never`, one
+  muted line under the Results heading says so, and no chip.
+- Open or closed, the comments setting is one muted line under the items'
+  heading.
+- **The presentation** (`/surveys/:id/present`, `SurveyPresentation.tsx`) is
+  the correction projection's wall: the same strip (back, title, stepper,
+  theme, full screen), dark by default, a snapped screen per question. The
+  first screen is the title at 68 px, the close date, and the count of
+  responses in large mono; a question is "Question n" and its count in
+  small caps, the prompt at `clamp(26px,3.6vw,56px)` (two smaller steps by
+  length), the page's drawing at the wall's density, then the texts the
+  class sees at `clamp(17px,1.6vw,26px)`, no chip. It scrolls its own box,
+  never the document (`scrollIntoView` would take the sticky strip away).
+  No accent: walking the questions is its one action.
 - **Menu**: Duplicate (a `FormDialog` with the classroom `Select`, the
   current one preselected) and the course owner's Delete
   (`useSurveyActions`), the same in the "…" of the survey's row in its
