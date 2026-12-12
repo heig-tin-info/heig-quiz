@@ -33,6 +33,12 @@ export const SurveyKey = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
 const prompt = z.string().trim().min(1).max(SURVEY_LIMITS.prompt);
 
+/** Each id once in a list: an item's, an option's, a chosen option's. */
+const distinct = <T>(ids: (value: T) => string[], message: string) => [
+  (value: T) => new Set(ids(value)).size === ids(value).length,
+  { message },
+] as const;
+
 const ScaleItem = z.strictObject({
   id: SurveyKey,
   type: z.literal("scale"),
@@ -53,7 +59,8 @@ const ChoiceItem = z.strictObject({
   options: z
     .array(z.strictObject({ id: SurveyKey, label: z.string().trim().min(1).max(SURVEY_LIMITS.optionLabel) }))
     .min(1)
-    .max(SURVEY_LIMITS.options),
+    .max(SURVEY_LIMITS.options)
+    .refine(...distinct((options: { id: string }[]) => options.map((o) => o.id), "duplicate_option")),
   other: z.boolean(),
   required: z.boolean(),
 });
@@ -80,6 +87,7 @@ export type SurveyItem = z.infer<typeof SurveyItem>;
 export const SurveyItems = z
   .array(SurveyItem)
   .max(SURVEY_LIMITS.items)
+  .refine(...distinct((items: DomainSurveyItem[]) => items.map((i) => i.id), "duplicate_item"))
   .superRefine((items, ctx) => {
     const problem = surveyItemsProblem(items);
     if (problem !== null) ctx.addIssue({ code: "custom", message: problem });
@@ -163,7 +171,9 @@ export type SurveyDetail = z.infer<typeof SurveyDetail>;
  *   - `missing_required` (422) — {@link SurveyMissingRequired}: a send, or a
  *     save of a set already sent, without every required item answered;
  *   - `preview_only` (403) — a staff member in the student view, or with a
- *     staff seat (ADR-018): they preview, they never answer (§8).
+ *     staff seat (ADR-018): they preview, they never answer (§8);
+ *   - `classroom_archived` (409) — a schedule, a publication or a student's
+ *     write in an archived classroom (§7).
  * A course role a write needs is the guards' `403 owner_required`.
  */
 export const SURVEY_REFUSALS = [
@@ -178,6 +188,7 @@ export const SURVEY_REFUSALS = [
   "answers_invalid",
   "missing_required",
   "preview_only",
+  "classroom_archived",
 ] as const;
 export const SurveyErrorCode = z.enum(SURVEY_REFUSALS);
 export type SurveyErrorCode = z.infer<typeof SurveyErrorCode>;
@@ -189,7 +200,11 @@ export const SurveyItemAnswer = z.strictObject({
   point: z.number().int().min(1).max(SCALE_POINTS).exactOptional(),
   notApplicable: z.boolean().exactOptional(),
   comment: z.string().max(SURVEY_LIMITS.comment).exactOptional(),
-  options: z.array(SurveyKey).max(SURVEY_LIMITS.options).exactOptional(),
+  options: z
+    .array(SurveyKey)
+    .max(SURVEY_LIMITS.options)
+    .refine(...distinct((ids: string[]) => ids, "duplicate_option"))
+    .exactOptional(),
   other: z.string().max(SURVEY_LIMITS.other).exactOptional(),
   text: z.string().max(SURVEY_LIMITS.text).exactOptional(),
 }) satisfies z.ZodType<DomainSurveyItemAnswer>;

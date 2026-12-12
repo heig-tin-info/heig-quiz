@@ -8,7 +8,7 @@
  *
  * Pure (invariant 8): the instant and the randomness are the caller's.
  */
-import { shuffleWith } from "@quiz/core/rng";
+import { shuffle, type RandomInt } from "./shuffle.js";
 
 /** The life cycle of ADR-127's vocabulary (§7): a closed survey never reopens. */
 export const SURVEY_STATES = ["draft", "scheduled", "open", "closed"] as const;
@@ -25,7 +25,7 @@ export type SurveyItemType = (typeof SURVEY_ITEM_TYPES)[number];
 export const SCALE_PRESETS = ["faces", "satisfaction", "agreement", "pace", "custom"] as const;
 export type ScalePreset = (typeof SCALE_PRESETS)[number];
 
-/** How a scale's results are drawn (§16): two poles, or the optimum in the middle. */
+/** How a scale's results are drawn (§16): two poles, or the optimum in the middle; a custom scale's choice. */
 export const SCALE_READINGS = ["diverging", "centered"] as const;
 export type ScaleReading = (typeof SCALE_READINGS)[number];
 
@@ -50,14 +50,6 @@ export const SURVEY_LIMITS = {
   text: 2000,
 } as const;
 
-/** A preset's reading is fixed (§4); a custom scale chooses, `diverging` by default. */
-const PRESET_READING: Record<Exclude<ScalePreset, "custom">, ScaleReading> = {
-  faces: "diverging",
-  satisfaction: "diverging",
-  agreement: "diverging",
-  pace: "centered",
-};
-
 export interface SurveyScaleItem {
   id: string;
   type: "scale";
@@ -65,7 +57,7 @@ export interface SurveyScaleItem {
   preset: ScalePreset;
   /** `custom` only: one label per point. */
   labels?: string[];
-  /** `custom` only; a preset's is {@link scaleReading}'s. */
+  /** `custom` only, `diverging` when absent; a preset's reading is fixed (§4). */
   reading?: ScaleReading;
   /** An optional comment beside the point. */
   comment: boolean;
@@ -113,18 +105,12 @@ export interface SurveyIntroItem {
 export type SurveyItem = SurveyScaleItem | SurveyChoiceItem | SurveyTextItem | SurveyIntroItem;
 export type SurveyAnswerableItem = Exclude<SurveyItem, SurveyIntroItem>;
 
-export function scaleReading(item: SurveyScaleItem): ScaleReading {
-  return item.preset === "custom" ? (item.reading ?? "diverging") : PRESET_READING[item.preset];
-}
-
-/** What the per-item schemas cannot see: ids unique, a preset's fixed labels and reading. */
-export type SurveyItemsProblem = "duplicate_item" | "duplicate_option" | "custom_labels" | "preset_fixed";
+/** What a scale's schema cannot see alone: a custom scale's five labels, a preset's fixed ones. */
+export type SurveyItemsProblem = "custom_labels" | "preset_fixed";
 
 /** The first rule a list of items breaks, or null. */
 export function surveyItemsProblem(items: readonly SurveyItem[]): SurveyItemsProblem | null {
-  if (new Set(items.map((i) => i.id)).size !== items.length) return "duplicate_item";
   for (const item of items) {
-    if (item.type === "choice" && new Set(item.options.map((o) => o.id)).size !== item.options.length) return "duplicate_option";
     if (item.type !== "scale") continue;
     if (item.preset === "custom" && item.labels?.length !== SCALE_POINTS) return "custom_labels";
     if (item.preset !== "custom" && (item.labels !== undefined || item.reading !== undefined)) return "preset_fixed";
@@ -161,18 +147,20 @@ export interface SurveyItemAnswer {
 /** A student's answers, by item id. */
 export type SurveyAnswerSet = Record<string, SurveyItemAnswer>;
 
+/**
+ * What an answer set may break against its items. The contract's schema
+ * refuses with a 400 what needs no item: a field's type, a point out of
+ * range, a comment or an "Other" too long, an option twice.
+ */
 export const SURVEY_ANSWER_PROBLEMS = [
   "unknown_item",
   "wrong_shape",
-  "point_out_of_range",
   "not_applicable_not_offered",
   "point_and_not_applicable",
   "comment_not_offered",
-  "comment_too_long",
   "unknown_option",
   "too_many_options",
   "other_not_offered",
-  "other_too_long",
   "text_too_long",
 ] as const;
 export type SurveyAnswerProblemCode = (typeof SURVEY_ANSWER_PROBLEMS)[number];
@@ -190,36 +178,21 @@ const FIELDS: Record<SurveyItemType, readonly (keyof SurveyItemAnswer)[]> = {
   intro: [],
 };
 
-const isString = (v: unknown): v is string => typeof v === "string";
-
-/** Each field's own type, checked again here: the answers come back from a jsonb column. */
-const TYPED: Record<keyof SurveyItemAnswer, (v: unknown) => boolean> = {
-  point: Number.isInteger,
-  notApplicable: (v) => typeof v === "boolean",
-  comment: isString,
-  options: (v) => Array.isArray(v) && v.every(isString) && new Set(v).size === v.length,
-  other: isString,
-  text: isString,
-};
-
 /** Why `answer` cannot be `item`'s, or null. */
 export function surveyAnswerProblem(item: SurveyItem, answer: SurveyItemAnswer): SurveyAnswerProblemCode | null {
   const fields = Object.keys(answer) as (keyof SurveyItemAnswer)[];
-  if (fields.some((f) => !FIELDS[item.type].includes(f) || !TYPED[f]?.(answer[f]))) return "wrong_shape";
+  if (fields.some((f) => !FIELDS[item.type].includes(f))) return "wrong_shape";
   switch (item.type) {
     case "scale": {
-      if (answer.point !== undefined && (answer.point < 1 || answer.point > SCALE_POINTS)) return "point_out_of_range";
       if (answer.notApplicable && !item.notApplicable) return "not_applicable_not_offered";
       if (answer.notApplicable && answer.point !== undefined) return "point_and_not_applicable";
-      if (answer.comment !== undefined && !item.comment) return "comment_not_offered";
-      return (answer.comment?.length ?? 0) > SURVEY_LIMITS.comment ? "comment_too_long" : null;
+      return answer.comment !== undefined && !item.comment ? "comment_not_offered" : null;
     }
     case "choice": {
       const chosen = answer.options ?? [];
       if (chosen.some((id) => !item.options.some((o) => o.id === id))) return "unknown_option";
       if (answer.other !== undefined && !item.other) return "other_not_offered";
-      if (!item.multiple && chosen.length + (answer.other === undefined ? 0 : 1) > 1) return "too_many_options";
-      return (answer.other?.length ?? 0) > SURVEY_LIMITS.other ? "other_too_long" : null;
+      return !item.multiple && chosen.length + (answer.other === undefined ? 0 : 1) > 1 ? "too_many_options" : null;
     }
     case "text":
       return (answer.text?.length ?? 0) > item.maxLength ? "text_too_long" : null;
@@ -266,15 +239,22 @@ export function missingRequiredItems(items: readonly SurveyItem[], answers: Surv
 // Life cycle
 // ---------------------------------------------------------------------------
 
-/** The fields a survey's patch may carry. */
-export const SURVEY_PATCH_FIELDS = ["title", "items", "comments", "opensAt", "closesAt"] as const;
-export type SurveyPatchField = (typeof SURVEY_PATCH_FIELDS)[number];
+/**
+ * The state a survey's edits obey at `now`: an open survey past its close
+ * date is closed already, whether or not the ticker has run — moving its
+ * date would reopen it (§7).
+ */
+export function surveyEditState(state: SurveyStateName, closesAt: Date | null, now: Date): SurveyStateName {
+  return state === "open" && closesAt !== null && closesAt <= now ? "closed" : state;
+}
 
 /**
  * Frozen at the opening (§9): a draft or a scheduled survey changes
  * freely, an open one its close date only (§7), a closed one nothing.
+ * `field` is any key of a patch, so a field added to it is frozen once
+ * open unless named here.
  */
-export function surveyFieldFrozen(state: SurveyStateName, field: SurveyPatchField): boolean {
+export function surveyFieldFrozen(state: SurveyStateName, field: string): boolean {
   return state === "closed" || (state === "open" && field !== "closesAt");
 }
 
@@ -339,28 +319,17 @@ function freeText(item: SurveyAnswerableItem, answer: SurveyItemAnswer): string 
 }
 
 /**
- * A canonical order, then a random one: the stored order then owes nothing
- * to the order the rows were read in (the order of sending, of the
- * enrollments), even under a weak source.
- */
-function scrambled<T>(rows: T[], random: () => number): T[] {
-  const keyed = rows.map((row) => [JSON.stringify(row), row] as const);
-  keyed.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  return shuffleWith(keyed.map(([, row]) => row), random);
-}
-
-/**
  * The close of a survey (§13): from the answer sets its students SENT, the
  * rows that outlive them — one response per set, its closed answers only,
  * and one text per free text, each with its own item's closed answer — in
  * two independent random orders, so that nothing in a row or in its place
- * relates a text to a response, nor either to who sent it. `random`
- * returns a number in [0, 1): a cryptographic source in production.
+ * relates a text to a response, nor either to who sent it. `randomInt` is
+ * `crypto.randomInt` in production.
  */
 export function detachSurveyAnswers(
   items: readonly SurveyItem[],
   sent: readonly SurveyAnswerSet[],
-  random: () => number,
+  randomInt: RandomInt,
 ): SurveyDetachment {
   const answerable = items.filter((i): i is SurveyAnswerableItem => i.type !== "intro");
   const responses: SurveyResponse[] = [];
@@ -377,5 +346,5 @@ export function detachSurveyAnswers(
     }
     responses.push(response);
   }
-  return { responses: scrambled(responses, random), texts: scrambled(texts, random) };
+  return { responses: shuffle(responses, randomInt), texts: shuffle(texts, randomInt) };
 }

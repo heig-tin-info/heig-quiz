@@ -26,6 +26,8 @@ describe("a survey's items (ADR-153 §3)", () => {
 
   it("refuses what the domain refuses across items, and a malformed item", () => {
     expect(SurveyItems.safeParse([scale, scale]).error?.issues[0]?.message).toBe("duplicate_item");
+    const twice = { ...choice, options: [choice.options[0], choice.options[0]] };
+    expect(SurveyItems.safeParse([twice]).error?.issues[0]?.message).toBe("duplicate_option");
     expect(SurveyItems.safeParse([{ ...scale, preset: "custom" }]).error?.issues[0]?.message).toBe("custom_labels");
     expect(SurveyItems.safeParse([{ ...scale, labels: ["1", "2", "3", "4", "5"] }]).error?.issues[0]?.message).toBe("preset_fixed");
     expect(SurveyItems.safeParse([{ ...scale, points: 7 }]).success).toBe(false);
@@ -58,8 +60,10 @@ describe("the student's answers", () => {
     expect(SurveyAnswersWrite.parse({ answers })).toEqual({ answers });
   });
 
-  it("refuses an unknown field, a point off the scale, a malformed key", () => {
+  it("refuses an unknown field, a point off the scale, an option twice, a malformed key", () => {
     expect(SurveyAnswersWrite.safeParse({ answers: { pace: { point: 6 } } }).success).toBe(false);
+    expect(SurveyAnswersWrite.safeParse({ answers: { pace: { point: 2.5 } } }).success).toBe(false);
+    expect(SurveyAnswersWrite.safeParse({ answers: { topics: { options: ["a", "a"] } } }).success).toBe(false);
     expect(SurveyAnswersWrite.safeParse({ answers: { pace: { grade: 6 } } }).success).toBe(false);
     expect(SurveyAnswersWrite.safeParse({ answers: { "a/b": {} } }).success).toBe(false);
   });

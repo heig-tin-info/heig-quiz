@@ -5,12 +5,10 @@ import {
   hasAnswerableItem,
   missingRequiredItems,
   SCALE_POINTS,
-  scaleReading,
-  SURVEY_LIMITS,
-  SURVEY_MIN_ANSWERS,
   surveyAnswerProblem,
   surveyAnswerSetProblems,
   surveyDatesRefusal,
+  surveyEditState,
   surveyFieldFrozen,
   surveyItemAnswered,
   surveyItemsProblem,
@@ -60,18 +58,8 @@ const intro: SurveyItem = { id: "hello", type: "intro", markdown: "# Thank you" 
 const ITEMS: SurveyItem[] = [intro, scale(), choice(), text()];
 
 describe("the items", () => {
-  it("reads a preset's reading, and a custom scale's own, diverging by default", () => {
-    expect(scaleReading(scale())).toBe("centered");
-    expect(scaleReading(scale({ preset: "satisfaction" }))).toBe("diverging");
-    const labels = ["1", "2", "3", "4", "5"];
-    expect(scaleReading(scale({ preset: "custom", labels }))).toBe("diverging");
-    expect(scaleReading(scale({ preset: "custom", labels, reading: "centered" }))).toBe("centered");
-  });
-
   it("accepts a valid list, and names the first rule a list breaks", () => {
     expect(surveyItemsProblem(ITEMS)).toBeNull();
-    expect(surveyItemsProblem([scale(), scale()])).toBe("duplicate_item");
-    expect(surveyItemsProblem([choice({ options: [{ id: "a", label: "x" }, { id: "a", label: "y" }] })])).toBe("duplicate_option");
     expect(surveyItemsProblem([scale({ preset: "custom" })])).toBe("custom_labels");
     expect(surveyItemsProblem([scale({ preset: "custom", labels: ["1", "2"] })])).toBe("custom_labels");
     expect(surveyItemsProblem([scale({ labels: ["1", "2", "3", "4", "5"] })])).toBe("preset_fixed");
@@ -81,8 +69,6 @@ describe("the items", () => {
   it("asks something only when an item is not an intro", () => {
     expect(hasAnswerableItem([intro])).toBe(false);
     expect(hasAnswerableItem([intro, text()])).toBe(true);
-    expect(SCALE_POINTS).toBe(5);
-    expect(SURVEY_MIN_ANSWERS).toBe(5);
   });
 });
 
@@ -100,26 +86,19 @@ describe("one answer against its item", () => {
     expect(surveyAnswerProblem(text(), { text: "fine" })).toBeNull();
   });
 
-  it("refuses a field of another type of item, or of the wrong type", () => {
+  it("refuses a field of another type of item", () => {
     expect(surveyAnswerProblem(scale(), { options: ["a"] })).toBe("wrong_shape");
     expect(surveyAnswerProblem(choice(), { point: 2 })).toBe("wrong_shape");
     expect(surveyAnswerProblem(text(), { comment: "x" })).toBe("wrong_shape");
     expect(surveyAnswerProblem(intro, {})).toBeNull();
     expect(surveyAnswerProblem(intro, { text: "x" })).toBe("wrong_shape");
-    expect(surveyAnswerProblem(scale(), { point: 2.5 })).toBe("wrong_shape");
-    expect(surveyAnswerProblem(scale(), { point: "2" } as never)).toBe("wrong_shape");
-    expect(surveyAnswerProblem(choice(), { options: ["a", "a"] })).toBe("wrong_shape");
-    expect(surveyAnswerProblem(choice(), { options: "a" } as never)).toBe("wrong_shape");
     expect(surveyAnswerProblem(scale(), { colour: "red" } as never)).toBe("wrong_shape");
   });
 
-  it("refuses a scale's point out of range, and what the scale does not offer", () => {
-    expect(surveyAnswerProblem(scale(), { point: 0 })).toBe("point_out_of_range");
-    expect(surveyAnswerProblem(scale(), { point: SCALE_POINTS + 1 })).toBe("point_out_of_range");
+  it("refuses what the scale does not offer", () => {
     expect(surveyAnswerProblem(scale({ notApplicable: false }), { notApplicable: true })).toBe("not_applicable_not_offered");
     expect(surveyAnswerProblem(scale(), { point: 3, notApplicable: true })).toBe("point_and_not_applicable");
     expect(surveyAnswerProblem(scale({ comment: false }), { point: 3, comment: "x" })).toBe("comment_not_offered");
-    expect(surveyAnswerProblem(scale(), { comment: "x".repeat(SURVEY_LIMITS.comment + 1) })).toBe("comment_too_long");
   });
 
   it("refuses a choice's unknown option, two options of a single choice, an Other not offered", () => {
@@ -127,7 +106,6 @@ describe("one answer against its item", () => {
     expect(surveyAnswerProblem(choice(), { options: ["a", "b"] })).toBe("too_many_options");
     expect(surveyAnswerProblem(choice(), { options: ["a"], other: "x" })).toBe("too_many_options");
     expect(surveyAnswerProblem(choice({ other: false }), { other: "x" })).toBe("other_not_offered");
-    expect(surveyAnswerProblem(choice(), { other: "x".repeat(SURVEY_LIMITS.other + 1) })).toBe("other_too_long");
   });
 
   it("refuses a text over its item's cap", () => {
@@ -139,8 +117,8 @@ describe("one answer against its item", () => {
 describe("an answer set", () => {
   it("lists every problem, an unknown item included", () => {
     expect(surveyAnswerSetProblems(ITEMS, { pace: { point: 3 }, topics: { options: ["a"] } })).toEqual([]);
-    expect(surveyAnswerSetProblems(ITEMS, { pace: { point: 9 }, ghost: { point: 1 }, remarks: { text: "fine" } })).toEqual([
-      { itemId: "pace", code: "point_out_of_range" },
+    expect(surveyAnswerSetProblems(ITEMS, { pace: { options: ["a"] }, ghost: { point: 1 }, remarks: { text: "fine" } })).toEqual([
+      { itemId: "pace", code: "wrong_shape" },
       { itemId: "ghost", code: "unknown_item" },
     ]);
   });
@@ -172,12 +150,19 @@ describe("the life cycle", () => {
   const latest = new Date("2026-12-20T10:00:00Z");
 
   it("freezes everything but the close date at the opening, and everything at the close (§7, §9)", () => {
-    for (const field of ["title", "items", "comments", "opensAt", "closesAt"] as const) {
+    for (const field of ["title", "items", "comments", "opensAt", "closesAt", "anything"]) {
       expect(surveyFieldFrozen("draft", field)).toBe(false);
       expect(surveyFieldFrozen("scheduled", field)).toBe(false);
       expect(surveyFieldFrozen("open", field)).toBe(field !== "closesAt");
       expect(surveyFieldFrozen("closed", field)).toBe(true);
     }
+  });
+
+  it("reads an open survey past its close date as closed, the ticker or not", () => {
+    expect(surveyEditState("open", later, now)).toBe("open");
+    expect(surveyEditState("open", now, now)).toBe("closed");
+    expect(surveyEditState("scheduled", now, later)).toBe("scheduled");
+    expect(surveyEditState("draft", null, now)).toBe("draft");
   });
 
   it("lets a draft hold any dates", () => {
@@ -201,10 +186,11 @@ describe("the life cycle", () => {
 });
 
 describe("the detachment (§13, §17, §18)", () => {
-  /** Fisher-Yates with every draw at the top keeps the order: what the canonical order is. */
-  const identity = () => 0.999_999;
+  /** Fisher–Yates with every draw at the top keeps the order. */
+  const identity = (max: number) => max - 1;
   /** Every draw at 0: the first row goes last, the others move up one place. */
   const rotate = () => 0;
+  const anyInt = (max: number) => Math.floor(Math.random() * max);
 
   const items: SurveyItem[] = [
     intro,
@@ -246,7 +232,7 @@ describe("the detachment (§13, §17, §18)", () => {
       q1: { point: 3, comment: `comment ${n}` },
       q2: { options: n % 2 ? ["a"] : ["b"], other: `label ${n}` },
     }));
-    const { responses, texts } = detachSurveyAnswers(items, many, Math.random);
+    const { responses, texts } = detachSurveyAnswers(items, many, anyInt);
     const comments = texts.filter((t) => t.itemId === "q1");
     expect(comments).toHaveLength(12);
     // Every comment carries the same q1 answer, so nothing of it points at one response.
@@ -255,25 +241,19 @@ describe("the detachment (§13, §17, §18)", () => {
     expect(JSON.stringify(responses)).not.toMatch(/comment|label/);
   });
 
-  it("owes nothing to the input order: two orders of the same sets give the same rows", () => {
-    const reversed = [...sets].reverse();
-    expect(detachSurveyAnswers(items, reversed, identity)).toEqual(detachSurveyAnswers(items, sets, identity));
-    expect(detachSurveyAnswers(items, reversed, rotate)).toEqual(detachSurveyAnswers(items, sets, rotate));
-  });
-
   it("orders the rows by the randomness passed in, the responses and the texts each by its own draws", () => {
     const sorted = detachSurveyAnswers(items, sets, identity);
     const moved = detachSurveyAnswers(items, sets, rotate);
     expect(moved.responses).toEqual([...sorted.responses.slice(1), sorted.responses[0]]);
     expect(moved.texts).toEqual([...sorted.texts.slice(1), sorted.texts[0]]);
     // One stream, drawn for the responses first: the texts' order depends on its later draws only.
-    const draws = [0.999_999, 0.999_999, 0.999_999, 0, 0, 0];
-    const mixed = detachSurveyAnswers(items, sets, () => draws.shift() ?? 0);
+    let drawn = 0;
+    const mixed = detachSurveyAnswers(items, sets, (max) => (drawn++ < sets.length - 1 ? max - 1 : 0));
     expect(mixed.responses).toEqual(sorted.responses);
     expect(mixed.texts).toEqual(moved.texts);
   });
 
   it("detaches nothing from no set", () => {
-    expect(detachSurveyAnswers(items, [], Math.random)).toEqual({ responses: [], texts: [] });
+    expect(detachSurveyAnswers(items, [], anyInt)).toEqual({ responses: [], texts: [] });
   });
 });

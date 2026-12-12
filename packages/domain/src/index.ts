@@ -84,6 +84,7 @@ export * from "./gradingAgreement.js";
 export * from "./gradebook.js";
 export * from "./groupRepo.js";
 export * from "./groupSets.js";
+export * from "./shuffle.js";
 export * from "./health.js";
 export * from "./healthAlert.js";
 export * from "./identityMatch.js";

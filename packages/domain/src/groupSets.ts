@@ -21,6 +21,7 @@
  */
 import type { Locale } from "./locales.js";
 import { slugify } from "./repoName.js";
+import { shuffle, type RandomInt } from "./shuffle.js";
 import { SCHOOL_TIME_ZONE, zoneOffset } from "./zone.js";
 
 // ---------------------------------------------------------------- the random formation
@@ -47,19 +48,12 @@ export function groupSizes(n: number, size: number, remainder: GroupRemainder): 
   return Array.from({ length: count }, (_, i) => base + (i < extra ? 1 : 0));
 }
 
-/** `randomInt(max)`: an integer in [0, max), as `crypto.randomInt`. */
-export type RandomInt = (max: number) => number;
-
 /**
- * `students` shuffled (Fisher–Yates on `randomInt`) and cut by
- * {@link groupSizes}: every student once, in exactly one group.
+ * `students` shuffled ({@link shuffle}) and cut by {@link groupSizes}:
+ * every student once, in exactly one group.
  */
 export function formRandomGroups<T>(students: readonly T[], size: number, remainder: GroupRemainder, randomInt: RandomInt): T[][] {
-  const deck = [...students];
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1);
-    [deck[i], deck[j]] = [deck[j]!, deck[i]!];
-  }
+  const deck = shuffle(students, randomInt);
   const groups: T[][] = [];
   let at = 0;
   for (const n of groupSizes(deck.length, size, remainder)) {
