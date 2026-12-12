@@ -66,9 +66,11 @@ const en = {
   "survey_reminder.body": "The questionnaire “{surveyTitle}” closes in less than 24 hours, and you have not sent your answers.",
   "survey_reminder.action": "Open the questionnaire",
   // An assistant's schedule, to the token's owner (ADR-153 §25, amended).
-  "survey_scheduled_by_assistant.subject": "Scheduled by an assistant: {surveyTitle}",
-  "survey_scheduled_by_assistant.body": "An assistant connected to your account scheduled the questionnaire “{surveyTitle}”. It opens on {opensAt}. Until then, you can still change or delete it.",
-  "survey_scheduled_by_assistant.action": "Check the questionnaire",
+  "survey_changed_by_assistant.scheduled.subject": "Scheduled by an AI assistant: {surveyTitle}",
+  "survey_changed_by_assistant.scheduled.body": "An AI assistant scheduled the questionnaire “{surveyTitle}”. It opens on {opensAt}. Until then, you can still change or delete it.",
+  "survey_changed_by_assistant.changed.subject": "Changed by an AI assistant: {surveyTitle}",
+  "survey_changed_by_assistant.changed.body": "An AI assistant changed the questionnaire “{surveyTitle}”, which opens on {opensAt}. Until then, you can still change or delete it.",
+  "survey_changed_by_assistant.action": "Check the questionnaire",
   "results_updated.subject": "Results updated: {evaluationTitle}",
   "results_updated.body": "Your grade for “{evaluationTitle}” changed after a correction.",
   "results_updated.action": "See my results",
@@ -308,9 +310,11 @@ const fr: Record<Key, string> = {
   "survey_reminder.subject": "Se termine dans les 24 heures : {surveyTitle}",
   "survey_reminder.body": "Le questionnaire « {surveyTitle} » se termine dans moins de 24 heures, et vous n'avez pas envoyé vos réponses.",
   "survey_reminder.action": "Ouvrir le questionnaire",
-  "survey_scheduled_by_assistant.subject": "Planifié par un assistant : {surveyTitle}",
-  "survey_scheduled_by_assistant.body": "Un assistant connecté à votre compte a planifié le questionnaire « {surveyTitle} ». Il ouvre le {opensAt}. D'ici là, vous pouvez encore le modifier ou le supprimer.",
-  "survey_scheduled_by_assistant.action": "Vérifier le questionnaire",
+  "survey_changed_by_assistant.scheduled.subject": "Planifié par un assistant IA : {surveyTitle}",
+  "survey_changed_by_assistant.scheduled.body": "Un assistant IA a planifié le questionnaire « {surveyTitle} ». Il s'ouvre le {opensAt}. D'ici là, vous pouvez encore le modifier ou le supprimer.",
+  "survey_changed_by_assistant.changed.subject": "Modifié par un assistant IA : {surveyTitle}",
+  "survey_changed_by_assistant.changed.body": "Un assistant IA a modifié le questionnaire « {surveyTitle} », qui s'ouvre le {opensAt}. D'ici là, vous pouvez encore le modifier ou le supprimer.",
+  "survey_changed_by_assistant.action": "Vérifier le questionnaire",
   "results_updated.subject": "Résultats mis à jour : {evaluationTitle}",
   "results_updated.body": "Votre note de « {evaluationTitle} » a changé après une correction.",
   "results_updated.action": "Voir mes résultats",
@@ -537,9 +541,11 @@ const de: Record<Key, string> = {
   "survey_reminder.subject": "Schliesst in den nächsten 24 Stunden: {surveyTitle}",
   "survey_reminder.body": "Der Fragebogen «{surveyTitle}» schliesst in weniger als 24 Stunden, und Sie haben Ihre Antworten noch nicht gesendet.",
   "survey_reminder.action": "Fragebogen öffnen",
-  "survey_scheduled_by_assistant.subject": "Von einem Assistenten geplant: {surveyTitle}",
-  "survey_scheduled_by_assistant.body": "Ein mit Ihrem Konto verbundener Assistent hat den Fragebogen «{surveyTitle}» geplant. Er öffnet am {opensAt}. Bis dahin können Sie ihn noch ändern oder löschen.",
-  "survey_scheduled_by_assistant.action": "Fragebogen prüfen",
+  "survey_changed_by_assistant.scheduled.subject": "Von einem KI-Assistenten geplant: {surveyTitle}",
+  "survey_changed_by_assistant.scheduled.body": "Ein KI-Assistent hat den Fragebogen «{surveyTitle}» geplant. Er öffnet am {opensAt}. Bis dahin können Sie ihn noch ändern oder löschen.",
+  "survey_changed_by_assistant.changed.subject": "Von einem KI-Assistenten geändert: {surveyTitle}",
+  "survey_changed_by_assistant.changed.body": "Ein KI-Assistent hat den Fragebogen «{surveyTitle}» geändert, der am {opensAt} öffnet. Bis dahin können Sie ihn noch ändern oder löschen.",
+  "survey_changed_by_assistant.action": "Fragebogen prüfen",
   "results_updated.subject": "Ergebnisse aktualisiert: {evaluationTitle}",
   "results_updated.body": "Ihre Note für «{evaluationTitle}» hat sich nach einer Korrektur geändert.",
   "results_updated.action": "Meine Ergebnisse ansehen",
@@ -777,9 +783,11 @@ const it: Record<Key, string> = {
   "survey_reminder.subject": "Chiude entro 24 ore: {surveyTitle}",
   "survey_reminder.body": "Il questionario «{surveyTitle}» chiude tra meno di 24 ore e non ha ancora inviato le sue risposte.",
   "survey_reminder.action": "Apri il questionario",
-  "survey_scheduled_by_assistant.subject": "Pianificato da un assistente: {surveyTitle}",
-  "survey_scheduled_by_assistant.body": "Un assistente collegato al suo account ha pianificato il questionario «{surveyTitle}». Si apre il {opensAt}. Fino ad allora può ancora modificarlo o eliminarlo.",
-  "survey_scheduled_by_assistant.action": "Verifica il questionario",
+  "survey_changed_by_assistant.scheduled.subject": "Pianificato da un assistente IA: {surveyTitle}",
+  "survey_changed_by_assistant.scheduled.body": "Un assistente IA ha pianificato il questionario «{surveyTitle}». Si apre il {opensAt}. Fino ad allora può ancora modificarlo o eliminarlo.",
+  "survey_changed_by_assistant.changed.subject": "Modificato da un assistente IA: {surveyTitle}",
+  "survey_changed_by_assistant.changed.body": "Un assistente IA ha modificato il questionario «{surveyTitle}», che si apre il {opensAt}. Fino ad allora può ancora modificarlo o eliminarlo.",
+  "survey_changed_by_assistant.action": "Verifica il questionario",
   "results_updated.subject": "Risultati aggiornati: {evaluationTitle}",
   "results_updated.body": "La sua nota per «{evaluationTitle}» è cambiata dopo una correzione.",
   "results_updated.action": "Vedi i miei risultati",
@@ -1059,7 +1067,7 @@ function varsOf(payload: OutboundPayload, locale: Locale): Record<string, string
       return payload.activityKind === "survey" ? { surveyTitle: payload.activityTitle } : { evaluationTitle: payload.activityTitle };
     case "survey_reminder":
       return { surveyTitle: payload.surveyTitle };
-    case "survey_scheduled_by_assistant":
+    case "survey_changed_by_assistant":
       return { surveyTitle: payload.surveyTitle, opensAt: schoolDateTime(payload.opensAt, locale) };
     case "deadline_approaching":
     case "results_updated":
@@ -1114,7 +1122,15 @@ const UNCOUNTED_KINDS: ReadonlySet<NotificationKind> = new Set(["results_updated
 function sentenceKey(payload: OutboundPayload, part: "subject" | "body"): Key {
   // A kind with a state (`system_alert`) has one sentence per state.
   // A payload that says the recipient has no linked GitHub account has another body (M3-14d).
-  const state = "state" in payload ? `.${payload.state}` : part === "body" && "githubLinked" in payload ? ".unlinked" : "";
+  // An assistant's write on a survey (ADR-153 §25) has one sentence per change.
+  const state =
+    "state" in payload
+      ? `.${payload.state}`
+      : "change" in payload
+        ? `.${payload.change}`
+        : part === "body" && "githubLinked" in payload
+          ? ".unlinked"
+          : "";
   const one =
     "count" in payload && payload.count === 1 && !UNCOUNTED_KINDS.has(payload.kind) ? ".one" : "";
   return `${payload.kind}${variantOf(payload)}${state}.${part}${one}` as Key;
@@ -1166,7 +1182,7 @@ export function notificationPath(payload: OutboundPayload): string {
     case "survey_reminder":
       return `/surveys/${payload.surveyId}`;
     // The staff's page of the survey, at the same address (ADR-153 §25, amended).
-    case "survey_scheduled_by_assistant":
+    case "survey_changed_by_assistant":
       return `/surveys/${payload.surveyId}`;
     case "system_alert":
       return "/admin?tab=system";

@@ -99,9 +99,12 @@ export function notificationSentence(payload: NotificationPayload, t: TFunction)
     // ADR-153 §23: once per survey, to those who have not sent.
     case "survey_reminder":
       return t("notif.surveyReminder", { surveyTitle: payload.surveyTitle });
-    // ADR-153 §25 (amended): what an assistant scheduled with the reader's token.
-    case "survey_scheduled_by_assistant":
-      return t("notif.surveyScheduledByAssistant", { surveyTitle: payload.surveyTitle, when: isoDateTime(payload.opensAt) });
+    // ADR-153 §25 (amended): what an AI assistant scheduled or changed before the opening.
+    case "survey_changed_by_assistant":
+      return t(payload.change === "scheduled" ? "notif.surveyAssistantScheduled" : "notif.surveyAssistantChanged", {
+        surveyTitle: payload.surveyTitle,
+        when: isoDateTime(payload.opensAt),
+      });
     case "results_updated":
       return t("notif.resultsUpdated", { evaluationTitle: payload.evaluationTitle });
     case "contestation_resolved":
@@ -235,7 +238,7 @@ function notificationRoute(payload: NotificationPayload): Route {
     case "survey_reminder":
       return { view: "survey", id: payload.surveyId };
     // The staff's survey page, at the same address (ADR-153 §25, amended).
-    case "survey_scheduled_by_assistant":
+    case "survey_changed_by_assistant":
       return { view: "survey", id: payload.surveyId };
     case "deadline_approaching":
       return { view: "attempt", evaluationId: payload.evaluationId };

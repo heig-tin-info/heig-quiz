@@ -125,15 +125,18 @@ export const NotificationPayload = z.discriminatedUnion("kind", [
   }),
   z.object({
     /**
-     * An assistant scheduled a survey with the recipient's token (ADR-153
-     * §25, amended 2026-12-12): to the token's owner alone, at each
-     * schedule, with the opening in force, so that they check it and can
-     * still change or delete it in the web app before it opens. Never a
-     * count nor an answer.
+     * An assistant scheduled a survey (`change: "scheduled"`, a draft
+     * scheduled or a scheduled one moved) or changed a scheduled one
+     * (`"changed"`) with a token (ADR-153 §25, amended 2026-12-12): to the
+     * token's owner, and to the survey's creator if another member of the
+     * course's staff, after each such write, with the opening in force, so
+     * that they check it and can still change or delete it in the web app
+     * before it opens. Never a count nor an answer.
      */
-    kind: z.literal("survey_scheduled_by_assistant"),
+    kind: z.literal("survey_changed_by_assistant"),
     surveyId: z.uuid(),
     surveyTitle: z.string(),
+    change: z.enum(["scheduled", "changed"]),
     opensAt: z.iso.datetime(),
   }),
   z.object({
@@ -424,7 +427,7 @@ export const NOTIFICATION_KINDS = [
   "project_deadline_applied",
   "project_provision_failed",
   "github_org_lost",
-  "survey_scheduled_by_assistant",
+  "survey_changed_by_assistant",
   "pool_shared",
   "pool_ownership",
   "pool_question_added",
@@ -497,7 +500,7 @@ export const DEFAULT_CHANNEL_ENABLED: Readonly<
   project_provision_failed: { bell: true, email: true, teams: true },
   github_org_lost: { bell: true, email: true, teams: true },
   // What an assistant scheduled in the teacher's name (ADR-153 §25, amended): worth an e-mail.
-  survey_scheduled_by_assistant: { bell: true, email: true, teams: false },
+  survey_changed_by_assistant: { bell: true, email: true, teams: false },
   pool_shared: { bell: true, email: true, teams: true },
   pool_ownership: { bell: true, email: true, teams: true },
   pool_question_added: { bell: true, email: false, teams: false },
@@ -526,14 +529,14 @@ export const DEFAULT_CHANNEL_ENABLED: Readonly<
  * app (ADR-117 §4). `survey_reminder` stays out of Teams (ADR-153 §23): one
  * third party fewer holding who has not answered, and no Teams app for
  * every user to upload again for one kind; nor does
- * `survey_scheduled_by_assistant`, for that second reason.
+ * `survey_changed_by_assistant`, for that second reason.
  */
 export const KIND_CHANNELS = {
   system_alert: ["bell", "email"],
   impersonation_ended: ["bell"],
   account_dormant: ["email"],
   survey_reminder: ["bell", "email"],
-  survey_scheduled_by_assistant: ["bell", "email"],
+  survey_changed_by_assistant: ["bell", "email"],
 } as const satisfies Partial<Record<NotificationKind, readonly NotificationChannel[]>>;
 
 /** The channels `kind` may use (`KIND_CHANNELS`, every channel otherwise). */
@@ -597,7 +600,7 @@ export const NOTIFICATION_AUDIENCE: Readonly<
   project_deadline_applied: "course",
   project_provision_failed: "course",
   github_org_lost: "course",
-  survey_scheduled_by_assistant: "course",
+  survey_changed_by_assistant: "course",
   pool_shared: "pool",
   pool_ownership: "pool",
   pool_question_added: "pool",
@@ -643,7 +646,7 @@ export const GITHUB_KINDS = [
  * survey's opening is an `activity_available`, which the exercises send
  * whatever the switch.
  */
-export const SURVEY_KINDS = ["survey_reminder", "survey_scheduled_by_assistant"] as const satisfies readonly NotificationKind[];
+export const SURVEY_KINDS = ["survey_reminder", "survey_changed_by_assistant"] as const satisfies readonly NotificationKind[];
 
 /** The platform features some kinds need, as the settings say whether each is on. */
 export interface NotificationPlatform {

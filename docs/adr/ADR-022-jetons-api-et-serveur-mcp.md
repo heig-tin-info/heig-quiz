@@ -537,44 +537,27 @@ grade, sent to any MCP client's model.
 
 **Addendum of 2026-12-12 — an assistant writes and schedules a survey**
 ([ADR-153](ADR-153-questionnaires-anonymes.md) §25, product owner's
-decisions of 2026-12-12). A survey is an anonymous questionnaire of a
-classroom; until now no route of its module served a token.
+decisions of 2026-12-12; the rules are F-SURV-30 to F-SURV-34).
 
-- **Five tools, offered where surveys are on.** `list_surveys`,
-  `get_survey`, `create_survey`, `update_survey` and `schedule_survey`
-  carry a feature (`Tool.feature`): with `SURVEYS` off their routes are
-  not registered, so the in-process client says `surveys: false`, and the
-  tools are neither listed nor known (`toolOffered`), as an unknown name.
-- **The staff's routes, opened, not parallel ones.** `GET` and `POST
-  /classrooms/:id/surveys` (`assistantClassroom`), `GET` and `PATCH
-  /surveys/:id` and `POST /surveys/:id/schedule` (`assistantSurvey`)
-  admit `portalOrToken`; access and course role are the web's. To a token
-  they answer the definition only, shaped once in `survey/assistant.ts`
-  (`AssistantSurvey`, `AssistantSurveySummary`): never `participation`.
-  Every other survey route refuses a token, of any scope.
-- **The one transition, and why it is bounded.** No tool runs a live
-  evaluation, publishes, closes nor deletes; `schedule_survey` does make a
-  transition, `draft → scheduled` (or moves a scheduled survey's dates),
-  and it is the only one a token makes. It is bounded so that the teacher
-  stays the one who runs it: the opening lies an hour after the server's
-  now at least (`SURVEY_ASSISTANT_LEAD_MS`); the call carries the
-  `updatedAt` the assistant read, so it schedules what the teacher saw;
-  the token's owner is notified at each schedule with the survey's page;
-  nothing reaches a student before the opening, and until then the
-  teacher changes or deletes the survey in the web app, where it is the
-  web's own scheduled survey; within the hour before the opening a token
-  changes nothing more. It runs the web's own `scheduleSurvey`, so every
-  validity the web's schedule enforces is the same. The tool carries
-  `destructiveHint`, and its description and the server's instructions
-  ask for the teacher's go-ahead in the conversation.
-- **What a token never does there.** Set a date outside the schedule, set
-  the comments setting `all`, touch an open or a closed survey, or read an
-  answer, a count, a rate, a result or a comment: §22 holds, no student's
-  word reaches a model.
-- **Consent.** Revision 3 of ADR-139 §14's mechanism names the surveys:
-  the schedule route needs it (`tokenConsent`), and so does a token's edit
-  of a scheduled survey, checked under the survey's lock
-  (`req.tokenConsent`); an older token creates and edits a draft.
+- **The staff's routes, opened, rather than parallel ones.** The five
+  survey tools reach the routes the web app uses, admitting a token, so
+  that access, course role and validity stay one code path; what a token
+  may read and write there is shaped in one place, which answers it the
+  definition only, never an answer nor a count (§22 of ADR-153 holds: no
+  student's word reaches a model).
+- **One transition, bounded.** Scheduling a survey is the one state
+  transition a token performs. It is bounded so that the teacher stays the
+  one who runs it: the opening lies an hour after the server's now at
+  least, the write is made on what the assistant read, the teacher is
+  notified of it and of every later change while it is scheduled, and
+  until the opening they change or delete it in the web app; no token
+  ever touches an open or a closed survey.
+- **Consent revision 3.** Scheduling sends a questionnaire to students, a
+  reach a grant made before did not name, so it needs the consent that
+  names it, as ADR-139 §14 did for contestations.
+- **One gate for a platform's features.** A tool whose routes a feature
+  registers (surveys, GitHub projects) is neither listed nor known while
+  that feature is off (`ToolFeature`).
 
 ## Consequences
 

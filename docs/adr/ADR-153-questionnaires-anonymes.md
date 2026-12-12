@@ -66,12 +66,16 @@ and can still change or delete it in the web app before the opening.
 a token granted before it creates and edits a draft only. (4) Never an
 open survey: moving the close, closing, duplicating, deleting and
 unscheduling stay in the web app. The rules are F-SURV-30 to F-SURV-34
-and ADR-022's addendum of 2026-12-12; three readings the decisions left
-open were taken conservatively during the implementation and reported to
-the product owner, not decided by them: a token never sets the comments
-setting `all`, never changes a scheduled survey within the hour before
-its opening, and its edit of a scheduled survey needs the new consent
-too.
+and ADR-022's addendum of 2026-12-12. Readings the decisions left open,
+reported to the product owner and not decided by them: two assumptions
+taken during the implementation, that a token never sets the comments
+setting `all` and never changes a scheduled survey within the hour before
+its opening (its edit of a scheduled survey needs the new consent too);
+and the coordinator's reading of decision 2, that the teacher's safeguard
+covers every token write on a scheduled survey, not the schedule alone:
+each is made on the `updatedAt` the token read, is audited, and is
+notified to the token's owner and to the survey's creator when another
+member of the staff.
 
 ## Context
 
@@ -339,9 +343,12 @@ read beside results that move, gives each answer back its author.
     list, the creation, the detail, the edit and the schedule, opened to
     a personal or OAuth token, never the help assistant's (ADR-080 §9):
     the definition only, a draft or a scheduled survey only, dates by the
-    schedule only, an opening an hour ahead at least, the token's owner
-    notified (`survey_scheduled_by_assistant`), the new consent revision
-    for the schedule. Every other route refuses a token.*
+    schedule only, an opening an hour ahead at least, every write on a
+    scheduled survey made on what the token read, audited and notified to
+    the token's owner and the survey's creator
+    (`survey_changed_by_assistant`; the coordinator's reading, see
+    Status), the new consent revision for the schedule. Every other route
+    refuses a token.*
 
 ## Consequences
 

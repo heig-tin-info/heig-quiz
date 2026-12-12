@@ -29,6 +29,8 @@ import { z } from "zod";
 
 import {
   AssistantInsightsQuery,
+  AssistantSurveyCreate,
+  AssistantSurveyPatch,
   checkPeriodMonths,
   ClassroomCreate,
   CourseCreate,
@@ -53,8 +55,6 @@ import {
   QuestionCreate,
   QuestionPatchFields,
   SimilarQuestionSearch,
-  SurveyComments,
-  SurveyCreate,
   SurveyItems,
   SurveySchedule,
   TemplateInstantiate,
@@ -115,8 +115,12 @@ export interface Api {
   surveys?: boolean;
 }
 
-/** A platform feature a tool needs: off, the tool is neither listed nor run (`toolOffered`). */
-export type ToolFeature = "surveys";
+/**
+ * A platform feature a tool needs: off, the tool is neither listed nor run
+ * (`toolOffered`) — GitHub projects without Quiz's App, surveys without
+ * `SURVEYS`, whose routes do not exist then.
+ */
+export type ToolFeature = "github" | "surveys";
 
 interface ToolAnnotations {
   readOnlyHint?: boolean;
@@ -396,13 +400,6 @@ async function maskedRepo(api: Api, projectId: string, repoId: string) {
   return { ...(await api.get(`/projects/${projectId}/grading/handles/${repoId}`)), url: repoLink(api, projectId, repoId) };
 }
 
-/** The project routes exist only with Quiz's GitHub App (`app.ts`): without it, say so rather than a 404. */
-function requireGithub(api: Api) {
-  if (!api.github) {
-    throw new ToolRefusal("GitHub projects are not enabled on this platform (no GitHub App is configured); nothing was done.");
-  }
-}
-
 /**
  * `create_project`'s fields: `ProjectCreate`'s, publication left out — a
  * project made here is a draft published by MANUAL publication only, from
@@ -433,11 +430,14 @@ const SurveyItemsInput = SurveyItems.describe(
     "the teacher wants to learn; never ask for a name or anything that identifies a student.",
 );
 
-/** `create_survey`'s and `update_survey`'s comments setting: `all` is the teacher's choice, in the web app. */
-const AssistantComments = SurveyComments.exclude(["all"]).describe(
-  "What the class may see of the students' comments after the close: `never` (the default) or `picked` (only " +
-    "those the teacher picks). `all` is set in the web app only.",
-);
+/** What a token writes is the contract's (`AssistantSurveyCreate`, `AssistantSurveyPatch`); the tools only word it. */
+const assistantWords = {
+  items: SurveyItemsInput.optional(),
+  comments: AssistantSurveyCreate.shape.comments.describe(
+    "What the class may see of the students' comments after the close: `never` (the default) or `picked` (only " +
+      "those the teacher picks). `all` is set in the web app only.",
+  ),
+};
 
 /** A survey as a tool answers it: the route's, with the web app's page. */
 const surveyOut = (api: Api, survey: { id: string }) => ({ ...survey, url: api.link(`/surveys/${survey.id}`) });
@@ -1170,8 +1170,8 @@ export const TOOLS: Tool[] = [
       "Needs a seat on the course's staff: 404 otherwise.",
     input: z.object({ classroomId: Id }),
     annotations: READ,
+    feature: "github",
     run: async (api, a) => {
-      requireGithub(api);
       return (await api.get(`/classrooms/${a.classroomId}/projects`)).map((p: { id: string }) => ({
         ...p,
         url: api.link(`/projects/${p.id}`),
@@ -1188,8 +1188,8 @@ export const TOOLS: Tool[] = [
       "connected to an organization is refused.",
     input: z.object({ classroomId: Id }),
     annotations: READ,
+    feature: "github",
     run: async (api, a) => {
-      requireGithub(api);
       return api.get(`/classrooms/${a.classroomId}/projects/sources`);
     },
   }),
@@ -1208,8 +1208,8 @@ export const TOOLS: Tool[] = [
     // The contract's cross-field rules (a deadline or a duration, the group set) are the route's: its 400 comes back.
     input: z.object({ classroomId: Id, ...ProjectDraftFields }).strict(),
     annotations: WRITE,
+    feature: "github",
     run: async (api, { classroomId, ...body }) => {
-      requireGithub(api);
       const project = await api.post(`/classrooms/${classroomId}/projects`, { ...body, publishMode: "manual" });
       return { ...project, url: api.link(`/projects/${project.id}`) };
     },
@@ -1235,8 +1235,8 @@ export const TOOLS: Tool[] = [
       "staff: 404 otherwise.",
     input: z.object({ projectId: Id, repoId: Id.optional() }),
     annotations: READ,
+    feature: "github",
     run: async (api, a) => {
-      requireGithub(api);
       if (a.repoId) return maskedRepo(api, a.projectId, a.repoId);
       const view = await api.get(`/projects/${a.projectId}/grading/handles`);
       return {
@@ -1266,8 +1266,8 @@ export const TOOLS: Tool[] = [
       .object({ projectId: Id, repoId: Id, criterionId: z.string().min(1).max(300), ...CriterionGradeWrite.shape })
       .strict(),
     annotations: { ...WRITE, idempotentHint: true },
+    feature: "github",
     run: async (api, { projectId, repoId, criterionId, ...body }) => {
-      requireGithub(api);
       // The route answers the staff's entry, which names the student: the tool answers the handles' read instead.
       await api.put(`/projects/${projectId}/repos/${repoId}/criteria/${encodeURIComponent(criterionId)}`, body);
       return maskedRepo(api, projectId, repoId);
@@ -1309,7 +1309,6 @@ export const TOOLS: Tool[] = [
       }
       const query = { offset: a.offset };
       if (a.projectId !== undefined) {
-        requireGithub(api);
         const page = await api.get(`/projects/${a.projectId}/contestations/open`, query);
         return { ...quotedReasons(page), url: api.link(`/projects/${a.projectId}?tab=grading&filter=contested`) };
       }
@@ -1346,7 +1345,6 @@ export const TOOLS: Tool[] = [
     annotations: { ...WRITE, idempotentHint: true },
     run: async (api, { contestationId, projectId, ...body }) => {
       if (projectId !== undefined) {
-        requireGithub(api);
         const done = await api.put(`/projects/${projectId}/contestations/${contestationId}/proposal`, body);
         return { ...done, applied: false, url: api.link(`/projects/${projectId}?tab=grading&filter=contested`) };
       }
@@ -1420,14 +1418,7 @@ export const TOOLS: Tool[] = [
       `${SURVEY_MEANING} Creates a survey in a classroom as a DRAFT, without dates: nothing reaches the students. ` +
       "Look first with `list_surveys`, so that it is not created twice. Dates are set only by `schedule_survey`. " +
       "Give the teacher the returned `url`. Needs a seat on the course's staff: 404 otherwise.",
-    input: z
-      .object({
-        classroomId: Id,
-        title: SurveyCreate.shape.title,
-        items: SurveyItemsInput.optional(),
-        comments: AssistantComments.optional(),
-      })
-      .strict(),
+    input: AssistantSurveyCreate.extend({ classroomId: Id, ...assistantWords }),
     annotations: WRITE,
     feature: "surveys",
     run: async (api, { classroomId, ...body }) => surveyOut(api, await api.post(`/classrooms/${classroomId}/surveys`, body)),
@@ -1442,20 +1433,22 @@ export const TOOLS: Tool[] = [
       "state (`schedule_survey` sets the dates). A scheduled survey keeps at least one item that asks something. " +
       "Refused for an open or a closed survey (`409 wrong_state`), within the hour before its opening (`409 " +
       "opening_near`); a scheduled survey's edit needs the consent that names surveys (`403 consent_required`: the " +
-      "teacher reconnects the assistant or makes a new token). Relay a refusal's `message` to the teacher. Returns " +
-      "the survey and its `url`.",
-    input: z
-      .object({
-        surveyId: Id,
-        title: SurveyCreate.shape.title.optional(),
-        items: SurveyItemsInput.optional(),
-        comments: AssistantComments.optional(),
-      })
-      .strict(),
+      "teacher reconnects the assistant or makes a new token). A scheduled survey's edit needs the `updatedAt` you " +
+      "read with `get_survey` (`409 survey_stale` if it changed since: read it again and show the teacher what " +
+      "changed); the teacher, and the survey's creator, are notified of it. Relay a refusal's `message` to the " +
+      "teacher. Returns the survey and its `url`.",
+    input: AssistantSurveyPatch.extend({
+      surveyId: Id,
+      ...assistantWords,
+      updatedAt: AssistantSurveyPatch.shape.updatedAt.describe(
+        "The survey's `updatedAt` as you last read it: required on a scheduled survey, checked whenever given.",
+      ),
+    }),
     annotations: { ...WRITE, idempotentHint: true },
     feature: "surveys",
     run: async (api, { surveyId, ...body }) => {
-      if (Object.values(body).every((v) => v === undefined)) throw new ToolRefusal("Nothing to change: pass a title, items or comments.");
+      const { updatedAt: _read, ...fields } = body;
+      if (Object.values(fields).every((v) => v === undefined)) throw new ToolRefusal("Nothing to change: pass a title, items or comments.");
       return surveyOut(api, await api.patch(`/surveys/${surveyId}`, body));
     },
   }),
@@ -1465,13 +1458,14 @@ export const TOOLS: Tool[] = [
     title: "Schedule a survey's opening",
     description:
       `${SURVEY_MEANING} Schedules a draft survey, or moves a scheduled one, to open at \`opensAt\` and close at ` +
-      "`closesAt` (ISO date-times with their offset): the students can answer it from the opening. Call it ONLY once " +
+      "`closesAt` (ISO date-times with their offset): the classroom's students are notified when it opens and " +
+      "answer it until it closes. Call it ONLY once " +
       "the teacher has said, in this conversation, to schedule it with these dates. The opening is at least one " +
       "hour after now, by the server's clock (`422 opens_too_soon`), and the close after it; the survey needs an item " +
       "that asks something. Pass the `updatedAt` you read with `get_survey`: if the survey changed since, it is " +
       "refused `409 survey_stale` — read it again and show the teacher what changed. The teacher is notified, with " +
-      "the link, and can still change or delete the survey in the web app until it opens. Never for an open or a " +
-      "closed survey, nor within the hour before a scheduled one's opening. Needs the consent that names surveys: an " +
+      "the link, and so is the survey's creator; they can still change or delete it in the web app until it opens. " +
+      "Never for an open or a closed survey, nor within the hour before a scheduled one's opening. Needs the consent that names surveys: an " +
       "older one is refused `403 consent_required` (the teacher reconnects the assistant or makes a new token). " +
       "Relay a refusal's `message`; give the teacher the returned `url`.",
     input: z.object({ surveyId: Id, ...SurveySchedule.shape }).strict(),

@@ -17,9 +17,11 @@
  *   recipients are the secret it keeps (F-SURV-20): no audit entry, and
  *   nothing returned that a log could count.
  *
- * - **An assistant's schedule** (§25, amended 2026-12-12): the token's
- *   owner, and nobody else, gets `survey_scheduled_by_assistant` with the
- *   opening in force, at each schedule the assistant makes.
+ * - **An assistant's schedule or edit of a scheduled survey** (§25,
+ *   amended 2026-12-12): the token's owner, and the survey's creator if
+ *   another member of the course's staff still, get
+ *   `survey_changed_by_assistant` with the opening in force, after each
+ *   such write; nobody else.
  *
  * A staff seat is never told of the opening nor reminded: it never answers
  * (§8). With surveys off (`SURVEYS`), nothing here runs: the tick still
@@ -31,6 +33,7 @@ import { DEADLINE_REMINDER_MS } from "@quiz/domain";
 
 import type { Db } from "../../db/client.js";
 import { classrooms, enrollments, surveyAnswers, surveys } from "../../db/schema.js";
+import { classroomStaffIds } from "../guards.js";
 import { notifyUsers, type NotifyLog } from "../notifications/service.js";
 import type { SurveyRow } from "./errors.js";
 
@@ -49,17 +52,23 @@ export async function announceOpened(db: Db, row: Pick<SurveyRow, "id" | "title"
   );
 }
 
-/** An assistant scheduled `row` with `userId`'s token: its owner checks it while they can still change it. */
-export async function tellAssistantScheduled(
+/**
+ * An assistant scheduled `row`, or changed it while scheduled, with
+ * `userId`'s token: its owner checks it while they can still change it, and
+ * so does the survey's creator, when another member of the course's staff.
+ */
+export async function tellAssistantChanged(
   db: Db,
-  row: Pick<SurveyRow, "id" | "title" | "opensAt">,
+  row: Pick<SurveyRow, "id" | "title" | "opensAt" | "classroomId" | "createdBy">,
+  change: "scheduled" | "changed",
   userId: string,
   log?: NotifyLog,
 ): Promise<void> {
+  const creator = row.createdBy !== userId && (await classroomStaffIds(db, row.classroomId)).includes(row.createdBy);
   await notifyUsers(
     db,
-    [userId],
-    { kind: "survey_scheduled_by_assistant", surveyId: row.id, surveyTitle: row.title, opensAt: row.opensAt!.toISOString() },
+    creator ? [userId, row.createdBy] : [userId],
+    { kind: "survey_changed_by_assistant", surveyId: row.id, surveyTitle: row.title, change, opensAt: row.opensAt!.toISOString() },
     log,
   );
 }

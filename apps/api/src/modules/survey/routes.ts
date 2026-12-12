@@ -7,13 +7,23 @@
  * is loaded (invariant 6): the classroom or the survey through its course's
  * `staffAccess`, by the caller's own portal session only (`portalClassroom`,
  * `accessibleSurvey`) — anyone else, an impersonation, a `seb` or `kiosk`
- * session get the 404 of a missing entity. Five of them also take a
- * personal or OAuth token (`assistantClassroom`, `assistantSurvey`; §25,
- * amended 2026-12-12), what the MCP server's survey tools reach: the
- * classroom's list and the creation, the detail, the patch and the
- * schedule. To a token they answer the definition only and hold its writes
- * to `assistant.ts`'s rules; the schedule needs the surveys' consent.
- * Every other route refuses a token, an `api` one included. Close now and delete are the
+ * session get the 404 of a missing entity.
+ *
+ * Five of them also take a personal or OAuth token (`assistantClassroom`,
+ * `assistantSurvey`; §25, amended 2026-12-12), what the MCP server's survey
+ * tools reach: the classroom's list and the creation, the detail, the
+ * patch and the schedule. A write's body is chosen at the route's edge by
+ * its caller (`byCaller`): the web's schema for a session, a token's
+ * (`AssistantSurveyCreate`, `AssistantSurveyPatch`, `SurveySchedule`) for a
+ * token, whose rules are `assistant.ts`'s. To a token they answer the
+ * definition only. They declare no `tokenScope` of their own (unlike
+ * ADR-139 §14's `ASSISTANT_REACH`): the method's rule is the right one,
+ * since their reads send no student's word out — a survey's definition is
+ * the staff's own text, so `quiz:read` reads it — and their writes need
+ * `quiz`; an `api` token reaches them as it reaches every staff route, held
+ * to the same token rules. The schedule declares the surveys' consent
+ * (`tokenConsent`). Every other route refuses a token, an `api` one
+ * included. Close now and delete are the
  * course owner's (`403 owner_required`, as a project's close); the rest is
  * every member's. What they read of the answers is a count (§14) until the
  * close; then the results, the presentation, the export and a text's mark
@@ -29,6 +39,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import {
+  AssistantSurveyCreate,
+  AssistantSurveyPatch,
   IdParam,
   StudentSurvey,
   SURVEYS_CONSENT,
@@ -39,12 +51,13 @@ import {
   SurveyDuplicate,
   SurveyPatch,
   SurveyResults,
+  SurveySchedule,
   SurveyScheduleBody,
   SurveyTextMark,
   SurveyTextParam,
 } from "@quiz/contracts";
 import { LABELS } from "@quiz/docexport";
-import { slugify, surveyPresentation } from "@quiz/domain";
+import { slugify, SURVEY_ASSISTANT_LEAD_MS, surveyPresentation } from "@quiz/domain";
 
 import { actorOf } from "../../audit.js";
 import { csvFilename } from "../../csv.js";
@@ -64,9 +77,9 @@ import {
 } from "../guards.js";
 import { notFound, readerLocale, sendAttachment, sendCsv, studentRoute, teacherRoute } from "../http.js";
 import { saveAnswers } from "./answers.js";
-import { admitFields, admitSchedule, admitWrite, assistantSummaries, assistantSurvey as tokenView, byToken } from "./assistant.js";
+import { admitWrite, assistantSummaries, assistantSurvey as tokenView, byToken } from "./assistant.js";
 import { exportSurvey, SURVEY_EXPORT_FORMATS } from "./export.js";
-import { tellAssistantScheduled } from "./notify.js";
+import { tellAssistantChanged } from "./notify.js";
 import { markSurveyText, readSurveyResults } from "./results.js";
 import * as service from "./service.js";
 import * as view from "./studentView.js";
@@ -86,6 +99,9 @@ export async function surveyPlugin(app: FastifyInstance) {
   const onAssistantClassroom = { params: IdParam, load: assistantClassroom.bind(null, app) };
   const onAssistantSurvey = { params: IdParam, load: assistantSurvey.bind(null, app) };
   const shown = (req: FastifyRequest, row: service.SurveyRow) => (byToken(req) ? tokenView(row) : detail(row));
+  type Handler = (req: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
+  /** One route, two edges: the web's body and loader for a session, a token's for a token. */
+  const byCaller = (web: Handler, token: Handler): Handler => (req, reply) => (byToken(req) ? token : web)(req, reply);
 
   // ------------------------------------------------------------ the staff's
 
@@ -98,41 +114,59 @@ export async function surveyPlugin(app: FastifyInstance) {
     }),
   );
 
+  /** The creation, a session's or a token's: the body differs, not the work. */
+  type CreateCtx = { req: FastifyRequest; reply: FastifyReply; now: Date; body: SurveyCreate; scope: { room: { id: string } } };
+  const create = async ({ req, reply, now, body, scope }: CreateCtx) => {
+    const row = await service.createSurvey(app.db, { classroomId: scope.room.id, body, createdBy: callerOf(req).id, actor: actorOf(req), now });
+    return reply.code(201).send(await shown(req, row));
+  };
   app.post(
     "/app/api/classrooms/:id/surveys",
     session,
-    teacher({ ...onAssistantClassroom, body: SurveyCreate }, async ({ req, reply, now, body, scope }) => {
-      admitFields(req, body);
-      const row = await service.createSurvey(app.db, { classroomId: scope.room.id, body, createdBy: callerOf(req).id, actor: actorOf(req), now });
-      return reply.code(201).send(await shown(req, row));
-    }),
+    byCaller(teacher({ ...onClassroom, body: SurveyCreate }, create), teacher({ ...onAssistantClassroom, body: AssistantSurveyCreate }, create)),
   );
 
   app.get("/app/api/surveys/:id", session, teacher(onAssistantSurvey, ({ req, scope }) => shown(req, scope.survey)));
 
+  /**
+   * A token's edit (§25, amended): of a draft or a scheduled survey as it
+   * read it; a scheduled one's is audited by the service and told to the
+   * token's owner and the survey's creator.
+   */
   app.patch(
     "/app/api/surveys/:id",
     session,
-    teacher({ ...onAssistantSurvey, body: SurveyPatch }, async ({ req, now, body, scope }) => {
-      admitFields(req, body);
-      return shown(req, await service.patchSurvey(app.db, scope.survey.id, body, actorOf(req), now, admitWrite(req, now)));
-    }),
+    byCaller(
+      teacher({ ...onSurvey, body: SurveyPatch }, async ({ req, now, body, scope }) =>
+        detail(await service.patchSurvey(app.db, scope.survey.id, body, actorOf(req), now)),
+      ),
+      teacher({ ...onAssistantSurvey, body: AssistantSurveyPatch }, async ({ req, now, body: { updatedAt, ...body }, scope }) => {
+        const row = await service.patchSurvey(app.db, scope.survey.id, body, actorOf(req), now, admitWrite(req, now, updatedAt));
+        if (row.state === "scheduled" && Object.keys(body).length > 0) await tellAssistantChanged(app.db, row, "changed", callerOf(req).id, req.log);
+        return tokenView(row);
+      }),
+    ),
   );
 
   /**
-   * The schedule: the web's, of a draft whose dates are set; or with its
-   * dates (`SurveySchedule`), a token's always — the surveys' consent, an
-   * opening an hour ahead, its owner told after the commit (§25, amended).
+   * The schedule: the web's, of a draft whose dates are set, with no body;
+   * a token's, with its dates and the `updatedAt` it read — the surveys'
+   * consent, an opening an hour ahead, told after the commit (§25, amended).
    */
   app.post(
     "/app/api/surveys/:id/schedule",
     { ...session, config: { tokenConsent: SURVEYS_CONSENT } },
-    teacher({ ...onAssistantSurvey, body: SurveyScheduleBody, optionalBody: true }, async ({ req, now, body, scope }) => {
-      const at = admitSchedule(req, body, now);
-      const row = await service.scheduleSurvey(app.db, scope.survey.id, actorOf(req), now, { at, admit: admitWrite(req, now) });
-      if (byToken(req)) await tellAssistantScheduled(app.db, row, callerOf(req).id, req.log);
-      return shown(req, row);
-    }),
+    byCaller(
+      teacher({ ...onSurvey, body: SurveyScheduleBody, optionalBody: true }, async ({ req, now, scope }) =>
+        detail(await service.scheduleSurvey(app.db, scope.survey.id, actorOf(req), now)),
+      ),
+      teacher({ ...onAssistantSurvey, body: SurveySchedule }, async ({ req, now, body: { updatedAt, ...at }, scope }) => {
+        const admit = admitWrite(req, now, updatedAt);
+        const row = await service.scheduleSurvey(app.db, scope.survey.id, actorOf(req), now, { at, admit, leadMs: SURVEY_ASSISTANT_LEAD_MS });
+        await tellAssistantChanged(app.db, row, "scheduled", callerOf(req).id, req.log);
+        return tokenView(row);
+      }),
+    ),
   );
 
   app.post(

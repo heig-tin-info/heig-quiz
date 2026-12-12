@@ -289,17 +289,23 @@ describe("a survey's opening and reminder (ADR-153 §23)", () => {
   });
 });
 
-describe("an assistant's schedule of a survey (ADR-153 §25, amended)", () => {
-  it("tells the token's owner when it opens and that they can still change it, and opens the survey's page", () => {
-    const scheduled = { kind: "survey_scheduled_by_assistant", surveyId: EVAL, surveyTitle: "Mi-semestre", opensAt: "2026-12-15T07:00:00.000Z" } as const;
-    expect(notificationPath(scheduled)).toBe(`/surveys/${EVAL}`);
-    const fr = renderNotification(scheduled, "fr", "https://quiz.test");
-    expect(fr.subject).toBe("Planifié par un assistant : Mi-semestre");
-    expect(fr.text).toContain("15.12.2026");
-    expect(fr.text).toContain("modifier ou le supprimer");
-    expect(fr.text).toContain(`https://quiz.test/surveys/${EVAL}`);
-    expect(fr.text).not.toMatch(/sondage/i);
-    expect(renderNotification(scheduled, "en", "https://quiz.test").html).toContain(`href="https://quiz.test/surveys/${EVAL}"`);
+describe("an AI assistant's write on a survey (ADR-153 §25, amended)", () => {
+  const write = (change: "scheduled" | "changed") =>
+    ({ kind: "survey_changed_by_assistant", surveyId: EVAL, surveyTitle: "Mi-semestre", change, opensAt: "2026-12-15T07:00:00.000Z" }) as const;
+
+  it("says which write it was and when it opens, that it can still change, and opens the survey's page", () => {
+    expect(notificationPath(write("scheduled"))).toBe(`/surveys/${EVAL}`);
+    const scheduled = renderNotification(write("scheduled"), "fr", "https://quiz.test");
+    expect(scheduled.subject).toBe("Planifié par un assistant IA : Mi-semestre");
+    expect(scheduled.text).toContain("Il s'ouvre le 15.12.2026");
+    expect(scheduled.text).toContain("modifier ou le supprimer");
+    expect(scheduled.text).toContain(`https://quiz.test/surveys/${EVAL}`);
+    const changed = renderNotification(write("changed"), "fr", "https://quiz.test");
+    expect(changed.subject).toBe("Modifié par un assistant IA : Mi-semestre");
+    expect(changed.text).toContain("a modifié le questionnaire");
+    for (const mail of [scheduled, changed]) expect(mail.text).not.toMatch(/sondage/i);
+    expect(renderNotification(write("changed"), "en", "https://quiz.test").subject).toBe("Changed by an AI assistant: Mi-semestre");
+    expect(renderNotification(write("scheduled"), "en", "https://quiz.test").html).toContain(`href="https://quiz.test/surveys/${EVAL}"`);
   });
 });
 

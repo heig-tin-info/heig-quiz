@@ -54,7 +54,7 @@ function settings(
       activity_available: ALL_ON,
       deadline_approaching: ALL_ON,
       survey_reminder: { bell: true, email: true, teams: false },
-      survey_scheduled_by_assistant: { bell: true, email: true, teams: false },
+      survey_changed_by_assistant: { bell: true, email: true, teams: false },
       results_updated: { bell: true, email: false, teams: false },
       contestation_resolved: ALL_ON,
       contestation_filed: { bell: true, email: false, teams: false },

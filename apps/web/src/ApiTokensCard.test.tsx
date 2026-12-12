@@ -60,6 +60,8 @@ describe("ApiTokensCard", () => {
     renderWithProviders(<ApiTokensCard />);
     await user.click(await screen.findByRole("button", { name: /new token/i }));
     const dialog = await screen.findByRole("dialog");
+    // The form records the current consent, so it names what it grants: the surveys' schedule too (ADR-153 §25).
+    expect(within(dialog).getByText("MCP server only: all its tools, contestations with names masked, questionnaires scheduled for your students.")).toBeVisible();
     await user.type(within(dialog).getByRole("textbox", { name: /name/i }), "Claude");
     await user.click(within(dialog).getByRole("button", { name: /create token/i }));
 

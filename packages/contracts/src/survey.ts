@@ -110,12 +110,13 @@ export const SurveyCreate = SurveyPatch.extend({ title: z.string().trim().min(1)
 export type SurveyCreate = z.infer<typeof SurveyCreate>;
 
 /**
- * `POST /app/api/surveys/:id/schedule`'s optional body: the survey's dates
- * set and its schedule made in one step, on a draft or a survey already
- * scheduled, refused `409 survey_stale` unless `updatedAt` is the survey's
- * as last read. Without it, the web's schedule of a draft whose dates are
- * set. A token always sends it, its opening an hour ahead at least
- * (ADR-153 §25, amended 2026-12-12).
+ * `POST /app/api/surveys/:id/schedule`'s body from a token, which a portal
+ * session never sends (`400 validation`; the web schedules a draft whose
+ * dates are set, and moves a scheduled survey by `PATCH`): the survey's
+ * dates set and its schedule made in one step, on a draft or a survey
+ * already scheduled, refused `409 survey_stale` unless `updatedAt` is the
+ * survey's as last read, its opening an hour ahead at least (ADR-153 §25,
+ * amended 2026-12-12).
  */
 export const SurveySchedule = z.strictObject({
   opensAt: datetime,
@@ -124,8 +125,8 @@ export const SurveySchedule = z.strictObject({
 });
 export type SurveySchedule = z.infer<typeof SurveySchedule>;
 
-/** The schedule route's body: none (the web's, `{}`), or a whole {@link SurveySchedule}. */
-export const SurveyScheduleBody = z.union([SurveySchedule, z.strictObject({})]);
+/** The web's schedule sends no body (`{}`): its dates are the draft's. */
+export const SurveyScheduleBody = z.strictObject({});
 export type SurveyScheduleBody = z.infer<typeof SurveyScheduleBody>;
 
 /**
@@ -179,6 +180,30 @@ export const AssistantSurvey = SurveyDetail.omit({ participation: true });
 export type AssistantSurvey = z.infer<typeof AssistantSurvey>;
 
 /**
+ * What a token writes (ADR-153 §25, amended 2026-12-12), chosen at the
+ * route's edge for a token and used by the MCP tools as their input: no
+ * date, which only its schedule sets (so that the teacher is told of it),
+ * and no comments setting `all`, which shows the class every comment
+ * without anyone picking one — the teacher's choice, in the web app.
+ */
+const AssistantComments = SurveyComments.exclude(["all"]);
+export const AssistantSurveyCreate = SurveyCreate.omit({ opensAt: true, closesAt: true, comments: true }).extend({
+  comments: AssistantComments.optional(),
+});
+export type AssistantSurveyCreate = z.infer<typeof AssistantSurveyCreate>;
+
+/**
+ * A token's edit: {@link AssistantSurveyCreate}'s fields, each optional, and
+ * the `updatedAt` it read — checked when given, required on a scheduled
+ * survey (`409 survey_stale`), which the teacher may have changed since.
+ */
+export const AssistantSurveyPatch = SurveyPatch.omit({ opensAt: true, closesAt: true, comments: true }).extend({
+  comments: AssistantComments.optional(),
+  updatedAt: z.iso.datetime({ offset: true }).optional(),
+});
+export type AssistantSurveyPatch = z.infer<typeof AssistantSurveyPatch>;
+
+/**
  * The refusals of the survey routes, `{ error, message, ...details }`:
  *   - `wrong_state` (409) — a schedule of a survey that is not a draft, a
  *     publication of one neither draft nor scheduled, a close of one that
@@ -201,16 +226,15 @@ export type AssistantSurvey = z.infer<typeof AssistantSurvey>;
  *   - `comments_never` (409) — a text's mark on a survey whose comments
  *     setting is `never`: the class sees no text, so none is shown or
  *     hidden (§20);
- *   - `survey_stale` (409) — a schedule with dates whose `updatedAt` is not
- *     the survey's: it changed since it was read;
  *   - through a token only (§25, amended): `wrong_state` (409) for any write
  *     on a survey neither draft nor scheduled; `opening_near` (409), a
- *     scheduled survey opening within the hour; `opens_too_soon` (422), a
- *     schedule opening less than an hour ahead; `dates_by_schedule` (422),
- *     a creation or an edit with dates; `comments_all` (422), the comments
- *     setting `all` (`surveyAssistant…Refusal` of `@quiz/domain`); and the
- *     auth hook's `403 consent_required` for an older consent on a
- *     schedule or a scheduled survey's edit.
+ *     scheduled survey opening within the hour; `survey_stale` (409), a
+ *     write whose `updatedAt` is not the survey's (it changed since it was
+ *     read), or a scheduled survey's edit without it
+ *     (`surveyAssistantEditRefusal` of `@quiz/domain`); `opens_too_soon`
+ *     (422), a schedule opening less than an hour ahead
+ *     (`surveyDatesRefusal`'s lead); and `403 consent_required` for an
+ *     older consent on a schedule or a scheduled survey's edit.
  * A course role a write needs is the guards' `403 owner_required`.
  */
 export const SURVEY_REFUSALS = [
@@ -230,8 +254,6 @@ export const SURVEY_REFUSALS = [
   "survey_stale",
   "opening_near",
   "opens_too_soon",
-  "dates_by_schedule",
-  "comments_all",
 ] as const;
 export const SurveyErrorCode = z.enum(SURVEY_REFUSALS);
 export type SurveyErrorCode = z.infer<typeof SurveyErrorCode>;

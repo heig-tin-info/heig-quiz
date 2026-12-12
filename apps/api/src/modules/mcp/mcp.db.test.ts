@@ -122,9 +122,10 @@ describe("the transport", () => {
   it("lists every tool with an object input schema", async () => {
     const { result } = await rpc("tools/list");
     const names = result.tools.map((t: { name: string }) => t.name);
-    expect(names).toEqual(TOOLS.map((t) => t.name));
+    // Offered here: every tool but the GitHub projects', whose App this server lacks (`ToolFeature`).
+    expect(names).toEqual(TOOLS.filter((t) => t.feature !== "github").map((t) => t.name));
     // The closed list of ADR-022 §C: a tool is added there before it is added here.
-    expect([...names].sort()).toEqual(
+    expect(TOOLS.map((t) => t.name).sort()).toEqual(
       [
         "list_courses",
         "get_course",
@@ -199,9 +200,7 @@ describe("the transport", () => {
         "describe_question_types",
         "list_templates",
         "get_template",
-        "list_projects",
-        "list_project_sources",
-        "get_project_grading",
+        // (The project reads are offered with Quiz's GitHub App only: `mcp.projects.db.test.ts`.)
         // Read-only, yet of scope `quiz`: it sends students' words out (ADR-139 §14).
         "list_contestations",
         "list_surveys",
@@ -826,20 +825,22 @@ describe("templates first (ADR-022, addendum of 2026-10-01)", () => {
 });
 
 describe("GitHub projects without Quiz's App", () => {
-  it("refuses every project tool with a clear reason, not the 404 of a missing route", async () => {
+  const PROJECT_TOOLS = ["list_projects", "list_project_sources", "create_project", "get_project_grading", "grade_criterion"];
+
+  it("neither lists nor knows a project tool, as surveys off hide theirs (one mechanism, `ToolFeature`)", async () => {
+    const listed = (await rpc("tools/list")).result.tools.map((t: { name: string }) => t.name);
+    for (const name of PROJECT_TOOLS) expect(listed, name).not.toContain(name);
+    // A tool that also serves an exam stays: its project branch meets the 404 of a missing route.
+    expect(listed).toContain("list_contestations");
     const course = await ok("create_course", { name: "Sans GitHub", code: "NO-GH" });
     const room = await ok("create_classroom", { courseId: course.id, name: "Sans GitHub 2026" });
     for (const [name, args] of [
       ["list_projects", { classroomId: room.id }],
-      ["list_project_sources", { classroomId: room.id }],
       ["create_project", { classroomId: room.id, name: "Lab 1", sourceRepo: "lab", durationMinutes: 10_080 }],
-      ["get_project_grading", { projectId: room.id }],
-      ["grade_criterion", { projectId: room.id, repoId: room.id, criterionId: "a", points: 1 }],
     ] as const) {
-      const { isError, data } = await call(name, args);
-      expect(isError, name).toBe(true);
-      expect(data.error, name).toContain("GitHub projects are not enabled");
+      expect((await rpc("tools/call", { name, arguments: args })).error?.message, name).toBe(`Unknown tool: ${name}`);
     }
+    expect((await call("list_contestations", { projectId: room.id })).isError).toBe(true);
   });
 });
 

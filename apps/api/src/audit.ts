@@ -919,7 +919,10 @@ export type AuditAction =
    * author and a time for three years). `create`: `payload.classroomId`;
    * `schedule`: `opensAt`, `closesAt`; `open`, by Publish or by the ticker
    * (actor `system`): `closesAt`; `close_date`, an open survey's close date
-   * moved: `from`, `to`; `close`, by the course owner's Close now or by the
+   * moved: `from`, `to`; `update`, a scheduled survey's fields changed
+   * (§25, amended 2026-12-12: an assistant's edit after the teacher's
+   * check, or the teacher's own): `fields`, their names, never their
+   * content; `close`, by the course owner's Close now or by the
    * ticker: `responses`, how many were detached (§13); `duplicate`, subject
    * the copy: `from`, `classroomId`; `delete`: `title`, `state`;
    * `export`, a part of a closed survey's export downloaded: `part`, `format`;
@@ -930,6 +933,7 @@ export type AuditAction =
   | "survey.schedule"
   | "survey.open"
   | "survey.close_date"
+  | "survey.update"
   | "survey.close"
   | "survey.duplicate"
   | "survey.delete"

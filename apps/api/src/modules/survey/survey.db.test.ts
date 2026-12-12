@@ -297,7 +297,8 @@ describe("who reaches what (invariant 6, §8, §25)", () => {
       [200, undefined],
       [200, undefined],
       [409, "wrong_state"],
-      [422, "dates_required"],
+      // A token schedules with its dates and the `updatedAt` it read: its schema, at the route's edge.
+      [400, "validation"],
     ]);
   });
 

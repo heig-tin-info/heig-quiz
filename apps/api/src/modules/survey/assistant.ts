@@ -2,43 +2,31 @@
  * What a personal or OAuth token may do with a survey (ADR-153 §25, amended
  * 2026-12-12 by the product owner), in one place — the MCP server's
  * `list_surveys`, `get_survey`, `create_survey`, `update_survey` and
- * `schedule_survey` reach the staff's own routes (ADR-022 §B), which call
+ * `schedule_survey` reach the staff's own routes (ADR-022 §C), which call
  * here when the caller is a token:
  *
  * - **It reads the definition only**: its view of the staff's survey and of
  *   a classroom's list never holds `participation`, nor anything else of
  *   §14 — no count, no rate, no result, no comment. Every other survey
  *   route refuses a token (the 404 of its loader).
- * - **It writes a draft or a scheduled survey only**, never an open or a
- *   closed one; a scheduled one only while it opens an hour ahead or
- *   more, and under the surveys' consent (`SURVEYS_CONSENT`), which its
- *   schedule needs too (the route's `tokenConsent`).
- * - **Its dates go through its schedule only**, which opens an hour after
- *   the server's now at least, carries the `updatedAt` it read, and tells
- *   the token's owner (`tellAssistantScheduled`). A creation or an edit
- *   sets no date, and never the comments setting `all`.
+ * - **It writes what its schemas let through** (`AssistantSurveyCreate`,
+ *   `AssistantSurveyPatch`, `SurveySchedule`, chosen at the route's edge):
+ *   no date but by its schedule, never the comments setting `all`.
+ * - **It writes a draft or a scheduled survey only**, as it last read it
+ *   (`surveyAssistantEditRefusal`, under the survey's lock): never an open
+ *   or a closed one; a scheduled one under the surveys' consent and while
+ *   it opens an hour ahead or more. Its schedule opens an hour after the
+ *   server's now at least (`SURVEY_ASSISTANT_LEAD_MS`).
  *
- * The refusals are worded for the model to repeat. A portal session is
- * never held to any of this: these functions return their input or
- * nothing for it.
+ * After a token's schedule, or its edit of a scheduled survey, the token's
+ * owner — and the survey's creator, if another member of the staff — is
+ * told (`tellAssistantChanged`). The refusals are worded for the model to
+ * repeat.
  */
 import type { FastifyRequest } from "fastify";
 
-import {
-  AssistantSurvey,
-  AssistantSurveySummary,
-  type SurveyActivitySummary,
-  SurveySchedule,
-  type SurveyPatch,
-  type SurveyScheduleBody,
-} from "@quiz/contracts";
-import {
-  surveyAssistantEditRefusal,
-  surveyAssistantFieldsRefusal,
-  surveyAssistantOpensRefusal,
-  SURVEYS_CONSENT,
-  type SurveyAssistantRefusal,
-} from "@quiz/domain";
+import { AssistantSurvey, AssistantSurveySummary, SURVEYS_CONSENT, type SurveyActivitySummary } from "@quiz/contracts";
+import { surveyAssistantEditRefusal, type SurveyAssistantRefusal } from "@quiz/domain";
 
 import { consentRequired } from "../../auth/plugin.js";
 import { DomainError } from "../http.js";
@@ -60,58 +48,24 @@ export function assistantSummaries(rows: readonly SurveyActivitySummary[]): Assi
 
 const NOTHING = "Nothing was changed.";
 
-/** Each refusal as the model repeats it to the teacher. */
-const WORDS: Readonly<Record<SurveyAssistantRefusal, string>> = {
+/** Each refusal as the model repeats it to the teacher (the consent's is the auth hook's own words). */
+const WORDS: Readonly<Record<Exclude<SurveyAssistantRefusal, "consent_required">, string>> = {
   wrong_state: `Only a draft or a scheduled survey changes through an assistant; an open or a closed one changes in the web app only. ${NOTHING}`,
   opening_near: `This survey opens within the hour: from now on only the teacher changes it, in the web app. ${NOTHING}`,
-  opens_too_soon:
-    "An assistant schedules an opening at least one hour after now (the server's clock), so that the teacher can " +
-    `still check it. ${NOTHING}`,
-  dates_by_schedule: `An assistant sets a survey's dates only by scheduling it (schedule_survey). ${NOTHING}`,
-  comments_all:
-    "Showing the class every comment (`all`) is the teacher's choice, made in the web app; an assistant sets " +
-    `\`never\` or \`picked\`. ${NOTHING}`,
+  survey_stale:
+    "This survey changed since you read it, or you did not pass the `updatedAt` you read: read it again with " +
+    `get_survey and show the teacher what changed. ${NOTHING}`,
 };
-
-const refuse = (code: SurveyAssistantRefusal | null) => {
-  if (code !== null) throw new SurveyError(code, WORDS[code]);
-};
-
-/** A token's creation or edit: no date, never `all` comments. */
-export function admitFields(req: FastifyRequest, body: SurveyPatch): void {
-  if (byToken(req)) refuse(surveyAssistantFieldsRefusal(body));
-}
-
-/**
- * The schedule's dates, if its body has them (`{}` is the web's schedule of
- * a draft dated beforehand); a token's always, the opening an hour ahead
- * or more — checked before anything is loaded.
- */
-export function admitSchedule(req: FastifyRequest, body: SurveyScheduleBody, now: Date): SurveySchedule | undefined {
-  const at = Object.keys(body).length === 0 ? undefined : SurveySchedule.parse(body);
-  if (!byToken(req)) return at;
-  if (at === undefined) {
-    throw new SurveyError(
-      "dates_required",
-      `An assistant schedules with \`opensAt\`, \`closesAt\` and the \`updatedAt\` it read (get_survey). ${NOTHING}`,
-    );
-  }
-  refuse(surveyAssistantOpensRefusal(new Date(at.opensAt), now));
-  return at;
-}
 
 /**
  * The check under the survey's lock of a token's edit or schedule (the
- * service's `admit`), or nothing for a session: a draft, or a survey
- * scheduled an hour ahead or more, which an older consent may not touch.
+ * service's `admit`): `read`, the `updatedAt` the token passed.
  */
-export function admitWrite(req: FastifyRequest, now: Date): SurveyAdmit | undefined {
-  if (!byToken(req)) return undefined;
+export function admitWrite(req: FastifyRequest, now: Date, read: string | undefined): SurveyAdmit {
   const consent = req.tokenConsent ?? 0;
   return (row) => {
-    refuse(surveyAssistantEditRefusal(row, now));
-    if (row.state === "scheduled" && consent < SURVEYS_CONSENT) {
-      throw new DomainError("consent_required", 403, consentRequired(SURVEYS_CONSENT).message);
-    }
+    const refusal = surveyAssistantEditRefusal(row, now, { consent, read });
+    if (refusal === "consent_required") throw new DomainError("consent_required", 403, consentRequired(SURVEYS_CONSENT).message);
+    if (refusal !== null) throw new SurveyError(refusal, WORDS[refusal]);
   };
 }

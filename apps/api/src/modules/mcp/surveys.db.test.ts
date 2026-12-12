@@ -8,9 +8,11 @@
  * definition only (never a count, a rate, a result or a comment, searched
  * for in every body a token gets, open and closed surveys included); it
  * creates and edits a draft or a scheduled survey, and SCHEDULES one an
- * hour ahead at least, its owner told; scheduling needs the surveys'
- * consent; it never touches an open survey. Every other route still
- * refusing a token is `survey.db.test.ts`'s.
+ * hour ahead at least; scheduling needs the surveys' consent; it never
+ * touches an open survey. And the coordinator's reading of the second,
+ * reported to the owner: every token write on a scheduled survey is made
+ * on what it read, told to the token's owner and the survey's creator, and
+ * audited. Every other route still refusing a token is `survey.db.test.ts`'s.
  */
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -175,14 +177,20 @@ describe("a draft or a scheduled survey, never an open one (decisions 2 and 4)",
     expect((await tool(token, "update_survey", { surveyId: made.id, opensAt: later(2 * HOUR) })).data).toMatchObject({ error: "invalid_arguments" });
     expect((await tool(token, "create_survey", { classroomId: w.classroomId, title: "x", closesAt: later(HOUR) })).data).toMatchObject({ error: "invalid_arguments" });
     const api = bearer(await mint("api"));
+    // A token's body is a token's schema at the route's edge (`AssistantSurveyCreate`, `AssistantSurveyPatch`), whatever its scope.
     const refused = async (method: "POST" | "PATCH", url: string, payload: object) => {
       const res = await send(server, method, url, api, payload);
-      return [res.statusCode, (res.json() as { error: string }).error, (res.json() as { message: string }).message];
+      return [res.statusCode, (res.json() as { error: string }).error];
     };
-    expect(await refused("PATCH", `/app/api/surveys/${made.id}`, { comments: "all" })).toEqual([422, "comments_all", expect.stringMatching(/teacher's choice/)]);
-    expect(await refused("PATCH", `/app/api/surveys/${made.id}`, { closesAt: later(2 * HOUR) })).toEqual([422, "dates_by_schedule", expect.stringMatching(/schedule_survey/)]);
-    expect(await refused("POST", `/app/api/classrooms/${w.classroomId}/surveys`, { title: "x", opensAt: later(2 * HOUR) })).toEqual([422, "dates_by_schedule", expect.anything()]);
-    expect(await refused("POST", `/app/api/classrooms/${w.classroomId}/surveys`, { title: "x", comments: "all" })).toEqual([422, "comments_all", expect.anything()]);
+    expect(await refused("PATCH", `/app/api/surveys/${made.id}`, { comments: "all" })).toEqual([400, "validation"]);
+    expect(await refused("PATCH", `/app/api/surveys/${made.id}`, { closesAt: later(2 * HOUR) })).toEqual([400, "validation"]);
+    expect(await refused("POST", `/app/api/classrooms/${w.classroomId}/surveys`, { title: "x", opensAt: later(2 * HOUR) })).toEqual([400, "validation"]);
+    expect(await refused("POST", `/app/api/classrooms/${w.classroomId}/surveys`, { title: "x", comments: "all" })).toEqual([400, "validation"]);
+    // A draft's edit needs no `updatedAt`, but one given is checked.
+    expect((await tool(token, "update_survey", { surveyId: made.id, title: "x", updatedAt: later(-5000) })).data).toMatchObject({
+      status: 409,
+      body: { error: "survey_stale" },
+    });
     const [row] = await db().select().from(surveys).where(eq(surveys.id, made.id));
     expect(row).toMatchObject({ comments: "picked", opensAt: null, closesAt: null });
   });
@@ -213,25 +221,26 @@ describe("schedule_survey (decision 2)", () => {
     });
     expect((await tool(token, "schedule_survey", { ...at, closesAt: later(HOUR) })).data).toMatchObject({ status: 422, body: { error: "closes_before_opens" } });
     expect((await tool(token, "schedule_survey", { ...at, updatedAt: later(-5000) })).data).toMatchObject({ status: 409, body: { error: "survey_stale" } });
-    const before = await bellsOf("survey_scheduled_by_assistant");
+    const before = await bellsOf("survey_changed_by_assistant");
     const done = await tool(token, "schedule_survey", at);
     expect(done.isError, done.text).toBe(false);
     expect(done.data).toMatchObject({ id: made.id, state: "scheduled", opensAt: at.opensAt, closesAt: at.closesAt, url: expect.stringContaining(`/surveys/${made.id}`) });
     const [audited] = await auditOf(made.id, "survey.schedule");
     expect(audited).toMatchObject({ actorType: "api_key", actorUserId: w.assistant.id, payload: { opensAt: at.opensAt, closesAt: at.closesAt } });
     // The token's owner, a member of the staff, and nobody else: not the course's owner, not a student.
-    const told = (await bellsOf("survey_scheduled_by_assistant")).filter((n) => !before.some((b) => b.id === n.id));
+    const told = (await bellsOf("survey_changed_by_assistant")).filter((n) => !before.some((b) => b.id === n.id));
     expect(told.map((n) => [n.userId, n.payload])).toEqual([
-      [w.assistant.id, { kind: "survey_scheduled_by_assistant", surveyId: made.id, surveyTitle: "Scheduled by the assistant", opensAt: at.opensAt }],
+      [w.assistant.id, { kind: "survey_changed_by_assistant", surveyId: made.id, surveyTitle: "Scheduled by the assistant", change: "scheduled", opensAt: at.opensAt }],
     ]);
 
     // Moved again, with what it read since: scheduled still, the owner told again.
     const read = (await tool(token, "get_survey", { surveyId: made.id })).data as AssistantSurvey;
     const again = await tool(token, "schedule_survey", { ...at, opensAt: later(3 * HOUR), updatedAt: read.updatedAt });
     expect(again.data).toMatchObject({ state: "scheduled", opensAt: later(3 * HOUR) });
-    expect((await bellsOf("survey_scheduled_by_assistant")).filter((n) => n.userId === w.assistant.id && (n.payload as { surveyId: string }).surveyId === made.id)).toHaveLength(2);
+    expect((await bellsOf("survey_changed_by_assistant")).filter((n) => n.userId === w.assistant.id && (n.payload as { surveyId: string }).surveyId === made.id)).toHaveLength(2);
     // Its edits stand while the opening is an hour away; within the hour they are the teacher's.
-    expect((await tool(token, "update_survey", { surveyId: made.id, title: "Still editable" })).isError).toBe(false);
+    const moved = ((await tool(token, "get_survey", { surveyId: made.id })).data as AssistantSurvey).updatedAt;
+    expect((await tool(token, "update_survey", { surveyId: made.id, title: "Still editable", updatedAt: moved })).isError).toBe(false);
     const now = server.clock.now();
     server.clock.advance(2 * HOUR + 60_000);
     try {
@@ -255,20 +264,80 @@ describe("schedule_survey (decision 2)", () => {
     expect(res.data).toMatchObject({ status: 422, body: { error: "no_items" } });
   });
 
-  it("a session schedules a draft with its dates in one step too, and moves a scheduled one; the stale is refused", async () => {
+  it("is a token's path only: a session's schedule takes no body", async () => {
     const res = await send(server, "POST", `/app/api/classrooms/${w.classroomId}/surveys`, w.owner.headers, { title: "Web", items: ITEMS });
     const made = res.json() as AssistantSurvey;
-    // The clock moves, so the schedule's `updatedAt` is not the creation's.
+    const body = { opensAt: later(2 * HOUR), closesAt: later(3 * HOUR), updatedAt: made.updatedAt };
+    const refused = await send(server, "POST", `/app/api/surveys/${made.id}/schedule`, w.owner.headers, body);
+    expect([refused.statusCode, (refused.json() as { error: string }).error]).toEqual([400, "validation"]);
+    expect((await db().select({ state: surveys.state }).from(surveys).where(eq(surveys.id, made.id)))[0]!.state).toBe("draft");
+  });
+});
+
+describe("a token's write on a scheduled survey is checked, told and audited (decision 2, the coordinator's reading)", () => {
+  /** A survey the course's owner scheduled in the web app, three hours ahead. */
+  async function scheduledByTeacher(title: string) {
+    const made = await send(server, "POST", `/app/api/classrooms/${w.classroomId}/surveys`, w.owner.headers, {
+      title,
+      items: ITEMS,
+      opensAt: later(3 * HOUR),
+      closesAt: later(30 * HOUR),
+    });
+    const id = (made.json() as AssistantSurvey).id;
+    expect((await send(server, "POST", `/app/api/surveys/${id}/schedule`, w.owner.headers)).statusCode).toBe(200);
+    return id;
+  }
+  const bellsFor = async (surveyId: string) =>
+    (await bellsOf("survey_changed_by_assistant"))
+      .filter((n) => (n.payload as { surveyId: string }).surveyId === surveyId)
+      .map((n) => [n.userId, (n.payload as { change: string }).change]);
+
+  it("refuses an edit on what the teacher changed since, takes a fresh one, tells its owner and the colleague who made it, audits it", async () => {
+    const id = await scheduledByTeacher("The teacher's survey");
+    const token = await mint("quiz", w.assistant);
+    const read = ((await tool(token, "get_survey", { surveyId: id })).data as AssistantSurvey).updatedAt;
+    // The teacher checks it in the web app, after the assistant read it.
     server.clock.advance(1000);
-    const schedule = (payload: object) => send(server, "POST", `/app/api/surveys/${made.id}/schedule`, w.owner.headers, payload);
-    const first = await schedule({ opensAt: later(60_000), closesAt: later(HOUR), updatedAt: made.updatedAt });
-    expect(first.statusCode, first.body).toBe(200);
-    expect(first.json()).toMatchObject({ state: "scheduled", participation: null });
-    expect((await schedule({ opensAt: later(120_000), closesAt: later(HOUR), updatedAt: made.updatedAt })).json()).toMatchObject({ error: "survey_stale" });
-    const moved = await schedule({ opensAt: later(120_000), closesAt: later(HOUR), updatedAt: (first.json() as AssistantSurvey).updatedAt });
-    expect(moved.json()).toMatchObject({ state: "scheduled", opensAt: later(120_000) });
-    // The session is never held to the hour, and its schedule tells nobody.
-    expect((await bellsOf("survey_scheduled_by_assistant")).filter((n) => (n.payload as { surveyId: string }).surveyId === made.id)).toEqual([]);
+    expect((await send(server, "PATCH", `/app/api/surveys/${id}`, w.owner.headers, { title: "Checked by the teacher" })).statusCode).toBe(200);
+    for (const stale of [{ updatedAt: read }, {}]) {
+      const res = await tool(token, "update_survey", { surveyId: id, items: ITEMS.slice(1), ...stale });
+      expect(res.data, JSON.stringify(stale)).toMatchObject({ status: 409, body: { error: "survey_stale", message: expect.stringMatching(/read it again/) } });
+    }
+    const [kept] = await db().select().from(surveys).where(eq(surveys.id, id));
+    expect(kept).toMatchObject({ title: "Checked by the teacher", items: ITEMS });
+    expect(await bellsFor(id)).toEqual([]);
+
+    const fresh = ((await tool(token, "get_survey", { surveyId: id })).data as AssistantSurvey).updatedAt;
+    const done = await tool(token, "update_survey", { surveyId: id, items: ITEMS.slice(1), updatedAt: fresh });
+    expect(done.data).toMatchObject({ state: "scheduled", items: ITEMS.slice(1) });
+    // The token's owner, and the survey's creator, another member of the staff.
+    expect((await bellsFor(id)).sort()).toEqual([
+      [w.assistant.id, "changed"],
+      [w.owner.id, "changed"],
+    ].sort());
+    const edits = await auditOf(id, "survey.update");
+    expect(edits.map((a) => [a.actorType, a.actorUserId, a.payload])).toEqual(
+      expect.arrayContaining([
+        ["api_key", w.assistant.id, { fields: ["items"] }],
+        ["user", w.owner.id, { fields: ["title"] }],
+      ]),
+    );
+    // No content in the record: the names of the fields only.
+    expect(JSON.stringify(edits)).not.toContain("Checked by the teacher");
+
+    // A move by the token tells them both again, as a schedule.
+    const now = ((await tool(token, "get_survey", { surveyId: id })).data as AssistantSurvey).updatedAt;
+    const moved = await tool(token, "schedule_survey", { surveyId: id, opensAt: later(4 * HOUR), closesAt: later(30 * HOUR), updatedAt: now });
+    expect(moved.isError, moved.text).toBe(false);
+    expect((await bellsFor(id)).filter(([, change]) => change === "scheduled").map(([user]) => user).sort()).toEqual([w.assistant.id, w.owner.id].sort());
+  });
+
+  it("tells the token's owner alone when they made the survey", async () => {
+    const token = await mint("quiz", w.owner);
+    const id = await scheduledByTeacher("Own survey");
+    const read = ((await tool(token, "get_survey", { surveyId: id })).data as AssistantSurvey).updatedAt;
+    expect((await tool(token, "update_survey", { surveyId: id, title: "Own, renamed", updatedAt: read })).isError).toBe(false);
+    expect(await bellsFor(id)).toEqual([[w.owner.id, "changed"]]);
   });
 });
 
@@ -283,8 +352,12 @@ describe("the consent and the reach (decision 3)", () => {
     expect((await db().select({ state: surveys.state }).from(surveys).where(eq(surveys.id, made.id)))[0]!.state).toBe("draft");
     const fresh = await mint("quiz");
     expect((await tool(fresh, "schedule_survey", { surveyId: made.id, opensAt: later(2 * HOUR), closesAt: later(3 * HOUR), updatedAt: read.updatedAt })).isError).toBe(false);
-    expect((await tool(old, "update_survey", { surveyId: made.id, title: "Again" })).data).toMatchObject({ status: 403, body: { error: "consent_required" } });
-    expect((await tool(fresh, "update_survey", { surveyId: made.id, title: "Again" })).isError).toBe(false);
+    const scheduled = ((await tool(fresh, "get_survey", { surveyId: made.id })).data as AssistantSurvey).updatedAt;
+    expect((await tool(old, "update_survey", { surveyId: made.id, title: "Again", updatedAt: scheduled })).data).toMatchObject({
+      status: 403,
+      body: { error: "consent_required" },
+    });
+    expect((await tool(fresh, "update_survey", { surveyId: made.id, title: "Again", updatedAt: scheduled })).isError).toBe(false);
   });
 
   it("a reading token writes nothing; a stranger, the help assistant's token and another course's classroom get the 404", async () => {

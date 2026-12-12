@@ -9,8 +9,6 @@ import {
   surveyAnswerSetProblems,
   SURVEY_ASSISTANT_LEAD_MS,
   surveyAssistantEditRefusal,
-  surveyAssistantFieldsRefusal,
-  surveyAssistantOpensRefusal,
   surveyDatesRefusal,
   surveyEditState,
   surveyDraftOpensLater,
@@ -21,8 +19,10 @@ import {
   type SurveyChoiceItem,
   type SurveyItem,
   type SurveyScaleItem,
+  type SurveyStateName,
   type SurveyTextItem,
 } from "./survey.js";
+import { SURVEYS_CONSENT } from "./tokenScope.js";
 
 const scale = (over: Partial<SurveyScaleItem> = {}): SurveyScaleItem => ({
   id: "pace",
@@ -285,37 +285,46 @@ describe("what an assistant may do (§25, amended 2026-12-12)", () => {
   const now = new Date("2026-12-14T08:00:00Z");
   const at = (ms: number) => new Date(now.getTime() + ms);
   const hour = SURVEY_ASSISTANT_LEAD_MS;
+  const read = at(-hour);
+  const survey = (state: SurveyStateName, opensAt: Date | null) => ({ state, opensAt, updatedAt: read });
+  const fresh = { consent: SURVEYS_CONSENT, read: read.toISOString() };
 
   it("leads by one hour", () => {
     expect(hour).toBe(3_600_000);
   });
 
   it("changes a draft, and a scheduled survey while its opening lies an hour ahead or more", () => {
-    expect(surveyAssistantEditRefusal({ state: "draft", opensAt: null }, now)).toBeNull();
-    expect(surveyAssistantEditRefusal({ state: "draft", opensAt: at(60_000) }, now)).toBeNull();
-    expect(surveyAssistantEditRefusal({ state: "scheduled", opensAt: at(hour) }, now)).toBeNull();
-    expect(surveyAssistantEditRefusal({ state: "scheduled", opensAt: at(hour - 1) }, now)).toBe("opening_near");
-    expect(surveyAssistantEditRefusal({ state: "scheduled", opensAt: null }, now)).toBe("opening_near");
+    expect(surveyAssistantEditRefusal(survey("draft", null), now, { consent: 1 })).toBeNull();
+    expect(surveyAssistantEditRefusal(survey("draft", at(60_000)), now, fresh)).toBeNull();
+    expect(surveyAssistantEditRefusal(survey("scheduled", at(hour)), now, fresh)).toBeNull();
+    expect(surveyAssistantEditRefusal(survey("scheduled", at(hour - 1)), now, fresh)).toBe("opening_near");
+    expect(surveyAssistantEditRefusal(survey("scheduled", null), now, fresh)).toBe("opening_near");
   });
 
   it("never an open or a closed survey", () => {
-    expect(surveyAssistantEditRefusal({ state: "open", opensAt: at(-hour) }, now)).toBe("wrong_state");
-    expect(surveyAssistantEditRefusal({ state: "closed", opensAt: at(-hour) }, now)).toBe("wrong_state");
+    expect(surveyAssistantEditRefusal(survey("open", at(-hour)), now, fresh)).toBe("wrong_state");
+    expect(surveyAssistantEditRefusal(survey("closed", at(-hour)), now, fresh)).toBe("wrong_state");
+  });
+
+  it("a scheduled survey under the surveys' consent only; a draft under any", () => {
+    expect(surveyAssistantEditRefusal(survey("scheduled", at(2 * hour)), now, { ...fresh, consent: SURVEYS_CONSENT - 1 })).toBe("consent_required");
+    expect(surveyAssistantEditRefusal(survey("draft", null), now, { ...fresh, consent: SURVEYS_CONSENT - 1 })).toBeNull();
+  });
+
+  it("as last read: checked when given, required on a scheduled survey", () => {
+    const later = at(-1).toISOString();
+    expect(surveyAssistantEditRefusal(survey("draft", null), now, { ...fresh, read: later })).toBe("survey_stale");
+    expect(surveyAssistantEditRefusal(survey("scheduled", at(2 * hour)), now, { ...fresh, read: later })).toBe("survey_stale");
+    expect(surveyAssistantEditRefusal(survey("scheduled", at(2 * hour)), now, { consent: SURVEYS_CONSENT })).toBe("survey_stale");
   });
 
   it("schedules an opening an hour after now or later", () => {
-    expect(surveyAssistantOpensRefusal(at(hour), now)).toBeNull();
-    expect(surveyAssistantOpensRefusal(at(2 * hour), now)).toBeNull();
-    expect(surveyAssistantOpensRefusal(at(hour - 1), now)).toBe("opens_too_soon");
-    expect(surveyAssistantOpensRefusal(at(-hour), now)).toBe("opens_too_soon");
-  });
-
-  it("sets no date but by its schedule, and never the comments setting all", () => {
-    expect(surveyAssistantFieldsRefusal({})).toBeNull();
-    expect(surveyAssistantFieldsRefusal({ comments: "never" })).toBeNull();
-    expect(surveyAssistantFieldsRefusal({ comments: "picked" })).toBeNull();
-    expect(surveyAssistantFieldsRefusal({ comments: "all" })).toBe("comments_all");
-    expect(surveyAssistantFieldsRefusal({ opensAt: null })).toBe("dates_by_schedule");
-    expect(surveyAssistantFieldsRefusal({ closesAt: "2026-12-20T08:00:00Z", comments: "all" })).toBe("dates_by_schedule");
+    const dates = (opensAt: Date) => ({ opensAt, closesAt: at(10 * hour) });
+    expect(surveyDatesRefusal("scheduled", dates(at(hour)), now, hour)).toBeNull();
+    expect(surveyDatesRefusal("scheduled", dates(at(hour - 1)), now, hour)).toBe("opens_too_soon");
+    expect(surveyDatesRefusal("scheduled", dates(at(-hour)), now, hour)).toBe("opens_too_soon");
+    // The web's lead is none: a minute ahead is a valid opening, a past one is not.
+    expect(surveyDatesRefusal("scheduled", dates(at(60_000)), now)).toBeNull();
+    expect(surveyDatesRefusal("scheduled", dates(at(-1)), now)).toBe("opens_past");
   });
 });
