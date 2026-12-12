@@ -105,6 +105,19 @@ export interface SurveyIntroItem {
 export type SurveyItem = SurveyScaleItem | SurveyChoiceItem | SurveyTextItem | SurveyIntroItem;
 export type SurveyAnswerableItem = Exclude<SurveyItem, SurveyIntroItem>;
 
+/** A preset's reading, fixed (§4): pace has its optimum in the middle. */
+const PRESET_READING: Record<Exclude<ScalePreset, "custom">, ScaleReading> = {
+  faces: "diverging",
+  satisfaction: "diverging",
+  agreement: "diverging",
+  pace: "centered",
+};
+
+/** How a scale's results are drawn (§16): its preset's, or the teacher's for a custom one. */
+export function scaleReading(item: SurveyScaleItem): ScaleReading {
+  return item.preset === "custom" ? (item.reading ?? "diverging") : PRESET_READING[item.preset];
+}
+
 /** What the per-item schemas cannot see: ids unique, a custom scale's five labels, a preset's fixed ones. */
 export type SurveyItemsProblem = "duplicate_item" | "duplicate_option" | "custom_labels" | "preset_fixed";
 

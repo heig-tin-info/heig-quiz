@@ -167,6 +167,7 @@ export * from "./protectedFiles.js";
 export * from "./studentIgnore.js";
 export * from "./studentSearch.js";
 export * from "./survey.js";
+export * from "./surveyResults.js";
 export * from "./syncPreview.js";
 export * from "./workspaceCollection.js";
 export * from "./stats.js";

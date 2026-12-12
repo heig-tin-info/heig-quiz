@@ -158,6 +158,13 @@ export interface Labels {
   blocksToolbox: string;
   blocksStarter: string;
   blocksAnswerHint: string;
+  /**
+   * A survey's export (ADR-153 §19): a scale's "not applicable", a choice's
+   * "Other", the head of the free texts' column.
+   */
+  surveyNotApplicable: string;
+  surveyOther: string;
+  surveyText: string;
 }
 
 export const EN_LABELS: Labels = {
@@ -271,6 +278,9 @@ export const EN_LABELS: Labels = {
   blocksToolbox: "Blocks you may use",
   blocksStarter: "Starting program",
   blocksAnswerHint: "Write the program in pseudo-code: one block a line, its body indented.",
+  surveyNotApplicable: "Not applicable",
+  surveyOther: "Other",
+  surveyText: "Text",
 };
 
 export const FR_LABELS: Labels = {
@@ -383,6 +393,9 @@ export const FR_LABELS: Labels = {
   blocksToolbox: "Blocs à disposition",
   blocksStarter: "Programme de départ",
   blocksAnswerHint: "Écrivez le programme en pseudo-code : un bloc par ligne, son contenu en retrait.",
+  surveyNotApplicable: "Sans objet",
+  surveyOther: "Autre",
+  surveyText: "Texte",
   // A narrow no-break space before the colon, as the interface writes it.
   colon: " : ",
 };
@@ -502,6 +515,9 @@ export const DE_LABELS: Labels = {
   blocksToolbox: "Verfügbare Blöcke",
   blocksStarter: "Startcode",
   blocksAnswerHint: "Schreiben Sie Pseudocode: ein Block pro Zeile, sein Inhalt eingerückt.",
+  surveyNotApplicable: "Nicht zutreffend",
+  surveyOther: "Andere",
+  surveyText: "Text",
 };
 
 /**
@@ -620,6 +636,9 @@ export const IT_LABELS: Labels = {
   blocksToolbox: "Blocchi disponibili",
   blocksStarter: "Programma di partenza",
   blocksAnswerHint: "Scrivere il programma in pseudocodice: un blocco per riga, il corpo rientrato.",
+  surveyNotApplicable: "Non pertinente",
+  surveyOther: "Altro",
+  surveyText: "Testo",
 };
 
 /**
