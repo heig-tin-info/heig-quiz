@@ -4,6 +4,12 @@
  * `solution` is `null` when the feedback policy hides the key; the component
  * then shows the verdict without the accepted answers — and so does
  * `sections.solution === false` (#109).
+ *
+ * The matcher that took the answer ("Matched by #3 · number") is named to
+ * the staff only: its rank is the teacher's numbering, every rule of the
+ * key, while a student's key lists only the answers that earn something
+ * (`studentSolution`) — a rule worth 0 ahead of it would shift every rank,
+ * and naming a rule worth 0 would read as "accepted".
  */
 import type { ReviewProps, StringOverrides } from "@quiz/core/client";
 import { resolveStrings, showsSection } from "@quiz/core/client";
@@ -27,6 +33,7 @@ export function ShortReview({
   details,
   points,
   maxPoints,
+  audience,
   sections,
   strings,
   renderMarkdown,
@@ -59,7 +66,7 @@ export function ShortReview({
         {verdict ? <Verdict tone={verdict.tone}>{verdict.label}</Verdict> : null}
       </div>
 
-      {typeof details?.matchedIndex === "number" ? (
+      {audience === "teacher" && typeof details?.matchedIndex === "number" ? (
         <p className={caption}>
           {s.matchedBy} #{details.matchedIndex + 1} · {details.matchedKind}
         </p>

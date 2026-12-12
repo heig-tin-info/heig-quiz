@@ -351,9 +351,12 @@ describe("`showKey: true` publishes the key the teacher chose to publish", () =>
     };
     expect(cloze.perBlank[0]!["expected"]).toBe(CLOZE_EXPECTED);
 
+    // Which short matcher took the answer stays out even here: the student's
+    // key lists only the answers that earn something, the rank counts them all.
     const short = (await feedbackOf("short"))["details"] as Record<string, unknown>;
-    expect(short["matchedIndex"]).toBe(1);
-    expect(short["matchedKind"]).toBe("exact");
+    expect(short["matchedIndex"]).toBeUndefined();
+    expect(short["matchedKind"]).toBeUndefined();
+    expect(short["fraction"]).toBeDefined();
 
     // …and the solutions travel with it.
     expect((await feedbackOf("mcq"))["solution"]).toEqual({ correct: [MCQ_CORRECT] });

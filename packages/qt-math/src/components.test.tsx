@@ -140,6 +140,22 @@ describe("MathReview", () => {
     expect(screen.getByText("0.25 / 1")).toBeInTheDocument();
   });
 
+  it("does not name to a student which key matched: their key may leave a rule out", () => {
+    render(
+      <MathReview
+        student={student}
+        answer={{ latex: "R_1+R_2" }}
+        solution={mathServer.studentSolution!(solution, SECRET_CONFIG)}
+        details={{ status: "graded", matchedIndex: 1, fraction: 0.25, latex: "\\mathrm{R_1}+\\mathrm{R_2}" }}
+        points={0.25}
+        maxPoints={1}
+        audience="student"
+      />,
+    );
+    expect(screen.getByText("Partially accepted")).toBeInTheDocument();
+    expect(screen.queryByText(/Matched accepted answer/)).toBeNull();
+  });
+
   it("says why an answer was not readable, from the stored details, and hides the key when the policy does", () => {
     render(
       <MathReview

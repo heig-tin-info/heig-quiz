@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { toCanonical } from "./canonical.js";
 import { config, SECRET_CONFIG } from "./test/fixtures.js";
 import { emptyShortDraft, ShortConfigSchema } from "./schema.js";
-import { expectedAnswers, migrateShortV1, shortServer } from "./server.js";
+import { acceptedAnswers, expectedAnswers, migrateShortV1, shortServer } from "./server.js";
 
 /*
  * Coverage (CI's Coverage job) slows a build some twentyfold, and a cold first
@@ -56,6 +56,33 @@ describe("the contract", () => {
       expected: teacher.filter((line) => line !== "Newton and his three laws"),
     });
     expect(teacher).toHaveLength(6);
+  });
+
+  it("never lists a rule worth 0 as an accepted answer to a student; the staff key keeps every rule, bare", () => {
+    const view = { seed: 1, itemId: "i", shuffle: false };
+    // 50 is a known wrong answer, recognised to mark it 0; 24 earns half.
+    const known = config({
+      kind: "number",
+      matchers: [
+        { kind: "number", value: 50, tolerance: 0.001, toleranceMode: "abs", unitRequired: false, points: 0 },
+        { kind: "number", value: 25, tolerance: 0.001, toleranceMode: "abs", unitRequired: false, points: 1 },
+        { kind: "number", value: 24, tolerance: 0.001, toleranceMode: "abs", unitRequired: false, points: 0.5 },
+      ],
+    });
+    // The staff key is hashed into a drill card's key fingerprint (keyHashOf,
+    // ADR-041 §7): a share or any other wording added here would reset every
+    // card on a static question whose key did not change.
+    const staff = shortServer.toSolution(known, view);
+    expect(staff).toEqual({ expected: ["50 ± 0.001", "25 ± 0.001", "24 ± 0.001"] });
+    expect(shortServer.studentSolution!(staff, known)).toEqual({ expected: ["25 ± 0.001", "24 ± 0.001"] });
+    expect(acceptedAnswers(known)).toEqual(["25 ± 0.001", "24 ± 0.001"]);
+  });
+
+  it("never tells a student which rule matched, whatever the policy", () => {
+    const details = { matchedIndex: 1, matchedKind: "number", normalized: "50", fraction: 0 };
+    for (const showKey of [false, true]) {
+      expect(shortServer.studentDetails!(details, { showKey, showHiddenCaseNames: false })).toEqual({ normalized: "50", fraction: 0 });
+    }
   });
 
   it("refuses an llm matcher at publication, one issue per matcher", () => {

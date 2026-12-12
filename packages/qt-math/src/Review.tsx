@@ -4,6 +4,10 @@
  * then the accepted answers once the feedback policy shows them. It parses
  * nothing: the echo and the reason are what the server stored in the
  * details.
+ *
+ * Which key took the answer ("#2") is named to the staff only: its rank is
+ * the teacher's numbering, while a student's key leaves out the answers
+ * worth 0 (`studentSolution`), which would shift it.
  */
 import type { ReviewProps, StringOverrides } from "@quiz/core/client";
 import { resolveStrings, showsSection } from "@quiz/core/client";
@@ -17,7 +21,7 @@ type MathReviewProps = ReviewProps<MathStudent, MathAnswer, MathSolution, MathDe
   strings?: StringOverrides<MathReviewStringKey>;
 };
 
-export function MathReview({ student, answer, solution, details, points, maxPoints, sections, strings, renderMarkdown }: MathReviewProps) {
+export function MathReview({ student, answer, solution, details, points, maxPoints, audience, sections, strings, renderMarkdown }: MathReviewProps) {
   const s = resolveStrings(mathReviewStrings, strings);
   const given = answer?.latex.trim() ?? "";
   const verdict: { tone: BadgeTone; label: string } | null =
@@ -54,7 +58,7 @@ export function MathReview({ student, answer, solution, details, points, maxPoin
         />
       ) : null}
 
-      {typeof details?.matchedIndex === "number" ? (
+      {audience === "teacher" && typeof details?.matchedIndex === "number" ? (
         <p className={caption}>
           {s.matchedBy} #{details.matchedIndex + 1}
         </p>

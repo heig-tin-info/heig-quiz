@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ShortEditor } from "./Editor.js";
+import { gradeShort } from "./grade.js";
 import { ShortPlayer } from "./Player.js";
 import { ShortReview } from "./Review.js";
 import { config, SECRET_CONFIG } from "./test/fixtures.js";
@@ -340,7 +341,7 @@ describe("ShortPlayer", () => {
 });
 
 describe("ShortReview", () => {
-  it("names the matcher that accepted the answer", () => {
+  it("names to the staff the matcher that accepted the answer", () => {
     render(
       <ShortReview
         student={student}
@@ -349,12 +350,42 @@ describe("ShortReview", () => {
         details={{ matchedIndex: 2, matchedKind: "number", normalized: "4 bytes", fraction: 1 }}
         points={2}
         maxPoints={2}
-        audience="student"
+        audience="teacher"
       />,
     );
     expect(screen.getByText("Accepted")).toBeInTheDocument();
     expect(screen.getByText(/#3 · number/)).toBeInTheDocument();
     expect(screen.getByText("4 ± 0.5 bytes")).toBeInTheDocument();
+  });
+
+  it("shows a student matched by a rule worth 0 neither that rule nor which one matched", () => {
+    const view = { seed: 1, itemId: "i", shuffle: false };
+    const known = config({
+      kind: "number",
+      matchers: [
+        { kind: "number", value: 25, tolerance: 0.001, toleranceMode: "abs", unitRequired: false, points: 1 },
+        { kind: "number", value: 50, tolerance: 0.001, toleranceMode: "abs", unitRequired: false, points: 0 },
+      ],
+    });
+    const solution = shortServer.studentSolution!(shortServer.toSolution(known, view), known);
+    // The grader's details, rank included (#2): the review must not name it even if handed it.
+    const { details } = gradeShort(known, { text: "50" }, 1);
+    expect(details.matchedIndex).toBe(1);
+    render(
+      <ShortReview
+        student={shortServer.toStudent(known, view)}
+        answer={{ text: "50" }}
+        solution={solution}
+        details={details}
+        points={0}
+        maxPoints={1}
+        audience="student"
+      />,
+    );
+    expect(screen.getByText("Not accepted")).toBeInTheDocument();
+    expect(screen.getByText("25 ± 0.001")).toBeInTheDocument();
+    expect(screen.queryByText(/50 ±/)).toBeNull();
+    expect(screen.queryByText(/Matched by/)).toBeNull();
   });
 
   it("says nothing about the key when the policy hides it", () => {
