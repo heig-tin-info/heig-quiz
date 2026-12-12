@@ -34,6 +34,7 @@ import { JOURNAL_TASKS } from "./modules/journal/jobs.js";
 import { KIOSK_TASKS } from "./modules/kiosk/jobs.js";
 import { LIVE_TASKS } from "./modules/live/jobs.js";
 import { PROJECT_TASKS } from "./modules/project/jobs.js";
+import { SURVEY_TASKS } from "./modules/survey/jobs.js";
 import { scheduledTasksTick } from "./modules/system/jobs.js";
 import { markTickerPass } from "./serviceHealth.js";
 
@@ -88,6 +89,8 @@ export const TICK_TASKS: TickTask[] = [
   // ADR-006 addendum (M3-05a): a project's scheduled publication, deadline
   // and freeze are dates — claimed and enqueued, never a GitHub call here.
   ...PROJECT_TASKS,
+  // ADR-153 §7: a survey's opening and close are dates.
+  ...SURVEY_TASKS,
   scheduledTasksTick(),
 ];
 

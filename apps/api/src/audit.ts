@@ -914,6 +914,23 @@ export type AuditAction =
   /** …and they went off: `payload.reason` is `manual`, `expired`, `logout` or `revoked` (the account pseudonymized within the hour). */
   | "superpowers.disabled"
   /**
+   * A survey's life cycle (ADR-153 §15), subject the survey: the staff's
+   * acts and the ticker's, NEVER a student's save or send (the log keeps an
+   * author and a time for three years). `create`: `payload.classroomId`;
+   * `schedule`: `opensAt`, `closesAt`; `open`, by Publish or by the ticker
+   * (actor `system`): `closesAt`; `close_date`, an open survey's close date
+   * moved: `from`, `to`; `close`, by the course owner's Close now or by the
+   * ticker: `responses`, how many were detached (§13); `duplicate`, subject
+   * the copy: `from`, `classroomId`; `delete`: `title`, `state`.
+   */
+  | "survey.create"
+  | "survey.schedule"
+  | "survey.open"
+  | "survey.close_date"
+  | "survey.close"
+  | "survey.duplicate"
+  | "survey.delete"
+  /**
    * An admin sent themselves the test e-mail of the System status (ADR-055
    * §6): actor and subject the admin, `payload.outcome` and `payload.error`
    * (a class, `http_502`) — never the address.

@@ -1,7 +1,7 @@
 /**
  * Invariant 6 over EVERY staff route of an object, in one sweep: the routes
  * under `/courses/:id`, `/classrooms/:id`, `/evaluations/:id`, `/pools/:id`,
- * `/questions/:id` and `/group-sets/:id`, and, on a server with Quiz's GitHub App, those under
+ * `/questions/:id`, `/group-sets/:id`, `/contestations/:id` and `/surveys/:id`, and, on a server with Quiz's GitHub App, those under
  * `/courses/:id`, `/classrooms/:id` and `/projects/:id` again (the App adds
  * its own) — as Fastify's route tree lists them, so a route added tomorrow
  * is swept without anybody remembering to. One route of those families is
@@ -345,6 +345,14 @@ async function world(server: TestServer, owner: Who, enrolled: Who): Promise<Wor
   const group = await server.app.inject({ method: "POST", url: `/app/api/group-sets/${setId}/groups`, headers: owner.headers, payload: {} });
   expect(group.statusCode, group.body).toBeLessThan(300);
   const gid = GroupSetDetail.parse(group.json()).groups[0]!.id;
+  // A survey of the classroom (ADR-153): a draft, which every staff route of a survey acts on.
+  const survey = await server.app.inject({
+    method: "POST",
+    url: `/app/api/classrooms/${seed.classroomId}/surveys`,
+    headers: owner.headers,
+    payload: { title: "Swept", items: [{ id: "q", type: "text", prompt: "Swept", maxLength: 100, required: false }] },
+  });
+  expect(survey.statusCode, survey.body).toBe(201);
   // The owner's unlock of the classroom's student rows for one of their tokens (ADR-151): the `:unlockId`.
   const unlockToken = await createApiToken(db, owner.id, { name: "Swept", expiresInDays: null, scope: "quiz" });
   const unlockId = randomUUID();
@@ -368,6 +376,7 @@ async function world(server: TestServer, owner: Who, enrolled: Who): Promise<Wor
       polls: poll.evaluationId,
       "group-sets": setId,
       contestations: contestationId,
+      surveys: (survey.json() as { id: string }).id,
     },
     params: {
       itemId: seed.itemIds[0]!,
@@ -395,7 +404,7 @@ beforeAll(async () => {
   const who = await callers(server);
   main = {
     server,
-    families: ["courses", "classrooms", "evaluations", "pools", "questions", "group-sets", "contestations"],
+    families: ["courses", "classrooms", "evaluations", "pools", "questions", "group-sets", "contestations", "surveys"],
     ...who,
     shared: await world(server, who.owner, who.enrolled),
     world: () => world(server, who.owner, who.enrolled),

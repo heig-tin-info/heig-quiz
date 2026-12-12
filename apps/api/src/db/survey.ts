@@ -1,0 +1,131 @@
+/**
+ * Surveys (ADR-153). Owned by the `survey` module, their only writer.
+ *
+ * While a survey is open, a student's answers are a row of their own
+ * (`survey_answers`, §12), which no staff route serves. At the close they
+ * are DETACHED in one transaction (§13): the sent sets become
+ * `survey_responses` (closed answers) and `survey_texts` (free texts), each
+ * in a random order of its own; who sent becomes `survey_participations`;
+ * and every `survey_answers` row of the survey goes, sent or not.
+ *
+ * The two detached tables carry, by construction, nothing that relates a
+ * row to a person or to a moment: no user, no enrollment, no timestamp, no
+ * link between a text and a response, and a random (v4) id —
+ * `survey.anonymity.db.test.ts` asserts it on the migrated catalog, so a
+ * column added later fails there.
+ */
+import { boolean, check, index, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+
+import { SURVEY_COMMENTS, SURVEY_STATES, type SurveyAnswerSet, type SurveyClosedAnswer, type SurveyItem, type SurveyResponse } from "@quiz/domain";
+
+import { users } from "./auth.js";
+import { oneOf } from "./columns.js";
+import { classrooms, enrollments } from "./org.js";
+
+export const surveys = pgTable(
+  "surveys",
+  {
+    id: uuid("id").primaryKey(),
+    classroomId: uuid("classroom_id")
+      .notNull()
+      .references(() => classrooms.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    /** Parsed by `SurveyItems` of `@quiz/contracts` on every write; frozen at the opening (§9). */
+    items: jsonb("items").$type<SurveyItem[]>().notNull(),
+    comments: text("comments", { enum: SURVEY_COMMENTS }).notNull(),
+    state: text("state", { enum: SURVEY_STATES }).notNull().default("draft"),
+    opensAt: timestamp("opens_at", { withTimezone: true }),
+    /** Mandatory once scheduled or open (§7): the ticker closes the survey then. */
+    closesAt: timestamp("closes_at", { withTimezone: true }),
+    /** NO ACTION, like `evaluations.created_by`: an account is pseudonymized, never deleted (ADR-117). */
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("surveys_classroom_idx").on(t.classroomId),
+    check("surveys_state_ck", oneOf(t.state, SURVEY_STATES)),
+    check("surveys_comments_ck", oneOf(t.comments, SURVEY_COMMENTS)),
+  ],
+);
+
+/**
+ * A student's answers while the survey is open (§12): their row, read and
+ * changed from any device until the close. It follows the PERSON, not the
+ * roster line, which outlives its claimant: `user_id` is the account that
+ * claimed the line when it wrote, and a line removed, unclaimed,
+ * re-addressed or turned into a staff seat loses its rows
+ * (`releaseSurveyAnswers`). No CHECK on `answers`: the domain validates
+ * them before the write, and a constraint's error would print the row.
+ */
+export const surveyAnswers = pgTable(
+  "survey_answers",
+  {
+    surveyId: uuid("survey_id")
+      .notNull()
+      .references(() => surveys.id, { onDelete: "cascade" }),
+    enrollmentId: uuid("enrollment_id")
+      .notNull()
+      .references(() => enrollments.id, { onDelete: "cascade" }),
+    /** NO ACTION: an account is pseudonymized, never deleted (ADR-117). */
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    answers: jsonb("answers").$type<SurveyAnswerSet>().notNull(),
+    /** A sent set may still be saved again until the close, and stays sent (§13). */
+    sent: boolean("sent").notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.surveyId, t.enrollmentId] }), index("survey_answers_enrollment_idx").on(t.enrollmentId)],
+);
+
+/** One respondent's closed answers, detached at the close (§13, §17). */
+export const surveyResponses = pgTable(
+  "survey_responses",
+  {
+    id: uuid("id").primaryKey(),
+    surveyId: uuid("survey_id")
+      .notNull()
+      .references(() => surveys.id, { onDelete: "cascade" }),
+    answers: jsonb("answers").$type<SurveyResponse>().notNull(),
+  },
+  (t) => [index("survey_responses_survey_idx").on(t.surveyId)],
+);
+
+/** One free text with its own item's closed answer, detached at the close (§13, §18). */
+export const surveyTexts = pgTable(
+  "survey_texts",
+  {
+    id: uuid("id").primaryKey(),
+    surveyId: uuid("survey_id")
+      .notNull()
+      .references(() => surveys.id, { onDelete: "cascade" }),
+    itemId: text("item_id").notNull(),
+    text: text("text").notNull(),
+    answer: jsonb("answer").$type<SurveyClosedAnswer>(),
+  },
+  (t) => [index("survey_texts_survey_idx").on(t.surveyId)],
+);
+
+/**
+ * Who sent (§13): the student's card — the line AND the account that sent,
+ * so that a line claimed later by someone else reads "not sent" — and the
+ * response rate. No timestamp, written all at once at the close: nothing
+ * relates it to a response. Goes with the enrollment.
+ */
+export const surveyParticipations = pgTable(
+  "survey_participations",
+  {
+    surveyId: uuid("survey_id")
+      .notNull()
+      .references(() => surveys.id, { onDelete: "cascade" }),
+    enrollmentId: uuid("enrollment_id")
+      .notNull()
+      .references(() => enrollments.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+  },
+  (t) => [primaryKey({ columns: [t.surveyId, t.enrollmentId] }), index("survey_participations_enrollment_idx").on(t.enrollmentId)],
+);

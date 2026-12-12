@@ -33,3 +33,4 @@ export * from "./concept.js";
 export * from "./changelog.js";
 export * from "./presence.js";
 export * from "./insights.js";
+export * from "./survey.js";
