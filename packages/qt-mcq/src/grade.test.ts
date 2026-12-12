@@ -89,7 +89,7 @@ describe("the policy hierarchy", () => {
   /*
    * `POST /questions/:id/try` has no evaluation and therefore no `defaults`:
    * an `inherit` question is graded with the platform's default there, the
-   * proportional policy since ADR-153.
+   * proportional policy since ADR-154.
    */
   it("falls back to the proportional default with no evaluation (the Try panel)", () => {
     const config = multipleConfig({ policy: "inherit" });
@@ -106,7 +106,7 @@ describe("the policy hierarchy", () => {
   });
 
   /*
-   * ADR-153 changed the default and nothing stored: an evaluation hands its
+   * ADR-154 changed the default and nothing stored: an evaluation hands its
    * OWN policy to the grader, so one stored `all_or_nothing` grades exactly
    * as before, the default notwithstanding.
    */

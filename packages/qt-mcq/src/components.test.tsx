@@ -181,13 +181,13 @@ describe("McqEditor — the derived mode", () => {
     const next = onChange.mock.calls[0]?.[0];
     expect(next.mode).toBe("single");
     // A `single` question is all or nothing whatever it says (`resolvePolicy`):
-    // the policy waits for the next key rather than being pinned (ADR-153).
+    // the policy waits for the next key rather than being pinned (ADR-154).
     expect(next.policy).toBe("true_false");
     expect(next.choices.filter((c: { correct: boolean }) => c.correct)).toHaveLength(1);
     expect(next.maxSelections).toBeUndefined();
   });
 
-  it("keeps an inherited policy from the one-key draft to a second key (ADR-153)", async () => {
+  it("keeps an inherited policy from the one-key draft to a second key (ADR-154)", async () => {
     const onChange = vi.fn();
     const draft = { ...emptyMcqDraft(), choices: [
       { text: "a", correct: true },
@@ -766,7 +766,7 @@ describe("McqPlayer — negative marking (ADR-026)", () => {
   });
 });
 
-describe("McqPlayer — the proportional policy (ADR-153)", () => {
+describe("McqPlayer — the proportional policy (ADR-154)", () => {
   const LINE = "A wrong choice ticked costs part of the question's points, never below zero.";
 
   it("says under the question that a wrong tick costs, never below zero", () => {

@@ -148,7 +148,7 @@ export const mcqServer: QuestionTypeServer<
    * wrong answer costs, which a student must know before answering: the
    * evaluation's negative marking (ADR-026), or else, under the proportional
    * policy, that a wrong tick takes away part of the question's points
-   * (ADR-153). One flag each, never the policy's name.
+   * (ADR-154). One flag each, never the policy's name.
    */
   toStudent(config, view): McqStudent {
     const order = choiceOrder(config, view);

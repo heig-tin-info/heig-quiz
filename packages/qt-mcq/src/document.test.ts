@@ -92,7 +92,7 @@ describe("the mcq question as a document (ADR-121 §2, ADR-125)", () => {
     expect(body).not.toContain(FR_LABELS.wrongTickCosts);
   });
 
-  it("prints the proportional policy's line on the statement (ADR-153)", () => {
+  it("prints the proportional policy's line on the statement (ADR-154)", () => {
     const config = { ...SECRET_CONFIG, mode: "multiple" as const, policy: "inherit" as const };
     const student = mcqServer.toStudent(config, { ...teacher, defaults: { mcq: { policy: "symmetric", scored: true } } });
     const body = md(mcqServer.statementDoc!(student, EN_LABELS));

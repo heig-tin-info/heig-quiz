@@ -678,7 +678,7 @@ export function makeEvaluation(
       showHiddenCaseNames: true,
       showTeacherComment: true,
     },
-    // The seeded evaluations were created before ADR-153 and kept their policy;
+    // The seeded evaluations were created before ADR-154 and kept their policy;
     // a new one takes the creator's preference or the default (below).
     mcqPolicy: "all_or_nothing",
     opensAt: null,

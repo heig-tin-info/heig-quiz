@@ -44,7 +44,7 @@
  *     f = c/C - w/W        (W = 0: f = c/C)
  *
  *   Floored at 0, so a bad answer is never worth less than no answer. The
- *   default (ADR-153): a wrong tick costs within the question, so a student
+ *   default (ADR-154): a wrong tick costs within the question, so a student
  *   is told so under every multiple-answer question it scores.
  *
  * `ripkey` — proportional credit, cancelled by any mistake.
@@ -93,7 +93,7 @@ export type McqScorePolicy = (typeof MCQ_SCORE_POLICIES)[number];
  * The fallback wherever no policy was expressed (`DEFAULT_MCQ_POLICY` on the
  * wire): what a teacher without a preference seeds a NEW evaluation or
  * template with, and what the Try panel, which has no evaluation, resolves an
- * `inherit` question to. Proportional since ADR-153; an evaluation stores its
+ * `inherit` question to. Proportional since ADR-154; an evaluation stores its
  * own policy, so changing this never moves one that exists.
  */
 export const DEFAULT_MCQ_SCORE_POLICY = "symmetric" satisfies McqScorePolicy;

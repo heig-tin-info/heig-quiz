@@ -416,7 +416,7 @@ describe("studentView never leaks the key (invariant 4)", () => {
     for (const column of payload.columns) expect(column).not.toHaveProperty("cards");
   });
 
-  it("hands `mcq` the evaluation's proportional policy as one flag, never its name (ADR-153)", () => {
+  it("hands `mcq` the evaluation's proportional policy as one flag, never its name (ADR-154)", () => {
     // What studentView adds to the type's own toStudent (tested in
     // packages/qt-mcq): the evaluation's defaults reach the type, which says
     // that a wrong tick costs, and nothing of the policy nor of the key.

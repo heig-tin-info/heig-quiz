@@ -220,7 +220,7 @@ export async function templateRevisionsOf(
  * evaluation-level setting adds its key here and nowhere else. Negative
  * marking travels in both: it is one rule of the evaluation for every choice
  * question. `mcq.scored` is false on a poll, which tallies its answers: the
- * student view then states no scoring rule (ADR-153).
+ * student view then states no scoring rule (ADR-154).
  */
 export function gradeDefaults(row: EvaluationRecord): Readonly<Record<string, unknown>> {
   const negativeMarking = negativeMarkingEnabled(row);
@@ -307,7 +307,7 @@ export function trustedClients(row: EvaluationRecord): TrustedClient[] {
 /**
  * The MCQ policy a NEW evaluation of this teacher starts with. A user who
  * never opened the settings page has none, and gets the platform's default
- * (proportional, ADR-153). Read at creation only: an evaluation that exists
+ * (proportional, ADR-154). Read at creation only: an evaluation that exists
  * keeps the policy it stored.
  */
 export async function preferredMcqPolicy(db: Db, userId: string): Promise<McqPolicy> {

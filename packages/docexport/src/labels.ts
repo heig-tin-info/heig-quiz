@@ -43,7 +43,7 @@ export interface Labels {
   /** What a statement tells a student before they answer. */
   severalAnswers: string;
   negativeMarking: string;
-  /** A wrong tick costs within the question, never below zero (an mcq's proportional policy, ADR-153). */
+  /** A wrong tick costs within the question, never below zero (an mcq's proportional policy, ADR-154). */
   wrongTickCosts: string;
   expectNumber: string;
   expectDate: string;

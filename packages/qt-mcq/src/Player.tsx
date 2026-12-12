@@ -79,7 +79,7 @@ export function McqPlayer({
         </p>
       ) : null}
       {/*
-       * The proportional policy (ADR-153): a wrong tick costs within the
+       * The proportional policy (ADR-154): a wrong tick costs within the
        * question, never below zero. A rule of the question, not a warning:
        * said in the instructions' own voice, right under them.
        */}

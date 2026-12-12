@@ -91,7 +91,7 @@ condition: "t > 1"
 
 1. the evaluation uses **negative marking** (`settings.negativeMarking`, ADR-026): every choice question of the evaluation, single or multiple answer, is scored with the negative rule below, whatever its policy (the same setting covers `categorize` with a rule of its own, §4.13, ADR-036);
 2. otherwise a `single` question is always `all_or_nothing`;
-3. otherwise the question's own `policy`, or, when it says `inherit`, the evaluation's `mcqPolicy` (seeded at creation from the teacher's preference, or, without one, from the default `symmetric`, ADR-153; stored, so a later change of either never moves an existing evaluation). The teacher's Try panel has no evaluation: an `inherit` question resolves there to the default, not to the teacher's preference.
+3. otherwise the question's own `policy`, or, when it says `inherit`, the evaluation's `mcqPolicy` (seeded at creation from the teacher's preference, or, without one, from the default `symmetric`, ADR-154; stored, so a later change of either never moves an existing evaluation). The teacher's Try panel has no evaluation: an `inherit` question resolves there to the default, not to the teacher's preference.
 
 **Scoring**, with C correct choices, W distractors, c correct ones ticked, w distractors ticked. The formulas live in `@quiz/domain/mcqScore`:
 
@@ -100,12 +100,12 @@ condition: "t > 1"
 | `all_or_nothing` | 1 if c = C and w = 0, otherwise 0 | Always for a `single` question |
 | `true_false` | (c + (W − w)) / (C + W) | Every choice is its own true/false item |
 | `discordance` | d = (C − c) + w; d = 0 → 1, 1 → 0.5, 2 → 0.2, more → 0 | French medical QRM convention |
-| `symmetric` | max(0, c/C − w/W) | Default (ADR-153); shown as "Proportional". Zero expectation before the floor |
+| `symmetric` | max(0, c/C − w/W) | Default (ADR-154); shown as "Proportional". Zero expectation before the floor |
 | `ripkey` | 0 if w > 0, otherwise c/C | One wrong tick voids the question |
 
 The five policies lie in [0, 1]: a question is never worth less than no answer.
 
-**What the student is told** (ADR-153): under a `multiple` question whose resolved policy is `symmetric`, in an evaluation that is not a poll and has no negative marking, one line says that a wrong choice ticked costs part of the question's points, never below zero: in the player, the drill, the teacher's preview, the review and the paper statement. `toStudent` carries one flag for it, `wrongTickCosts`, computed from the resolved policy and never from the key; this view before answering never names the policy (the feedback after grading carries `details.policy`). Under a graded answer, a try in the Try panel included, the review follows the rule that scored it; a question shown for no evaluation states no rule before answering. The other policies are not announced, although a wrong tick also costs under `true_false`, `discordance` and `ripkey`.
+**What the student is told** (ADR-154): under a `multiple` question whose resolved policy is `symmetric`, in an evaluation that is not a poll and has no negative marking, one line says that a wrong choice ticked costs part of the question's points, never below zero: in the player, the drill, the teacher's preview, the review and the paper statement. `toStudent` carries one flag for it, `wrongTickCosts`, computed from the resolved policy and never from the key; this view before answering never names the policy (the feedback after grading carries `details.policy`). Under a graded answer, a try in the Try panel included, the review follows the rule that scored it; a question shown for no evaluation states no rule before answering. The other policies are not announced, although a wrong tick also costs under `true_false`, `discordance` and `ripkey`.
 
 **Negative marking** (evaluation setting, ADR-026): f = c/C − w/W, not floored, in [−1, 1]; with a single answer among n choices, +1 for the key and −1/(n − 1) for a distractor. No answer (nothing ticked, "Leave unanswered", cleared) is 0. Random guessing has an expected value of 0. The per-question points may be negative and are shown as such; the TOTAL of the evaluation is floored at 0 (`attemptTotal`), and the grade is computed from it. The student is told in the waiting room and on each choice question; a `poll` refuses the setting.
 

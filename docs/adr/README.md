@@ -114,7 +114,7 @@ so this index does not duplicate their status or maintain a second dependency gr
 - [ADR-020 — Presence is a body in the room, and the Results switch colours it now](ADR-020-presence-et-verdicts-en-direct.md)
 - [ADR-025 — Several attempts on an exercise](ADR-025-plusieurs-tentatives-exercice.md)
 - [ADR-026 — Negative marking, per evaluation, with the total floored at 0](ADR-026-points-negatifs-par-evaluation.md)
-- [ADR-153 — Proportional scoring by default for multiple-answer questions, and the student told](ADR-153-notation-proportionnelle-par-defaut.md)
+- [ADR-154 — Proportional scoring by default for multiple-answer questions, and the student told](ADR-154-notation-proportionnelle-par-defaut.md)
 - [ADR-031 — Evaluation templates at course level](ADR-031-modeles-d-evaluation.md)
 - [ADR-032 — Per-user display state lives in `user_course_prefs`](ADR-032-preferences-de-cours-par-utilisateur.md)
 - [ADR-033 — The correction projection reads the validated gradings, per attempt](ADR-033-projection-de-la-correction.md)

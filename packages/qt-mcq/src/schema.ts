@@ -65,7 +65,7 @@ export const McqDefaultsSchema = z.object({
   negativeMarking: z.boolean().optional(),
   /**
    * False on a poll, which tallies its answers rather than scoring them: its
-   * student view then states no scoring rule (ADR-153). Absent reads as true.
+   * student view then states no scoring rule (ADR-154). Absent reads as true.
    */
   scored: z.boolean().optional(),
 });
@@ -189,7 +189,7 @@ export const McqStudentSchema = z.object({
   negativeMarking: z.literal(true).optional(),
   /**
    * Present, and true, when a wrong tick takes away part of THIS question's
-   * points, never below zero (ADR-153): a multiple-answer question whose
+   * points, never below zero (ADR-154): a multiple-answer question whose
    * resolved policy is `symmetric`, in a scored evaluation without negative
    * marking, which has its own line. Computed from the resolved policy only,
    * never from the key; the policy's name never travels.

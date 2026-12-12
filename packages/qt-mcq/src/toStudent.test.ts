@@ -91,7 +91,7 @@ describe("toStudent", () => {
 });
 
 /*
- * ADR-153: under the proportional policy (`symmetric`) the student is told
+ * ADR-154: under the proportional policy (`symmetric`) the student is told
  * that a wrong tick takes away part of the question's points — one flag,
  * computed from the RESOLVED policy only, never from the key.
  */

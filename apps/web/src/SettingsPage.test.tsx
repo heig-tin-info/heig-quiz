@@ -21,7 +21,7 @@ describe("SettingsPage — multiple-answer scoring", () => {
     const { calls } = mockFetch(routes);
     renderWithProviders(<SettingsPage me={makeMe({ mcqPolicy: null })} />);
 
-    // No preference means the platform's default, proportional (ADR-153),
+    // No preference means the platform's default, proportional (ADR-154),
     // and the row says what that does.
     const select = screen.getByRole("combobox", { name: /multiple-answer scoring/i });
     expect(select).toHaveValue("symmetric");

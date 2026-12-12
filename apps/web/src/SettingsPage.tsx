@@ -57,7 +57,7 @@ function McqPolicyRow({ me }: { me: Me }) {
   const { t } = useI18n();
   const save = useMePatch();
   // A teacher who never opened this page has no preference: the platform's
-  // default is what their next evaluation would get (ADR-153).
+  // default is what their next evaluation would get (ADR-154).
   const current = me.mcqPolicy ?? DEFAULT_MCQ_POLICY;
   return (
     <SettingRow

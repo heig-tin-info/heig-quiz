@@ -90,7 +90,7 @@ describe("DEFAULT_MCQ_POLICY", () => {
     expect(McqPolicy.options).toContain(DEFAULT_MCQ_POLICY);
   });
 
-  // ADR-153: proportional by default, for a teacher without a preference.
+  // ADR-154: proportional by default, for a teacher without a preference.
   it("is the proportional policy", () => {
     expect(DEFAULT_MCQ_POLICY).toBe("symmetric");
   });

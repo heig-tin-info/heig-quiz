@@ -548,7 +548,7 @@ describe("the setting", () => {
     const row = await reload(db(), seed.evaluationId);
     expect(evaluationService.negativeMarkingEnabled(row)).toBe(false);
     expect(evaluationService.gradeDefaults(row)).toEqual({
-      // A poll tallies its answers: no scoring rule reaches its student view (ADR-153).
+      // A poll tallies its answers: no scoring rule reaches its student view (ADR-154).
       mcq: { policy: row.mcqPolicy, negativeMarking: false, scored: false },
       categorize: { policy: "per_item", negativeMarking: false },
     });

@@ -219,7 +219,7 @@ export function McqEditor({
    * `single` question is scored all or nothing whatever it says
    * (`resolvePolicy`), and pinning it there made every question typed with
    * one key first keep "all or nothing" once a second key was ticked, past
-   * the evaluation's policy (ADR-153). Zero keys is left alone: the previous
+   * the evaluation's policy (ADR-154). Zero keys is left alone: the previous
    * mode stands and the validation issue says what is missing, which is
    * better than silently flipping a setting because the teacher un-ticked a
    * box on the way to ticking another.

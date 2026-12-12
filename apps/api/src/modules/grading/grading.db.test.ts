@@ -718,7 +718,7 @@ async function publishMcq(
 }
 
 describe("the evaluation is seeded from its creator's preference", () => {
-  it("copies the preference at creation, and falls back to the proportional default (ADR-153)", async () => {
+  it("copies the preference at creation, and falls back to the proportional default (ADR-154)", async () => {
     const seed = await seedLive(db, { questions: 0 });
 
     const plain = await createEvaluation(db, {
@@ -829,7 +829,7 @@ describe("the grading pass applies the hierarchy", () => {
   });
 
   /*
-   * ADR-153 changed the DEFAULT, never a stored policy: an evaluation created
+   * ADR-154 changed the DEFAULT, never a stored policy: an evaluation created
    * before it stored `all_or_nothing`, and its grading pass and its regrade
    * read that stored row (`gradeDefaults`), never the default. One tick of
    * two keys still scores 0, where the proportional default would give 0.5.
