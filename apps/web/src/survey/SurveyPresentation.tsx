@@ -3,8 +3,7 @@ import { SURVEY_MIN_ANSWERS } from "@quiz/domain";
 import { refusalCodeOf } from "../api";
 import { useT } from "../i18n";
 import type { Navigate } from "../router";
-import { cx, isoDateTime, Kbd, PageError, ProjectionWall, useWallSteps, WallError, WallLoading, WallScreen } from "../ui";
-import { wallLabels } from "../wallLabels";
+import { cx, isoDateTime, PageError, ProjectionWall, useWallSteps, WallError, WallLoading, WallScreen } from "../ui";
 import { useSurvey, useSurveyPresentation } from "./api";
 import { ItemTally, ItemTexts } from "./ItemResult";
 import { resultsView, type ResultsView } from "./results";
@@ -71,26 +70,20 @@ function Wall({ title, closesAt, view, onBack }: { title: string; closesAt: stri
   const t = useT();
   const items = view.kind === "items" ? view.items : [];
   /** The first screen, then one per question. */
-  const count = 1 + items.length;
-  const wall = useWallSteps(count);
-  const hint = (
-    <>
-      <Kbd>↓</Kbd> <Kbd>↑</Kbd> {t("correction.keys.move")} · <Kbd>F</Kbd> {t("correction.keys.fullscreen")}
-    </>
-  );
+  const wall = useWallSteps(1 + items.length);
   const responses = view.kind === "nobody" ? 0 : view.responses;
   const why = view.kind === "nobody" ? t("survey.results.nobody.desc") : view.kind === "under" ? t("survey.results.under.desc", { min: SURVEY_MIN_ANSWERS }) : null;
 
   return (
     <ProjectionWall
       wall={wall}
-      labels={wallLabels(t, t("survey.present.back"))}
+      backLabel={t("survey.present.back")}
       onBack={onBack}
       title={<span className="truncate text-sm font-bold">{title}</span>}
       steps={items.map((entry, index) => ({ screen: index + 1, text: entry.number, label: t("survey.item.question", { n: entry.number }) }))}
     >
       <div className="mx-auto max-w-[1280px] px-8 max-sm:px-4">
-        <WallScreen wall={wall} index={0} count={count} label={title} hint={hint}>
+        <WallScreen wall={wall} index={0} label={title}>
           <div className="my-auto space-y-6">
             <p className="text-[clamp(13px,1.1vw,18px)] font-semibold uppercase tracking-wide text-fg-faint">
               {t("survey.kind")}
@@ -110,9 +103,7 @@ function Wall({ title, closesAt, view, onBack }: { title: string; closesAt: stri
                 key={entry.item.id}
                 wall={wall}
                 index={index + 1}
-                count={count}
                 label={t("survey.item.question", { n: entry.number })}
-                hint={hint}
               >
                 <div className="space-y-3">
                   <p className="flex flex-wrap items-baseline justify-between gap-x-6 text-[clamp(13px,1.1vw,18px)] font-semibold uppercase tracking-wide text-fg-faint">

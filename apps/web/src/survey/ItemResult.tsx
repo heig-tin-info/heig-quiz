@@ -264,8 +264,10 @@ export function ItemTexts({ entry, density, marks }: { entry: ItemResults; densi
                 <ToggleChip
                   tone="neutral"
                   icon={x.shown ? Eye : EyeOff}
-                  // The label says the state; pressed, the class sees the text.
+                  // The visible label and the icon say the state; the name stays the
+                  // toggle's one question, answered by `aria-pressed`.
                   label={t(x.shown ? "survey.results.shown" : "survey.results.hidden")}
+                  aria-label={t("survey.results.shown")}
                   pressed={x.shown}
                   disabled={marks.pending.has(x.id)}
                   onToggle={() => marks.onMark(x.id, !x.shown)}

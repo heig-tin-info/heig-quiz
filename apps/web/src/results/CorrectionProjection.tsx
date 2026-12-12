@@ -16,7 +16,6 @@ import {
   WallLoading,
   WallScreen,
 } from "../ui";
-import { wallLabels } from "../wallLabels";
 import { isNotOver } from "./ByQuestionView";
 import { CorrectionQuestion } from "./CorrectionQuestion";
 import { useEvaluation, useResultsByQuestion } from "../evaluation/api";
@@ -88,7 +87,7 @@ export function CorrectionProjection({
   return (
     <ProjectionWall
       wall={wall}
-      labels={wallLabels(t, t("correction.back"))}
+      backLabel={t("correction.back")}
       onBack={back}
       title={
         <>
@@ -133,12 +132,10 @@ export function CorrectionProjection({
               key={q.item.id}
               wall={wall}
               index={index}
-              count={list.length}
               label={t("correction.question", { n: index + 1 })}
-              hint={
+              extraHint={
                 <>
-                  <Kbd>↓</Kbd> <Kbd>↑</Kbd> {t("correction.keys.move")} · <Kbd>R</Kbd> {t("correction.keys.reveal")} · <Kbd>E</Kbd>{" "}
-                  {t("correction.keys.explanation")} · <Kbd>F</Kbd> {t("correction.keys.fullscreen")}
+                  <Kbd>R</Kbd> {t("correction.keys.reveal")} · <Kbd>E</Kbd> {t("correction.keys.explanation")} ·{" "}
                 </>
               }
             >

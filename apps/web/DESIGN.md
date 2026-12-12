@@ -2662,9 +2662,10 @@ face per state, each with at most one primary (ADR-127 §2):
 - **The free texts** are a hairline list under a small-caps heading with
   their count ("Comments", "Other labels", "Answers"), each as written,
   its own item's answer a zinc `Badge` when the server sent one. Under
-  `picked` and `all` each carries a neutral `ToggleChip` whose label says
-  the state: "Hidden" (outline, `EyeOff`, the text `fg-muted`) or "Shown
-  to the class" (filled `fg`, `Eye`), and the heading says how many are
+  `picked` and `all` each carries a neutral `ToggleChip` whose visible
+  label and icon say the state: "Hidden" (outline, `EyeOff`, the text
+  `fg-muted`) or "Shown to the class" (filled `fg`, `Eye`); its accessible
+  name stays "Shown to the class", answered by `aria-pressed`, and the heading says how many are
   shown; under `never`, one muted line under the Results heading says so,
   and no chip. A chip whose mark is on its way is disabled; several marks
   may be in flight, and the results are read again when the last settles
@@ -2959,7 +2960,8 @@ the Results "Questions" tab on the wall. It takes the projection's
 `clamp()` scale and its dark-by-default theme. The wall itself (the
 strip, the snapped screens and their footers, the keys, theme and full
 screen) is `ui/projectionWall.tsx`, shared with the survey's presentation;
-it holds no translation key. A move scrolls the wall's own box, never the
+it words its own controls and the common keys (`wall.*`), and each screen
+adds its way back and its own keys (the correction's R and E). A move scrolls the wall's own box, never the
 document (`scrollIntoView` would scroll the document too and take the
 sticky strip away).
 

@@ -183,7 +183,14 @@ describe("the marks of the free texts (§20)", () => {
     return ok(results({ [textId]: (call.body as { shown: boolean }).shown }));
   };
 
-  it("under picked, turns a text shown, and back, its label saying its state", async () => {
+  /** A moderation chip: one fixed name, the state in `aria-pressed`, its visible text saying the state. */
+  const SHOWN = "Shown to the class";
+  const chipIn = (region: HTMLElement, pressed: boolean) =>
+    within(region)
+      .getAllByRole("button", { name: SHOWN })
+      .find((b) => b.getAttribute("aria-pressed") === String(pressed))!;
+
+  it("under picked, turns a text shown, and back, its visible text saying its state", async () => {
     const puts: { method: string; url: string; body: unknown }[] = [];
     let current = results();
     renderPage(survey("picked"), () => ok(current), {
@@ -195,12 +202,15 @@ describe("the marks of the free texts (§20)", () => {
     });
     expect(await screen.findByText("The class sees only the texts you show. They start hidden.")).toBeInTheDocument();
     const comments = screen.getByRole("region", { name: "Comments" });
-    const hidden = within(comments).getByRole("button", { name: "Hidden" });
-    expect(hidden).toHaveAttribute("aria-pressed", "false");
-    await userEvent.click(hidden);
-    await waitFor(() => expect(within(comments).getByRole("button", { name: "Shown to the class" })).toHaveAttribute("aria-pressed", "true"));
-    await userEvent.click(within(comments).getByRole("button", { name: "Shown to the class" }));
-    await waitFor(() => expect(within(comments).getByRole("button", { name: "Hidden" })).toHaveAttribute("aria-pressed", "false"));
+    const chip = within(comments).getByRole("button", { name: SHOWN });
+    expect(chip).toHaveAttribute("aria-pressed", "false");
+    expect(chip).toHaveTextContent("Hidden");
+    await userEvent.click(chip);
+    await waitFor(() => expect(chip).toHaveAttribute("aria-pressed", "true"));
+    expect(chip).toHaveTextContent("Shown to the class");
+    await userEvent.click(chip);
+    await waitFor(() => expect(chip).toHaveAttribute("aria-pressed", "false"));
+    expect(chip).toHaveTextContent("Hidden");
     expect(puts.map((p) => p.body)).toEqual([{ shown: true }, { shown: false }]);
     // The count of what the class sees, at a glance.
     expect(within(screen.getByRole("region", { name: "Answers" })).getByText("1 of 2 shown to the class")).toBeInTheDocument();
@@ -233,33 +243,36 @@ describe("the marks of the free texts (§20)", () => {
     renderWithProviders(<SurveyPage id={ID} navigate={vi.fn()} />);
     const comments = await screen.findByRole("region", { name: "Comments" });
     const answers = screen.getByRole("region", { name: "Answers" });
-    await userEvent.click(within(comments).getByRole("button", { name: "Hidden" }));
-    await userEvent.click(within(answers).getByRole("button", { name: "Hidden" }));
+    const first = chipIn(comments, false);
+    const second = chipIn(answers, false);
+    await userEvent.click(first);
+    await userEvent.click(second);
     // Both in flight: both held.
-    expect(within(comments).getByRole("button", { name: "Hidden" })).toBeDisabled();
-    expect(within(answers).getByRole("button", { name: "Hidden" })).toBeDisabled();
+    expect(first).toBeDisabled();
+    expect(second).toBeDisabled();
     replies[T3]!();
-    await waitFor(() => expect(within(answers).getByRole("button", { name: "Hidden" })).toBeEnabled());
+    await waitFor(() => expect(second).toBeEnabled());
     replies[T1]!();
     // The first's reply knows nothing of the second: the results are read again, and both stand.
-    await waitFor(() => expect(within(comments).getByRole("button", { name: "Shown to the class" })).toHaveAttribute("aria-pressed", "true"));
-    await waitFor(() => expect(within(answers).getAllByRole("button", { name: "Shown to the class" })).toHaveLength(2));
+    await waitFor(() => expect(first).toHaveAttribute("aria-pressed", "true"));
+    await waitFor(() => expect(within(answers).getAllByRole("button", { name: SHOWN }).map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "true"]));
+    expect(within(answers).queryByText("Hidden")).toBeNull();
   });
 
   it("under all, every text can be hidden", async () => {
     renderPage(survey("all"), ok(results({ [T1]: true, [T3]: true })));
     expect(await screen.findByText("The class sees every text you do not hide.")).toBeInTheDocument();
-    const chips = screen.getAllByRole("button", { name: "Shown to the class" });
+    const chips = screen.getAllByRole("button", { name: SHOWN });
     expect(chips.map((c) => c.getAttribute("aria-pressed"))).toEqual(["true", "true", "true"]);
-    expect(screen.queryByRole("button", { name: "Hidden" })).toBeNull();
+    expect(chips.map((c) => c.textContent)).toEqual([SHOWN, SHOWN, SHOWN]);
   });
 
   it("under never, says what the setting does and offers no mark", async () => {
     renderPage(survey("never"), ok(results({ [T2]: false })));
     expect(await screen.findByText("The class sees no text: the presentation shows the figures only.")).toBeInTheDocument();
     expect(screen.getByText("Merci pour les corrigés.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Shown to the class" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Hidden" })).toBeNull();
+    expect(screen.queryByRole("button", { name: SHOWN })).toBeNull();
+    expect(screen.queryByText("Hidden")).toBeNull();
   });
 
   it("says a refused mark in its own words", async () => {
@@ -267,7 +280,7 @@ describe("the marks of the free texts (§20)", () => {
       [`PUT ${PATH}/texts/${T1}`]: fail(409, { error: "comments_never", message: "never" }),
     });
     const comments = await screen.findByRole("region", { name: "Comments" });
-    await userEvent.click(within(comments).getByRole("button", { name: "Hidden" }));
+    await userEvent.click(within(comments).getByRole("button", { name: SHOWN }));
     expect(await screen.findByText("This survey shows no text to the class.")).toBeInTheDocument();
   });
 });

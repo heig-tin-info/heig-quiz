@@ -137,8 +137,11 @@ describe("the survey's projection", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Present" }));
     expect(await screen.findByText("Merci pour les corrigés.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Back to the survey" }));
-    await userEvent.click(within(await screen.findByRole("region", { name: "Answers" })).getByRole("button", { name: "Shown to the class" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Hidden" })).toBeEnabled());
+    const chip = within(await screen.findByRole("region", { name: "Answers" })).getByRole("button", { name: "Shown to the class" });
+    await userEvent.click(chip);
+    await waitFor(() => expect(chip).toHaveAttribute("aria-pressed", "false"));
+    await waitFor(() => expect(chip).toBeEnabled());
+    expect(chip).toHaveTextContent("Hidden");
     // Every frame from here on is watched for the hidden text.
     let seen = false;
     const watch = new MutationObserver(() => {

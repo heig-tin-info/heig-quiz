@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObjec
 
 import { prefersReducedMotion } from "@quiz/ui";
 
+import { useT } from "../i18n";
 import { useProjectionTheme } from "../theme";
-import { Skeleton } from "./feedback";
+import { Kbd, Skeleton } from "./feedback";
 import { cx, IconButton } from "./layers";
 import { isTyping, useFullscreen } from "./state";
 
@@ -16,13 +17,16 @@ import { isTyping, useFullscreen } from "./state";
  * under a 64 px sticky strip: the way back, the title, a stepper, the
  * caller's controls, theme and full screen.
  *
- * Every word is the caller's: the shell holds no translation key.
+ * The shell words its own controls (the stepper, theme, full screen, the
+ * keys); the caller names the way back and adds its own keys and hints.
  */
 
 /** The height of the sticky strip, which a screen is scrolled under. */
 const STRIP = 64;
 
 export interface WallSteps {
+  /** The number of screens. */
+  count: number;
   /** The screen on view, from 0. */
   current: number;
   /** Moves to a screen, clamped to the first and the last. */
@@ -74,7 +78,7 @@ export function useWallSteps(count: number): WallSteps {
     },
     [],
   );
-  return { current, go, scroller, register };
+  return { count, current, go, scroller, register };
 }
 
 /**
@@ -83,7 +87,7 @@ export function useWallSteps(count: number): WallSteps {
  * and the caller's own (`extra`, by lower-case key). Never while typing,
  * never with a modifier.
  */
-export function useWallKeys({ current, go, extra = {} }: { current: number; go: (index: number) => void; extra?: Record<string, () => void> }) {
+function useWallKeys({ current, go, extra = {} }: { current: number; go: (index: number) => void; extra?: Record<string, () => void> }) {
   const keys = useRef(extra);
   keys.current = extra;
   useEffect(() => {
@@ -104,17 +108,6 @@ export function useWallKeys({ current, go, extra = {} }: { current: number; go: 
   }, [current, go]);
 }
 
-/** The words of the wall's own controls. */
-export interface WallLabels {
-  back: string;
-  /** The stepper's name. */
-  steps: string;
-  lightTheme: string;
-  darkTheme: string;
-  fullscreen: string;
-  exitFullscreen: string;
-}
-
 /** One button of the stepper: the screen it goes to, its short text and its name. */
 export interface WallStep {
   screen: number;
@@ -131,7 +124,7 @@ export interface WallStep {
  */
 export function ProjectionWall({
   wall,
-  labels,
+  backLabel,
   onBack,
   title,
   steps,
@@ -141,7 +134,8 @@ export function ProjectionWall({
   children,
 }: {
   wall: WallSteps;
-  labels: WallLabels;
+  /** The way back's name: each screen's own. */
+  backLabel: string;
   onBack: () => void;
   title: ReactNode;
   steps: readonly WallStep[];
@@ -151,6 +145,7 @@ export function ProjectionWall({
   keys?: Record<string, () => void>;
   children: ReactNode;
 }) {
+  const t = useT();
   const { dark, toggle: toggleTheme } = useProjectionTheme();
   const [fullscreen, toggleFullscreen] = useFullscreen();
   useWallKeys({ current: wall.current, go: wall.go, extra: { ...keys, f: toggleFullscreen, t: toggleTheme } });
@@ -158,13 +153,13 @@ export function ProjectionWall({
     <main ref={wall.scroller} className="relative h-dvh snap-y snap-proximity scroll-pt-16 overflow-y-auto bg-canvas text-fg">
       <header className="sticky top-0 z-10 flex h-16 items-center gap-4 border-b border-line bg-canvas/90 px-6 backdrop-blur-sm max-sm:px-4">
         <span className="-ml-2 flex min-w-0 items-center gap-2">
-          <IconButton label={labels.back} onClick={onBack}>
+          <IconButton label={backLabel} onClick={onBack}>
             <ArrowLeft />
           </IconButton>
           {title}
         </span>
         {steps.length > 0 ? (
-          <nav aria-label={labels.steps} className="mx-auto flex gap-1.5 max-lg:hidden">
+          <nav aria-label={t("wall.steps")} className="mx-auto flex gap-1.5 max-lg:hidden">
             {steps.map((step) => (
               <button
                 key={step.screen}
@@ -184,10 +179,10 @@ export function ProjectionWall({
         ) : null}
         <span className="ml-auto flex items-center gap-2 lg:ml-0">
           {actions}
-          <IconButton label={dark ? labels.lightTheme : labels.darkTheme} shortcut="T" onClick={toggleTheme}>
+          <IconButton label={dark ? t("menu.lightTheme") : t("menu.darkTheme")} shortcut="T" onClick={toggleTheme}>
             {dark ? <Sun /> : <Moon />}
           </IconButton>
-          <IconButton label={fullscreen ? labels.exitFullscreen : labels.fullscreen} shortcut="F" onClick={toggleFullscreen}>
+          <IconButton label={fullscreen ? t("poll.exitFullscreen") : t("poll.fullscreen")} shortcut="F" onClick={toggleFullscreen}>
             {fullscreen ? <Minimize2 /> : <Maximize2 />}
           </IconButton>
           {primary}
@@ -198,22 +193,26 @@ export function ProjectionWall({
   );
 }
 
-/** One screen of the wall, snapped, at least the viewport under the strip high; its footer the keys (`hint`) and "n / total". */
+/**
+ * One screen of the wall, snapped, at least the viewport under the strip
+ * high; its footer the keys (the moves, then `extraHint`, then F) and
+ * "n / total".
+ */
 export function WallScreen({
   wall,
   index,
-  count,
   label,
-  hint,
+  extraHint,
   children,
 }: {
   wall: WallSteps;
   index: number;
-  count: number;
   label: string;
-  hint: ReactNode;
+  /** The caller's own keys, between the moves and the full screen (the correction's R and E). */
+  extraHint?: ReactNode;
   children: ReactNode;
 }) {
+  const t = useT();
   return (
     <section
       ref={wall.register(index)}
@@ -222,9 +221,12 @@ export function WallScreen({
     >
       {children}
       <footer className="mt-auto flex items-center justify-between gap-4 text-[13px] text-fg-faint max-sm:hidden">
-        <span className="flex flex-wrap items-center gap-1.5">{hint}</span>
+        <span className="flex flex-wrap items-center gap-1.5">
+          <Kbd>↓</Kbd> <Kbd>↑</Kbd> {t("wall.keys.move")} · {extraHint}
+          <Kbd>F</Kbd> {t("wall.keys.fullscreen")}
+        </span>
         <span className="tabular-nums">
-          {index + 1} / {count}
+          {index + 1} / {wall.count}
         </span>
       </footer>
     </section>
