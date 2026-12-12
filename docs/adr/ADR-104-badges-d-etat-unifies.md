@@ -12,6 +12,10 @@ original text, the reports that led to each amendment and the delivery
 notes; the [correspondence table](#correspondence-of-old-references) maps
 each old section.
 
+Amended 2026-12-12 by [ADR-153](ADR-153-questionnaires-anonymes.md) (a
+third kind of activity): a survey's states join the grammar, §10. The scope
+below then covers a survey's badge on the same staff surfaces.
+
 Scope: the state badge of an evaluation and of a project on every staff
 surface of `apps/web` (the classroom's Activities tab, `/activities`, the
 evaluation's configuration, the live header, the project page), the bars
@@ -206,6 +210,17 @@ planifiée » (§7).
    `isScheduled`, which the "Scheduled" filters also read), so its start and
    deadline count in the "Next 7 days" tile, `nextEventOf` and the classroom
    list's next event (`course/classroomSignals.ts`).
+10. **A survey's states** (amendment 2026-12-12, ADR-153), in the same
+    grammar, with no tone of their own: `draft` zinc, `scheduled` blue,
+    `open` green with the timer of §3 toward its close date, `closed` zinc.
+    A closed survey is at rest, not finished in the sense of the outline
+    face: nothing is released to the students, and its results are read
+    by the staff alone. Nothing is awaited from the staff either, so no
+    state is amber. The table is `STATE_STYLE` of `survey/model.ts`, read
+    by `KIND.survey` (§1); the words are `survey.state.*`, « brouillon »,
+    « planifié », « ouvert », « clôturé ». The classroom's table gives a
+    survey a Start and an End column (§9) and, from the opening, the
+    answers sent over the seats instead of a participant count.
 
 ## Consequences
 
@@ -267,3 +282,4 @@ now lives here:
 | Amendment 2026-10-26 (#921), a dated draft whose opening passed | §7 |
 | Amendment 2026-10-29 (#958), `deadline_passed` | §5 |
 | ADR-127 amendment (2026-11-06) | §5 and §7 |
+| ADR-153 amendment (2026-12-12), a survey's states | §10 |

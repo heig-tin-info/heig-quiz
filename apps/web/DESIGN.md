@@ -2605,6 +2605,38 @@ finds its row; it never waits for GitHub.
   this one's full-height in `fg`, the median), the repository's facts
   (group set, sync, collection).
 
+## The survey page (staff)
+
+`/surveys/:id` (`survey/SurveyPage.tsx`, ADR-153), behind `SURVEYS`. One
+face per state, each with at most one primary (ADR-127 §2):
+
+- **Draft and scheduled**: the editor, saved as it is typed (`useAutosave`,
+  its `SyncBadge` beside the Questions heading). The Dates card is the
+  generic `PeriodField` (opening optional: empty means "on publication").
+  Each item is an `ItemCard` (its heading "Question n · Type" in small caps,
+  up, down and a `Menu` with Duplicate and Remove), then the comments
+  setting, a `Segmented` whose sub-text quotes the sentence the students
+  will read. An item not complete holds the save and says so under its
+  card; removing a complete one asks first. Primary: Publish, or Schedule
+  when the opening is to come; a scheduled survey has Publish now as a
+  secondary and no primary.
+- **The scale editor** follows `mockups/survey-scale.html`: the presets as
+  a radiogroup of cards (picture, then the first and last words, or "Ideal
+  middle"), the checked one in accent border and `accent-soft`; Custom
+  opens five `Field`s (point 3 named the middle) and the reading
+  `Segmented`; then the comment, "Not applicable" and required switches as
+  `SettingRow`s. A choice's options are `Field`s with up, down and remove
+  `IconButton`s; the last option cannot be removed (`disabledReason`).
+- **Open**: the Answers card (`n of N`, the rate, a thin green bar), the
+  close date and *Move the close date* (`InstantDialog`); the items
+  read-only, each with its labels and its switches as zinc badges. The
+  course owner's Close is `danger-quiet` in the header and its confirmation
+  says the close is final; an assistant reads a line instead.
+- **Closed**: the Responses card and the items, nothing that promises a
+  date.
+- **Menu**: Duplicate (a `FormDialog` with the classroom `Select`, the
+  current one preselected) and the course owner's Delete.
+
 ## The pool's concept map (Concepts tab, "Map")
 
 A drill-down treemap of the pool's concepts (`pool/ConceptMap.tsx`, view
