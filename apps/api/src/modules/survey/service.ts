@@ -259,9 +259,8 @@ export type SurveyAdmit = (row: SurveyRow) => void;
  * open survey past its close date reads as closed (`surveyEditState`) —;
  * the dates of a scheduled or open survey stay valid. The fields are the
  * body's own keys, so a field added to `SurveyPatch` meets the freeze. Moving an open survey's
- * close date is audited (§15), and so is a scheduled survey's edit, by the
- * names of its fields (§25, amended 2026-12-12: an assistant's edit after
- * the teacher's check is on the record); a draft's edits are not.
+ * close date is audited (§15); a draft's or a scheduled survey's edits are
+ * not here (a token's edit of a scheduled survey is, by its route, §25).
  */
 export async function patchSurvey(
   db: Db,
@@ -287,9 +286,6 @@ export async function patchSurvey(
       .set({ ...dates, title: body.title, items: body.items, comments: body.comments, updatedAt: now })
       .where(eq(surveys.id, row.id))
       .returning();
-    if (row.state === "scheduled") {
-      await audit(tx, { ...actor, action: "survey.update", subjectType: "survey", subjectId: row.id, payload: { fields: fields.toSorted() } });
-    }
     if (row.state === "open" && next!.closesAt!.getTime() !== row.closesAt!.getTime()) {
       await audit(tx, {
         ...actor,

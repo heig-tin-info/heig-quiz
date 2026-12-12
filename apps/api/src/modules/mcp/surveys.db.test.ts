@@ -21,7 +21,7 @@ import { AssistantSurvey, AssistantSurveySummary, MCP_CONSENT_REVISION, SURVEYS_
 import { SURVEY_ASSISTANT_LEAD_MS } from "@quiz/domain";
 
 import { mintAssistToken } from "../../auth/tokens.js";
-import { auditLog, notifications, surveys } from "../../db/schema.js";
+import { auditLog, courseStaff, notificationPreferences, notifications, surveys } from "../../db/schema.js";
 import { testServer, type Actor, type TestServer } from "../../test/http.js";
 import { answersOf, call as send, closedSurvey, ITEMS, openSurvey, surveyWorld, textsOf, type SurveyWorld } from "../../test/survey.js";
 import { injectedApi } from "./service.js";
@@ -299,6 +299,8 @@ describe("a token's write on a scheduled survey is checked, told and audited (de
     // The teacher checks it in the web app, after the assistant read it.
     server.clock.advance(1000);
     expect((await send(server, "PATCH", `/app/api/surveys/${id}`, w.owner.headers, { title: "Checked by the teacher" })).statusCode).toBe(200);
+    // A portal session's edit of a scheduled survey writes no audit entry.
+    expect(await auditOf(id, "survey.update")).toEqual([]);
     for (const stale of [{ updatedAt: read }, {}]) {
       const res = await tool(token, "update_survey", { surveyId: id, items: ITEMS.slice(1), ...stale });
       expect(res.data, JSON.stringify(stale)).toMatchObject({ status: 409, body: { error: "survey_stale", message: expect.stringMatching(/read it again/) } });
@@ -315,13 +317,9 @@ describe("a token's write on a scheduled survey is checked, told and audited (de
       [w.assistant.id, "changed"],
       [w.owner.id, "changed"],
     ].sort());
+    // The token's edit alone: the teacher's own, in the web app, is never audited (a row per autosave otherwise).
     const edits = await auditOf(id, "survey.update");
-    expect(edits.map((a) => [a.actorType, a.actorUserId, a.payload])).toEqual(
-      expect.arrayContaining([
-        ["api_key", w.assistant.id, { fields: ["items"] }],
-        ["user", w.owner.id, { fields: ["title"] }],
-      ]),
-    );
+    expect(edits.map((a) => [a.actorType, a.actorUserId, a.payload])).toEqual([["api_key", w.assistant.id, { fields: ["items"] }]]);
     // No content in the record: the names of the fields only.
     expect(JSON.stringify(edits)).not.toContain("Checked by the teacher");
 
@@ -338,6 +336,54 @@ describe("a token's write on a scheduled survey is checked, told and audited (de
     const read = ((await tool(token, "get_survey", { surveyId: id })).data as AssistantSurvey).updatedAt;
     expect((await tool(token, "update_survey", { surveyId: id, title: "Own, renamed", updatedAt: read })).isError).toBe(false);
     expect(await bellsFor(id)).toEqual([[w.owner.id, "changed"]]);
+  });
+});
+
+describe("the teacher is told, whatever their settings say (the coordinator's reading, reported to the owner)", () => {
+  /** A survey a member of the staff scheduled in the web app, three hours ahead. */
+  async function scheduledBy(who: Actor, title: string) {
+    const made = await send(server, "POST", `/app/api/classrooms/${w.classroomId}/surveys`, who.headers, {
+      title,
+      items: ITEMS,
+      opensAt: later(3 * HOUR),
+      closesAt: later(30 * HOUR),
+    });
+    const id = (made.json() as AssistantSurvey).id;
+    expect((await send(server, "POST", `/app/api/surveys/${id}/schedule`, who.headers)).statusCode).toBe(200);
+    return id;
+  }
+  const toldOf = async (surveyId: string) =>
+    (await bellsOf("survey_changed_by_assistant")).filter((n) => (n.payload as { surveyId: string }).surveyId === surveyId).map((n) => n.userId);
+
+  it("refuses to switch the bell off, takes the e-mail's choice, and rings the bell even under a stored refusal", async () => {
+    const put = (channel: string, enabled: boolean) =>
+      send(server, "PUT", "/app/api/notifications/preferences", w.assistant.headers, { kind: "survey_changed_by_assistant", channel, enabled });
+    const refused = await put("bell", false);
+    expect([refused.statusCode, (refused.json() as { error: string }).error]).toEqual([400, "validation"]);
+    expect((await put("email", false)).statusCode).toBe(200);
+    // A refusal stored anyway (before the lock, or by hand) is not honoured.
+    await db()
+      .insert(notificationPreferences)
+      .values({ userId: w.assistant.id, kind: "survey_changed_by_assistant", channel: "bell", enabled: false })
+      .onConflictDoNothing();
+    const settings = await send(server, "GET", "/app/api/notifications/settings", w.assistant.headers);
+    expect((settings.json() as { matrix: Record<string, unknown> }).matrix.survey_changed_by_assistant).toEqual({ bell: true, email: false, teams: false });
+    const token = await mint("quiz", w.assistant);
+    const made = await draft(token, "Bell locked");
+    const done = await tool(token, "schedule_survey", { surveyId: made.id, opensAt: later(2 * HOUR), closesAt: later(3 * HOUR), updatedAt: made.updatedAt });
+    expect(done.isError, done.text).toBe(false);
+    expect(await toldOf(made.id)).toEqual([w.assistant.id]);
+  });
+
+  it("tells no creator who has left the course's staff", async () => {
+    const former = await server.signIn("teacher");
+    await db().insert(courseStaff).values({ courseId: w.courseId, userId: former.id, role: "assistant" });
+    const id = await scheduledBy(former, "Made by a former member");
+    await db().delete(courseStaff).where(and(eq(courseStaff.courseId, w.courseId), eq(courseStaff.userId, former.id)));
+    const token = await mint("quiz", w.assistant);
+    const read = ((await tool(token, "get_survey", { surveyId: id })).data as AssistantSurvey).updatedAt;
+    expect((await tool(token, "update_survey", { surveyId: id, title: "Renamed", updatedAt: read })).isError).toBe(false);
+    expect(await toldOf(id)).toEqual([w.assistant.id]);
   });
 });
 

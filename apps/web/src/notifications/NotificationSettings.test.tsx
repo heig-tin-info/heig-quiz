@@ -199,6 +199,18 @@ describe("the notification settings", () => {
     expect(within(reminder).getAllByRole("switch")).toHaveLength(2);
   });
 
+  it("shows no bell switch for what an AI assistant scheduled or changed: always sent, the e-mail still a choice (ADR-153 §25)", async () => {
+    const withSurveys = notificationKindsFor({ role: "teacher", studentSeat: false, staffSeat: false, courseSeat: true, platform: { github: true, surveys: true } });
+    mockFetch({ [GET]: ok(settings(UNLINKED, withSurveys)) });
+    renderWithProviders(<SettingsPage me={makeMe({ role: "teacher" })} />);
+    const grid = await screen.findByRole("table", { name: "Notifications" });
+    const row = within(grid).getByText("Questionnaire changed by an AI assistant").closest('[role="row"]') as HTMLElement;
+    expect(within(row).getByTestId("locked-survey_changed_by_assistant-bell")).toHaveTextContent("Always sent, cannot be turned off");
+    // The e-mail's switch alone; Teams is a dash.
+    expect(within(row).getAllByRole("switch")).toHaveLength(1);
+    expect(within(row).getByRole("switch", { name: "Questionnaire changed by an AI assistant: Email" })).toBeVisible();
+  });
+
   it("shows a teacher the student kinds only while they hold a student seat", async () => {
     mockFetch({ [GET]: ok(settings(UNLINKED, TEACHER)) });
     const first = renderWithProviders(<SettingsPage me={makeMe({ role: "teacher" })} />);

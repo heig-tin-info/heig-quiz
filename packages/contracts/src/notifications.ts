@@ -622,6 +622,26 @@ export const ACCOUNT_KINDS: readonly NotificationKind[] = NOTIFICATION_KINDS.fil
 );
 
 /**
+ * The channels of a kind that nobody may switch off: their default holds
+ * whatever a stored toggle says (where channels are computed, and in the
+ * matrix the settings read), `PUT /notifications/preferences` refuses them,
+ * and the settings grid shows no toggle there. Every channel of an account
+ * kind ({@link ACCOUNT_KINDS}, ADR-117 §4); the bell of
+ * `survey_changed_by_assistant` (ADR-153 §25: the teacher is told what an
+ * assistant scheduled or changed, as the consent says; its e-mail stays
+ * theirs to choose).
+ */
+export const LOCKED_CHANNELS: Readonly<Partial<Record<NotificationKind, readonly NotificationChannel[]>>> = {
+  ...Object.fromEntries(ACCOUNT_KINDS.map((kind) => [kind, NOTIFICATION_CHANNELS])),
+  survey_changed_by_assistant: ["bell"],
+};
+
+/** Whether `channel` of `kind` is one of {@link LOCKED_CHANNELS}. */
+export function channelLocked(kind: NotificationKind, channel: NotificationChannel): boolean {
+  return LOCKED_CHANNELS[kind]?.includes(channel) ?? false;
+}
+
+/**
  * The kinds only a platform with Quiz's GitHub App ever sends (projects,
  * F-NOTIF-13): without the App there is no project and no organization, so
  * their toggles would control nothing (ADR-030: a kind enters the settings
@@ -788,12 +808,14 @@ export const NotificationSettings = z.object({
 export type NotificationSettings = z.infer<typeof NotificationSettings>;
 
 /** `PUT /app/api/notifications/preferences`: one toggle of the grid. */
-export const NotificationPreferencePut = z.object({
-  /** An account kind (`ACCOUNT_KINDS`) has no toggle: refused. */
-  kind: NotificationKind.refine((kind) => !ACCOUNT_KINDS.includes(kind), "This notification cannot be turned off"),
-  channel: NotificationChannel,
-  enabled: z.boolean(),
-});
+export const NotificationPreferencePut = z
+  .object({
+    kind: NotificationKind,
+    channel: NotificationChannel,
+    enabled: z.boolean(),
+  })
+  /** A locked channel (`LOCKED_CHANNELS`: an account kind's, an assistant's survey write's bell) has no toggle: refused. */
+  .refine(({ kind, channel }) => !channelLocked(kind, channel), { message: "This notification cannot be turned off", path: ["channel"] });
 export type NotificationPreferencePut = z.infer<typeof NotificationPreferencePut>;
 
 /**

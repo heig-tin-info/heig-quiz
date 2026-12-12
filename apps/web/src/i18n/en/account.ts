@@ -112,6 +112,7 @@ export const account = {
   "settings.kind.github_org_lost": "GitHub organization lost",
   "settings.kind.github_org_lost.desc": "The organization of one of your classrooms was deleted on GitHub, or the HEIG Quiz app uninstalled from it.",
   "settings.channel.none": "Not sent there",
+  "settings.channel.always": "Always sent, cannot be turned off",
   "settings.email.title": "Email",
   "settings.email.desc": "Sent to {email}.",
   "settings.email.choose": "Your institutional address by default.",

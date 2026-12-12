@@ -71,11 +71,14 @@ reported to the product owner and not decided by them: two assumptions
 taken during the implementation, that a token never sets the comments
 setting `all` and never changes a scheduled survey within the hour before
 its opening (its edit of a scheduled survey needs the new consent too);
-and the coordinator's reading of decision 2, that the teacher's safeguard
-covers every token write on a scheduled survey, not the schedule alone:
-each is made on the `updatedAt` the token read, is audited, and is
-notified to the token's owner and to the survey's creator when another
-member of the staff.
+and the coordinator's readings of decision 2, each for the product owner
+to confirm: the teacher's safeguard covers every token write on a
+scheduled survey, not the schedule alone (each is made on the `updatedAt`
+the token read, is audited as the token's, and is notified to the token's
+owner); the survey's creator is notified too, when another member of the
+course's staff still; and the bell of that notification cannot be
+switched off (its e-mail stays the recipient's choice), so that the
+consent's "you are notified" holds whatever the settings say.
 
 ## Context
 
@@ -344,11 +347,12 @@ read beside results that move, gives each answer back its author.
     a personal or OAuth token, never the help assistant's (ADR-080 §9):
     the definition only, a draft or a scheduled survey only, dates by the
     schedule only, an opening an hour ahead at least, every write on a
-    scheduled survey made on what the token read, audited and notified to
-    the token's owner and the survey's creator
-    (`survey_changed_by_assistant`; the coordinator's reading, see
-    Status), the new consent revision for the schedule. Every other route
-    refuses a token.*
+    scheduled survey made on what the token read, audited as the token's
+    and notified to the token's owner (`survey_changed_by_assistant`,
+    its bell not switchable) and to the survey's creator (the
+    coordinator's readings, for the owner to confirm: see Status), the
+    new consent revision for the schedule. Every other route refuses a
+    token.*
 
 ## Consequences
 

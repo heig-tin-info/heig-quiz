@@ -59,7 +59,7 @@ import {
 import { LABELS } from "@quiz/docexport";
 import { slugify, SURVEY_ASSISTANT_LEAD_MS, surveyPresentation } from "@quiz/domain";
 
-import { actorOf } from "../../audit.js";
+import { actorOf, tracer } from "../../audit.js";
 import { csvFilename } from "../../csv.js";
 import { CONTENT_TYPE } from "../../documents/files.js";
 import {
@@ -86,6 +86,7 @@ import * as view from "./studentView.js";
 
 export async function surveyPlugin(app: FastifyInstance) {
   const teacher = teacherRoute(app);
+  const trace = tracer(app);
   const student = studentRoute(app);
   const session = { preHandler: (req: FastifyRequest, reply: FastifyReply) => app.requireSession(req, reply) };
   const onClassroom = { params: IdParam, load: portalClassroom.bind(null, app) };
@@ -130,8 +131,8 @@ export async function surveyPlugin(app: FastifyInstance) {
 
   /**
    * A token's edit (§25, amended): of a draft or a scheduled survey as it
-   * read it; a scheduled one's is audited by the service and told to the
-   * token's owner and the survey's creator.
+   * read it; a scheduled one's is audited (the fields' names only) and told
+   * to the token's owner and the survey's creator.
    */
   app.patch(
     "/app/api/surveys/:id",
@@ -142,7 +143,11 @@ export async function surveyPlugin(app: FastifyInstance) {
       ),
       teacher({ ...onAssistantSurvey, body: AssistantSurveyPatch }, async ({ req, now, body: { updatedAt, ...body }, scope }) => {
         const row = await service.patchSurvey(app.db, scope.survey.id, body, actorOf(req), now, admitWrite(req, now, updatedAt));
-        if (row.state === "scheduled" && Object.keys(body).length > 0) await tellAssistantChanged(app.db, row, "changed", callerOf(req).id, req.log);
+        const fields = Object.keys(body).toSorted();
+        if (row.state === "scheduled" && fields.length > 0) {
+          await trace(req, "survey.update", "survey", row.id, { fields });
+          await tellAssistantChanged(app.db, row, "changed", callerOf(req).id, req.log);
+        }
         return tokenView(row);
       }),
     ),

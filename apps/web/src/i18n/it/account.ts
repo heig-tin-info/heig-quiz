@@ -114,6 +114,7 @@ export const account: Record<keyof typeof en, string> = {
   "settings.kind.github_org_lost": "Organizzazione GitHub persa",
   "settings.kind.github_org_lost.desc": "L'organizzazione GitHub di una sua classe è stata eliminata, o l'app HEIG Quiz ne è stata disinstallata.",
   "settings.channel.none": "Non inviata",
+  "settings.channel.always": "Sempre inviata, non si può disattivare",
   "settings.email.title": "E-mail",
   "settings.email.desc": "Inviata a {email}.",
   "settings.email.choose": "Per impostazione predefinita, il suo indirizzo istituzionale.",

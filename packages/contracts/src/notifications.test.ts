@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   ACCOUNT_KINDS,
+  channelLocked,
   DEFAULT_CHANNEL_ENABLED,
   GITHUB_KINDS,
   isDiscreetKind,
   kindChannels,
+  LOCKED_CHANNELS,
   NOTIFICATION_CHANNELS,
   NOTIFICATION_KINDS,
   notificationKindsFor,
@@ -276,6 +278,16 @@ describe("the survey kinds (ADR-153 §23)", () => {
     expect(NotificationPayload.parse({ ...scheduled, change: "changed" })).toEqual({ ...scheduled, change: "changed" });
     for (const wrong of [{ opensAt: "soon" }, { change: "opened" }]) expect(NotificationPayload.safeParse({ ...scheduled, ...wrong }).success).toBe(false);
     expect(kindChannels("survey_changed_by_assistant")).toEqual(["bell", "email"]);
+    // Its bell is locked, as the consent promises; its e-mail stays the recipient's choice.
+    expect(channelLocked("survey_changed_by_assistant", "bell")).toBe(true);
+    expect(channelLocked("survey_changed_by_assistant", "email")).toBe(false);
+    for (const enabled of [true, false]) {
+      expect(NotificationPreferencePut.safeParse({ kind: "survey_changed_by_assistant", channel: "bell", enabled }).success).toBe(false);
+    }
+    expect(NotificationPreferencePut.safeParse({ kind: "survey_changed_by_assistant", channel: "email", enabled: false }).success).toBe(true);
+    // The account kinds keep every channel locked, exactly as before.
+    for (const kind of ACCOUNT_KINDS) for (const channel of NOTIFICATION_CHANNELS) expect(channelLocked(kind, channel), `${kind} ${channel}`).toBe(true);
+    expect(Object.keys(LOCKED_CHANNELS).sort()).toEqual([...ACCOUNT_KINDS, "survey_changed_by_assistant"].sort());
     expect(isDiscreetKind("survey_changed_by_assistant")).toBe(false);
     const teacher = (surveys: boolean) =>
       notificationKindsFor({ role: "teacher", studentSeat: false, staffSeat: false, courseSeat: true, platform: { github: true, surveys } });
