@@ -148,6 +148,7 @@ import "./preview";
 import "./groups";
 import "./gradebook";
 import { arriveProjectActivity } from "./project";
+import "./survey";
 import "./drill";
 import "./insights";
 import "./github";

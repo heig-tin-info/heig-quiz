@@ -1,4 +1,4 @@
-import { Archive, ClipboardList, FolderGit2, Plus } from "lucide-react";
+import { Archive, ClipboardList, FolderGit2, MessageSquareHeart, Plus } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { ClassroomTable, startOf, typeOfRow, type ClassroomRow, type RowContext } from "./activities/ClassroomTable";
@@ -10,6 +10,7 @@ import { githubAbsent } from "./github/api";
 import { useT, type Dict } from "./i18n";
 import { useClassroomProjects, useProjectRename } from "./project/classroomProjects";
 import type { Route } from "./router";
+import { useClassroomSurveys, useSurveysOn } from "./survey/api";
 import {
   Button,
   Card,
@@ -30,6 +31,8 @@ export interface ActivityDoors {
   onNew: () => void;
   /** The header menu's "Project" (`newProjectAction`); absent where a project has no door. */
   newProject?: { description?: string; onSelect: () => void } | null;
+  /** The header menu's "Survey" (`useNewSurvey`); absent while surveys are off. */
+  newSurvey?: () => void;
   /**
    * `secondary` on the training classroom while the progress card's button
    * is the screen's one accent (ADR-105 §4, the same demotion as the
@@ -44,11 +47,12 @@ const LAYOUTS: readonly Layout[] = ["grouped", "all"];
 const LAYOUT_KEY = "quiz-activities-layout";
 
 /** The Grouped tables, in this order, each with its heading's words. */
-const GROUP_ORDER: readonly ActivityType[] = ["exam", "exercise", "project", "poll"];
+const GROUP_ORDER: readonly ActivityType[] = ["exam", "exercise", "project", "survey", "poll"];
 const GROUP_TITLE: Record<ActivityType, keyof Dict> = {
   exam: "activities.group.exam",
   exercise: "activities.group.exercise",
   project: "project.group",
+  survey: "survey.group",
   poll: "activities.group.poll",
 };
 
@@ -83,7 +87,7 @@ function Section({
   );
 }
 
-/** The tab with neither an evaluation nor a project: the header's "New ▾" folded open. */
+/** The tab with no activity at all: the header's "New ▾" folded open. */
 function EmptyActivities({ doors }: { doors: ActivityDoors }) {
   const t = useT();
   return (
@@ -100,6 +104,11 @@ function EmptyActivities({ doors }: { doors: ActivityDoors }) {
             {doors.newProject ? (
               <Button variant="secondary" title={doors.newProject.description} onClick={doors.newProject.onSelect}>
                 <FolderGit2 /> {t("project.new")}
+              </Button>
+            ) : null}
+            {doors.newSurvey ? (
+              <Button variant="secondary" onClick={doors.newSurvey}>
+                <MessageSquareHeart /> {t("survey.new")}
               </Button>
             ) : null}
           </div>
@@ -164,7 +173,7 @@ function ArchivedProjects({ classroomId, ctx }: { classroomId: string; ctx: RowC
 }
 
 /**
- * A classroom's Activities tab: its evaluations and its projects (M3-10),
+ * A classroom's Activities tab: its evaluations, its projects (M3-10) and its surveys (ADR-153),
  * as one table per kind — exams, exercises, projects, polls, a kind with no
  * row drawing none — or as one table of everything (Grouped / All). Above
  * them, the "Scheduled" filter (#787): what is already in the pipe, both
@@ -199,6 +208,7 @@ export function ClassroomActivities({
   const [layout, setLayout] = usePersistentChoice(LAYOUT_KEY, LAYOUTS, "grouped");
   const evaluationList = useEvaluations(classroomId);
   const projectList = useClassroomProjects(classroomId);
+  const surveyList = useClassroomSurveys(classroomId, useSurveysOn());
   const ctx: RowContext = {
     navigate,
     evaluation: useEvaluationRowActions(classroomId, navigate),
@@ -206,7 +216,8 @@ export function ClassroomActivities({
   };
   const evaluationRows = evaluationList.data ?? [];
   const projectRows = projectList.data ?? [];
-  const any = evaluationRows.some(isScheduled) || projectRows.some(isScheduled);
+  const surveyRows = surveyList.data ?? [];
+  const any = evaluationRows.some(isScheduled) || projectRows.some(isScheduled) || surveyRows.some(isScheduled);
   const scheduledOnly = pressed && any;
   // Once the filter has dropped, it stays off for the visit: a row scheduled
   // later must not bring back a filter the teacher no longer sees as on.
@@ -214,13 +225,15 @@ export function ClassroomActivities({
     if (!any) setPressed(false);
   }, [any]);
 
-  const all: ClassroomRow[] = [...evaluationRows, ...projectRows];
+  const all: ClassroomRow[] = [...evaluationRows, ...projectRows, ...surveyRows];
   const rows = scheduledOnly ? all.filter(isScheduled) : all;
   const projectsFailed = projectList.isError && !githubAbsent(projectList.error);
 
   const tables = () => {
     if (evaluationList.isLoading) return <Skeleton className="h-40 w-full" />;
-    if (evaluationList.isSuccess && all.length === 0 && !projectList.isLoading) return <EmptyActivities doors={doors} />;
+    if (evaluationList.isSuccess && all.length === 0 && !projectList.isLoading && !surveyList.isLoading) {
+      return <EmptyActivities doors={doors} />;
+    }
     if (layout === "all") return <AllTable rows={rows} ctx={ctx} />;
     return <GroupedTables rows={rows} ctx={ctx} />;
   };
@@ -257,6 +270,7 @@ export function ClassroomActivities({
         ) : null}
         {tables()}
         {projectsFailed ? <QueryError title={t("project.loadFailed")} query={projectList} /> : null}
+        {surveyList.isError ? <QueryError title={t("survey.loadFailed")} query={surveyList} /> : null}
         {projectList.isSuccess ? <ArchivedProjects classroomId={classroomId} ctx={ctx} /> : null}
       </div>
       {ctx.evaluation.layers}

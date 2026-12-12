@@ -17,6 +17,7 @@ import { qt } from "./it/qt";
 import { question } from "./it/question";
 import { shell } from "./it/shell";
 import { student } from "./it/student";
+import { survey } from "./it/survey";
 
 /**
  * The Italian dictionary, a translated language (ADR-140 §2): machine-drafted
@@ -44,5 +45,6 @@ export const it: Record<keyof Dict, string> = {
   ...gradebook,
   ...drill,
   ...project,
+  ...survey,
   ...journal,
 };

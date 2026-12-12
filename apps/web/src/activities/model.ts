@@ -11,17 +11,17 @@ import type {
   ActivitySummary,
   EvaluationActivitySummary,
   EvaluationMode,
-  EvaluationState,
   EvaluationSummary,
   ProjectActivitySummary,
-  ProjectState,
+  SurveyActivitySummary,
 } from "@quiz/contracts";
-import { activityBucket, isLiveNow, type ActivityBucket } from "@quiz/domain";
+import { activityBucket, isLiveNow, type ActivityBucket, type ActivityStateName } from "@quiz/domain";
 
 import { evaluationBadgeLabel, evaluationHome, evaluationTimerAt, stateStyle } from "../evaluation/common";
 import type { TFunction } from "../i18n";
 import { projectPhaseLabel, projectPhaseStyle, projectTimerAt } from "../project/common";
 import type { Route } from "../router";
+import { surveyStateLabel, surveyStateStyle, surveyTimerAt } from "../survey/model";
 import type { BadgeStyle } from "../ui";
 
 /** The three ages of an activity (`activityBucket`, shared with the server). */
@@ -29,12 +29,14 @@ export type Bucket = ActivityBucket;
 
 /**
  * Ready, and opening on its own at a known time (ADR-104's blue): an
- * evaluation `scheduled`, a project in the `scheduled` phase (its state,
+ * evaluation or a survey `scheduled`, a project in the `scheduled` phase (its state,
  * ADR-127; a draft holding a date is a draft). What the "Scheduled" filter keeps (#787), on
  * `/activities` and on a classroom's Activities tab — so it reads the rows
  * of either list, the classroom's evaluations having no `kind`.
  */
-export function isScheduled(a: Pick<EvaluationSummary, "state"> | Pick<ProjectActivitySummary, "phase">): boolean {
+export function isScheduled(
+  a: Pick<EvaluationSummary, "state"> | Pick<ProjectActivitySummary, "phase"> | Pick<SurveyActivitySummary, "state">,
+): boolean {
   return "phase" in a ? a.phase === "scheduled" : a.state === "scheduled";
 }
 
@@ -51,16 +53,18 @@ export function tabOf(a: ActivitySummary): Tab {
   return bucketOf(a.state) === "ended" ? "ended" : "current";
 }
 
-/** What the type chips filter on: an evaluation's mode, or "project". */
-export type ActivityType = EvaluationMode | "project";
-export const TYPES: readonly ActivityType[] = ["exam", "exercise", "poll", "project"];
+/** What the type chips filter on: an evaluation's mode, "project" or "survey". */
+export type ActivityType = EvaluationMode | "project" | "survey";
+export const TYPES: readonly ActivityType[] = ["exam", "exercise", "poll", "project", "survey"];
 
-/** A type chip's word: an evaluation's mode, or "Project". */
+/** A type chip's word: an evaluation's mode, "Project" or "Survey". */
 export function typeName(type: ActivityType, t: TFunction): string {
-  return type === "project" ? t("activities.kind.project") : t(`eval.mode.${type}`);
+  if (type === "project") return t("activities.kind.project");
+  if (type === "survey") return t("survey.kind");
+  return t(`eval.mode.${type}`);
 }
 
-export function bucketOf(state: EvaluationState | ProjectState): Bucket {
+export function bucketOf(state: ActivityStateName): Bucket {
   return activityBucket(state);
 }
 
@@ -178,6 +182,31 @@ export const KIND: { [K in ActivitySummary["kind"]]: ActivityKindSpec<Extract<Ac
     stateLabel: (a, t) => projectPhaseLabel(a.phase, t),
     stateStyle: (a) => projectPhaseStyle(a.phase),
     timerAt: projectTimerAt,
+    audience: () => null,
+  },
+  // ADR-153: answered over days like a project, never "in the room".
+  survey: {
+    type: () => "survey",
+    // From the opening on, the answers sent over the seats (§14), as an evaluation names its take-home.
+    typeLabel: (a, t) =>
+      a.participation === null
+        ? typeName("survey", t)
+        : `${typeName("survey", t)} · ${t("survey.answeredOf", { n: a.participation.sent, seats: a.participation.seats })}`,
+    anchor: (a) => a.opensAt,
+    closes: (a) => a.closesAt,
+    // A close by hand brings the close date to now: nothing tells it from the ticker's.
+    closedByHand: () => false,
+    live: () => false,
+    inRoom: () => false,
+    span: (a) => {
+      if (a.opensAt === null) return null;
+      const s = new Date(a.opensAt).getTime();
+      return { s, d: Math.max(s, a.closesAt === null ? s : new Date(a.closesAt).getTime()) };
+    },
+    home: (a) => ({ view: "survey", id: a.id }),
+    stateLabel: (a, t) => surveyStateLabel(a.state, t),
+    stateStyle: (a) => surveyStateStyle(a.state),
+    timerAt: surveyTimerAt,
     audience: () => null,
   },
 };
@@ -365,7 +394,7 @@ export interface ActivitiesSummary {
 }
 
 /** Closed or in grading, results not released: the teacher's next task. */
-export const awaitsRelease = (a: ActivitySummary): boolean =>
+export const awaitsRelease = (a: ActivitySummary): a is EvaluationActivitySummary =>
   a.kind === "evaluation" && a.mode !== "poll" && (a.state === "closed" || a.state === "grading");
 
 /**

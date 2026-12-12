@@ -28,6 +28,9 @@ for imported identities, [ADR-062](ADR-062-depot-de-distribution.md) for distrib
 not the whole merge decision. Amended 2026-10-11: D27, settled with this
 record, is narrowed by [ADR-100](ADR-100-organisations-github-accordees-aux-cours.md)
 (an organization is granted to courses; the accepted risk is their staff's).
+Amended 2026-12-12: [ADR-153](ADR-153-questionnaires-anonymes.md) adds a
+third kind of activity to §2, the survey, and gives the gradebook its own
+kind union.
 
 ## Context
 
@@ -114,6 +117,13 @@ discriminated `ActivitySummary` union in `packages/contracts`. There is no
 shared `activities` table and no registry in the style of the question
 types: two kinds share too little behaviour to pay for it, and each keeps
 its own tables and state machine (a table belongs to one module).
+
+Amended 2026-12-12 by [ADR-153](ADR-153-questionnaires-anonymes.md) §1: a
+**survey** is a third kind. The interface splits by what a kind does: every
+kind lists its activities for the staff (`ActivityKind`), a kind with
+student cards adds them (`CardKind`), and only a graded kind
+(`GradedKind`, over `GradebookActivityKind`, evaluation or project) carries
+the gradebook members, so no gradebook code compiles with a survey.
 
 ### 3. Shared services, not shared tables
 

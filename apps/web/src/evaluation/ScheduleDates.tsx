@@ -16,7 +16,7 @@
  * values, disabled, and the live dashboard is the truth.
  */
 import { TriangleAlert, X } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import type { EvaluationDetail, EvaluationPatch } from "@quiz/contracts";
 import {
@@ -41,21 +41,18 @@ import {
   cx,
   EndOfWeek,
   percent,
+  PERIOD_END_MINUTE,
+  PERIOD_END_TIME,
+  PERIOD_START_TIME,
   PeriodField,
   spanLeft,
   timeOfDay,
-  toLocalInput,
+  usePeriodDraft,
   type PeriodValue,
 } from "../ui";
 import { invalid, MissingNote } from "./MissingNote";
 import { TIMING_FIELD_ID } from "./timing";
 import type { ConfigWriter } from "./usePatch";
-
-/** The time a freshly picked first day gets: the morning. */
-const START_TIME = "08:00";
-/** The minute of the time a freshly picked last day, and "End of week", get: the day's end on the five-minute step. */
-const END_MINUTE = 55;
-const END_TIME = `23:${END_MINUTE}`;
 
 /** Each clock's words for the ends, and for a start at the opening. */
 const WORDS: Record<
@@ -75,8 +72,6 @@ const WORDS: Record<
 const dateOf = (iso: string | null): Date | null => (iso === null ? null : new Date(iso));
 /** An accommodation as the block writes it: "+33 %". */
 const plus = (percentOf: number, locale: Locale): string => `+${percent(percentOf / 100, locale)}`;
-/** Whether an end changed, in the reader's minutes: a stored second never makes a write. */
-const changed = (a: string | null, b: string | null): boolean => toLocalInput(a) !== toLocalInput(b);
 
 /**
  * An instant of the block: its time alone on the reference day ("10:45"),
@@ -113,22 +108,13 @@ export function ScheduleDates({
   const { evaluation } = detail;
   const { timing } = evaluation.settings;
   const words = WORDS[choice.mode];
-  const stored: PeriodValue = { start: evaluation.opensAt, end: evaluation.closesAt };
-  const [draft, setDraft] = useState(stored);
-  // A write from elsewhere, or the answer to ours, replaces what the card shows.
-  useEffect(() => setDraft({ start: evaluation.opensAt, end: evaluation.closesAt }), [evaluation.opensAt, evaluation.closesAt]);
   const classroom = useClassroom(evaluation.classroomId);
-
   const stateOf = (p: PeriodValue) => periodState(choice.mode, dateOf(p.start), dateOf(p.end));
-  const change = (next: PeriodValue) => {
-    setDraft(next);
-    if (stateOf(next) !== "writable") return;
-    const body: EvaluationPatch = {};
-    if (changed(next.start, stored.start)) body.opensAt = next.start;
-    if (changed(next.end, stored.end)) body.closesAt = next.end;
-    if (Object.keys(body).length === 0) return;
-    patch.mutate(body, { onError: () => setDraft(stored) });
-  };
+  const { draft, change, edited } = usePeriodDraft(
+    { start: evaluation.opensAt, end: evaluation.closesAt },
+    (body: EvaluationPatch, onError) => patch.mutate(body, { onError }),
+    { writable: (p) => stateOf(p) === "writable" },
+  );
 
   // Read on what the card shows: an end that holds a day is never "missing".
   const missing = new Set(
@@ -145,7 +131,6 @@ export function ScheduleDates({
   const startLabel = t(words.start);
   const endLabel = t(words.end);
   const state = stateOf(draft);
-  const edited = changed(draft.start, stored.start) || changed(draft.end, stored.end);
   const unsaved = edited && state !== "writable";
 
   const preview = locked
@@ -172,7 +157,7 @@ export function ScheduleDates({
           label: startLabel,
           value: draft.start,
           emptyLabel: t("ui.range.empty"),
-          defaultTime: START_TIME,
+          defaultTime: PERIOD_START_TIME,
           hint: words.startHint ? t(words.startHint) : undefined,
         }}
         end={{
@@ -180,14 +165,14 @@ export function ScheduleDates({
           label: endLabel,
           value: draft.end,
           emptyLabel: t(words.endEmpty),
-          defaultTime: END_TIME,
+          defaultTime: PERIOD_END_TIME,
           hint:
             choice.mode === "live"
               ? t(examNeedsEnd ? "eval.safetyDeadline.descExam" : "eval.safetyDeadline.desc")
               : undefined,
           action: locked ? null : (
             <>
-              <EndOfWeek minute={END_MINUTE} onPick={(iso) => change({ ...draft, end: iso })} />
+              <EndOfWeek minute={PERIOD_END_MINUTE} onPick={(iso) => change({ ...draft, end: iso })} />
               {choice.mode === "live" && draft.end !== null ? (
                 <Button variant="ghost" size="sm" className="touch-hit" onClick={() => change({ ...draft, end: null })}>
                   <X /> {t("eval.plan.remove")}

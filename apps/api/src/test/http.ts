@@ -75,6 +75,9 @@ export async function testServer(
     // is not started cannot print a connection failure (see config.ts).
     JOBS_DISABLED: "1",
     LOG_LEVEL: "fatal",
+    // Surveys are off unless set (ADR-153); the tests run them, and the one
+    // that shows them off passes `SURVEYS: "0"`.
+    SURVEYS: "1",
     // The Typst binary of the PDF tests, when the machine names one (ADR-125).
     ...(process.env["TYPST_BIN"] ? { TYPST_BIN: process.env["TYPST_BIN"] } : {}),
     ...env,

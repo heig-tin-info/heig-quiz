@@ -174,6 +174,21 @@ const scenes = [
   { name: "activities-projects-schedule", role: "teacher", path: "/activities?projects=1", ls: { "quiz-activities-view": "schedule" } },
   // #787: the current tab narrowed to what is scheduled, a scheduled project among them.
   { name: "activities-scheduled", role: "teacher", path: "/activities?projects=1", act: (p) => p.getByRole("button", { name: /^(scheduled|planifiées)$/i }).click() },
+  // ADR-153: the surveys (`?surveys=1`: one per state on PRG1-2026), the list, the editor and the open page's Close.
+  { name: "survey-activities", role: "teacher", path: "/activities?surveys=1" },
+  { name: "survey-classroom", role: "teacher", path: "/classrooms/r1?surveys=1" },
+  { name: "survey-editor-empty", role: "teacher", path: "/surveys/s1?surveys=1" },
+  { name: "survey-editor", role: "teacher", path: "/surveys/s2?surveys=1" },
+  { name: "survey-editor-incomplete", role: "teacher", path: "/surveys/s2?surveys=1", act: async (p) => {
+    await p.getByRole("button", { name: /^(add|ajouter)$/i }).last().click();
+    await p.getByRole("menuitem", { name: /^(choice|choix)/i }).click();
+  } },
+  { name: "survey-classroom-menu", role: "teacher", path: "/classrooms/r1?surveys=1", fold: true, act: async (p) => {
+    await p.getByRole("button", { name: /^(actions for|actions pour) .*(rythme|retour)/i }).first().click();
+  } },
+  { name: "survey-open", role: "teacher", path: "/surveys/s3?surveys=1" },
+  { name: "survey-close-confirm", role: "teacher", path: "/surveys/s3?surveys=1", fold: true, act: (p) => p.getByRole("button", { name: /^(close survey|clôturer)$/i }).click() },
+  { name: "survey-closed", role: "teacher", path: "/surveys/s4?surveys=1" },
   // Teacher home (the courses)
   { name: "teacher-home", role: "teacher", path: "/" },
   { name: "teacher-home-empty", role: "teacher", path: "/?empty=1" },

@@ -225,6 +225,7 @@ describe("ROUTES", () => {
     classroomInsightsUnlock: { view: "classroomInsightsUnlock", id: "c-1" },
     project: { view: "project", id: "p-1" },
     projectGrading: { view: "projectGrading", id: "p-1" },
+    survey: { view: "survey", id: "s-1" },
     projectRepo: { view: "projectRepo", id: "p-1", rowId: "r-1" },
     projectStation: { view: "projectStation", id: "p-1" },
     classroomGroups: { view: "classroomGroups", id: "c-1" },
@@ -335,6 +336,7 @@ describe("ROUTES", () => {
       admin: "admin",
       project: "activities",
       projectGrading: "activities",
+      survey: "activities",
       projectRepo: "activities",
       projectStation: "activities",
     });
@@ -422,6 +424,7 @@ describe("the classroom merge's routes", () => {
       [{ view: "classroomInsightsUnlock", id: "c-1" }, "/classrooms/c-1/grades/insights/unlock"],
       [{ view: "project", id: "p-1" }, "/projects/p-1"],
       [{ view: "projectGrading", id: "p-1" }, "/projects/p-1/grading"],
+      [{ view: "survey", id: "s-1" }, "/surveys/s-1"],
       [{ view: "projectRepo", id: "p-1", rowId: "r-1" }, "/projects/p-1/repos/r-1"],
       [{ view: "projectStation", id: "p-1" }, "/projects/p-1/station"],
       [{ view: "classroomGroups", id: "c-1" }, "/classrooms/c-1/groups"],

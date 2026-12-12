@@ -40,6 +40,12 @@ export interface PublicConfig {
    * `503 pdf_unavailable`.
    */
   pdf: boolean;
+  /**
+   * Surveys (ADR-153) are on: `SURVEYS`, off unless set while the feature is
+   * built. False, the web app offers nothing of them and the `survey`
+   * module's routes answer 404.
+   */
+  surveys: boolean;
 }
 
 /**

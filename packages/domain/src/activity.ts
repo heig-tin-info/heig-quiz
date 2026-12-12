@@ -16,6 +16,7 @@
 import { isInClass, type EvaluationModeName, type LobbyName } from "./evaluationConfig.js";
 import { isEvaluationOpen, type EvaluationStateName } from "./itemList.js";
 import type { ProjectStateName } from "./projectView.js";
+import type { SurveyStateName } from "./survey.js";
 
 /** A `scheduled` activity is live this long before it opens. */
 export const LIVE_LEAD_MS = 15 * 60_000;
@@ -60,26 +61,31 @@ export function isLiveNow(row: LiveFacts, now: Date | number): boolean {
 /** The three ages of an activity, whatever its kind. */
 export type ActivityBucket = "upcoming" | "open" | "ended";
 
+/** A state of any kind of activity. */
+export type ActivityStateName = EvaluationStateName | ProjectStateName | SurveyStateName;
+
 /**
- * Both kinds' states, one table: a draft is a draft either way; a published
- * project is open (the students work in it — published by hand ahead of its
- * start, it is listed but not yet accepted, F-PROJ-04), a locked one is over.
- * The Activities page files its rows by it, and the server counts the
- * students of what is open by it: the two never disagree.
+ * Every kind's states, one table: a draft is a draft whatever its kind; a
+ * published project is open (the students work in it — published by hand
+ * ahead of its start, it is listed but not yet accepted, F-PROJ-04), a
+ * locked one is over; an open survey takes answers, a closed one is over
+ * (ADR-153 §7). The Activities page files its rows by it, and the server
+ * counts the students of what is open by it: the two never disagree.
  */
-const ACTIVITY_BUCKET: Record<EvaluationStateName | ProjectStateName, ActivityBucket> = {
+const ACTIVITY_BUCKET: Record<ActivityStateName, ActivityBucket> = {
   draft: "upcoming",
   scheduled: "upcoming",
   lobby: "open",
   running: "open",
   paused: "open",
   published: "open",
+  open: "open",
   closed: "ended",
   grading: "ended",
   released: "ended",
   locked: "ended",
 };
 
-export function activityBucket(state: EvaluationStateName | ProjectStateName): ActivityBucket {
+export function activityBucket(state: ActivityStateName): ActivityBucket {
   return ACTIVITY_BUCKET[state];
 }

@@ -358,3 +358,23 @@ export const SurveyTextsExport = SurveyExportHead.extend({
   texts: z.array(z.object({ itemId: SurveyKey, text: z.string(), answer: SurveyClosedAnswer.nullable() })),
 });
 export type SurveyTextsExport = z.infer<typeof SurveyTextsExport>;
+
+// ---------------------------------------------------------------- the Activities (§1)
+
+/**
+ * A survey as its classroom's Activities tab (`GET /app/api/classrooms/:id/surveys`)
+ * and the Activities section list it: the `survey` member of `ActivitySummary`.
+ * Its state and dates, and from the opening on the count of §14 — never an
+ * answer. No grade, no template.
+ */
+export const SurveyActivitySummary = z.object({
+  kind: z.literal("survey"),
+  id: z.uuid(),
+  title: z.string(),
+  state: SurveyState,
+  classroom: z.object({ id: z.uuid(), name: z.string(), courseCode: z.string() }),
+  opensAt: z.iso.datetime().nullable(),
+  closesAt: z.iso.datetime().nullable(),
+  participation: SurveyParticipation.nullable(),
+});
+export type SurveyActivitySummary = z.infer<typeof SurveyActivitySummary>;

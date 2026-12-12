@@ -24,11 +24,11 @@ import { ownEvaluationAccess } from "../guards.js";
 import { studentEvaluationGrades, studentHome } from "../live/service.js";
 import { resultsView } from "../results/service.js";
 import type {
-  ActivityKind,
   CardOf,
   GradebookBeneath,
   GradebookEntryFacts,
   GradebookSeat,
+  GradedKind,
   StudentGradebookEntry,
 } from "./kind.js";
 
@@ -132,7 +132,7 @@ function studentCell(
   return { cell: { kind: "grade", grade: score.grade, points: score.points, max: score.totalPoints }, markShown: true };
 }
 
-export const evaluationActivity: ActivityKind<"evaluation"> = {
+export const evaluationActivity: GradedKind<"evaluation"> = {
   kind: "evaluation",
   listForTeacher: (db, caller, now) => listActivities(db, ownEvaluationAccess(caller), now),
   /** The evaluations' board, every classroom or one: the same rows, sorted the same way. */

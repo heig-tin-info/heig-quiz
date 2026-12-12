@@ -44,6 +44,7 @@ import {
 } from "./evaluation";
 import { courses, rooms } from "./org";
 import { projectActivities } from "./project";
+import { surveyActivities } from "./survey";
 import {
   ME_MEMBER,
   MockQuestion,
@@ -1457,7 +1458,7 @@ function teacherActivities(): ActivitySummary[] {
       },
     ];
   });
-  return [...inClassrooms, ...anonymous, ...projectActivities()].sort((a, b) =>
+  return [...inClassrooms, ...anonymous, ...projectActivities(), ...surveyActivities()].sort((a, b) =>
     b.id.localeCompare(a.id),
   );
 }

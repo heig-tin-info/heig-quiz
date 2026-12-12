@@ -563,7 +563,11 @@ describe("ClassroomView: the training classroom's card (ADR-105 §4)", () => {
     });
     renderWithProviders(<ClassroomView id="r1" navigate={vi.fn()} />);
     await screen.findByRole("tab", { name: /Activities/ });
-    await waitFor(() => expect(classesOf(screen.getByRole("button", { name: /New evaluation/ }))).toContain("bg-accent"));
+    // The header's New and the empty list's: neither is stepped down without a card.
+    await screen.findByText("No evaluation yet");
+    await waitFor(() => {
+      for (const button of screen.getAllByRole("button", { name: /New evaluation/ })) expect(classesOf(button)).toContain("bg-accent");
+    });
     expect(screen.queryByRole("heading", { name: "Your four missions" })).toBeNull();
   });
 

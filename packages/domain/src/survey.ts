@@ -113,8 +113,8 @@ const PRESET_READING: Record<Exclude<ScalePreset, "custom">, ScaleReading> = {
   pace: "centered",
 };
 
-/** How a scale's results are drawn (§16): its preset's, or the teacher's for a custom one. */
-export function scaleReading(item: SurveyScaleItem): ScaleReading {
+/** How a scale reads (§4, §16): its preset's, or the teacher's for a custom one; what its results draw and the editor's picture shows. */
+export function scaleReading(item: Pick<SurveyScaleItem, "preset" | "reading">): ScaleReading {
   return item.preset === "custom" ? (item.reading ?? "diverging") : PRESET_READING[item.preset];
 }
 
@@ -277,6 +277,15 @@ export function surveyEditState(state: SurveyStateName, closesAt: Date | null, n
  */
 export function surveyFieldFrozen(state: SurveyStateName, field: string): boolean {
   return state === "closed" || (state === "open" && field !== "closesAt");
+}
+
+/**
+ * A draft's opening lies ahead (ADR-127 §2, the twin of a project's
+ * `draftStartsLater`): its one button is Schedule. No opening date, or one
+ * already past, reads Publish (it opens now).
+ */
+export function surveyDraftOpensLater(opensAt: Date | null, now: Date): boolean {
+  return opensAt !== null && opensAt.getTime() > now.getTime();
 }
 
 export type SurveyDatesRefusal = "dates_required" | "opens_past" | "closes_before_opens" | "closes_past";

@@ -1,11 +1,11 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 
 import { IdParam } from "@quiz/contracts";
 
-import type { AppConfig } from "../../config.js";
+import { surveysOn, type AppConfig } from "../../config.js";
 import { codespaceOn } from "../codespace/service.js";
 
-import { callerOf, readableClassroom, teacherGuard } from "../guards.js";
+import { callerOf, ownPortalSession, readableClassroom, teacherGuard } from "../guards.js";
 import { studentRoute } from "../http.js";
 import * as service from "./service.js";
 
@@ -14,6 +14,9 @@ export async function activityPlugin(app: FastifyInstance, opts: { config: AppCo
   // ADR-047: a project card says its workspace only while the portal exists.
   const codespace = codespaceOn(opts.config);
   const student = studentRoute(app);
+  // ADR-153 §8: a survey is listed where the survey module would serve it — flag on, own portal session.
+  const surveys = surveysOn(opts.config);
+  const lists = (req: FastifyRequest): service.StaffLists => ({ surveys: surveys && ownPortalSession(req.auth) });
 
   /**
    * The Activities section (issue #190): every activity of the classrooms
@@ -23,7 +26,7 @@ export async function activityPlugin(app: FastifyInstance, opts: { config: AppCo
    * input, so no schema.
    */
   app.get("/app/api/activities", { preHandler: requireTeacher }, async (req) =>
-    service.listForTeacher(app.db, callerOf(req), app.clock.now()),
+    service.listForTeacher(app.db, callerOf(req), app.clock.now(), lists(req)),
   );
 
   /**
@@ -31,7 +34,7 @@ export async function activityPlugin(app: FastifyInstance, opts: { config: AppCo
    * students of what is open. Same caller, same scope as the list.
    */
   app.get("/app/api/activities/stats", { preHandler: requireTeacher }, async (req) =>
-    service.statsForTeacher(app.db, callerOf(req), app.clock.now()),
+    service.statsForTeacher(app.db, callerOf(req), app.clock.now(), lists(req)),
   );
 
   /**

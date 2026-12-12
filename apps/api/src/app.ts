@@ -21,7 +21,7 @@ import { sameSecret } from "./auth/secret.js";
 import { requestLog } from "./redact.js";
 import { retainAssets } from "./staticHistory.js";
 import { systemClock } from "./clock.js";
-import type { AppConfig } from "./config.js";
+import { surveysOn, type AppConfig } from "./config.js";
 import { registerSecurityHeaders } from "./csp.js";
 import { createDb } from "./db/client.js";
 import { publish } from "./events.js";
@@ -286,7 +286,8 @@ export async function buildApp({ config, clock }: AppDeps): Promise<FastifyInsta
   // A course's library of documents (ADR-144): staff routes only in this first step.
   await app.register(libraryPlugin, { config });
   await app.register(statsPlugin);
-  await app.register(surveyPlugin);
+  // ADR-153: off unless `SURVEYS` is set, the whole module at once.
+  if (surveysOn(config)) await app.register(surveyPlugin);
   // The vocabulary of concepts (ADR-081): the registry alone, connected to nothing yet.
   await app.register(conceptPlugin);
   await app.register(drillPlugin);

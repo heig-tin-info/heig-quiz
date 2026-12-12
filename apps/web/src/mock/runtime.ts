@@ -190,6 +190,8 @@ export const FLAG_NAMES = [
   "unpublished",
   // ADR-144 §7: the student's exam provides ten documents (the tabs' strip).
   "tendocs",
+  // ADR-153: surveys are on, and PRG1-2026 has one in each state.
+  "surveys",
 ] as const;
 type FlagName = (typeof FLAG_NAMES)[number];
 export const flags = {} as Record<FlagName, boolean>;

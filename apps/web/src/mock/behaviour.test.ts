@@ -55,6 +55,8 @@ import {
   GroupErrorCode,
   GroupSetDetail,
   GroupSetSummary,
+  SurveyActivitySummary,
+  SurveyDetail,
 } from "@quiz/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -895,5 +897,50 @@ describe("the mock's retake rule across creation and a change of mode", () => {
     await send(path, "PATCH", { mode: "exam" });
     await send(path, "PATCH", { mode: "exercise" });
     expect(await retakesOf(id)).toEqual(off);
+  });
+});
+
+// `?surveys=1` (ADR-153): one survey in each state on PRG1-2026, each read
+// parsed, and the page's writes answered as the server answers them.
+describe("the mock's surveys (?surveys=1)", () => {
+  beforeAll(() => {
+    flags.surveys = true;
+  });
+  afterAll(() => {
+    flags.surveys = false;
+  });
+  const send = async (path: string, method: string, body?: unknown) => {
+    const res = await fetch(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: res.status, body: (await res.json()) as unknown };
+  };
+
+  it("lists one survey per state and parses each page", async () => {
+    const list = (await get(`/app/api/classrooms/${classroomId}/surveys`)) as unknown[];
+    expect(list.flatMap((row) => issuesOf(SurveyActivitySummary, row))).toEqual([]);
+    const rows = list as SurveyActivitySummary[];
+    expect(rows.map((r) => r.state).sort()).toEqual(["closed", "draft", "open", "scheduled"]);
+    for (const row of rows) expect(issuesOf(SurveyDetail, await get(`/app/api/surveys/${row.id}`))).toEqual([]);
+    const all = (await get("/app/api/activities")) as { kind: string }[];
+    expect(all.filter((a) => a.kind === "survey")).toHaveLength(4);
+  });
+
+  /** The mock's ids are readable, not UUIDs: every other issue fails. */
+  const detail = (body: unknown) => {
+    expect(issuesOf(SurveyDetail, body)).toEqual([]);
+    return body as SurveyDetail;
+  };
+
+  it("refuses what the server refuses, then publishes and closes", async () => {
+    const created = detail((await send(`/app/api/classrooms/${classroomId}/surveys`, "POST", { title: "Essai" })).body);
+    const path = `/app/api/surveys/${created.id}`;
+    expect((await send(`${path}/publish`, "POST")).body).toMatchObject({ error: "no_items" });
+    const items = [{ id: "q", type: "text", prompt: "Une remarque ?", maxLength: 1000, required: false }];
+    await send(path, "PATCH", { items });
+    expect((await send(`${path}/publish`, "POST")).body).toMatchObject({ error: "dates_required" });
+    await send(path, "PATCH", { closesAt: new Date(Date.now() + 86_400_000).toISOString() });
+    expect(detail((await send(`${path}/publish`, "POST")).body).state).toBe("open");
+    expect((await send(path, "PATCH", { items: [] })).body).toMatchObject({ error: "survey_frozen" });
+    expect(detail((await send(`${path}/close`, "POST")).body).state).toBe("closed");
+    expect((await fetch(path, { method: "DELETE" })).status).toBe(204);
   });
 });

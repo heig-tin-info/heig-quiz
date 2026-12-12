@@ -164,6 +164,16 @@ const EnvSchema = z.object({
     .default("0")
     .transform((v) => v === "1"),
 
+  /**
+   * Surveys (ADR-153), off unless set: read only through {@link surveysOn}.
+   * Until the results screens exist a teacher could close a survey and find
+   * nothing, so the feature stays off in production while it is built, and
+   * on on staging. Off, the `survey` module is not registered: its routes
+   * answer the 404 of a route that does not exist, and the public
+   * configuration tells the web app to offer nothing of it.
+   */
+  SURVEYS: flag(),
+
   /** Deadline ticker period, in milliseconds (docs/spec/05, 5.4). */
   TICK_MS: z.coerce.number().int().min(100).max(600_000).default(1000),
 
@@ -674,6 +684,10 @@ export function kioskProjectsOn(config: Pick<AppConfig, "KIOSK_ATTESTATION" | "K
   return config.KIOSK_ATTESTATION !== "off" && config.KIOSK_PROJECTS;
 }
 
+/** THE predicate of `SURVEYS` (ADR-153): the `survey` module is registered, and the web app offers surveys. */
+export function surveysOn(config: Pick<AppConfig, "SURVEYS">): boolean {
+  return config.SURVEYS;
+}
 
 /**
  * Whether a login revealing `emails` (normalized) passes the staging

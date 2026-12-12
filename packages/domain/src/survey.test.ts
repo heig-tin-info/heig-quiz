@@ -9,6 +9,7 @@ import {
   surveyAnswerSetProblems,
   surveyDatesRefusal,
   surveyEditState,
+  surveyDraftOpensLater,
   surveyFieldFrozen,
   surveyItemAnswered,
   surveyItemsProblem,
@@ -158,6 +159,12 @@ describe("the life cycle", () => {
       expect(surveyFieldFrozen("open", field)).toBe(field !== "closesAt");
       expect(surveyFieldFrozen("closed", field)).toBe(true);
     }
+  });
+
+  it("schedules a draft whose opening lies ahead, and publishes any other now (ADR-127 §2)", () => {
+    expect(surveyDraftOpensLater(later, now)).toBe(true);
+    expect(surveyDraftOpensLater(now, now)).toBe(false);
+    expect(surveyDraftOpensLater(null, now)).toBe(false);
   });
 
   it("reads an open survey past its close date as closed, the ticker or not", () => {

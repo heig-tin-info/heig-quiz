@@ -10,9 +10,16 @@
  */
 import { randomInt, randomUUID } from "node:crypto";
 
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lte, type SQL } from "drizzle-orm";
 
-import type { SurveyCreate, SurveyDetail, SurveyParticipation, SurveyPatch, SurveySummary } from "@quiz/contracts";
+import type {
+  SurveyActivitySummary,
+  SurveyCreate,
+  SurveyDetail,
+  SurveyParticipation,
+  SurveyPatch,
+  SurveySummary,
+} from "@quiz/contracts";
 import {
   detachSurveyAnswers,
   hasAnswerableItem,
@@ -28,6 +35,7 @@ import { iso, isoOrNull } from "../../clock.js";
 import type { Db, Tx } from "../../db/client.js";
 import {
   classrooms,
+  courses,
   enrollments,
   surveyAnswers,
   surveyParticipations,
@@ -35,6 +43,7 @@ import {
   surveys,
   surveyTexts,
 } from "../../db/schema.js";
+import { staffAccess, type Caller } from "../guards.js";
 import { notFoundError } from "../http.js";
 import { SurveyError, type SurveyRow } from "./errors.js";
 
@@ -67,32 +76,105 @@ const SENT_BY_SEAT_HOLDER = and(
   eq(enrollments.staff, false),
 );
 
-const counted = async (rows: Promise<{ n: number }[]>) => (await rows)[0]?.n ?? 0;
+/** A count per key, as a map: what a grouped `count()` returns. */
+const countsBy = async (rows: Promise<{ key: string; n: number }[]>) => new Map((await rows).map((r) => [r.key, r.n]));
 
 /**
  * §14: from the opening on, how many sent — the sent rows while open, the
- * responses once closed — over the classroom's claimed student seats.
+ * responses once closed — over the classroom's claimed student seats; null
+ * before. For many surveys at once, three grouped counts whatever their
+ * number: the Activities list every survey of the caller's classrooms.
  */
-async function participation(db: Db, row: SurveyRow): Promise<SurveyParticipation | null> {
-  if (row.state === "draft" || row.state === "scheduled") return null;
-  const sent =
-    row.state === "open"
-      ? db.select({ n: count() }).from(surveyAnswers).innerJoin(enrollments, SENT_BY_SEAT_HOLDER).where(eq(surveyAnswers.surveyId, row.id))
-      : db.select({ n: count() }).from(surveyResponses).where(eq(surveyResponses.surveyId, row.id));
-  const seats = db
-    .select({ n: count() })
-    .from(enrollments)
-    .where(and(eq(enrollments.classroomId, row.classroomId), isNotNull(enrollments.userId), eq(enrollments.staff, false)));
-  return { sent: await counted(sent), seats: await counted(seats) };
+async function participations(
+  db: Db,
+  rows: readonly Pick<SurveyRow, "id" | "state" | "classroomId">[],
+): Promise<Map<string, SurveyParticipation>> {
+  const counted = rows.filter((r) => r.state === "open" || r.state === "closed");
+  if (counted.length === 0) return new Map();
+  const ids = (state: SurveyStateName) => counted.filter((r) => r.state === state).map((r) => r.id);
+  const [open, closed] = [ids("open"), ids("closed")];
+  const rooms = [...new Set(counted.map((r) => r.classroomId))];
+  const [sentOpen, sentClosed, seats] = await Promise.all([
+    open.length === 0
+      ? new Map<string, number>()
+      : countsBy(
+          db
+            .select({ key: surveyAnswers.surveyId, n: count() })
+            .from(surveyAnswers)
+            .innerJoin(enrollments, SENT_BY_SEAT_HOLDER)
+            .where(inArray(surveyAnswers.surveyId, open))
+            .groupBy(surveyAnswers.surveyId),
+        ),
+    closed.length === 0
+      ? new Map<string, number>()
+      : countsBy(
+          db
+            .select({ key: surveyResponses.surveyId, n: count() })
+            .from(surveyResponses)
+            .where(inArray(surveyResponses.surveyId, closed))
+            .groupBy(surveyResponses.surveyId),
+        ),
+    countsBy(
+      db
+        .select({ key: enrollments.classroomId, n: count() })
+        .from(enrollments)
+        .where(and(inArray(enrollments.classroomId, rooms), isNotNull(enrollments.userId), eq(enrollments.staff, false)))
+        .groupBy(enrollments.classroomId),
+    ),
+  ]);
+  const sent = new Map([...sentOpen, ...sentClosed]);
+  return new Map(counted.map((r) => [r.id, { sent: sent.get(r.id) ?? 0, seats: seats.get(r.classroomId) ?? 0 }]));
 }
 
 export async function surveyDetail(db: Db, row: SurveyRow): Promise<SurveyDetail> {
-  return { ...surveySummary(row), items: row.items, participation: await participation(db, row) };
+  const participation = (await participations(db, [row])).get(row.id) ?? null;
+  return { ...surveySummary(row), items: row.items, participation };
 }
 
-export async function classroomSurveys(db: Db, classroomId: string): Promise<SurveySummary[]> {
-  const rows = await db.select().from(surveys).where(eq(surveys.classroomId, classroomId)).orderBy(desc(surveys.createdAt), asc(surveys.id));
-  return rows.map(surveySummary);
+/** The Activities rows of the surveys `where` selects, newest first: the classroom named, the count of §14. */
+async function activityRows(db: Db, where: SQL | undefined): Promise<SurveyActivitySummary[]> {
+  const rows = await db
+    .select({
+      id: surveys.id,
+      title: surveys.title,
+      state: surveys.state,
+      opensAt: surveys.opensAt,
+      closesAt: surveys.closesAt,
+      classroomId: classrooms.id,
+      classroomName: classrooms.name,
+      courseCode: courses.code,
+    })
+    .from(surveys)
+    .innerJoin(classrooms, eq(classrooms.id, surveys.classroomId))
+    .innerJoin(courses, eq(courses.id, classrooms.courseId))
+    .where(where)
+    .orderBy(desc(surveys.createdAt), asc(surveys.id));
+  const counts = await participations(db, rows);
+  return rows.map((r) => ({
+    kind: "survey" as const,
+    id: r.id,
+    title: r.title,
+    state: r.state,
+    classroom: { id: r.classroomId, name: r.classroomName, courseCode: r.courseCode },
+    opensAt: isoOrNull(r.opensAt),
+    closesAt: isoOrNull(r.closesAt),
+    participation: counts.get(r.id) ?? null,
+  }));
+}
+
+/** `GET /app/api/classrooms/:id/surveys`: the classroom loaded under `staffAccess` by the route (invariant 6). */
+export function classroomSurveys(db: Db, classroomId: string): Promise<SurveyActivitySummary[]> {
+  return activityRows(db, eq(surveys.classroomId, classroomId));
+}
+
+/**
+ * The Activities section (`surveyActivity.listForTeacher`): the surveys of
+ * every classroom the caller holds a staff seat on — an admin's own too,
+ * never the platform's —, drafts included, archived classrooms left out, as
+ * a project's. The scope is `staffAccess` in the WHERE (invariant 6).
+ */
+export function teacherSurveys(db: Db, caller: Caller): Promise<SurveyActivitySummary[]> {
+  return activityRows(db, and(staffAccess(caller.id), isNull(classrooms.archivedAt)));
 }
 
 const dateOf = (value: string | null | undefined, current: Date | null) =>

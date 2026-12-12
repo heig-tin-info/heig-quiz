@@ -147,6 +147,13 @@ export const classroomGithubKey = (id: string) => ["classroom", id, "github"] as
  */
 export const classroomProjectsKey = (id: string) => ["classroom", id, "projects"] as const;
 /**
+ * `GET /classrooms/:id/surveys` (ADR-153): the classroom's surveys, under the
+ * classroom like its projects.
+ */
+export const classroomSurveysKey = (id: string) => ["classroom", id, "surveys"] as const;
+/** One survey's page (`GET /surveys/:id`, ADR-153), the staff's. */
+export const surveyKey = (id: string) => ["survey", id] as const;
+/**
  * The organization's repositories a project may hand out, and one of them
  * read in detail (M3-11's form): beside the projects, not under them, so a
  * create's invalidation of the list leaves the picker as it was.

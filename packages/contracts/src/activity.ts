@@ -6,17 +6,20 @@
  * {@link ActivityKindName} and one to {@link ActivitySummary}, and every
  * `switch` over them that forgets it stops compiling.
  *
- * Two kinds: `evaluation` (exam, exercise, and poll as its `mode`,
- * ADR-014; a poll is a mode of it, never a kind of its own) and `project`
- * (F-PROJ; listed by the `project` module from M3-02 on).
+ * Three kinds: `evaluation` (exam, exercise, and poll as its `mode`,
+ * ADR-014; a poll is a mode of it, never a kind of its own), `project`
+ * (F-PROJ; listed by the `project` module from M3-02 on) and `survey`
+ * (F-SURV, ADR-153 §1). Only the first two are graded: the gradebook takes
+ * its own narrower union, `GradebookActivityKind`.
  */
 import { z } from "zod";
 
 import { ClockMode, EvaluationClosedBy, EvaluationMode, EvaluationState } from "./evaluation.js";
 import { ProjectActivitySummary } from "./project.js";
+import { SurveyActivitySummary } from "./survey.js";
 
 /** The kinds of activity. */
-export const ActivityKindName = z.enum(["evaluation", "project"]);
+export const ActivityKindName = z.enum(["evaluation", "project", "survey"]);
 export type ActivityKindName = z.infer<typeof ActivityKindName>;
 
 /**
@@ -62,6 +65,7 @@ export type EvaluationActivitySummary = z.infer<typeof EvaluationActivitySummary
 export const ActivitySummary = z.discriminatedUnion("kind", [
   EvaluationActivitySummary,
   ProjectActivitySummary,
+  SurveyActivitySummary,
 ]);
 export type ActivitySummary = z.infer<typeof ActivitySummary>;
 
