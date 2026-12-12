@@ -41,9 +41,11 @@ export function createMailer(config: MailConfig, log: Log, fetchImpl: typeof fet
   return {
     async send(mail) {
       if (!enabled) {
-        // The address and the subject only: the body is the product's words,
-        // and a development log is no place for somebody's inbox.
-        log.info({ to: mail.to, subject: mail.subject }, "email dry-run (no SCW credentials)");
+        // The subject only: the body is the product's words, and a log is no
+        // place for somebody's inbox. Nor for their address: a dry run may
+        // run in production, which does not require the mail credentials,
+        // and who receives a survey's reminder is a secret (F-SURV-20).
+        log.info({ subject: mail.subject }, "email dry-run (no SCW credentials)");
         return "dry_run";
       }
       // Every real send, a delivery's or the admin's test (ADR-055 §6).

@@ -1212,6 +1212,13 @@
       "when": 1797093244337,
       "tag": "0172_survey_text_shown",
       "breakpoints": true
+    },
+    {
+      "idx": 173,
+      "version": "7",
+      "when": 1797103440142,
+      "tag": "0173_survey_reminded",
+      "breakpoints": true
     }
   ]
 }

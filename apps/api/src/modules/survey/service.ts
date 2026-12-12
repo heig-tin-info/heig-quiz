@@ -45,11 +45,14 @@ import {
 } from "../../db/schema.js";
 import { staffAccess, type Caller } from "../guards.js";
 import { notFoundError } from "../http.js";
+import { stderrLog, sweepSurveyNotifications, type NotifyLog } from "../notifications/service.js";
 import { SurveyError, type SurveyRow } from "./errors.js";
+import { announceOpened, remindSurveys } from "./notify.js";
 
 export { SurveyError, type SurveyRow } from "./errors.js";
-// The student's Activities read a survey's cards through the module's entry (ADR-153 §1).
-export { studentSurveyCards } from "./studentView.js";
+// The student's Activities read a survey's cards through the module's entry (ADR-153 §1),
+// and the personal file its views (ADR-112, ADR-153 §24): the student view (invariant 4).
+export { studentSurveyCards, studentSurveyViews } from "./studentView.js";
 
 export function surveySummary(row: SurveyRow): SurveySummary {
   return {
@@ -307,9 +310,13 @@ async function markOpen(tx: Tx, row: SurveyRow, actor: AuditActor, now: Date): P
   return next!;
 }
 
-/** A draft or a scheduled survey opened now, its close date ahead; `409 wrong_state` otherwise. */
+/**
+ * A draft or a scheduled survey opened now, its close date ahead; `409
+ * wrong_state` otherwise. Its classroom's students are told after the
+ * commit (§23): a route that reaches this exists only with surveys on.
+ */
 export async function publishSurvey(db: Db, surveyId: string, actor: AuditActor, now: Date): Promise<SurveyRow> {
-  return db.transaction(async (tx) => {
+  const opened = await db.transaction(async (tx) => {
     const row = await lockedSurvey(tx, surveyId);
     if (row.state !== "draft" && row.state !== "scheduled") throw new SurveyError("wrong_state");
     if (!hasAnswerableItem(row.items)) throw new SurveyError("no_items");
@@ -317,6 +324,37 @@ export async function publishSurvey(db: Db, surveyId: string, actor: AuditActor,
     requireDates("open", row, now);
     return markOpen(tx, row, actor, now);
   });
+  await telling(stderrLog, opened, () => announceOpened(db, opened));
+  return opened;
+}
+
+/**
+ * Telling an opening, which must not stop what follows (a reply, the
+ * closes): a failure is logged with the error and the survey. Its error
+ * carries no row: `notifyUsers` reduces a delivery's own.
+ */
+async function telling(log: NotifyLog, row: Pick<SurveyRow, "id">, run: () => Promise<void>): Promise<void> {
+  try {
+    await run();
+  } catch (err) {
+    log.error({ err, surveyId: row.id }, "survey: telling the opening failed");
+  }
+}
+
+/**
+ * The reminders' pass, which must not stop the closes: a failure is logged
+ * by the database error's code and message, never its `detail`, which may
+ * print a row (F-SURV-20); the claim's statements can raise no constraint
+ * violation, and `notifyUsers` reduces a delivery's own.
+ */
+async function reminding(log: NotifyLog, run: () => Promise<void>): Promise<void> {
+  try {
+    await run();
+  } catch (err) {
+    const chain = [err, (err as { cause?: unknown } | null)?.cause].filter((e): e is { code?: unknown; message?: unknown } => typeof e === "object" && e !== null);
+    const failed = chain.find((e) => typeof e.code === "string") ?? chain[0];
+    log.error({ code: failed?.code, message: failed?.message }, "survey: the reminders failed");
+  }
 }
 
 /**
@@ -339,7 +377,7 @@ export async function closeSurvey(
   input: { actor: AuditActor; now: Date; due: boolean; randomInt?: RandomInt },
 ): Promise<SurveyRow | null> {
   const { now, randomInt: draw = randomInt } = input;
-  return db.transaction(async (tx) => {
+  const closed = await db.transaction(async (tx) => {
     const row = await lockSurvey(tx, surveyId);
     if (row?.state !== "open") return null;
     if (input.due && (row.closesAt === null || row.closesAt > now)) return null;
@@ -370,6 +408,7 @@ export async function closeSurvey(
     await audit(tx, { ...input.actor, action: "survey.close", subjectType: "survey", subjectId: row.id, payload: { responses: responses.length } });
     return next!;
   });
+  return closed;
 }
 
 /** Close now (§7): `409 wrong_state` unless the survey is open. */
@@ -382,11 +421,25 @@ export async function closeSurveyNow(db: Db, surveyId: string, actor: AuditActor
 /**
  * The ticker's pass (ADR-006; §7), in order: every scheduled survey whose
  * date has come opens — one in an archived classroom waits, scheduled —,
- * then every open survey past its close date closes. Each survey is
- * re-read under its lock, so a second process, a date moved meanwhile or
- * a survey deleted meanwhile is a no-op. Returns how many of each.
+ * then the reminders due are sent (§23), then every open survey past its
+ * close date closes, then the survey bells without a reason are withdrawn
+ * (`sweepSurveyNotifications`, F-SURV-19). The sweep walks every survey
+ * opening bell still stored, through their partial index: `notifications`
+ * has no retention, so they accumulate until their survey goes; a later
+ * retention of the bells shortens that walk. Each survey is re-read under its
+ * lock, so a second process, a date moved meanwhile or a survey deleted
+ * meanwhile is a no-op. Telling the opening and the reminders are guarded:
+ * their failure never keeps a survey from closing. `notify`: surveys are
+ * on (`SURVEYS`); off, a survey's opening is told to nobody — its link
+ * would lead to a 404 — and no reminder goes, while the dates still open,
+ * close and detach. Returns how many opened and closed, never how many
+ * were reminded.
  */
-export async function surveyTick(db: Db, now: Date): Promise<{ opened: number; closed: number }> {
+export async function surveyTick(
+  db: Db,
+  now: Date,
+  { notify, log = stderrLog }: { notify: boolean; log?: NotifyLog },
+): Promise<{ opened: number; closed: number }> {
   const scheduled = await db
     .select({ id: surveys.id })
     .from(surveys)
@@ -399,14 +452,18 @@ export async function surveyTick(db: Db, now: Date): Promise<{ opened: number; c
       if (locked?.state !== "scheduled" || locked.opensAt === null || locked.opensAt > now) return null;
       return markOpen(tx, locked, SYSTEM_ACTOR, now);
     });
-    if (row) opened++;
+    if (!row) continue;
+    opened++;
+    if (notify) await telling(log, row, () => announceOpened(db, row, log));
   }
+  if (notify) await reminding(log, () => remindSurveys(db, now, log));
   const due = await db
     .select({ id: surveys.id })
     .from(surveys)
     .where(and(eq(surveys.state, "open"), lte(surveys.closesAt, now)));
   let closed = 0;
   for (const { id } of due) if (await closeSurvey(db, id, { actor: SYSTEM_ACTOR, now, due: true })) closed++;
+  await sweepSurveyNotifications(db);
   return { opened, closed };
 }
 
@@ -440,6 +497,7 @@ export async function deleteSurvey(db: Db, row: SurveyRow, actor: AuditActor): P
     await tx.delete(surveys).where(eq(surveys.id, row.id));
     await audit(tx, { ...actor, action: "survey.delete", subjectType: "survey", subjectId: row.id, payload: { title: row.title, state: row.state } });
   });
+  // Its bells point at nothing now (§24): the tick's next sweep withdraws them.
 }
 
 /**

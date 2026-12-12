@@ -38,6 +38,12 @@ export const surveys = pgTable(
     opensAt: timestamp("opens_at", { withTimezone: true }),
     /** Mandatory once scheduled or open (§7): the ticker closes the survey then. */
     closesAt: timestamp("closes_at", { withTimezone: true }),
+    /**
+     * Its one reminder went (§23, F-SURV-19): the survey's marker, never a
+     * person's, set by the tick that sends it and never cleared. No time:
+     * nothing needs it, and a moment is one more thing to relate.
+     */
+    reminded: boolean("reminded").notNull().default(false),
     /** NO ACTION, like `evaluations.created_by`: an account is pseudonymized, never deleted (ADR-117). */
     createdBy: uuid("created_by")
       .notNull()

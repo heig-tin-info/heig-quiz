@@ -36,6 +36,23 @@ and the minimum-pairs rule of [ADR-150](ADR-150-indicateurs-de-la-classe.md).
 The reciprocal notes in those records land with the pull request that
 implements each amendment.
 
+Amended 2026-12-12 (§23, §24): the rules are F-SURV-18 to F-SURV-21 and
+ADR-030's two rows. That a survey's notifications never go to Teams (its
+activity type words an exercise, and a new one would make every user
+upload the app again), so that the opening and the reminder go in the app
+and by e-mail, are choices made during the implementation and reported to
+the product owner on 2026-12-12, not the product owner's decisions. The
+reminder's marker is the survey's, a
+boolean with no time; its date is the close date in force, under the
+window rule of the other reminders, and it is never sent twice. The ticker
+sweeps the survey bells that lost their reason: a reminder's once its
+survey is closed, any once its survey is gone. The reminder is a discreet
+kind: who receives it is known through the application to nobody but its
+recipient and a session opened in their name, which sees whether they
+sent under the product owner's decision on §8 and §14 (F-SURV-20).
+The personal file lists a scheduled survey's card too, and no survey
+while `SURVEYS` is off.
+
 ## Context
 
 A teacher wants to ask a classroom how the course is going: satisfaction,

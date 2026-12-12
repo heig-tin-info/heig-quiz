@@ -322,6 +322,30 @@ describe("the inbox in the account menu", () => {
     expect(navigate).toHaveBeenCalledWith({ view: "attempt", evaluationId: "e6" });
   });
 
+  it("words a survey's opening and its reminder, and opens the student's survey page (ADR-153 §23, F-SURV-15)", async () => {
+    const at = new Date(Date.now() - 60_000).toISOString();
+    const opened: Notification = {
+      id: "s1",
+      payload: { kind: "activity_available", activityKind: "survey", activityId: "sv1", activityTitle: "Mid-term" },
+      createdAt: at,
+      readAt: null,
+    };
+    const reminder: Notification = { id: "s2", payload: { kind: "survey_reminder", surveyId: "sv1", surveyTitle: "Mid-term" }, createdAt: at, readAt: null };
+    mockFetch({
+      [`GET ${LIST}`]: ok({ items: [opened, reminder], unread: 2 }),
+      "POST /app/api/notifications/s1/read": { status: 204 },
+      "POST /app/api/notifications/s2/read": { status: 204 },
+    });
+    const navigate = vi.fn();
+    renderMenu(navigate);
+    await openInbox();
+    await userEvent.click(screen.getByText("The questionnaire “Mid-term” is open."));
+    expect(navigate).toHaveBeenCalledWith({ view: "survey", id: "sv1" });
+    await openInbox();
+    await userEvent.click(screen.getByText("“Mid-term” closes in less than 24 hours. You have not sent your answers."));
+    expect(navigate).toHaveBeenLastCalledWith({ view: "survey", id: "sv1" });
+  });
+
   it("words a project's notifications and opens the project, or the classroom's settings for a lost organization (F-NOTIF-13)", async () => {
     const at = new Date(Date.now() - 60_000).toISOString();
     const invited: Notification = {

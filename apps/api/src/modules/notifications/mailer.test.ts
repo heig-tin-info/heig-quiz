@@ -30,12 +30,10 @@ describe("createMailer", () => {
       const mailer = createMailer(config, { info }, fetchImpl as unknown as typeof fetch);
       expect(await mailer.send(mail)).toBe("dry_run");
       expect(fetchImpl).not.toHaveBeenCalled();
-      expect(info).toHaveBeenCalledWith(
-        { to: "ada@heig.test", subject: "Results available: Test 0" },
-        expect.stringContaining("dry-run"),
-      );
-      // The body is never logged.
+      expect(info).toHaveBeenCalledWith({ subject: "Results available: Test 0" }, expect.stringContaining("dry-run"));
+      // Neither the body nor the address is ever logged.
       expect(JSON.stringify(info.mock.calls)).not.toContain("<p>body</p>");
+      expect(JSON.stringify(info.mock.calls)).not.toContain("ada@heig.test");
     }
   });
 

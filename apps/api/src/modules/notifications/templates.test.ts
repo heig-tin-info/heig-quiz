@@ -102,6 +102,8 @@ describe("renderNotification", () => {
       { kind: "activity_scheduled", classroomId: CLASSROOM, classroomName: "PRG1-2026", count: 1 },
       { kind: "activity_available", activityKind: "evaluation", activityId: EVAL, activityTitle: "Série 3" },
       { kind: "deadline_approaching", evaluationId: EVAL, evaluationTitle: "Série 4" },
+      { kind: "activity_available", activityKind: "survey", activityId: EVAL, activityTitle: "Mi-semestre" },
+      { kind: "survey_reminder", surveyId: EVAL, surveyTitle: "Mi-semestre" },
       { kind: "project_scheduled", ...project, startAt: "2026-11-06T15:30:00.000Z" },
       { kind: "project_scheduled", ...project, startAt: "2026-11-06T15:30:00.000Z", githubLinked: false },
       { kind: "project_published", ...project },
@@ -264,6 +266,26 @@ describe("activity_available (#198 step 6)", () => {
     // installed app declares (ADR-030, addendum 2026-09-30).
     expect(out.topic).toBe("Série 3");
     expect(activityParameters(available)).toEqual({ evaluationTitle: "Série 3" });
+  });
+});
+
+describe("a survey's opening and reminder (ADR-153 §23)", () => {
+  it("word a questionnaire, never an exercise, and open the student's survey page, in the bell and the e-mail", () => {
+    const opened = { kind: "activity_available", activityKind: "survey", activityId: EVAL, activityTitle: "Mi-semestre" } as const;
+    const reminder = { kind: "survey_reminder", surveyId: EVAL, surveyTitle: "Mi-semestre" } as const;
+    expect(notificationPath(opened)).toBe(`/surveys/${EVAL}`);
+    expect(notificationPath(reminder)).toBe(`/surveys/${EVAL}`);
+    const fr = renderNotification(opened, "fr", "https://quiz.test");
+    expect(fr.subject).toBe("Questionnaire ouvert : Mi-semestre");
+    expect(fr.text).toContain("Ouvrir le questionnaire");
+    expect(fr.text).toContain(`https://quiz.test/surveys/${EVAL}`);
+    expect(fr.text).not.toMatch(/exercice|sondage/i);
+    const en = renderNotification(reminder, "en", "https://quiz.test");
+    expect(en.subject).toBe("Closes within 24 hours: Mi-semestre");
+    expect(en.text).toContain("you have not sent your answers");
+    expect(en.text).toContain(`https://quiz.test/surveys/${EVAL}`);
+    expect(en.html).toContain(`href="https://quiz.test/surveys/${EVAL}"`);
+    for (const locale of LOCALES) expect(renderNotification(reminder, locale, "https://quiz.test").text).not.toMatch(/sondage|Umfrage|sondaggio/i);
   });
 });
 

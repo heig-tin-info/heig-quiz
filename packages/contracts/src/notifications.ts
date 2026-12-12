@@ -90,12 +90,13 @@ export const NotificationPayload = z.discriminatedUnion("kind", [
      * An activity of the recipient's classroom can be done now (§c): today
      * an exercise that moved to `running`. The kind, id and title of the
      * activity, nothing of its content. Kind-neutral (ADR-030, addendum of
-     * 2026-09-30): another kind reuses it without a new payload shape. Not a
-     * survey yet: its opening is told under a rule of its own (ADR-153 §23),
-     * which adds it here with its link.
+     * 2026-09-30): another kind reuses it without a new payload shape. A
+     * survey's opening is told under a rule of its own (ADR-153 §23,
+     * F-SURV-18): every claimed student seat, in the app and by e-mail,
+     * never by Teams, whose activity type words an exercise.
      */
     kind: z.literal("activity_available"),
-    activityKind: ActivityKindName.exclude(["survey"]),
+    activityKind: ActivityKindName,
     activityId: z.uuid(),
     activityTitle: z.string(),
   }),
@@ -109,6 +110,18 @@ export const NotificationPayload = z.discriminatedUnion("kind", [
     kind: z.literal("deadline_approaching"),
     evaluationId: z.uuid(),
     evaluationTitle: z.string(),
+  }),
+  z.object({
+    /**
+     * A survey of the recipient's classroom that they have not sent closes
+     * within 24 hours (ADR-153 §23, F-SURV-19): once per survey, to the
+     * claimed student seats that have not sent. Its recipients are the
+     * secret it keeps: a {@link DISCREET_KINDS} kind (F-SURV-20). No date, as
+     * `deadline_approaching`.
+     */
+    kind: z.literal("survey_reminder"),
+    surveyId: z.uuid(),
+    surveyTitle: z.string(),
   }),
   z.object({
     /**
@@ -380,6 +393,7 @@ export const NOTIFICATION_KINDS = [
   "activity_scheduled",
   "activity_available",
   "deadline_approaching",
+  "survey_reminder",
   "results_updated",
   "contestation_resolved",
   "project_scheduled",
@@ -439,6 +453,8 @@ export const DEFAULT_CHANNEL_ENABLED: Readonly<
   activity_available: { bell: true, email: true, teams: true },
   // A reminder a student must not miss (§c).
   deadline_approaching: { bell: true, email: true, teams: true },
+  // A survey's reminder (ADR-153 §23): by e-mail too; never by Teams (`KIND_CHANNELS`).
+  survey_reminder: { bell: true, email: true, teams: false },
   // A correction after the release: the bell, folded per evaluation; the
   // student already had the e-mail of the release (§h.5).
   results_updated: { bell: true, email: false, teams: false },
@@ -491,12 +507,15 @@ export const DEFAULT_CHANNEL_ENABLED: Readonly<
  * receive by e-mail anyway (ADR-030, addendum of 2026-09-30).
  * `impersonation_ended` stays in the app (ADR-034 §6, amended 2026-10-15).
  * `account_dormant` is an e-mail: the person it is for no longer opens the
- * app (ADR-117 §4).
+ * app (ADR-117 §4). `survey_reminder` stays out of Teams (ADR-153 §23): one
+ * third party fewer holding who has not answered, and no Teams app for
+ * every user to upload again for one kind.
  */
 export const KIND_CHANNELS = {
   system_alert: ["bell", "email"],
   impersonation_ended: ["bell"],
   account_dormant: ["email"],
+  survey_reminder: ["bell", "email"],
 } as const satisfies Partial<Record<NotificationKind, readonly NotificationChannel[]>>;
 
 /** The channels `kind` may use (`KIND_CHANNELS`, every channel otherwise). */
@@ -542,6 +561,7 @@ export const NOTIFICATION_AUDIENCE: Readonly<
   activity_scheduled: "seat",
   activity_available: "seat",
   deadline_approaching: "seat",
+  survey_reminder: "seat",
   results_updated: "seat",
   contestation_resolved: "seat",
   project_scheduled: "seat",
@@ -597,7 +617,38 @@ export const GITHUB_KINDS = [
   "project_provision_failed",
   "github_org_lost",
 ] as const satisfies readonly NotificationKind[];
-const githubKinds: readonly NotificationKind[] = GITHUB_KINDS;
+
+/**
+ * The kinds only a platform with surveys ever sends (`SURVEYS`, F-SURV-12):
+ * off, no survey is notified, so their toggles would control nothing. A
+ * survey's opening is an `activity_available`, which the exercises send
+ * whatever the switch.
+ */
+export const SURVEY_KINDS = ["survey_reminder"] as const satisfies readonly NotificationKind[];
+
+/** The platform features some kinds need, as the settings say whether each is on. */
+export interface NotificationPlatform {
+  /** Quiz's GitHub App is configured (`GITHUB_APP_ID`). */
+  github: boolean;
+  /** Surveys are on (`SURVEYS`, ADR-153). */
+  surveys: boolean;
+}
+
+/** The kinds each platform feature gates: without it they are sent by nothing. */
+export const PLATFORM_KINDS: { readonly [F in keyof NotificationPlatform]: readonly NotificationKind[] } = {
+  github: GITHUB_KINDS,
+  surveys: SURVEY_KINDS,
+};
+
+/**
+ * The kinds whose recipients are the secret: the survey's reminder reaches
+ * those who have not sent. The rule they follow is F-SURV-20.
+ */
+export const DISCREET_KINDS = ["survey_reminder"] as const satisfies readonly NotificationKind[];
+const discreetKinds: readonly NotificationKind[] = DISCREET_KINDS;
+
+/** A kind of {@link DISCREET_KINDS}. */
+export const isDiscreetKind = (kind: NotificationKind): boolean => discreetKinds.includes(kind);
 
 /**
  * The seat kinds a teacher's staff seat receives (ADR-018, amended
@@ -624,7 +675,7 @@ const staffSeatKinds: readonly NotificationKind[] = STAFF_SEAT_KINDS;
  * and to an admin only while holding one: without it they are a row that
  * controls nothing (#287). The admin kinds go to an admin, and only there;
  * the account kinds ({@link ACCOUNT_KINDS}) are never listed.
- * The GitHub kinds ({@link GITHUB_KINDS}) only on a platform with the App.
+ * A kind of {@link PLATFORM_KINDS} only where its feature is on.
  * A teacher's staff seat adds the kinds it may receive of its own attempts
  * ({@link STAFF_SEAT_KINDS}), and only those.
  */
@@ -633,7 +684,7 @@ export function notificationKindsFor({
   studentSeat,
   staffSeat,
   courseSeat,
-  github,
+  platform,
 }: {
   role: UserRole;
   /** A claimed student seat (`enrollments.staff = false`). */
@@ -642,8 +693,7 @@ export function notificationKindsFor({
   staffSeat: boolean;
   /** A seat on a course staff (`course_staff`). */
   courseSeat: boolean;
-  /** The platform has Quiz's GitHub App configured (`GITHUB_APP_ID`). */
-  github: boolean;
+  platform: NotificationPlatform;
 }): NotificationKind[] {
   const reaches = {
     seat: role === "student" || studentSeat,
@@ -656,7 +706,7 @@ export function notificationKindsFor({
   return NOTIFICATION_KINDS.filter(
     (kind) =>
       (reaches[NOTIFICATION_AUDIENCE[kind]] || (staffSeat && staffSeatKinds.includes(kind))) &&
-      (github || !githubKinds.includes(kind)),
+      (Object.keys(PLATFORM_KINDS) as (keyof NotificationPlatform)[]).every((f) => platform[f] || !PLATFORM_KINDS[f].includes(kind)),
   );
 }
 

@@ -44,6 +44,14 @@ If you open a project in the online workspace, each launch is recorded, and the 
 
 Your answers to a poll. If you join a poll without an account, only a cookie of your browser: no name or pseudonym is asked for.
 
+### Questionnaires
+
+A questionnaire asks for your opinion, without a grade. While it is open, your answers are kept with your name, so that you can come back and change them from any device. Nobody but you can read them. When it closes, the answers you sent are detached from you: they are kept with no name, no class list line and no time, and no record links them to you any more. The answers you did not send are destroyed. Once a questionnaire is closed, nobody, not even you, can read back, correct or erase an answer.
+
+While it is open, the teaching staff and the administrators see only how many students have sent their answers. After the close they see the results, and only once at least five students have answered. The teaching staff read the comments as you wrote them, and may show some to the class if the questionnaire says so before its first question. What stays known is that you sent your answers. Quiz keeps it to show the questionnaire as sent to you, to know whom to remind, and for your copy of your data. It is never shown to the teaching staff. The administrators who open a session in your name to help you (see *Who sees what*) see, as you do, whether you sent your answers and the reminder among your notifications, never your answers themselves.
+
+The answers are kept together, one row per person, to compute the results: an unusual combination of answers, or the wording of a comment, can therefore point at the person who wrote it. The people who run the servers, and the backups, are outside this promise. When a questionnaire opens, and 24 hours before it closes if you have not sent your answers, you may get an e-mail, through Scaleway (see *Other services*). That reminder goes only to the students who have not sent theirs.
+
 ### When you use the platform
 
 The hours in which you used Quiz (one mark per hour, nothing more precise) and the time of your last activity. The administrator reads the hours only as a number of people per hour, never person by person, and sees the last activity of each account.
@@ -70,6 +78,7 @@ Some data is deleted automatically:
 | The content of GitHub's messages about your repositories | 30 days after they arrive |
 | A teacher's conversations with the help assistant, which may quote your name or grade | 30 days after each exchange |
 | The audit log, which records actions such as sign-ins, class list changes and gradings, with names | Three years after each entry |
+| Your answers to a questionnaire | At its close: those you sent are detached from you (they stay, with no name, until the questionnaire or its classroom is deleted), the others are destroyed |
 | A poll you answered without an account: the cookie's trace and your answers | 30 days after the poll ended. The poll's results stay for the teacher, linked to no one, but with what you typed in them |
 
 Deleted data stays in the platform's backups for about four more months. That period holds only while the oldest backups are removed as planned, which is done by hand. The copies of the database kept on the server itself are not encrypted; the copy kept in Finland is.

@@ -58,6 +58,13 @@ const en = {
   "deadline_approaching.subject": "Closes within 24 hours: {evaluationTitle}",
   "deadline_approaching.body": "“{evaluationTitle}” closes in less than 24 hours, and you have not submitted it yet.",
   "deadline_approaching.action": "Open the evaluation",
+  // A survey (ADR-153 §23): its opening, an `activity_available` worded for it, and its reminder.
+  "activity_available.survey.subject": "Questionnaire open: {surveyTitle}",
+  "activity_available.survey.body": "The questionnaire “{surveyTitle}” is open. You can answer it now.",
+  "activity_available.survey.action": "Open the questionnaire",
+  "survey_reminder.subject": "Closes within 24 hours: {surveyTitle}",
+  "survey_reminder.body": "The questionnaire “{surveyTitle}” closes in less than 24 hours, and you have not sent your answers.",
+  "survey_reminder.action": "Open the questionnaire",
   "results_updated.subject": "Results updated: {evaluationTitle}",
   "results_updated.body": "Your grade for “{evaluationTitle}” changed after a correction.",
   "results_updated.action": "See my results",
@@ -291,6 +298,12 @@ const fr: Record<Key, string> = {
   "deadline_approaching.subject": "Se termine dans les 24 heures : {evaluationTitle}",
   "deadline_approaching.body": "« {evaluationTitle} » se termine dans moins de 24 heures et vous n'avez pas encore rendu votre travail.",
   "deadline_approaching.action": "Ouvrir l'évaluation",
+  "activity_available.survey.subject": "Questionnaire ouvert : {surveyTitle}",
+  "activity_available.survey.body": "Le questionnaire « {surveyTitle} » est ouvert. Vous pouvez y répondre dès maintenant.",
+  "activity_available.survey.action": "Ouvrir le questionnaire",
+  "survey_reminder.subject": "Se termine dans les 24 heures : {surveyTitle}",
+  "survey_reminder.body": "Le questionnaire « {surveyTitle} » se termine dans moins de 24 heures, et vous n'avez pas envoyé vos réponses.",
+  "survey_reminder.action": "Ouvrir le questionnaire",
   "results_updated.subject": "Résultats mis à jour : {evaluationTitle}",
   "results_updated.body": "Votre note de « {evaluationTitle} » a changé après une correction.",
   "results_updated.action": "Voir mes résultats",
@@ -511,6 +524,12 @@ const de: Record<Key, string> = {
   "deadline_approaching.subject": "Schliesst in den nächsten 24 Stunden: {evaluationTitle}",
   "deadline_approaching.body": "«{evaluationTitle}» schliesst in weniger als 24 Stunden, und Sie haben noch nicht abgegeben.",
   "deadline_approaching.action": "Test öffnen",
+  "activity_available.survey.subject": "Fragebogen offen: {surveyTitle}",
+  "activity_available.survey.body": "Der Fragebogen «{surveyTitle}» ist offen. Sie können ihn jetzt beantworten.",
+  "activity_available.survey.action": "Fragebogen öffnen",
+  "survey_reminder.subject": "Schliesst in den nächsten 24 Stunden: {surveyTitle}",
+  "survey_reminder.body": "Der Fragebogen «{surveyTitle}» schliesst in weniger als 24 Stunden, und Sie haben Ihre Antworten noch nicht gesendet.",
+  "survey_reminder.action": "Fragebogen öffnen",
   "results_updated.subject": "Ergebnisse aktualisiert: {evaluationTitle}",
   "results_updated.body": "Ihre Note für «{evaluationTitle}» hat sich nach einer Korrektur geändert.",
   "results_updated.action": "Meine Ergebnisse ansehen",
@@ -742,6 +761,12 @@ const it: Record<Key, string> = {
   "deadline_approaching.subject": "Chiude entro 24 ore: {evaluationTitle}",
   "deadline_approaching.body": "«{evaluationTitle}» chiude tra meno di 24 ore. Manca ancora la sua consegna.",
   "deadline_approaching.action": "Apri la valutazione",
+  "activity_available.survey.subject": "Questionario aperto: {surveyTitle}",
+  "activity_available.survey.body": "Il questionario «{surveyTitle}» è aperto. Può rispondere subito.",
+  "activity_available.survey.action": "Apri il questionario",
+  "survey_reminder.subject": "Chiude entro 24 ore: {surveyTitle}",
+  "survey_reminder.body": "Il questionario «{surveyTitle}» chiude tra meno di 24 ore e non ha ancora inviato le sue risposte.",
+  "survey_reminder.action": "Apri il questionario",
   "results_updated.subject": "Risultati aggiornati: {evaluationTitle}",
   "results_updated.body": "La sua nota per «{evaluationTitle}» è cambiata dopo una correzione.",
   "results_updated.action": "Vedi i miei risultati",
@@ -1013,10 +1038,14 @@ function varsOf(payload: OutboundPayload, locale: Locale): Record<string, string
     case "roster_conflict":
       return { classroomName: payload.classroomName, count: String(payload.count) };
     case "activity_available":
-      // The sentences name an exercise, and `{evaluationTitle}` is a template
-      // parameter of the Teams app its users installed: renaming it would
-      // need a new TEAMS_APP_VERSION that every one of them re-uploads.
-      return { evaluationTitle: payload.activityTitle };
+      // A survey's opening has sentences of its own, and never goes to Teams
+      // (ADR-153 §23). An exercise's name an exercise, and `{evaluationTitle}`
+      // is a template parameter of the Teams app its users installed:
+      // renaming it would need a new TEAMS_APP_VERSION that every one of
+      // them re-uploads.
+      return payload.activityKind === "survey" ? { surveyTitle: payload.activityTitle } : { evaluationTitle: payload.activityTitle };
+    case "survey_reminder":
+      return { surveyTitle: payload.surveyTitle };
     case "deadline_approaching":
     case "results_updated":
     case "contestation_resolved":
@@ -1073,7 +1102,16 @@ function sentenceKey(payload: OutboundPayload, part: "subject" | "body"): Key {
   const state = "state" in payload ? `.${payload.state}` : part === "body" && "githubLinked" in payload ? ".unlinked" : "";
   const one =
     "count" in payload && payload.count === 1 && !UNCOUNTED_KINDS.has(payload.kind) ? ".one" : "";
-  return `${payload.kind}${state}.${part}${one}` as Key;
+  return `${payload.kind}${variantOf(payload)}${state}.${part}${one}` as Key;
+}
+
+/**
+ * The sentences of one activity's kind under a kind-neutral payload: a
+ * survey's opening is worded for a survey (ADR-153 §23); an exercise's
+ * keeps the kind's own keys.
+ */
+function variantOf(payload: OutboundPayload): string {
+  return payload.kind === "activity_available" && payload.activityKind === "survey" ? ".survey" : "";
 }
 
 /**
@@ -1109,6 +1147,9 @@ export function notificationPath(payload: OutboundPayload): string {
       return "/";
     case "deadline_approaching":
       return `/take/${payload.evaluationId}`;
+    // The student's survey page (ADR-153 §23, F-SURV-15).
+    case "survey_reminder":
+      return `/surveys/${payload.surveyId}`;
     case "system_alert":
       return "/admin?tab=system";
     // The Settings, where "Download my data" is (N-DATA-04); reaching them signs in.
@@ -1131,8 +1172,10 @@ export function notificationPath(payload: OutboundPayload): string {
       switch (payload.activityKind) {
         case "evaluation":
           return `/take/${payload.activityId}`;
-        // Never sent for a project, which has kinds of its own (F-NOTIF-13):
-        // the student's Activities, which list it.
+        // A survey's opening: the student's survey page (ADR-153 §23, F-SURV-15).
+        case "survey":
+          return `/surveys/${payload.activityId}`;
+        // Never sent for a project, which has kinds of its own (F-NOTIF-13).
         case "project":
           return "/";
       }
@@ -1184,13 +1227,13 @@ export function renderNotification(
     subject: sentenceKey(payload, "subject"),
     body: sentenceKey(payload, "body"),
     vars,
-    action: t[`${kind}.action`],
+    action: t[`${kind}${variantOf(payload)}.action` as Key],
     path: notificationPath(payload),
     webUrl,
     ...(account ? { footer: false, secondary: { action: t.signin, path: "/" } } : {}),
   });
   const topic =
-    teamsLine(vars.evaluationTitle ?? vars.projectTitle ?? vars.poolName ?? vars.classroomName ?? "") || t["app.name.short"];
+    teamsLine(vars.evaluationTitle ?? vars.projectTitle ?? vars.surveyTitle ?? vars.poolName ?? vars.classroomName ?? "") || t["app.name.short"];
   const preview = teamsLine(fill(t[sentenceKey(payload, "body")], vars, plain));
 
   return { ...mail, topic, preview };

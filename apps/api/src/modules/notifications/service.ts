@@ -35,6 +35,7 @@ import {
   type NotificationKind,
   type NotificationList,
   type NotificationMatrix,
+  type NotificationPlatform,
   type NotificationPreferencePut,
   type NotificationSettings,
   type TestMailResult,
@@ -49,6 +50,9 @@ import {
   NOTIFICATION_FOLD_TARGETS,
   notificationPreferences,
   notifications,
+  SURVEY_BELL,
+  SURVEY_BELL_ID,
+  surveys,
   users,
   type FoldedKind,
 } from "../../db/schema.js";
@@ -56,7 +60,7 @@ import { holdsCourseSeat } from "../guards.js";
 import { hint, userTopic } from "../realtime/bus.js";
 import { notificationAddress } from "./address.js";
 import { createMailer } from "./mailer.js";
-import { enqueueDeliveries, teamsOpen, type ExternalChannel } from "./outbox.js";
+import { deliveryLog, enqueueDeliveries, teamsOpen, type ExternalChannel } from "./outbox.js";
 import { mailLocale, renderTestMail } from "./templates.js";
 import { teamsLinkedUsers, teamsLinkOf } from "./teamsLink.js";
 
@@ -227,31 +231,33 @@ export async function notifyManyEnqueued(
 export interface NotifyLog {
   error(obj: object, msg: string): void;
 }
-// The service layer has no logger (as `realtime/bus.ts`): stderr, which the process log collects.
-const stderrLog: NotifyLog = { error: (obj, msg) => console.error(msg, obj) };
+/** The service layer has no logger (as `realtime/bus.ts`): stderr, which the process log collects. */
+export const stderrLog: NotifyLog = { error: (obj, msg) => console.error(msg, obj) };
 
 /**
  * One payload to each of `userIds`, once each, BEST-EFFORT: the one way a
  * module tells an audience of something that has already committed (a
  * reminder, a release, an organization lost). A failure is logged and never
  * thrown — the action it announces has happened, and must not look as if it
- * had not (ADR-030). Nothing is sent to nobody.
+ * had not (ADR-030). Nothing is sent to nobody. `channels`: the most each
+ * delivery may use ({@link Delivery}).
  */
 export async function notifyUsers(
   db: Db,
   userIds: readonly string[],
   payload: NotificationPayload,
   log: NotifyLog = stderrLog,
+  channels?: readonly NotificationChannel[],
 ): Promise<void> {
   const unique = [...new Set(userIds)];
   if (unique.length === 0) return;
   try {
     await notifyMany(
       db,
-      unique.map((userId) => ({ userId, payload })),
+      unique.map((userId) => ({ userId, payload, ...(channels ? { channels } : {}) })),
     );
   } catch (err) {
-    log.error({ err, kind: payload.kind }, "notifications: telling an audience failed");
+    log.error(deliveryLog(payload.kind, { err }), "notifications: telling an audience failed");
   }
 }
 
@@ -420,6 +426,33 @@ export async function withdrawResultsNotifications(db: Db, evaluationId: string)
   return deleted.length;
 }
 
+/**
+ * The survey bells that no longer have a reason, withdrawn (F-SURV-19): a
+ * reminder once its survey is no longer open (who received it is who had
+ * not sent, a trace that must not outlive the detachment of the answers),
+ * and an opening once its survey is gone (its classroom's deletion
+ * included). A payload has no foreign key to a survey, so this sweep, run by
+ * every pass of the survey ticker, is what removes them: it heals a bell
+ * inserted after the close it raced with, a withdrawal a crash skipped, a
+ * cascade the database could not follow. It reads the survey bells only,
+ * through their partial index (`notifications_survey_idx`). An e-mail
+ * already sent cannot be taken back.
+ */
+export async function sweepSurveyNotifications(db: Db): Promise<void> {
+  const deleted = await db
+    .delete(notifications)
+    .where(
+      and(
+        SURVEY_BELL,
+        sql`not exists (select 1 from ${surveys} where ${surveys.id} = (${SURVEY_BELL_ID})::uuid
+          and (${notifications.payload}->>'kind' = 'activity_available' or ${surveys.state} = 'open'))`,
+      ),
+    )
+    .returning({ userId: notifications.userId });
+  const topics = [...new Set(deleted.map((d) => userTopic(d.userId)))];
+  if (topics.length > 0) hint("notifications", topics);
+}
+
 // --- Preferences (ADR-030) -----------------------------------------------
 
 /** The whole grid of one user: every kind × every channel, defaults filled in. */
@@ -462,14 +495,14 @@ export async function setPreference(
 
 /**
  * `GET /notifications/settings`: the grid and its rows, the address, the
- * Teams link. `githubAvailable`: the platform has Quiz's GitHub App, without
- * which the project kinds are never sent and not listed (F-NOTIF-13).
+ * Teams link. `platform`: the features on, without which their kinds are
+ * never sent and not listed (`PLATFORM_KINDS`: F-NOTIF-13, F-SURV-12).
  */
 export async function notificationSettings(
   db: Db,
   userId: string,
   teamsAvailable: boolean,
-  githubAvailable: boolean,
+  platform: NotificationPlatform,
 ): Promise<NotificationSettings> {
   const [matrix, link, [user], seats, courseSeat, email] = await Promise.all([
     preferenceMatrix(db, userId),
@@ -494,7 +527,7 @@ export async function notificationSettings(
       studentSeat: seats.some((s) => !s.staff),
       staffSeat: seats.some((s) => s.staff),
       courseSeat,
-      github: githubAvailable,
+      platform,
     }),
     email: email ?? { address: "", defaultAddress: "", options: [] },
     teams: {

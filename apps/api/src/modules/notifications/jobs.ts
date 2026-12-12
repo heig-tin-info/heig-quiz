@@ -25,6 +25,8 @@ import { sendDeadlineReminders } from "./deadline.js";
 import { createMailer, type Mailer } from "./mailer.js";
 import {
   closeOutbox,
+  deliveryError,
+  deliveryLog,
   NOTIFICATION_DELIVERY_QUEUE,
   openOutbox,
   type DeliveryJob,
@@ -46,6 +48,7 @@ export interface DeliveryDeps {
   teamsAppId: string;
   /** `TEAMS_ALLOWED_TENANTS`: a link of a tenant no longer listed is not delivered to. */
   tenants: AllowedTenants;
+  /** Bound to the delivery by the worker (`deliveryLog`): a line adds only its own fields. */
   log: { info(obj: object, msg: string): void; warn(obj: object, msg: string): void };
 }
 
@@ -61,7 +64,7 @@ export async function deliver(deps: DeliveryDeps, job: DeliveryJob): Promise<voi
   // drops such a row — a retry would meet the same payload.
   const parsed = NotificationPayload.safeParse(job.payload);
   if (!parsed.success) {
-    deps.log.warn({ userId: job.userId, kind: job.payload.kind }, "notification payload no longer parses, not delivered");
+    deps.log.warn({}, "notification payload no longer parses, not delivered");
     return;
   }
   const payload = parsed.data;
@@ -92,7 +95,7 @@ export async function deliver(deps: DeliveryDeps, job: DeliveryJob): Promise<voi
   if (!tenantAllowed(deps.tenants, link.tenantId)) {
     // The organization was removed from the list since the link was made:
     // nothing is sent, and a retry would meet the same list.
-    deps.log.warn({ userId: job.userId, tenantId: link.tenantId }, "teams notification skipped: tenant not allowed");
+    deps.log.warn({ tenantId: link.tenantId }, "teams notification skipped: tenant not allowed");
     return;
   }
   try {
@@ -107,14 +110,14 @@ export async function deliver(deps: DeliveryDeps, job: DeliveryJob): Promise<voi
     // the app is the user's fix, and nothing tells us they removed it.
     if (err instanceof TeamsError && err.permanent) {
       deps.log.warn(
-        { userId: job.userId, kind: job.payload.kind, status: err.status, code: err.code },
+        { status: err.status, code: err.code },
         "teams notification refused for good, not retried",
       );
       return;
     }
     throw err;
   }
-  deps.log.info({ userId: job.userId, kind: job.payload.kind }, "teams notification sent");
+  deps.log.info({}, "teams notification sent");
 }
 
 /** Registers the queue and its worker, and opens the outbox. Called once, from `buildApp`. */
@@ -140,13 +143,12 @@ export async function registerNotificationJobs(
   };
   await queue.work<DeliveryJob>(NOTIFICATION_DELIVERY_QUEUE, async (job) => {
     try {
-      await deliver(deps, job);
+      // Every line `deliver` writes names the delivery as `deliveryLog` says, and nothing more.
+      await deliver({ ...deps, log: app.log.child(deliveryLog(job.payload.kind, { userId: job.userId })) }, job);
     } catch (err) {
-      app.log.warn(
-        { err, userId: job.userId, channel: job.channel, kind: job.payload.kind },
-        "notification delivery failed",
-      );
-      throw err;
+      app.log.warn({ ...deliveryLog(job.payload.kind, { userId: job.userId, err }), channel: job.channel }, "notification delivery failed");
+      // What records it next (the queue's own log, pg-boss's output) gets no more than the line above.
+      throw deliveryError(job.payload.kind, err);
     }
   });
   openOutbox({ queue, teams, log: app.log });

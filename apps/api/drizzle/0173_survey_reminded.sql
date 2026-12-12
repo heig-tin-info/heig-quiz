@@ -1,0 +1,2 @@
+ALTER TABLE "surveys" ADD COLUMN "reminded" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE INDEX "notifications_survey_idx" ON "notifications" USING btree (coalesce("payload"->>'surveyId', "payload"->>'activityId')) WHERE ("notifications"."payload"->>'kind' = 'survey_reminder' or ("notifications"."payload"->>'kind' = 'activity_available' and "notifications"."payload"->>'activityKind' = 'survey'));

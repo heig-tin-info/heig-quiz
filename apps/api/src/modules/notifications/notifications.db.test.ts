@@ -421,19 +421,19 @@ describe("preferences", () => {
 
   it("reports the address and the Teams link, and hides a link when Teams is off", async () => {
     const dave = await seedUser("dave@heig.test");
-    const none = await service.notificationSettings(db, dave, true, true);
+    const none = await service.notificationSettings(db, dave, true, { github: true, surveys: true });
     expect(none.email.address).toBe("dave@heig.test");
     expect(none.teams).toEqual({ available: true, linkedAt: null, teamsName: null, teamsUsername: null });
 
     await linkTeams(dave, new Date("2026-09-01T10:00:00Z"));
-    const linked = await service.notificationSettings(db, dave, true, true);
+    const linked = await service.notificationSettings(db, dave, true, { github: true, surveys: true });
     expect(linked.teams).toEqual({
       available: true,
       linkedAt: "2026-09-01T10:00:00.000Z",
       teamsName: "Léa Teams",
       teamsUsername: "lea@heig-vd.ch",
     });
-    expect((await service.notificationSettings(db, dave, false, true)).teams).toEqual({
+    expect((await service.notificationSettings(db, dave, false, { github: true, surveys: true })).teams).toEqual({
       available: false,
       linkedAt: null,
       teamsName: null,
@@ -442,7 +442,7 @@ describe("preferences", () => {
 
     // A link made before the username was recorded: unknown, so null.
     await db.update(teamsLinks).set({ teamsUsername: "" }).where(eq(teamsLinks.userId, dave));
-    expect((await service.notificationSettings(db, dave, true, true)).teams.teamsUsername).toBeNull();
+    expect((await service.notificationSettings(db, dave, true, { github: true, surveys: true })).teams.teamsUsername).toBeNull();
 
     expect(await service.unlinkTeams(db, { userId: dave })).toBe(dave);
     expect(await service.unlinkTeams(db, { userId: dave })).toBeNull();
@@ -468,12 +468,12 @@ describe("preferences", () => {
         claimedAt: new Date(),
         staff,
       });
-    const kinds = async (userId: string) => (await service.notificationSettings(db, userId, true, true)).kinds;
+    const kinds = async (userId: string) => (await service.notificationSettings(db, userId, true, { github: true, surveys: true })).kinds;
 
-    expect(await kinds(frank)).toEqual(notificationKindsFor({ role: "teacher", studentSeat: false, staffSeat: false, courseSeat: false, github: true }));
+    expect(await kinds(frank)).toEqual(notificationKindsFor({ role: "teacher", studentSeat: false, staffSeat: false, courseSeat: false, platform: { github: true, surveys: true } }));
     // A staff seat adds the kinds of its own attempts only (ADR-018, amended 2026-11-17).
     await seat(true);
-    expect(await kinds(frank)).toEqual(notificationKindsFor({ role: "teacher", studentSeat: false, staffSeat: true, courseSeat: false, github: true }));
+    expect(await kinds(frank)).toEqual(notificationKindsFor({ role: "teacher", studentSeat: false, staffSeat: true, courseSeat: false, platform: { github: true, surveys: true } }));
     expect(await kinds(frank)).toEqual(expect.arrayContaining(["results_released", "results_updated", "deadline_approaching"]));
     expect(await kinds(frank)).not.toContain("activity_available");
     await seat(false);
@@ -483,7 +483,7 @@ describe("preferences", () => {
 
     const gina = await seedUser("gina@heig.test");
     await db.update(users).set({ role: "student" }).where(eq(users.id, gina));
-    expect(await kinds(gina)).toEqual(notificationKindsFor({ role: "student", studentSeat: false, staffSeat: false, courseSeat: false, github: true }));
+    expect(await kinds(gina)).toEqual(notificationKindsFor({ role: "student", studentSeat: false, staffSeat: false, courseSeat: false, platform: { github: true, surveys: true } }));
   });
 
   /*
@@ -493,7 +493,7 @@ describe("preferences", () => {
    */
   it("lists the course kinds to a seated admin, never to a seatless admin", async () => {
     const course = ["student_joined", "roster_conflict", "grading_ready"];
-    const kinds = async (userId: string) => (await service.notificationSettings(db, userId, true, true)).kinds;
+    const kinds = async (userId: string) => (await service.notificationSettings(db, userId, true, { github: true, surveys: true })).kinds;
 
     const ines = await seedUser("ines@heig.test");
     await db.update(users).set({ role: "admin" }).where(eq(users.id, ines));
@@ -725,7 +725,8 @@ describe("the delivery job", () => {
     const stale = { kind: "activity_available", evaluationId: randomUUID(), evaluationTitle: "Série 3" };
     await deliver(deps, { userId: judy, channel: "email", payload: stale as unknown as NotificationPayload });
     expect(mails).toEqual([]);
-    expect(warnings).toEqual([{ userId: judy, kind: "activity_available" }]);
+    // The line carries its own fields only: the worker binds the delivery to the logger (`deliveryLog`).
+    expect(warnings).toEqual([{}]);
   });
 
   it("notifies the linked Teams account in its feed, in the account's language, and nothing once unlinked", async () => {
