@@ -20,7 +20,7 @@
  */
 import { and, desc, eq, inArray, ne, or } from "drizzle-orm";
 
-import type { StudentSurvey, StudentSurveyActivityCard, StudentSurveyCard } from "@quiz/contracts";
+import type { PersonalDataSurvey, StudentSurvey, StudentSurveyActivityCard, StudentSurveyCard } from "@quiz/contracts";
 import type { StudentActivityGroup } from "@quiz/domain";
 
 import type { SessionAuth } from "../../auth/sessionAuth.js";
@@ -116,13 +116,17 @@ const readingOf = (scope: Pick<ReadableClassroom, "seat">, userId: string): Read
 const toldOf = (scope: Pick<ReadableClassroom, "delegated">, reading: Reading | null): Told =>
   reading === null ? "none" : scope.delegated ? "sent" : "all";
 
-/** `GET /app/api/student/classrooms/:id/surveys`, for every reader. */
-export async function studentSurveys(db: Db, scope: ReadableClassroom, userId: string): Promise<StudentSurveyCard[]> {
-  const rows = await db
+/** The classroom's surveys a student reads: every one but a draft, newest first. */
+const listedSurveys = (db: Db, scope: Pick<ReadableClassroom, "room">) =>
+  db
     .select()
     .from(surveys)
     .where(and(eq(surveys.classroomId, scope.room.id), ne(surveys.state, "draft")))
     .orderBy(desc(surveys.createdAt));
+
+/** `GET /app/api/student/classrooms/:id/surveys`, for every reader. */
+export async function studentSurveys(db: Db, scope: ReadableClassroom, userId: string): Promise<StudentSurveyCard[]> {
+  const rows = await listedSurveys(db, scope);
   const reading = readingOf(scope, userId);
   const stand = await standings(db, reading ? [reading] : [], rows.map((r) => r.id));
   return rows.map((row) => card(row, stand, toldOf(scope, reading)));
@@ -200,4 +204,22 @@ export async function studentSurveyCards(
   groups.upcoming.sort(by("opensAt", 1));
   groups.past.sort(by("closesAt", -1));
   return groups;
+}
+
+/**
+ * Every survey {@link studentSurveys} lists, each as {@link studentSurvey}
+ * shows it to the student reader of the classroom already loaded: the
+ * personal file's (ADR-112, ADR-153 §24). None for any other reader (a
+ * staff seat's preview, an impersonation), whom the file never serves:
+ * so where the answers stand is always told.
+ */
+export async function studentSurveyViews(db: Db, auth: Auth, scope: ReadableClassroom, userId: string): Promise<PersonalDataSurvey[]> {
+  if (surveyReader(auth, scope) !== "student") return [];
+  const views: PersonalDataSurvey[] = [];
+  for (const survey of await listedSurveys(db, scope)) {
+    const view = await studentSurvey(db, auth, { ...scope, survey }, userId);
+    // The student reader is told both (`toldOf`): the narrowing the type cannot see.
+    if (view.reader === "student" && view.sent !== null && view.started !== null) views.push({ ...view, reader: view.reader, sent: view.sent, started: view.started });
+  }
+  return views;
 }

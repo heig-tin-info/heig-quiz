@@ -14,9 +14,9 @@ import { mockFetch, ok, renderWithProviders } from "../test/render";
  * and the Teams link.
  */
 
-const STUDENT = notificationKindsFor({ role: "student", studentSeat: false, staffSeat: false, courseSeat: false, github: true });
-const TEACHER = notificationKindsFor({ role: "teacher", studentSeat: false, staffSeat: false, courseSeat: false, github: true });
-const TEACHER_ON_A_ROSTER = notificationKindsFor({ role: "teacher", studentSeat: true, staffSeat: false, courseSeat: false, github: true });
+const STUDENT = notificationKindsFor({ role: "student", studentSeat: false, staffSeat: false, courseSeat: false, platform: { github: true, surveys: false } });
+const TEACHER = notificationKindsFor({ role: "teacher", studentSeat: false, staffSeat: false, courseSeat: false, platform: { github: true, surveys: false } });
+const TEACHER_ON_A_ROSTER = notificationKindsFor({ role: "teacher", studentSeat: true, staffSeat: false, courseSeat: false, platform: { github: true, surveys: false } });
 
 const ALL_ON = { bell: true, email: true, teams: true };
 const OFF = { available: false, linkedAt: null, teamsName: null, teamsUsername: null };
@@ -53,6 +53,7 @@ function settings(
       activity_scheduled: { bell: true, email: false, teams: false },
       activity_available: ALL_ON,
       deadline_approaching: ALL_ON,
+      survey_reminder: { bell: true, email: true, teams: false },
       results_updated: { bell: true, email: false, teams: false },
       contestation_resolved: ALL_ON,
       contestation_filed: { bell: true, email: false, teams: false },
@@ -96,7 +97,7 @@ describe("the notification settings", () => {
     expect(within(grid).getAllByRole("rowheader")).toHaveLength(STUDENT.length);
     expect(within(grid).getByText("Results released")).toBeVisible();
     expect(within(grid).getByText("Exercise scheduled")).toBeVisible();
-    expect(within(grid).getByText("Exercise open")).toBeVisible();
+    expect(within(grid).getByText("Activity open")).toBeVisible();
     expect(within(grid).getByText("Deadline approaching")).toBeVisible();
     expect(within(grid).getByText("Results updated")).toBeVisible();
     // A session opened in their name (ADR-034 §6): the app only, switchable there.
@@ -184,6 +185,19 @@ describe("the notification settings", () => {
    * the account holds one (on a colleague's roster); otherwise it controls
    * nothing (ADR-030 §f).
    */
+  it("lists the survey's reminder only on a platform with surveys (ADR-153 §23)", async () => {
+    const withSurveys = notificationKindsFor({ role: "student", studentSeat: true, staffSeat: false, courseSeat: false, platform: { github: true, surveys: true } });
+    mockFetch({ [GET]: ok(settings(UNLINKED, withSurveys)) });
+    renderWithProviders(<SettingsPage me={makeMe({ role: "student" })} />);
+
+    const grid = await screen.findByRole("table", { name: "Notifications" });
+    expect(within(grid).getByText("Activity open")).toBeVisible();
+    const reminder = within(grid).getByText("Questionnaire closing").closest('[role="row"]') as HTMLElement;
+    expect(within(reminder).getByText("A questionnaire you have not sent closes within 24 hours.")).toBeVisible();
+    // Never by Teams (`KIND_CHANNELS`): a dash, no switch.
+    expect(within(reminder).getAllByRole("switch")).toHaveLength(2);
+  });
+
   it("shows a teacher the student kinds only while they hold a student seat", async () => {
     mockFetch({ [GET]: ok(settings(UNLINKED, TEACHER)) });
     const first = renderWithProviders(<SettingsPage me={makeMe({ role: "teacher" })} />);
@@ -264,7 +278,7 @@ describe("the notification settings", () => {
   });
 
   it("gives an administrator the platform health, by app and e-mail, never Teams (ADR-055 §5)", async () => {
-    const ADMIN = notificationKindsFor({ role: "admin", studentSeat: false, staffSeat: false, courseSeat: false, github: true });
+    const ADMIN = notificationKindsFor({ role: "admin", studentSeat: false, staffSeat: false, courseSeat: false, platform: { github: true, surveys: true } });
     mockFetch({ [GET]: ok(settings(LINKED, ADMIN)) });
     renderWithProviders(<SettingsPage me={makeMe({ role: "admin" })} />);
     const grid = await screen.findByRole("table", { name: "Notifications" });

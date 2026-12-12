@@ -29,7 +29,7 @@ import {
 } from "@quiz/contracts";
 
 import { tracer } from "../../audit.js";
-import { teamsEnabled, type AppConfig } from "../../config.js";
+import { surveysOn, teamsEnabled, type AppConfig } from "../../config.js";
 import { githubApp } from "../../github/app.js";
 import * as service from "./service.js";
 import { createSsoTokenVerifier, SsoAuthError } from "./ssoAuth.js";
@@ -80,10 +80,10 @@ export async function notificationsPlugin(app: FastifyInstance, opts: { config: 
 
   // --- Channels and preferences ------------------------------------------
 
-  // The project kinds are listed only where Quiz's App can send them (F-NOTIF-13).
-  const githubOn = githubApp(config) !== null;
+  // The project kinds are listed only where Quiz's App can send them (F-NOTIF-13), the survey kinds where surveys are on.
+  const platform = { github: githubApp(config) !== null, surveys: surveysOn(config) };
   app.get("/app/api/notifications/settings", { preHandler: requireSession }, async (req) =>
-    service.notificationSettings(app.db, callerOf(req).id, teamsOn, githubOn),
+    service.notificationSettings(app.db, callerOf(req).id, teamsOn, platform),
   );
 
   /** One toggle of the kinds × channels grid; answers with the whole settings. */
@@ -91,7 +91,7 @@ export async function notificationsPlugin(app: FastifyInstance, opts: { config: 
     const body = NotificationPreferencePut.safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: "validation" });
     await service.setPreference(app.db, callerOf(req).id, body.data);
-    return service.notificationSettings(app.db, callerOf(req).id, teamsOn, githubOn);
+    return service.notificationSettings(app.db, callerOf(req).id, teamsOn, platform);
   });
 
   /**
@@ -106,7 +106,7 @@ export async function notificationsPlugin(app: FastifyInstance, opts: { config: 
     if (!(await service.setNotificationEmail(app.db, callerOf(req).id, body.data.email))) {
       return reply.code(400).send({ error: "email_not_known", message: "Not one of this account's addresses" });
     }
-    return service.notificationSettings(app.db, callerOf(req).id, teamsOn, githubOn);
+    return service.notificationSettings(app.db, callerOf(req).id, teamsOn, platform);
   });
 
   // --- Microsoft Teams: the tab ------------------------------------------
@@ -206,7 +206,7 @@ export async function notificationsPlugin(app: FastifyInstance, opts: { config: 
       await trace(req, "teams.unlink", "user", outcome.displaced, { via: "moved", to: userId });
     }
     await trace(req, "teams.link", "user", userId, { tenantId: outcome.link.tenantId });
-    return service.notificationSettings(app.db, userId, teamsOn, githubOn);
+    return service.notificationSettings(app.db, userId, teamsOn, platform);
   });
 
   /** Forgets the link. Nothing is uninstalled at Microsoft: the user owns their Teams. */
@@ -214,6 +214,6 @@ export async function notificationsPlugin(app: FastifyInstance, opts: { config: 
     if (!teamsOn) return reply.code(503).send({ error: "teams_unavailable" });
     const removed = await service.unlinkTeams(app.db, { userId: callerOf(req).id });
     if (removed) await trace(req, "teams.unlink", "user", callerOf(req).id);
-    return service.notificationSettings(app.db, callerOf(req).id, teamsOn, githubOn);
+    return service.notificationSettings(app.db, callerOf(req).id, teamsOn, platform);
   });
 }

@@ -91,9 +91,14 @@ export function notificationSentence(payload: NotificationPayload, t: TFunction)
         classroom: payload.classroomName,
       });
     case "activity_available":
-      return t("notif.activityAvailable", { evaluationTitle: payload.activityTitle });
+      return payload.activityKind === "survey"
+        ? t("notif.surveyAvailable", { surveyTitle: payload.activityTitle })
+        : t("notif.activityAvailable", { evaluationTitle: payload.activityTitle });
     case "deadline_approaching":
       return t("notif.deadlineApproaching", { evaluationTitle: payload.evaluationTitle });
+    // ADR-153 §23: once per survey, to those who have not sent.
+    case "survey_reminder":
+      return t("notif.surveyReminder", { surveyTitle: payload.surveyTitle });
     case "results_updated":
       return t("notif.resultsUpdated", { evaluationTitle: payload.evaluationTitle });
     case "contestation_resolved":
@@ -223,6 +228,9 @@ function notificationRoute(payload: NotificationPayload): Route {
       return { view: "grading", evaluationId: payload.evaluationId, filter: "contested" };
     case "activity_scheduled":
       return { view: "home" };
+    // A survey's reminder: the student's survey page (ADR-153 §23, F-SURV-15).
+    case "survey_reminder":
+      return { view: "survey", id: payload.surveyId };
     case "deadline_approaching":
       return { view: "attempt", evaluationId: payload.evaluationId };
     case "system_alert":
@@ -250,6 +258,9 @@ function notificationRoute(payload: NotificationPayload): Route {
       switch (payload.activityKind) {
         case "evaluation":
           return { view: "attempt", evaluationId: payload.activityId };
+        // A survey's opening: the student's survey page (ADR-153 §23, F-SURV-15).
+        case "survey":
+          return { view: "survey", id: payload.activityId };
         // Never sent for a project, which has kinds of its own (F-NOTIF-13).
         case "project":
           return { view: "home" };

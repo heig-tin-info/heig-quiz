@@ -10,19 +10,24 @@
  * files included; a free text is served beside its own item's answer only
  * (05 §5.7). The module publishes no live event
  * of its own, and a student's save or send none (§14): there is no stream
- * to search.
+ * to search. The reminder (§23), the one act of the server on who has not
+ * sent, names them to nobody but themselves: no staff or admin response,
+ * no inbox of theirs and no audit entry relates a student to it.
  */
 import { randomUUID } from "node:crypto";
 
 import { asc, eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { FastifyInstance } from "fastify";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { SurveyResponsesExport, SurveyResults, SurveyTextsExport } from "@quiz/contracts";
 import { rng } from "@quiz/core/rng";
 import { detachSurveyAnswers, SCALE_POINTS, SURVEY_MIN_ANSWERS, type SurveyAnswerSet, type SurveyClosedAnswer } from "@quiz/domain";
 
 import { SYSTEM_ACTOR } from "../../audit.js";
-import { auditLog, surveyAnswers, surveyResponses, surveyTexts } from "../../db/schema.js";
+import type { AppConfig } from "../../config.js";
+import { auditLog, notifications, surveyAnswers, surveyResponses, surveyTexts, users } from "../../db/schema.js";
+import { InProcessQueue } from "../../jobs.js";
 import { routesOf, sessionOf, testServer, type Actor, type TestServer } from "../../test/http.js";
 import {
   answer,
@@ -38,7 +43,10 @@ import {
 } from "../../test/survey.js";
 import { saveAnswers } from "./answers.js";
 import { SURVEY_EXPORT_FORMATS } from "./export.js";
-import { closeSurvey } from "./service.js";
+import { registerNotificationJobs } from "../notifications/jobs.js";
+import { closeOutbox, NOTIFICATION_DELIVERY_QUEUE } from "../notifications/outbox.js";
+import { SURVEY_TASKS } from "./jobs.js";
+import { closeSurvey, surveyTick } from "./service.js";
 
 let server: TestServer;
 let w: SurveyWorld;
@@ -419,5 +427,142 @@ describe("no answer beside an identity (§12, §14; 05 §5.7)", () => {
       await db().execute(sql`DROP TRIGGER survey_test_refuse ON survey_answers`);
       await db().execute(sql`DROP FUNCTION survey_test_refuse()`);
     }
+  });
+});
+
+describe("the reminder names nobody to the staff (§14, §23)", () => {
+  it("leaves no staff or admin response, no inbox of theirs and no audit entry relating a student to it", async () => {
+    const HOUR = 3_600_000;
+    /** The kind as a JSON value (the migration's name, `…_survey_reminder`, is in the system status). */
+    const REMINDER = '"survey_reminder"';
+    const room = await surveyWorld(server, 4);
+    const start = server.clock.now();
+    const id = await openSurvey(server, room, { closesAt: new Date(start.getTime() + 72 * HOUR).toISOString() });
+    const [first, second] = room.students as [Respondent, Respondent];
+    expect((await answer(server, id, first, setOf(first, 0))).statusCode).toBe(200);
+    // Saved, not sent: reminded like a student who wrote nothing.
+    expect((await answer(server, id, second, setOf(second, 1), false)).statusCode).toBe(200);
+    const notSent = room.students.slice(1);
+    const admin = await server.signInWithSuperPowers();
+    const audited = () => db().select().from(auditLog).where(sql`${auditLog.subjectId} = ${id} OR ${auditLog.payload}::text LIKE ${`%${id}%`}`);
+    const before = await audited();
+
+    const pass = async (hours: number) => {
+      server.clock.set(new Date(start.getTime() + hours * HOUR));
+      try {
+        await SURVEY_TASKS[0]!.run(server.app, { SURVEYS: true } as AppConfig);
+      } finally {
+        server.clock.set(start);
+      }
+    };
+    await pass(49);
+    // It went, to exactly those who had not sent.
+    const bells = await db()
+      .select({ userId: notifications.userId })
+      .from(notifications)
+      .where(sql`${notifications.payload}->>'kind' = 'survey_reminder' and ${notifications.payload}->>'surveyId' = ${id}`);
+    expect(bells.map((b) => b.userId).sort()).toEqual(notSent.map((s) => s.id).sort());
+
+    // No audit entry of the reminder: the log keeps an author and a time for three years.
+    expect(await audited()).toEqual(before);
+    const people = identities(notSent);
+    for (const who of [room.owner, room.assistant, admin]) {
+      // The survey's routes name nobody; the staff's own inbox holds no reminder.
+      expectNone(await everyStaffRoute(room.classroomId, id, who), people, "a staff route after the reminder");
+      const inbox = await call(server, "GET", "/app/api/notifications", who.headers);
+      expect(inbox.statusCode).toBe(200);
+      expectNone(inbox.body, [REMINDER, id, ...people], "a staff member's own inbox");
+    }
+    // The administrator's screens name no notification of anyone else, and none of this one.
+    for (const url of ["/app/api/admin/users", "/app/api/admin/activity", "/app/api/admin/tasks", "/app/api/admin/system"]) {
+      const res = await call(server, "GET", url, admin.headers);
+      expect(res.statusCode, url).toBeLessThan(500);
+      expectNone(res.body, [REMINDER, id], url);
+    }
+    // The close sweeps the reminder's bells: who had not sent stays nowhere past it.
+    await pass(73);
+    expect(await db().select().from(notifications).where(sql`${notifications.payload}->>'kind' = 'survey_reminder' and ${notifications.payload}->>'surveyId' = ${id}`)).toEqual([]);
+  });
+});
+
+/**
+ * A logger that keeps every line as the process log would write it: its
+ * bindings, its fields, an error's message, stack and own properties.
+ */
+function capturingLog(lines: string[], bindings: object = {}): FastifyInstance["log"] {
+  const errors = (_key: string, value: unknown) => (value instanceof Error ? { ...value, message: value.message, stack: value.stack } : value);
+  const write = (obj: unknown, msg?: string) => {
+    lines.push(JSON.stringify({ ...bindings, ...(typeof obj === "object" && obj !== null ? obj : { msg: obj }), msg }, errors));
+  };
+  return {
+    level: "trace",
+    trace: write,
+    debug: write,
+    info: write,
+    warn: write,
+    error: write,
+    fatal: write,
+    silent: () => {},
+    child: (more: object) => capturingLog(lines, { ...bindings, ...more }),
+  } as unknown as FastifyInstance["log"];
+}
+
+describe("the reminder names nobody in a log line (F-SURV-20)", () => {
+  it("from the tick through the delivery, its dry run and its failures", async () => {
+    const HOUR = 3_600_000;
+    const room = await surveyWorld(server, 3);
+    const start = server.clock.now();
+    const id = await openSurvey(server, room, { closesAt: new Date(start.getTime() + 72 * HOUR).toISOString() });
+    const [sender, ...notSent] = room.students as [Respondent, ...Respondent[]];
+    expect((await answer(server, id, sender, setOf(sender, 0))).statusCode).toBe(200);
+    const addresses = (await db().select({ email: users.email }).from(users)).map((u) => u.email).filter((e) => notSent.some((s) => s.names.includes(e)));
+    const secrets = [...identities(notSent), ...addresses];
+    const lines: string[] = [];
+    const log = capturingLog(lines);
+    const config = {
+      WEB_URL: "https://quiz.test",
+      TEAMS_CLIENT_ID: "",
+      TEAMS_CLIENT_SECRET: "",
+      TEAMS_ALLOWED_TENANTS: [],
+      SCW_SECRET_KEY: "",
+      SCW_DEFAULT_PROJECT_ID: "",
+      MAIL_FROM: "quiz@heig.test",
+      MAIL_FROM_NAME: "Quiz",
+      MAIL_REGION: "fr-par",
+    } as unknown as AppConfig;
+    /** The delivery worker over an in-process queue, logging into `lines`, as the API registers it. */
+    const worker = async (over: Partial<AppConfig> = {}) => {
+      const queue = new InProcessQueue(true, log);
+      await registerNotificationJobs({ db: db(), log, addHook: () => {} } as unknown as FastifyInstance, queue, { ...config, ...over });
+      return queue;
+    };
+    const settled = (n: number, pattern: string) => vi.waitFor(() => expect(lines.filter((l) => l.includes(pattern)).length).toBeGreaterThanOrEqual(n));
+
+    try {
+      // The tick claims and tells; the e-mails go in dry run.
+      const queue = await worker();
+      server.clock.set(new Date(start.getTime() + 49 * HOUR));
+      try {
+        await surveyTick(db(), server.clock.now(), { notify: true, log });
+      } finally {
+        server.clock.set(start);
+      }
+      await settled(notSent.length, "dry-run");
+      // A payload that no longer parses.
+      await queue.send(NOTIFICATION_DELIVERY_QUEUE, { userId: notSent[0]!.id, channel: "email", payload: { kind: "survey_reminder", surveyId: "gone" } });
+      await settled(1, "no longer parses");
+      closeOutbox();
+
+      // A provider that fails, its error quoting the address.
+      vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => new Response(`rejected ${String(init.body)}`, { status: 500 }));
+      const failing = await worker({ SCW_SECRET_KEY: "secret", SCW_DEFAULT_PROJECT_ID: "project" } as Partial<AppConfig>);
+      await failing.send(NOTIFICATION_DELIVERY_QUEUE, { userId: notSent[0]!.id, channel: "email", payload: { kind: "survey_reminder", surveyId: id, surveyTitle: "Mid-term" } });
+      await settled(1, "in-process job failed");
+    } finally {
+      vi.unstubAllGlobals();
+      closeOutbox();
+    }
+    expect(lines.some((l) => l.includes("notification delivery failed") && l.includes("http_500"))).toBe(true);
+    expectNone(lines.join("\n"), secrets, "a log line of the reminder");
   });
 });

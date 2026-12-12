@@ -44,6 +44,14 @@ Si vous ouvrez un projet dans l'espace de travail en ligne, chaque lancement est
 
 Vos réponses à un sondage. Si vous rejoignez un sondage sans compte, seulement un cookie de votre navigateur : aucun nom ni pseudonyme ne vous est demandé.
 
+### Les questionnaires
+
+Un questionnaire vous demande votre avis, sans note. Tant qu'il est ouvert, vos réponses sont gardées avec votre nom, pour que vous puissiez y revenir et les modifier depuis n'importe quel appareil. Personne d'autre que vous ne peut les lire. À sa clôture, les réponses que vous avez envoyées sont détachées de vous : elles sont gardées sans nom, sans ligne de liste de classe ni heure, et aucune donnée ne les relie plus à vous. Les réponses que vous n'avez pas envoyées sont détruites. Une fois le questionnaire clos, personne, pas même vous, ne peut relire, corriger ni effacer une réponse.
+
+Tant qu'il est ouvert, l'équipe enseignante et les administrateurs voient seulement combien d'étudiants ont envoyé leurs réponses. Après la clôture, ils voient les résultats, et seulement si au moins cinq étudiants ont répondu. L'équipe enseignante lit les commentaires tels que vous les avez écrits, et peut en montrer à la classe si le questionnaire l'annonce avant sa première question. Ce qui reste connu, c'est que vous avez envoyé vos réponses. Quiz le garde pour vous montrer le questionnaire comme envoyé, pour savoir à qui envoyer le rappel et pour la copie de vos données. L'équipe enseignante ne le voit jamais. Les administrateurs qui ouvrent une session à votre nom pour vous aider (voir *Qui voit quoi*) voient, comme vous, si vous avez envoyé vos réponses et le rappel parmi vos notifications, jamais vos réponses elles-mêmes.
+
+Les réponses sont gardées ensemble, une ligne par personne, pour calculer les résultats : une combinaison de réponses inhabituelle, ou la formulation d'un commentaire, peut donc désigner la personne qui l'a écrit. Les personnes qui exploitent les serveurs, et les sauvegardes, échappent à cette promesse. Quand un questionnaire s'ouvre, et 24 heures avant sa clôture si vous n'avez pas envoyé vos réponses, vous pouvez recevoir un e-mail, qui passe par Scaleway (voir *Autres services*). Ce rappel va seulement aux étudiants qui n'ont pas envoyé les leurs.
+
 ### Quand vous utilisez la plateforme
 
 Les heures pendant lesquelles vous avez utilisé Quiz (une marque par heure, rien de plus précis) et le moment de votre dernière activité. L'administrateur ne lit les heures que comme un nombre de personnes par heure, jamais personne par personne, et voit la dernière activité de chaque compte.
@@ -70,6 +78,7 @@ Certaines données sont supprimées automatiquement :
 | Le contenu des messages de GitHub sur vos dépôts | 30 jours après leur arrivée |
 | Les conversations d'un enseignant avec l'assistant d'aide, qui peuvent citer votre nom ou votre note | 30 jours après chaque échange |
 | Le journal d'audit, qui enregistre des actions comme les connexions, les modifications des listes de classe et les corrections, avec les noms | Trois ans après chaque entrée |
+| Vos réponses à un questionnaire | À sa clôture : celles que vous avez envoyées sont détachées de vous (elles restent, sans nom, jusqu'à la suppression du questionnaire ou de sa classe), les autres sont détruites |
 | Un sondage auquel vous avez répondu sans compte : la trace du cookie et vos réponses | 30 jours après la fin du sondage. Les résultats du sondage restent pour l'enseignant, liés à personne, mais avec ce que vous y avez écrit |
 
 Les données supprimées restent environ quatre mois de plus dans les sauvegardes de la plateforme. Ce délai ne tient que si les plus anciennes sauvegardes sont retirées comme prévu, ce qui se fait à la main. Les copies de la base de données gardées sur le serveur lui-même ne sont pas chiffrées ; la copie conservée en Finlande l'est.

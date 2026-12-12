@@ -63,6 +63,18 @@ export function foldKindLiteral(kind: FoldedKind) {
 }
 
 /**
+ * A bell about a survey (ADR-153 §23): its reminder, or the opening of one.
+ * A payload has no foreign key to a survey; `sweepSurveyNotifications`
+ * (`modules/notifications/service.ts`) withdraws the ones without a reason,
+ * reading them through `notifications_survey_idx`, whose predicate this is:
+ * the sweep spells it the same, so the planner can prove it.
+ */
+const surveyBell = (payload: unknown) =>
+  sql`(${payload}->>'kind' = 'survey_reminder' or (${payload}->>'kind' = 'activity_available' and ${payload}->>'activityKind' = 'survey'))`;
+/** The survey a {@link surveyBell} is about. */
+const surveyBellId = (payload: unknown) => sql`coalesce(${payload}->>'surveyId', ${payload}->>'activityId')`;
+
+/**
  * `payload` is a `NotificationPayload` of `@quiz/contracts`, a discriminated
  * union on `kind`: the sentence is rendered by the web app, so a new kind
  * needs no migration. It is parsed on the way out (`notificationJson`), so a
@@ -108,6 +120,7 @@ export const notifications = pgTable(
     index("notifications_evaluation_idx").on(t.evaluationId),
     index("notifications_classroom_idx").on(t.classroomId),
     index("notifications_project_idx").on(t.projectId),
+    index("notifications_survey_idx").on(surveyBellId(t.payload)).where(surveyBell(t.payload)),
     ...(Object.keys(NOTIFICATION_FOLD_TARGETS) as FoldedKind[]).map((kind) =>
       uniqueIndex(`notifications_${kind}_fold_uq`)
         .on(t.userId, t[NOTIFICATION_FOLD_TARGETS[kind]])
@@ -115,6 +128,10 @@ export const notifications = pgTable(
     ),
   ],
 );
+
+/** {@link surveyBell} and {@link surveyBellId} of a stored row, for the sweep. */
+export const SURVEY_BELL = surveyBell(notifications.payload);
+export const SURVEY_BELL_ID = surveyBellId(notifications.payload);
 
 /**
  * The `deadline_approaching` reminders already sent (ADR-030, addendum §d):

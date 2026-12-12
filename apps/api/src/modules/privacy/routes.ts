@@ -10,7 +10,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { HandoutRecord, IdParam, PERSONAL_DATA_EXPORT_PATH, personalDataExportFileName, StudentCopyRecord } from "@quiz/contracts";
 
 import { tracer } from "../../audit.js";
-import type { AppConfig } from "../../config.js";
+import { surveysOn, type AppConfig } from "../../config.js";
 import { sendExport } from "../../documents/files.js";
 import { FixedWindowLimiter } from "../../limiter.js";
 import { codespaceOn } from "../codespace/service.js";
@@ -70,7 +70,7 @@ export async function privacyPlugin(app: FastifyInstance, opts: { config: AppCon
       app.db,
       { caller, user: userOf(req) },
       now,
-      { lang: readerLang(req), codespace: codespaceOn(opts.config) },
+      { lang: readerLang(req), codespace: codespaceOn(opts.config), surveys: surveysOn(opts.config) },
     );
     await trace(req, "privacy.export", "user", caller.id, exportCounts(file));
     return reply

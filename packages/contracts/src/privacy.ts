@@ -16,6 +16,7 @@ import { StudentGroupSets } from "./group.js";
 import { StudentProject } from "./project.js";
 import { StudentFeedback, StudentGrades } from "./results.js";
 import { StudentClassroomPage } from "./student.js";
+import { StudentSurvey } from "./survey.js";
 
 /** The route: a download built in the request, fetched with the session cookie by the Settings card. */
 export const PERSONAL_DATA_EXPORT_PATH = "/app/api/me/export";
@@ -25,15 +26,30 @@ export const personalDataExportFileName = (generatedAt: string): string => `quiz
 
 /**
  * Bumped whenever the shape of the record changes (ADR-112 §9): 2 added each
- * classroom's `revisionRounds` (ADR-115).
+ * classroom's `revisionRounds` (ADR-115), 3 its `surveys` (ADR-153 §24).
  */
-export const PERSONAL_DATA_EXPORT_VERSION = 2;
+export const PERSONAL_DATA_EXPORT_VERSION = 3;
+
+/**
+ * A survey of the personal file: the student's survey view of the caller's
+ * own seat, read by the student reader only, so where their answers stand
+ * is always told (`sent`, `started` booleans; ADR-153 §8, §24).
+ */
+export const PersonalDataSurvey = StudentSurvey.extend({
+  sent: z.boolean(),
+  started: z.boolean(),
+  reader: z.literal("student"),
+});
+export type PersonalDataSurvey = z.infer<typeof PersonalDataSurvey>;
 
 /**
  * One classroom of a claimed seat, archived ones included: its header as the
  * classroom page draws it, the caller's gradebook cells, the group sets
  * narrowed to the caller's own group (no other group, no `unplaced`,
- * ADR-112 §6), their concept mastery and their rounds of targeted revision.
+ * ADR-112 §6), their concept mastery, their rounds of targeted revision and
+ * its surveys as the student's survey view shows each (ADR-153 §24): an open
+ * one with the caller's own saved or sent answers, a closed one with only
+ * whether they sent — a detached answer belongs to nobody, and is never here.
  */
 export const PersonalDataClassroom = z.object({
   classroom: StudentClassroomPage.shape.classroom,
@@ -41,6 +57,7 @@ export const PersonalDataClassroom = z.object({
   groupSets: StudentGroupSets,
   mastery: StudentConceptMastery,
   revisionRounds: z.array(StudentRevisionRound),
+  surveys: z.array(PersonalDataSurvey),
 });
 export type PersonalDataClassroom = z.infer<typeof PersonalDataClassroom>;
 

@@ -23,6 +23,7 @@ import {
   type StudentFeedback,
   type StudentGroupSets,
   type StudentProject,
+  type PersonalDataSurvey,
 } from "@quiz/contracts";
 
 import { accountOf } from "../../auth/account.js";
@@ -35,12 +36,13 @@ import { knownEmails } from "../../identity.js";
 import { studentCalibration, studentConceptMastery, studentDrillClassrooms, studentRevisionRounds } from "../drill/service.js";
 import { studentGradebook } from "../gradebook/service.js";
 import { studentGroupSets } from "../group/service.js";
-import { findOwnAttempt, findReadableClassroom, findStudentProjectView, type Caller } from "../guards.js";
+import { findOwnAttempt, findReadableClassroom, findStudentProjectView, type Caller, type ReadableClassroom } from "../guards.js";
 import { studentGrades } from "../live/service.js";
 import { studentClassroomHeader, studentClassrooms } from "../org/service.js";
 import { ownActivity } from "../presence/service.js";
 import { studentProject, studentProjectCards } from "../project/service.js";
 import { studentFeedback } from "../results/service.js";
+import { studentSurveyViews } from "../survey/service.js";
 
 /**
  * Who asks — one person, seen twice: `caller` (their id and reach, for the
@@ -67,11 +69,21 @@ function ownGroupOnly(view: StudentGroupSets): StudentGroupSets {
   };
 }
 
+/**
+ * ADR-153 §24: each survey of the classroom as the student's survey view
+ * shows it to the caller's own portal session — an open one with the
+ * caller's saved or sent answers, a closed one with whether they sent and
+ * nothing of a detached answer, which belongs to nobody. None while
+ * surveys are off: the student is shown none either (F-SURV-12).
+ */
+const ownSurveys = async (db: Db, caller: Caller, scope: ReadableClassroom, on: boolean): Promise<PersonalDataSurvey[]> =>
+  on ? studentSurveyViews(db, PORTAL, scope, caller.id) : [];
+
 export async function personalDataExport(
   db: Db,
   { caller, user }: ExportCaller,
   now: Date,
-  { lang, codespace }: { lang: ConceptLang; codespace: boolean },
+  { lang, codespace, surveys }: { lang: ConceptLang; codespace: boolean; surveys: boolean },
 ): Promise<PersonalDataExport> {
   const userId = caller.id;
 
@@ -81,14 +93,15 @@ export async function personalDataExport(
   for (const card of await studentClassrooms(db, userId, { includeArchived: true })) {
     const scope = await findReadableClassroom(db, caller, PORTAL, card.id, { studentView: true });
     if (scope === null) continue;
-    const [classroom, gradebook, groupSets, mastery, revisionRounds] = await Promise.all([
+    const [classroom, gradebook, groupSets, mastery, revisionRounds, ownSurveyViews] = await Promise.all([
       studentClassroomHeader(db, scope),
       studentGradebook(db, scope, userId, now),
       studentGroupSets(db, scope.room.id, { seatId: scope.seat?.id ?? null, writer: false }, now),
       studentConceptMastery(db, scope.room, userId, now, lang),
       studentRevisionRounds(db, scope.room, userId, lang),
+      ownSurveys(db, caller, scope, surveys),
     ]);
-    classrooms.push({ classroom, gradebook, groupSets: ownGroupOnly(groupSets), mastery, revisionRounds });
+    classrooms.push({ classroom, gradebook, groupSets: ownGroupOnly(groupSets), mastery, revisionRounds, surveys: ownSurveyViews });
   }
 
   // ADR-112 §4: an attempt only through the feedback view, the one its

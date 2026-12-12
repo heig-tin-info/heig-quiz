@@ -308,7 +308,7 @@ describe("practice rows on an exam count nowhere (ADR-142, ADR-122 §4)", () => 
       db,
       { caller: { id: s.taker.id, role: "student", reach: "seats" }, user: user! },
       now,
-      { lang: "en", codespace: false },
+      { lang: "en", codespace: false, surveys: true },
     );
     const cards = await db
       .select({ userId: drillCards.userId, questionId: drillCards.questionId })

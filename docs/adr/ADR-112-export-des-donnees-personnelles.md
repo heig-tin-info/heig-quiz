@@ -10,6 +10,12 @@ the student's rounds of targeted revision, and the file is version 2 (§3, §9).
 Amended 2026-11-03 by [ADR-125](ADR-125-copies-papier-pdf-typst.md) §18,
 scope: two student documents beside this file (the amendment after §12);
 the personal export itself is unchanged. Open question 62 is settled.
+Amended 2026-12-12 by [ADR-153](ADR-153-questionnaires-anonymes.md) §24
+(points 3 and 9): each classroom carries its surveys as the student's survey
+view (`studentView.ts` of the `survey` module) shows them to the caller's
+own portal session — an open one with their own saved or sent answers, a
+closed one with whether they sent, never a detached answer —, none while
+`SURVEYS` is off; the file is version 3.
 
 Scope: what `GET /app/api/me/export` returns, to whom, and what it leaves out.
 
@@ -67,6 +73,7 @@ this record is about the self-service file.
    | Groups | `studentGroupSets` (`modules/group/service.ts`), per classroom, narrowed to the student's own group (point 6) |
    | Projects | `studentProjectCards`, then `studentProject` for each (`modules/project/studentView.ts`) |
    | Practice | `studentDrillClassrooms`, `studentCalibration` (`modules/drill/review.ts`) and, per classroom, `studentConceptMastery` (`modules/drill/studentMastery.ts`) in the reader's language (`declared: false` where the drill is off) and `studentRevisionRounds` (`modules/drill/revision.ts`, the student's own rounds of targeted revision, ADR-115; since version 2) |
+   | Surveys | Per classroom, `studentSurveys`, then `studentSurvey` for each (`modules/survey/studentView.ts`), the caller's own portal session (ADR-153 §24; since version 3) |
    | Account rows | Point 2 |
 
 4. **Attempts come from the feedback view only.** An attempt's content is
@@ -124,6 +131,8 @@ this record is about the self-service file.
    beyond its contract never travels. A change of shape bumps `version`.
    *Version 2 (ADR-115, 2026-10-15): each classroom gains `revisionRounds`
    (`StudentRevisionRound`); the audit's six counts are unchanged.*
+   *Version 3 (ADR-153 §24, 2026-12-12): each classroom gains `surveys`
+   (`StudentSurvey`); the audit's six counts are unchanged.*
 
 10. **Audit.** One action, `privacy.export`, subject the user, actor the user,
     payload six counts only (`classrooms`, `gradeRows`, `feedback`,

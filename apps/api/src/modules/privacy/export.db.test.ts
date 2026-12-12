@@ -435,7 +435,7 @@ describe("GET /app/api/me/export — what the file holds (ADR-112 §3)", () => {
     expect(res.headers["content-type"]).toMatch(/^application\/json/);
     expect(res.headers["content-disposition"]).toBe('attachment; filename="quiz-data-2026-10-15.json"');
     expect(res.headers["cache-control"]).toBe("no-store");
-    expect(file.version).toBe(2);
+    expect(file.version).toBe(3);
     expect(file.generatedAt).toBe(aliceAt);
   });
 
