@@ -229,7 +229,9 @@ read beside results that move, gives each answer back its author.
     always reads every comment as written, within §18's minimum, and may
     always show less than
     the setting allows, never more. Picking and hiding happen on a screen
-    of their own, never on the projected one (ADR-071 §6).
+    of their own, never on the projected one (ADR-071 §6). The setting
+    applies to every free text of a survey: a scale's comment, an "Other"
+    label and a `text` answer.
 21. **The presentation screen** shows a closed survey's results to the
     class, under the minimum of §16 and the setting of §20. In this version
     it is the teacher's projection; a results page in the student's own
