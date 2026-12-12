@@ -20,7 +20,9 @@ the gradebook's own kind union), [ADR-141](ADR-141-refus-de-supprimer-le-travail
 (what the personal file holds of a survey),
 [ADR-034](ADR-034-agir-en-tant-qu-etudiant.md) (an impersonation session
 never reads a survey's answers) and [ADR-018](ADR-018-vue-etudiant-reelle.md)
-(a staff seat previews and never sends).
+(a staff seat previews and never sends), and
+[ADR-117](ADR-117-pseudonymisation-d-un-compte-sur-demande.md) with N-DATA-08
+(what a pseudonymization deletes).
 Follows the state vocabulary of [ADR-127](ADR-127-etat-planifie-des-projets.md)
 and the minimum-pairs rule of [ADR-150](ADR-150-indicateurs-de-la-classe.md).
 The reciprocal notes in those records land with the pull request that
@@ -112,8 +114,15 @@ read beside results that move, gives each answer back its author.
    previews the survey and never sends: its answer could be neither
    excluded nor recognised once detached. An impersonation session sees
    the card and its state, never the content of the answers, and never
-   sends.
-9. **Frozen at the opening**: the items, the comments setting (§16) and the
+   sends. There is one access path: the student's reads load through
+   `readableClassroom`, and the survey's student view, a pure rule, omits
+   the answers when the loaded classroom is `delegated`; a write asks for
+   the caller's own portal session on a claimed seat that is not a staff
+   seat, the group sets' write rule (`selfFormingSeat`), in development
+   too. A read creates no row. Every route of the module, the staff's
+   included, admits the caller's own portal session only: a token gets the
+   404 (§25).
+9. **Frozen at the opening**: the items, the comments setting (§20) and the
    notice (§10). A draft or a scheduled survey is edited freely; an open
    one changes its close date only.
 10. **The notice** is read before the first item and says: that the staff
@@ -122,7 +131,10 @@ read beside results that move, gives each answer back its author.
     be analysed by an AI model (always said, since such a notice is never
     retroactive, ADR-071 §9); that answers left unsent at the close are
     destroyed; and that once the survey is closed an answer can no longer
-    be read back, corrected nor erased by anyone, its author included.
+    be read back, corrected nor erased by anyone, its author included;
+    and that the answers are kept one row per respondent, so that an
+    unusual combination of answers, like a comment's wording, can point at
+    its author.
 
 ### Anonymity
 
@@ -132,48 +144,71 @@ read beside results that move, gives each answer back its author.
     audit, notifications, the personal file. Whoever reads the database or
     its backups is outside the promise: a residual risk the product owner
     accepted, which the privacy page states. Its legal wording goes to the
-    data-protection officer (question 43).
+    data-protection audit, with question 43.
 12. **While a survey is open, an answer is a row of its author**
-    (`survey_answers`: survey, enrollment, the answers, sent or not). The
-    student reads and changes it from any device until they send it, which
-    is what "come back and continue" requires. No staff route serves it.
+    (`survey_answers`: survey, enrollment, the account that claimed it,
+    the answers, sent or not). The student reads and changes it from any
+    device, which is what "come back and continue" requires. No staff
+    route serves it. A roster line outlives its claimant, so the row
+    follows the person, not the line: removing, unclaiming or
+    re-addressing a line, or turning it into a staff seat, deletes its
+    rows of every open survey in the same transaction, and so does the
+    account's pseudonymization. Answers are validated in
+    `packages/domain` before the write, and the table carries no
+    constraint on their content: a database error must never print a row.
 13. **Answers are detached at the close**, in one transaction under the
     survey's lock, by the job that closes it:
-    - each sent row becomes a row of `survey_responses` (a random
-      identifier, the survey, the closed answers), inserted in random
-      order, with no user, no enrollment and no timestamp;
+    - each sent row whose account still holds its line as a claimed
+      student seat becomes a row of `survey_responses` (a fresh random
+      identifier — a version 4 UUID, never the answer row's, whose
+      version 7 carries a time —, the survey, the closed answers),
+      inserted in random order, with no user, no enrollment and no
+      timestamp;
     - each free text becomes a row of `survey_texts` (the survey, the item,
       the text, the answer of its own item), in another random order, with
       no link to a response;
-    - who sent is kept as `survey_participations` (survey, enrollment),
-      without a timestamp, for the student's card and the response rate;
+    - who sent is kept as `survey_participations` (survey, enrollment,
+      account), without a timestamp, for the student's card and the
+      response rate;
     - every row of `survey_answers` of the survey is deleted, the unsent
       ones with the others.
     Nothing in time or in order then relates a participation to a
     response: they were all written at once. Since the row is its
     author's until the close, a sent answer may be changed until then.
+    Every write of `survey_answers` locks its survey for share and checks
+    under that lock, by the database's clock, that the survey is `open`
+    and that its close date plus 3 s has not passed; otherwise `410
+    survey_closed` (invariant 5). The close takes the survey for update,
+    so no row of a survey is written after its detachment.
 14. **During the opening the staff read a count and a rate**, nothing else:
     no result, no name of who answered, and no live event per sending. The
-    reminder (§21) is addressed by the server.
+    reminder (§23) is addressed by the server.
 15. **The audit log records the staff's actions only** — created, opened,
     closed, date moved, deleted, exported, comment shown or hidden,
-    analysis requested. A student's sending writes no event: the log keeps
-    a timestamp and an author for three years.
+    analysis requested —, as `survey.*` members of the closed union. A
+    payload names the survey and, for a comment shown or hidden, the
+    text's identifier, never a text nor an answer: the log outlives a
+    deleted survey. A student's sending writes no event: the log keeps a
+    timestamp and an author for three years.
 
 ### Results, export
 
 16. **Results exist after the close only**, and from a minimum:
     `SURVEY_MIN_ANSWERS = 5`. A survey with fewer responses shows its
-    count; an item with fewer answers shows its count; a cell of a crossing
-    under the minimum is not shown; a coefficient follows ADR-150's
-    `ASSOCIATION_MIN_PAIRS`. A `diverging` scale is drawn as a diverging
+    count; an item with fewer answers shows its count. The minimum and
+    its rule are pure (`packages/domain`, beside ADR-150's
+    `ASSOCIATION_MIN_PAIRS`, which a coefficient follows). This version
+    shows no crossing on screen; one that does hides a cell under the
+    minimum and every cell or total it could be computed from. A `diverging` scale is drawn as a diverging
     stacked bar, a `centered` one as a plain distribution, a `choice` as
     bars with shares of the respondents, a `text` as its list.
 17. **One row per respondent is kept**, which is what crossing two items
     needs, and later a weighted index. It holds closed answers only.
 18. **Free texts live apart.** A comment, an "Other" label and a `text`
     answer are listed with the answer of their own item and never with the
-    rest of the respondent's answers, on screen as in the export.
+    rest of the respondent's answers, on screen as in the export. A survey
+    under the minimum shows and exports no free text, and a text carries
+    the answer of its own item only when that item is shown under §16.
 19. **The export** is portable and has two parts, CSV and JSON: the
     responses, one row each, from the minimum; the free texts. Its fixed
     words come from `packages/docexport` (N-I18N-01).
@@ -193,9 +228,12 @@ read beside results that move, gives each answer back its author.
 22. **An AI analysis on the teacher's request**, after the close, through
     the LLM gateway with a purpose of its own (`survey`), billed to whoever
     asks (the precedent of ADR-139 §14): a text per topic that relates the
-    figures and the comments. It needs five comments at least; the names of
-    the classroom's roster are masked; comments are quoted data, never
-    instructions; a failed call writes nothing. The text is stored, marked
+    figures and the comments. It needs five comments at least. The model
+    receives the results as the results screen shows them (§16),
+    aggregates only, never a response row nor anything under the minimum,
+    and no course or classroom name; the names and e-mail addresses of
+    the classroom's roster are masked (N-DATA-05). Comments are quoted
+    data, never instructions; a failed call writes nothing. The text is stored, marked
     as generated, and the teacher may edit it. The teacher's analysis reads
     every comment. A synthesis reaches the presentation only under `picked`
     or `all`, built from the comments shown and after the teacher has read
@@ -210,8 +248,8 @@ read beside results that move, gives each answer back its author.
     the seats that have not sent. A staff seat is never reminded.
 24. **A survey holds no students' work** (ADR-141 §1), like a poll: a
     course owner deletes it after a confirmation, and it does not hold back
-    its classroom's deletion. A student's unsent or not-yet-detached row
-    goes with their enrollment and with their account's pseudonymization.
+    its classroom's deletion. A student's row of an open survey goes with
+    their roster line and with their account's pseudonymization (§12).
     The personal file (ADR-112) holds the open surveys' own row and, for a
     closed one, that the student sent; never a detached answer.
 25. **No MCP tool and no assistant access** in this version: either would
@@ -223,7 +261,12 @@ read beside results that move, gives each answer back its author.
   no row relates a user to a response, and no staff response, export, live
   event nor audit entry carries an answer beside an identity. The student
   view of the `survey` module joins invariant 4 as the only way a survey
-  reaches a student.
+  reaches a student. Tested (05 §5.7) by a second student's row, a staff
+  seat's preview and an impersonation session: the other student's and
+  the impersonated student's answer values are searched for in every
+  student response; after the close, every staff response, export, live
+  event, audit payload and the personal file are searched for an answer
+  value beside an enrollment id, a user id or a name.
 - While a survey is open its answers are nominative in the database, and a
   nightly dump taken then keeps them for the backups' horizon (N-DATA-03).
   This is inside the limit of §11 and must be said on the privacy page.
@@ -235,8 +278,8 @@ read beside results that move, gives each answer back its author.
   never per person. A nominative survey (choosing a topic, a slot) is
   another mode, fixed at creation and stored apart, never a switch on a
   survey that has answers (question 80).
-- Owed with the implementation: N-DATA-02, -03, -04, -05 and -07,
-  F-LLM-04, a new F-SURV section, the glossary row, the badge grammar of
+- Owed with the implementation: N-DATA-02, -03, -04, -05, -07 and -08,
+  F-LLM-04, the owner's acceptance of survey comments in question 43, a new F-SURV section, the glossary row, the badge grammar of
   ADR-104, the two notification rules of ADR-030, four locales (ADR-140)
   and a `changes/` entry per pull request.
 
