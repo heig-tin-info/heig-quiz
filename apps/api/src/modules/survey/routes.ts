@@ -1,14 +1,19 @@
 /**
  * HTTP surface of the `survey` module (ADR-153). Every body and payload is a
- * schema of `packages/contracts/src/survey.ts` (invariant 7); no route
- * serves a Bearer token (§25).
+ * schema of `packages/contracts/src/survey.ts` (invariant 7).
  *
  * The staff's: a classroom's surveys and their creation, one survey's
  * detail, patch, schedule, publish, close now, duplicate and delete. Access
  * is loaded (invariant 6): the classroom or the survey through its course's
  * `staffAccess`, by the caller's own portal session only (`portalClassroom`,
  * `accessibleSurvey`) — anyone else, an impersonation, a `seb` or `kiosk`
- * session get the 404 of a missing entity. Close now and delete are the
+ * session get the 404 of a missing entity. Five of them also take a
+ * personal or OAuth token (`assistantClassroom`, `assistantSurvey`; §25,
+ * amended 2026-12-12), what the MCP server's survey tools reach: the
+ * classroom's list and the creation, the detail, the patch and the
+ * schedule. To a token they answer the definition only and hold its writes
+ * to `assistant.ts`'s rules; the schedule needs the surveys' consent.
+ * Every other route refuses a token, an `api` one included. Close now and delete are the
  * course owner's (`403 owner_required`, as a project's close); the rest is
  * every member's. What they read of the answers is a count (§14) until the
  * close; then the results, the presentation, the export and a text's mark
@@ -26,6 +31,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   IdParam,
   StudentSurvey,
+  SURVEYS_CONSENT,
   SURVEY_EXPORT_PARTS,
   SurveyAnswersWrite,
   SurveyCreate,
@@ -33,6 +39,7 @@ import {
   SurveyDuplicate,
   SurveyPatch,
   SurveyResults,
+  SurveyScheduleBody,
   SurveyTextMark,
   SurveyTextParam,
 } from "@quiz/contracts";
@@ -45,6 +52,8 @@ import { CONTENT_TYPE } from "../../documents/files.js";
 import {
   accessibleSurvey,
   answeredSurvey,
+  assistantClassroom,
+  assistantSurvey,
   callerOf,
   findAccessibleClassroom,
   portalClassroom,
@@ -55,7 +64,9 @@ import {
 } from "../guards.js";
 import { notFound, readerLocale, sendAttachment, sendCsv, studentRoute, teacherRoute } from "../http.js";
 import { saveAnswers } from "./answers.js";
+import { admitFields, admitSchedule, admitWrite, assistantSummaries, assistantSurvey as tokenView, byToken } from "./assistant.js";
 import { exportSurvey, SURVEY_EXPORT_FORMATS } from "./export.js";
+import { tellAssistantScheduled } from "./notify.js";
 import { markSurveyText, readSurveyResults } from "./results.js";
 import * as service from "./service.js";
 import * as view from "./studentView.js";
@@ -71,38 +82,57 @@ export async function surveyPlugin(app: FastifyInstance) {
     load: withCourseRole(app, accessibleSurvey.bind(null, app), (scope) => scope.course.id, "owner"),
   };
   const detail = (row: service.SurveyRow) => service.surveyDetail(app.db, row).then((d) => SurveyDetail.parse(d));
+  /** The routes a token reaches too (§25, amended), and what each answers it: the definition, never a count. */
+  const onAssistantClassroom = { params: IdParam, load: assistantClassroom.bind(null, app) };
+  const onAssistantSurvey = { params: IdParam, load: assistantSurvey.bind(null, app) };
+  const shown = (req: FastifyRequest, row: service.SurveyRow) => (byToken(req) ? tokenView(row) : detail(row));
 
   // ------------------------------------------------------------ the staff's
 
   app.get(
     "/app/api/classrooms/:id/surveys",
     session,
-    teacher(onClassroom, ({ scope }) => service.classroomSurveys(app.db, scope.room.id)),
+    teacher(onAssistantClassroom, async ({ req, scope }) => {
+      const rows = await service.classroomSurveys(app.db, scope.room.id);
+      return byToken(req) ? assistantSummaries(rows) : rows;
+    }),
   );
 
   app.post(
     "/app/api/classrooms/:id/surveys",
     session,
-    teacher({ ...onClassroom, body: SurveyCreate }, async ({ req, reply, now, body, scope }) => {
+    teacher({ ...onAssistantClassroom, body: SurveyCreate }, async ({ req, reply, now, body, scope }) => {
+      admitFields(req, body);
       const row = await service.createSurvey(app.db, { classroomId: scope.room.id, body, createdBy: callerOf(req).id, actor: actorOf(req), now });
-      return reply.code(201).send(await detail(row));
+      return reply.code(201).send(await shown(req, row));
     }),
   );
 
-  app.get("/app/api/surveys/:id", session, teacher(onSurvey, ({ scope }) => detail(scope.survey)));
+  app.get("/app/api/surveys/:id", session, teacher(onAssistantSurvey, ({ req, scope }) => shown(req, scope.survey)));
 
   app.patch(
     "/app/api/surveys/:id",
     session,
-    teacher({ ...onSurvey, body: SurveyPatch }, async ({ req, now, body, scope }) =>
-      detail(await service.patchSurvey(app.db, scope.survey.id, body, actorOf(req), now)),
-    ),
+    teacher({ ...onAssistantSurvey, body: SurveyPatch }, async ({ req, now, body, scope }) => {
+      admitFields(req, body);
+      return shown(req, await service.patchSurvey(app.db, scope.survey.id, body, actorOf(req), now, admitWrite(req, now)));
+    }),
   );
 
+  /**
+   * The schedule: the web's, of a draft whose dates are set; or with its
+   * dates (`SurveySchedule`), a token's always — the surveys' consent, an
+   * opening an hour ahead, its owner told after the commit (§25, amended).
+   */
   app.post(
     "/app/api/surveys/:id/schedule",
-    session,
-    teacher(onSurvey, async ({ req, now, scope }) => detail(await service.scheduleSurvey(app.db, scope.survey.id, actorOf(req), now))),
+    { ...session, config: { tokenConsent: SURVEYS_CONSENT } },
+    teacher({ ...onAssistantSurvey, body: SurveyScheduleBody, optionalBody: true }, async ({ req, now, body, scope }) => {
+      const at = admitSchedule(req, body, now);
+      const row = await service.scheduleSurvey(app.db, scope.survey.id, actorOf(req), now, { at, admit: admitWrite(req, now) });
+      if (byToken(req)) await tellAssistantScheduled(app.db, row, callerOf(req).id, req.log);
+      return shown(req, row);
+    }),
   );
 
   app.post(

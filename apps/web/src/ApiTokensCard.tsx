@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   API_TOKEN_TTL_DAYS,
-  CONTESTATIONS_CONSENT,
   MCP_CONSENT_REVISION,
   TOKEN_SCOPES,
   tokenMustExpire,
@@ -88,16 +87,17 @@ function statusOf(token: ApiToken): "active" | "expired" | "revoked" {
 const STATUS_TONE = { active: "green", expired: "amber", revoked: "zinc" } as const;
 
 /**
- * An active MCP token of scope `quiz` made before the contestations' consent
- * existed (ADR-139 §14): the assistant's contestation routes refuse it,
- * everything else works. A `quiz:read` token never reaches them; a `Full
- * API` token reads the staff's contestations through the API whatever its
- * revision, so neither says anything here.
+ * An active MCP token of scope `quiz` made before the current consent
+ * (ADR-139 §14): the routes of a later revision refuse it — the
+ * contestations', a survey's schedule (ADR-153 §25) — and everything else
+ * works. A `quiz:read` token reaches none of them; a `Full API` token is
+ * held to the consent on a survey's schedule only, so neither says
+ * anything here.
  */
 const olderConsent = (token: ApiToken, status: ReturnType<typeof statusOf>) =>
-  status === "active" && token.scope === "quiz" && token.consentRevision < CONTESTATIONS_CONSENT;
+  status === "active" && token.scope === "quiz" && token.consentRevision < MCP_CONSENT_REVISION;
 
-/** The quiet line under a connection or a token made before the contestations' consent. */
+/** The quiet line under a connection or a token made before the current consent. */
 function OlderConsent({ children }: { children: string }) {
   return (
     <p className="mt-0.5 text-xs text-fg-muted" data-testid="consent-older">
@@ -282,7 +282,7 @@ export function ConnectionsCard() {
                 <td role="cell" className={T.td}>
                   <p className="font-semibold">{c.clientName}</p>
                   <p className="font-mono text-xs text-fg-faint">{c.redirectHost}</p>
-                  {c.consentRevision < CONTESTATIONS_CONSENT ? <OlderConsent>{t("connections.olderConsent")}</OlderConsent> : null}
+                  {c.consentRevision < MCP_CONSENT_REVISION ? <OlderConsent>{t("connections.olderConsent")}</OlderConsent> : null}
                 </td>
                 <td role="cell" className={cx(T.td, T.colHigh, "tabular-nums text-fg-muted")}>{isoDateTime(c.createdAt)}</td>
                 <td role="cell" className={cx(T.td, T.colMid, "tabular-nums text-fg-muted")}>

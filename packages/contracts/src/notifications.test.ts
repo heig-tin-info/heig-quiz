@@ -42,6 +42,7 @@ describe("DEFAULT_CHANNEL_ENABLED — the defaults per kind (ADR-030, #198)", ()
       project_deadline_applied: appOnly,
       project_provision_failed: on,
       github_org_lost: on,
+      survey_scheduled_by_assistant: { bell: true, email: true, teams: false },
       pool_shared: on,
       pool_ownership: on,
       pool_question_added: appOnly,
@@ -148,6 +149,7 @@ describe("notificationKindsFor — the rows of the settings grid (#277)", () => 
     "project_deadline_applied",
     "project_provision_failed",
     "github_org_lost",
+    "survey_scheduled_by_assistant",
   ];
   const POOL_KINDS = ["pool_shared", "pool_ownership", "pool_question_added", "question_reported", "question_report_resolved", "pool_unpublished"];
   const STAFF_KINDS = [...COURSE_KINDS, ...POOL_KINDS];
@@ -266,5 +268,20 @@ describe("the survey kinds (ADR-153 §23)", () => {
     expect(off).toContain("activity_available");
     // A teacher's staff seat never answers a survey (§8): never reminded, never listed.
     expect(notificationKindsFor({ role: "teacher", studentSeat: false, staffSeat: true, courseSeat: true, platform: { github: true, surveys: true } })).not.toContain("survey_reminder");
+  });
+
+  it("tell a token's owner what an assistant scheduled, by bell and e-mail, never Teams (ADR-153 §25)", () => {
+    const scheduled = { kind: "survey_scheduled_by_assistant", ...survey, opensAt: "2026-12-15T07:00:00.000Z" };
+    expect(NotificationPayload.parse({ ...scheduled, participation: 3 })).toEqual(scheduled);
+    expect(NotificationPayload.safeParse({ ...scheduled, opensAt: "soon" }).success).toBe(false);
+    expect(kindChannels("survey_scheduled_by_assistant")).toEqual(["bell", "email"]);
+    expect(isDiscreetKind("survey_scheduled_by_assistant")).toBe(false);
+    const teacher = (surveys: boolean) =>
+      notificationKindsFor({ role: "teacher", studentSeat: false, staffSeat: false, courseSeat: true, platform: { github: true, surveys } });
+    expect(teacher(true)).toContain("survey_scheduled_by_assistant");
+    expect(teacher(false)).not.toContain("survey_scheduled_by_assistant");
+    expect(notificationKindsFor({ role: "student", studentSeat: true, staffSeat: false, courseSeat: false, platform: { github: true, surveys: true } })).not.toContain(
+      "survey_scheduled_by_assistant",
+    );
   });
 });

@@ -23,7 +23,7 @@ import {
   type SessionKind,
   type TokenScope,
 } from "@quiz/contracts";
-import { SAFE_METHODS, scopeAdmits, type ScopeTarget } from "@quiz/domain";
+import { CONTESTATIONS_CONSENT, SAFE_METHODS, scopeAdmits, SURVEYS_CONSENT, type ScopeTarget } from "@quiz/domain";
 
 import { claimEnrollments } from "../modules/org/service.js";
 import { invalid, unauthenticated } from "../modules/http.js";
@@ -97,6 +97,13 @@ declare module "fastify" {
      * anonymous.
      */
     tokenConnection: TokenConnection | null;
+    /**
+     * The revision of the consent the bearer token acts under (ADR-139
+     * §14): what a route checks itself when its need depends on what it
+     * loaded (a scheduled survey's edit, ADR-153 §25). Null for a session
+     * or when anonymous.
+     */
+    tokenConsent: number | null;
     /**
      * The assistant's tool a write of `authVia: "assistant"` runs
      * (`ASSIST_TOOL_HEADER`), for its audit entry; null otherwise.
@@ -179,10 +186,26 @@ export const INTERNAL_CALL_HEADER = "x-quiz-internal-call";
 export const ASSIST_TOOL_HEADER = "x-quiz-assist-tool";
 const TOOL_NAME = /^[a-z_]{1,64}$/;
 
-/** What a token granted under an older consent is told (ADR-139 §14), for its assistant to repeat. */
-const CONSENT_REQUIRED =
-  "This assistant's access was granted before it could read students' contestations. Ask the teacher to " +
-  "reconnect the assistant (it asks for consent again), or to create a new token in the settings. Its other tools keep working.";
+/** What each consent revision added, as the refusal below names it. */
+const CONSENT_REACH: Readonly<Record<number, string>> = {
+  [CONTESTATIONS_CONSENT]: "read students' contestations",
+  [SURVEYS_CONSENT]: "schedule a questionnaire",
+};
+
+/**
+ * What a token granted under an older consent is told (ADR-139 §14) where
+ * a reach needs `revision`, for its assistant to repeat: `403
+ * consent_required`, its other tools still working.
+ */
+export function consentRequired(revision: number): { error: "consent_required"; message: string } {
+  const reach = CONSENT_REACH[revision] ?? "use this tool";
+  return {
+    error: "consent_required",
+    message:
+      `This assistant's access was granted before it could ${reach}. Ask the teacher to reconnect the assistant ` +
+      "(it asks for consent again), or to create a new token in the settings. Its other tools keep working.",
+  };
+}
 
 async function authPluginImpl(app: FastifyInstance, opts: { config: AppConfig }) {
   const { config } = opts;
@@ -235,6 +258,7 @@ async function authPluginImpl(app: FastifyInstance, opts: { config: AppConfig })
   app.decorateRequest("endlessToken", false);
   app.decorateRequest("tokenScope", null);
   app.decorateRequest("tokenConnection", null);
+  app.decorateRequest("tokenConsent", null);
   app.decorateRequest("assistTool", null);
   app.decorateRequest("auth", null);
   app.decorateRequest("caller", null);
@@ -285,11 +309,12 @@ async function authPluginImpl(app: FastifyInstance, opts: { config: AppConfig })
       // Then its consent (ADR-139 §14): a reach the teacher has not
       // consented to yet — they reconnect the assistant, or make a new token.
       if (route.tokenConsent !== undefined && found.consent < route.tokenConsent) {
-        return reply.code(403).send({ error: "consent_required", message: CONSENT_REQUIRED });
+        return reply.code(403).send(consentRequired(route.tokenConsent));
       }
       req.user = found.user;
       req.tokenScope = found.scope;
       req.tokenConnection = found.connection;
+      req.tokenConsent = found.consent;
       req.endlessToken = found.expiresAt === null;
       if (found.audience === ASSIST_AUDIENCE) {
         req.authVia = "assistant";

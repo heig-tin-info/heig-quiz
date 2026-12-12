@@ -17,8 +17,13 @@
  *   recipients are the secret it keeps (F-SURV-20): no audit entry, and
  *   nothing returned that a log could count.
  *
- * A staff seat is never told: it never answers (§8). With surveys off
- * (`SURVEYS`), nothing here runs: the tick still opens and closes.
+ * - **An assistant's schedule** (§25, amended 2026-12-12): the token's
+ *   owner, and nobody else, gets `survey_scheduled_by_assistant` with the
+ *   opening in force, at each schedule the assistant makes.
+ *
+ * A staff seat is never told of the opening nor reminded: it never answers
+ * (§8). With surveys off (`SURVEYS`), nothing here runs: the tick still
+ * opens and closes.
  */
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 
@@ -41,6 +46,21 @@ export async function announceOpened(db: Db, row: Pick<SurveyRow, "id" | "title"
     { kind: "activity_available", activityKind: "survey", activityId: row.id, activityTitle: row.title },
     log,
     ["bell", "email"],
+  );
+}
+
+/** An assistant scheduled `row` with `userId`'s token: its owner checks it while they can still change it. */
+export async function tellAssistantScheduled(
+  db: Db,
+  row: Pick<SurveyRow, "id" | "title" | "opensAt">,
+  userId: string,
+  log?: NotifyLog,
+): Promise<void> {
+  await notifyUsers(
+    db,
+    [userId],
+    { kind: "survey_scheduled_by_assistant", surveyId: row.id, surveyTitle: row.title, opensAt: row.opensAt!.toISOString() },
+    log,
   );
 }
 

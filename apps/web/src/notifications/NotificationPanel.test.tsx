@@ -346,6 +346,23 @@ describe("the inbox in the account menu", () => {
     expect(navigate).toHaveBeenLastCalledWith({ view: "survey", id: "sv1" });
   });
 
+  it("words an assistant's schedule of a survey with its opening, and opens the survey's page (ADR-153 §25)", async () => {
+    const at = new Date(Date.now() - 60_000).toISOString();
+    const opensAt = "2099-03-04T09:30:00.000Z";
+    const scheduled: Notification = {
+      id: "s3",
+      payload: { kind: "survey_scheduled_by_assistant", surveyId: "sv2", surveyTitle: "Week 5", opensAt },
+      createdAt: at,
+      readAt: null,
+    };
+    mockFetch({ [`GET ${LIST}`]: ok({ items: [scheduled], unread: 1 }), "POST /app/api/notifications/s3/read": { status: 204 } });
+    const navigate = vi.fn();
+    renderMenu(navigate);
+    await openInbox();
+    await userEvent.click(screen.getByText(`An assistant scheduled the questionnaire “Week 5”. It opens on ${isoDateTime(opensAt)}.`));
+    expect(navigate).toHaveBeenCalledWith({ view: "survey", id: "sv2" });
+  });
+
   it("words a project's notifications and opens the project, or the classroom's settings for a lost organization (F-NOTIF-13)", async () => {
     const at = new Date(Date.now() - 60_000).toISOString();
     const invited: Notification = {

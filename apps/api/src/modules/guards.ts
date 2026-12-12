@@ -741,7 +741,8 @@ export const portalClassroom = routeLoader(classroomOfRequest, { admit: "portal"
  * {@link portalClassroom} for the classroom routes an MCP client reaches:
  * the three it creates a draft project through (ADR-022, addendum of
  * 2026-10-13) — a classroom's projects, its sources and the creation — and
- * the class insights' token-facing read (ADR-151). A token's owner on the
+ * the class insights' token-facing read (ADR-151), and a classroom's
+ * surveys and their creation (ADR-153 §25, amended). A token's owner on the
  * course's staff reaches them as in their own portal session; never the
  * help assistant's token (ADR-080 §8); every other project route, and the
  * insights page's own read, stay portal-only.
@@ -1107,11 +1108,15 @@ export const accessibleEnrollment = routeLoader(async (app, req, params: { id: s
 });
 
 // ---------------------------------------------------------------------------
-// Surveys (ADR-153 §8): no route of the module serves a token (§25). The
-// staff's, and the student's writes, admit the caller's own portal session
-// only. The student's reads go through the student branch, the student
-// payload forced, for a session (`admit: "session"`): a portal or an
-// impersonation one, a `seb` or `kiosk` session being nobody there. What
+// Surveys (ADR-153 §8): the staff's routes admit the caller's own portal
+// session only, but for the five an assistant writes a survey through
+// (§25, amended 2026-12-12): a classroom's list and the creation
+// (`assistantClassroom`), a survey's read, edit and schedule
+// (`assistantSurvey`), which also take a personal or OAuth token, never the
+// help assistant's. The student's writes admit the caller's own portal
+// session only. The student's reads go through the student branch, the
+// student payload forced, for a session (`admit: "session"`): a portal or
+// an impersonation one, a `seb` or `kiosk` session being nobody there. What
 // each reader sees is the module's student view.
 // ---------------------------------------------------------------------------
 
@@ -1129,6 +1134,12 @@ export function findAccessibleSurvey(db: Db, user: Caller, surveyId: string) {
 export const accessibleSurvey = routeLoader(
   (app, req, params: { id: string }) => findAccessibleSurvey(app.db, callerOf(req), params.id),
   { admit: "portal" },
+);
+
+/** {@link accessibleSurvey}, a personal or OAuth token admitted too: the survey routes an MCP client reaches (§25, amended). */
+export const assistantSurvey = routeLoader(
+  (app, req, params: { id: string }) => findAccessibleSurvey(app.db, callerOf(req), params.id),
+  { admit: "portalOrToken" },
 );
 
 /**

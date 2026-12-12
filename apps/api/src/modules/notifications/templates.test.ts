@@ -289,6 +289,20 @@ describe("a survey's opening and reminder (ADR-153 §23)", () => {
   });
 });
 
+describe("an assistant's schedule of a survey (ADR-153 §25, amended)", () => {
+  it("tells the token's owner when it opens and that they can still change it, and opens the survey's page", () => {
+    const scheduled = { kind: "survey_scheduled_by_assistant", surveyId: EVAL, surveyTitle: "Mi-semestre", opensAt: "2026-12-15T07:00:00.000Z" } as const;
+    expect(notificationPath(scheduled)).toBe(`/surveys/${EVAL}`);
+    const fr = renderNotification(scheduled, "fr", "https://quiz.test");
+    expect(fr.subject).toBe("Planifié par un assistant : Mi-semestre");
+    expect(fr.text).toContain("15.12.2026");
+    expect(fr.text).toContain("modifier ou le supprimer");
+    expect(fr.text).toContain(`https://quiz.test/surveys/${EVAL}`);
+    expect(fr.text).not.toMatch(/sondage/i);
+    expect(renderNotification(scheduled, "en", "https://quiz.test").html).toContain(`href="https://quiz.test/surveys/${EVAL}"`);
+  });
+});
+
 describe("deadline_approaching (#198 step 7)", () => {
   it("sends the reminder to the attempt, with no date to render", () => {
     const reminder = { kind: "deadline_approaching", evaluationId: EVAL, evaluationTitle: "Série 4" } as const;

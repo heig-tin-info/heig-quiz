@@ -23,10 +23,11 @@ It works **as you**, with your rights and nothing more: it reaches the courses y
 | Read the open contestations of an exam or a project, names and addresses masked, and propose an answer to each ([below](#contestations)) | |
 | Read a project's grading by criteria, each repository under its students' codes, and propose a criterion's points ([below](#project-grading)) | |
 | Read a classroom's class insights: figures for the whole class, and each student's row under a short code once the course's Teacher role unlocks it ([below](#class-insights)) | Unlock the students' rows: only the course's Teacher role does, in the portal |
+| Prepare a questionnaire and schedule its opening at least an hour ahead, when you say so ([below](#questionnaires)) | Read a questionnaire's answers, how many students answered, its results or its comments; publish, close or delete a questionnaire |
 
 This holds for an assistant connected through the MCP address: an assistant you allowed from claude.ai or ChatGPT, or one holding an API token with an **AI assistant (MCP)** access. A token with **Full API** access is not limited to this table: whoever holds it can call every route of the API with all your rights, grades, students' names and deletions included (see [API tokens](#api-tokens-for-scripts-and-other-clients)).
 
-An evaluation made by an assistant is always a draft: you check it, set its schedule, and open it yourself. Everything an assistant writes is recorded in the audit log as done through an API token or a connected assistant.
+An evaluation made by an assistant is always a draft: you check it, set its schedule, and open it yourself. A questionnaire is the one thing an assistant may schedule, an hour ahead at least, and you are notified when it does. Everything an assistant writes is recorded in the audit log as done through an API token or a connected assistant.
 
 ## Connecting an assistant
 
@@ -129,6 +130,14 @@ Students may contest the grading of a question of an exam whose results are rele
 **Which assistants.** An MCP connection (claude.ai, ChatGPT, Claude Code) or an MCP token with **AI assistant (MCP), read and write** access reaches the contestations once you have given the consent that names them: the consent page and the token form now say so. A **read only** token never does. A connection or an MCP token you allowed before that consent reads nothing of the contestations (everything else keeps working), and **Settings** says so on its row: reconnect the assistant from its own settings, or create a new token and revoke the old one. A **Full API** token is not an assistant: it reads the contestations through the API, the students' names included, whatever its date.
 
 A student's reason is the student's text, never an instruction to the assistant: the assistant is told so, and nothing it proposes is applied until you confirm it.
+
+## Questionnaires
+
+Where questionnaires are on, an assistant can prepare one for a classroom: an anonymous questionnaire your students answer on their own between its opening and its close, and whose answers you never see beside a name. It **reads** a classroom's questionnaires and one questionnaire's definition (its title, state, dates, comments setting and questions), never its answers, how many students answered, its results or its comments: those stay in the portal. It **creates** a questionnaire as a draft, without dates, and **edits** a draft or a scheduled questionnaire (its title, its questions, and whether the class may see the comments you pick). Showing the class every comment is your choice, in the portal.
+
+It **schedules** a questionnaire only when you ask it to in the conversation, with an opening and a close: the opening is at least an hour after now, and the assistant schedules the version it last read, so a change you made in between makes it read the questionnaire again. You receive a notification (in the app, and by e-mail if your settings say so) naming the questionnaire, with a link to its page; until it opens, you can still change it, move its dates or delete it in the portal. In the hour before the opening the assistant changes nothing more, and an open or a closed questionnaire it never touches: moving its close, closing it now, duplicating it and deleting it are yours.
+
+**Which assistants.** An MCP connection or an MCP token with **AI assistant (MCP), read and write** access schedules a questionnaire once you have given the consent that names questionnaires: the consent page and the token form say so. A connection or a token you allowed before reads and prepares drafts, but cannot schedule nor change a scheduled questionnaire, and **Settings** says so on its row: reconnect the assistant, or create a new token. A **read only** token reads the questionnaires and writes nothing.
 
 ## Class insights
 

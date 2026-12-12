@@ -63,7 +63,7 @@ function multipartFile(bytes: Buffer): { contentType: string; payload: Buffer } 
  * app's links a tool hands back. `extra` adds headers to every call (the
  * assistant's tool name, `ASSIST_TOOL_HEADER`, ADR-080 P3). `github` says
  * whether the project routes exist: they are registered only with Quiz's
- * App configured (`app.ts`).
+ * App configured (`app.ts`); `surveys`, whether the survey routes are (`SURVEYS`).
  */
 export function injectedApi(
   app: FastifyInstance,
@@ -72,6 +72,8 @@ export function injectedApi(
   extra: Readonly<Record<string, string>> = {},
 ): Api {
   const github = app.hasRoute({ method: "GET", url: "/app/api/classrooms/:id/projects" });
+  // The survey routes are registered only with surveys on (`app.ts`); off, their tools are not offered.
+  const surveys = app.hasRoute({ method: "GET", url: "/app/api/surveys/:id" });
   const call = async (
     method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
     path: string,
@@ -131,5 +133,6 @@ export function injectedApi(
     upload: (path, bytes) => send("POST", path, multipartFile(bytes)),
     link: (path) => `${webUrl}${path}`,
     github,
+    surveys,
   };
 }

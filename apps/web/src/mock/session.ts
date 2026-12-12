@@ -222,7 +222,7 @@ const tokens: ApiToken[] = flags.empty
         expiresAt: iso(78 * D),
         revokedAt: null,
         scope: "quiz",
-        consentRevision: 2,
+        consentRevision: MCP_CONSENT_REVISION,
       },
       {
         id: "t-reader",
@@ -233,7 +233,7 @@ const tokens: ApiToken[] = flags.empty
         expiresAt: null,
         revokedAt: null,
         scope: "quiz:read",
-        consentRevision: 2,
+        consentRevision: MCP_CONSENT_REVISION,
       },
       {
         // Issued before the scopes (ADR-113 §6): the whole API.
@@ -245,11 +245,11 @@ const tokens: ApiToken[] = flags.empty
         expiresAt: iso(-30 * D),
         revokedAt: null,
         scope: "api",
-        // Made before contestations reached a token (ADR-139 §14): asked again.
+        // Made before the consent revisions (ADR-139 §14): asked again.
         consentRevision: 1,
       },
       {
-        // An MCP token made before contestations reached a token (ADR-139 §14): it reads none until a new one is made.
+        // An MCP token made before contestations reached a token (ADR-139 §14): a new one reaches every tool.
         id: "t-cursor",
         name: "Cursor",
         prefix: "quiz_pat_Cu8wN5",

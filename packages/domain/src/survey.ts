@@ -310,6 +310,57 @@ export function surveyDatesRefusal(
 }
 
 // ---------------------------------------------------------------------------
+// What an assistant may do (§25, amended 2026-12-12 by the product owner)
+// ---------------------------------------------------------------------------
+
+/**
+ * How far ahead of the server's now an assistant schedules a survey's
+ * opening: an hour at least, so that the teacher it tells can still change
+ * or delete the survey in the web app before anyone answers.
+ */
+export const SURVEY_ASSISTANT_LEAD_MS = 60 * 60 * 1000;
+
+export type SurveyAssistantRefusal = "wrong_state" | "opening_near" | "opens_too_soon" | "dates_by_schedule" | "comments_all";
+
+/**
+ * Why a token may not change this survey at `now`, or null: only a draft or
+ * a scheduled survey changes through an assistant (never an open or a
+ * closed one), and a scheduled one only while its opening lies an hour
+ * ahead or more — the last hour is the teacher's. The survey as it is
+ * under its lock, before the write.
+ */
+export function surveyAssistantEditRefusal(
+  survey: { state: SurveyStateName; opensAt: Date | null },
+  now: Date,
+): SurveyAssistantRefusal | null {
+  if (survey.state !== "draft" && survey.state !== "scheduled") return "wrong_state";
+  return survey.state === "scheduled" && opensWithinLead(survey.opensAt, now) ? "opening_near" : null;
+}
+
+/** An assistant's schedule opens an hour after `now` or later. */
+export function surveyAssistantOpensRefusal(opensAt: Date, now: Date): SurveyAssistantRefusal | null {
+  return opensWithinLead(opensAt, now) ? "opens_too_soon" : null;
+}
+
+/**
+ * What a token's creation or edit may not carry: dates, which only its
+ * schedule sets (so that the teacher is told of them), and the comments
+ * setting `all`, which shows the class every comment without the teacher
+ * picking any — a choice left to the web app.
+ */
+export function surveyAssistantFieldsRefusal(fields: {
+  opensAt?: unknown;
+  closesAt?: unknown;
+  comments?: SurveyCommentsName | undefined;
+}): SurveyAssistantRefusal | null {
+  if (fields.opensAt !== undefined || fields.closesAt !== undefined) return "dates_by_schedule";
+  return fields.comments === "all" ? "comments_all" : null;
+}
+
+const opensWithinLead = (opensAt: Date | null, now: Date) =>
+  opensAt === null || opensAt.getTime() < now.getTime() + SURVEY_ASSISTANT_LEAD_MS;
+
+// ---------------------------------------------------------------------------
 // The detachment (§13, §17, §18)
 // ---------------------------------------------------------------------------
 

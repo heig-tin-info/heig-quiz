@@ -33,6 +33,10 @@ and a new kind, `survey_reminder`, their rows in the table; the reminder is
 the first discreet kind, whose rule is F-SURV-20. The e-mail dry run logs no
 address, for any kind.
 
+Amended 2026-12-12 by [ADR-153](ADR-153-questionnaires-anonymes.md) §25:
+a new kind, `survey_scheduled_by_assistant`, to the owner of the token an
+MCP client scheduled a survey with, its row in the table.
+
 Amended 2026-10-28 (rule 25 only): an e-mail no longer goes to the login
 address (`users.email`), which Switch edu-ID lets the person choose and is
 often a private mailbox, but to the account's notification address: the
@@ -166,6 +170,7 @@ ported independently, and its `grade.final` mail on the final review is dropped
 | `deadline_approaching` | Due non-poll evaluation/student pairs under the reminder rule below | On |
 | `activity_available`, a survey (2026-12-12, ADR-153 §23) | A survey's opening, published or opened by the ticker (once: a survey opens once); the classroom's claimed student seats; never Teams, whose activity type words an exercise; nothing while `SURVEYS` is off; swept once the survey is gone (F-SURV-18) | E-mail on; Teams never |
 | `survey_reminder` (2026-12-12, ADR-153 §23) | Once per survey, 24 h before the close date in force, under rule 17's window rule; the claimed student seats whose holder has not sent; the survey's marker `surveys.reminded`, set by the claim, never cleared; a discreet kind (F-SURV-20); its bells swept by the ticker's first pass after the close; listed in the settings only while `SURVEYS` is on (F-SURV-19) | E-mail on; Teams forbidden |
+| `survey_scheduled_by_assistant` (2026-12-12, ADR-153 §25) | An MCP client scheduled a survey with the recipient's token, or moved a scheduled one: at each schedule, to the token's owner alone, with the survey's title and the opening in force; bell and e-mail, on by default, never Teams (`KIND_CHANNELS`, no Teams app to upload again for it); audience `course`, a row of the settings only where surveys are on (`SURVEY_KINDS`). The link opens the survey's page. |
 | `results_updated` | Visible final grade changes after a grading write; folded per evaluation | Off |
 | `student_joined` | The student's own claim of a seat, at their sign-in or their next own request (ADR-053, addendum of 2026-10-11: no staff write claims); course staff, actor excluded; folded per classroom | Off |
 | `roster_conflict` | Roster conflict needing attention; course staff, actor excluded; folded per classroom | On |

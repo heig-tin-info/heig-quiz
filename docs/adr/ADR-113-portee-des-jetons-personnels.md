@@ -26,6 +26,11 @@ or its `readOnlyHint` (`list_contestations` needs `quiz`), and a token
 carries the revision of the consent it was made under, which a route may
 require (`403 consent_required`); ADR-139 §14 owns both rules.
 
+Amended 2026-12-12 by [ADR-153](ADR-153-questionnaires-anonymes.md) §25:
+consent revision 3 names the surveys; a survey's schedule needs it, and a
+route may read the token's revision itself when its need depends on what it
+loaded (`req.tokenConsent`: a scheduled survey's edit).
+
 ## Context
 
 A personal token resolves to its owner and, once resolved in the bearer

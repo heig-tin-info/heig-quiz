@@ -104,6 +104,14 @@ aggregates for any assistant token, and its student rows, under a handle,
 only once the course owner unlocked them in the web app for that one
 connection; no consent revision.
 
+**Amended 2026-12-12 by [ADR-153](ADR-153-questionnaires-anonymes.md)
+§25 (product owner's decisions of 2026-12-12), scope: §C, its "no
+transition", and the consent.** The reading tools `list_surveys` and
+`get_survey` and the writing tools `create_survey`, `update_survey` and
+`schedule_survey` join the closed list where surveys are on; scheduling a
+survey is the one transition a token makes, bounded as the addendum at
+the end of §C says, under consent revision 3.
+
 ## Context
 
 A teacher wants to ask an assistant — Claude Desktop, Claude Code, ChatGPT,
@@ -179,7 +187,8 @@ Reading: `list_courses`, `get_course`, `list_pools`, `get_pool`,
 `describe_question_types`, `list_templates`, `get_template`, `get_journal`,
 `get_journal_page`, `list_projects`, `list_project_sources`,
 `get_project_grading`, `list_contestations` (of scope `quiz`, ADR-139 §14),
-`get_classroom_insights` (ADR-151).
+`get_classroom_insights` (ADR-151), `list_surveys`, `get_survey`
+(ADR-153 §25, with surveys on).
 
 Writing: `create_course`, `create_classroom`, `create_pool`,
 `link_pool_to_course`, `create_category`, `create_question`,
@@ -190,7 +199,8 @@ Writing: `create_course`, `create_classroom`, `create_pool`,
 `update_evaluation_item_versions`, `update_template_item_versions`,
 `update_evaluation_item`, `update_template_item`, `grade_criterion`,
 `upload_asset` (ADR-134), `propose_contestation_resolution`,
-`propose_accepted_answer` (ADR-139 §14).
+`propose_accepted_answer` (ADR-139 §14), `create_survey`,
+`update_survey`, `schedule_survey` (ADR-153 §25, with surveys on).
 
 - `describe_question_types` hands the model the JSON Schema of the type's
   `configSchema` — generated, so it cannot drift from the publication gate —
@@ -207,7 +217,9 @@ Writing: `create_course`, `create_classroom`, `create_pool`,
   what creating a poll is (F-LIVE-13); its description tells the model to
   call it only when the teacher wants to poll now. *Amended 2026-10-29: a
   deletion removes an entity or a student's work; removing an item from a
-  quiz's list is an edit (see the last addendum).*
+  quiz's list is an edit (see the last addendum).* *Amended 2026-12-12:
+  scheduling a survey is the one transition a token makes; see the
+  addendum of 2026-12-12.*
 - Every write returns the web app's `url` of what it made, so the assistant
   can hand the teacher a link.
 - `get_pool_question_stats` (amendment of 2026-09-29) is one call to the
@@ -522,6 +534,47 @@ grade, sent to any MCP client's model.
   Quiz knows as a project's, but may list a repository of the
   organization Quiz does not know (an older import, another tool's) whose
   name carries a student's login: an identifier alone, beside no grade.
+
+**Addendum of 2026-12-12 — an assistant writes and schedules a survey**
+([ADR-153](ADR-153-questionnaires-anonymes.md) §25, product owner's
+decisions of 2026-12-12). A survey is an anonymous questionnaire of a
+classroom; until now no route of its module served a token.
+
+- **Five tools, offered where surveys are on.** `list_surveys`,
+  `get_survey`, `create_survey`, `update_survey` and `schedule_survey`
+  carry a feature (`Tool.feature`): with `SURVEYS` off their routes are
+  not registered, so the in-process client says `surveys: false`, and the
+  tools are neither listed nor known (`toolOffered`), as an unknown name.
+- **The staff's routes, opened, not parallel ones.** `GET` and `POST
+  /classrooms/:id/surveys` (`assistantClassroom`), `GET` and `PATCH
+  /surveys/:id` and `POST /surveys/:id/schedule` (`assistantSurvey`)
+  admit `portalOrToken`; access and course role are the web's. To a token
+  they answer the definition only, shaped once in `survey/assistant.ts`
+  (`AssistantSurvey`, `AssistantSurveySummary`): never `participation`.
+  Every other survey route refuses a token, of any scope.
+- **The one transition, and why it is bounded.** No tool runs a live
+  evaluation, publishes, closes nor deletes; `schedule_survey` does make a
+  transition, `draft → scheduled` (or moves a scheduled survey's dates),
+  and it is the only one a token makes. It is bounded so that the teacher
+  stays the one who runs it: the opening lies an hour after the server's
+  now at least (`SURVEY_ASSISTANT_LEAD_MS`); the call carries the
+  `updatedAt` the assistant read, so it schedules what the teacher saw;
+  the token's owner is notified at each schedule with the survey's page;
+  nothing reaches a student before the opening, and until then the
+  teacher changes or deletes the survey in the web app, where it is the
+  web's own scheduled survey; within the hour before the opening a token
+  changes nothing more. It runs the web's own `scheduleSurvey`, so every
+  validity the web's schedule enforces is the same. The tool carries
+  `destructiveHint`, and its description and the server's instructions
+  ask for the teacher's go-ahead in the conversation.
+- **What a token never does there.** Set a date outside the schedule, set
+  the comments setting `all`, touch an open or a closed survey, or read an
+  answer, a count, a rate, a result or a comment: §22 holds, no student's
+  word reaches a model.
+- **Consent.** Revision 3 of ADR-139 §14's mechanism names the surveys:
+  the schedule route needs it (`tokenConsent`), and so does a token's edit
+  of a scheduled survey, checked under the survey's lock
+  (`req.tokenConsent`); an older token creates and edits a draft.
 
 ## Consequences
 

@@ -146,6 +146,8 @@ describe("a quiz:read token over MCP (ADR-113 §4)", () => {
       list_projects: { classroomId: room.id },
       list_project_sources: { classroomId: room.id },
       get_project_grading: { projectId: randomUUID() },
+      list_surveys: { classroomId: room.id },
+      get_survey: { surveyId: randomUUID() },
     };
     expect(Object.keys(args).sort()).toEqual([...READING].sort());
     for (const name of READING) {

@@ -7,6 +7,10 @@ import {
   SCALE_POINTS,
   surveyAnswerProblem,
   surveyAnswerSetProblems,
+  SURVEY_ASSISTANT_LEAD_MS,
+  surveyAssistantEditRefusal,
+  surveyAssistantFieldsRefusal,
+  surveyAssistantOpensRefusal,
   surveyDatesRefusal,
   surveyEditState,
   surveyDraftOpensLater,
@@ -274,5 +278,44 @@ describe("the detachment (§13, §17, §18)", () => {
 
   it("detaches nothing from no set", () => {
     expect(detachSurveyAnswers(items, [], anyInt)).toEqual({ responses: [], texts: [] });
+  });
+});
+
+describe("what an assistant may do (§25, amended 2026-12-12)", () => {
+  const now = new Date("2026-12-14T08:00:00Z");
+  const at = (ms: number) => new Date(now.getTime() + ms);
+  const hour = SURVEY_ASSISTANT_LEAD_MS;
+
+  it("leads by one hour", () => {
+    expect(hour).toBe(3_600_000);
+  });
+
+  it("changes a draft, and a scheduled survey while its opening lies an hour ahead or more", () => {
+    expect(surveyAssistantEditRefusal({ state: "draft", opensAt: null }, now)).toBeNull();
+    expect(surveyAssistantEditRefusal({ state: "draft", opensAt: at(60_000) }, now)).toBeNull();
+    expect(surveyAssistantEditRefusal({ state: "scheduled", opensAt: at(hour) }, now)).toBeNull();
+    expect(surveyAssistantEditRefusal({ state: "scheduled", opensAt: at(hour - 1) }, now)).toBe("opening_near");
+    expect(surveyAssistantEditRefusal({ state: "scheduled", opensAt: null }, now)).toBe("opening_near");
+  });
+
+  it("never an open or a closed survey", () => {
+    expect(surveyAssistantEditRefusal({ state: "open", opensAt: at(-hour) }, now)).toBe("wrong_state");
+    expect(surveyAssistantEditRefusal({ state: "closed", opensAt: at(-hour) }, now)).toBe("wrong_state");
+  });
+
+  it("schedules an opening an hour after now or later", () => {
+    expect(surveyAssistantOpensRefusal(at(hour), now)).toBeNull();
+    expect(surveyAssistantOpensRefusal(at(2 * hour), now)).toBeNull();
+    expect(surveyAssistantOpensRefusal(at(hour - 1), now)).toBe("opens_too_soon");
+    expect(surveyAssistantOpensRefusal(at(-hour), now)).toBe("opens_too_soon");
+  });
+
+  it("sets no date but by its schedule, and never the comments setting all", () => {
+    expect(surveyAssistantFieldsRefusal({})).toBeNull();
+    expect(surveyAssistantFieldsRefusal({ comments: "never" })).toBeNull();
+    expect(surveyAssistantFieldsRefusal({ comments: "picked" })).toBeNull();
+    expect(surveyAssistantFieldsRefusal({ comments: "all" })).toBe("comments_all");
+    expect(surveyAssistantFieldsRefusal({ opensAt: null })).toBe("dates_by_schedule");
+    expect(surveyAssistantFieldsRefusal({ closesAt: "2026-12-20T08:00:00Z", comments: "all" })).toBe("dates_by_schedule");
   });
 });

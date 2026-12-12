@@ -47,6 +47,11 @@ describe("OAuthConsent", () => {
       ),
     ).toBeVisible();
     expect(screen.getByText("Read students' answers outside contestations, or a grade beside a student's name")).toBeVisible();
+    // ADR-153 §25 (amended 2026-12-12): questionnaires prepared and scheduled an hour ahead, never their answers.
+    expect(
+      screen.getByText("Prepare questionnaires and schedule their opening at least an hour ahead. You are notified and can still change them."),
+    ).toBeVisible();
+    expect(screen.getByText("Read a questionnaire's answers or results")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Allow" }));
     await waitFor(() =>
       expect(calls.find((c) => c.method === "POST")?.body).toEqual({ approve: true, consentRevision: MCP_CONSENT_REVISION }),

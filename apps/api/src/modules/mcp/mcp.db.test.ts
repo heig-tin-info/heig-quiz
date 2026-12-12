@@ -171,6 +171,12 @@ describe("the transport", () => {
         "list_contestations",
         "propose_contestation_resolution",
         "propose_accepted_answer",
+        // ADR-153 §25, amended 2026-12-12: offered with surveys on, as here.
+        "list_surveys",
+        "get_survey",
+        "create_survey",
+        "update_survey",
+        "schedule_survey",
       ].sort(),
     );
     // …and its reading half, the one set annotated read-only.
@@ -198,6 +204,8 @@ describe("the transport", () => {
         "get_project_grading",
         // Read-only, yet of scope `quiz`: it sends students' words out (ADR-139 §14).
         "list_contestations",
+        "list_surveys",
+        "get_survey",
       ].sort(),
     );
     for (const t of result.tools) expect(t.inputSchema.type, t.name).toBe("object");
@@ -207,7 +215,8 @@ describe("the transport", () => {
     const removals = ["remove_question_from_evaluation", "remove_question_from_template"];
     expect(names.filter((n: string) => /remove/.test(n)).sort()).toEqual(removals);
     const destructive = result.tools.filter((t: any) => t.annotations.destructiveHint).map((t: any) => t.name);
-    expect(destructive.sort()).toEqual(removals);
+    // …and scheduling a survey, the one transition a token makes (ADR-022 §C, addendum of 2026-12-12).
+    expect(destructive.sort()).toEqual([...removals, "schedule_survey"].sort());
   });
 });
 
