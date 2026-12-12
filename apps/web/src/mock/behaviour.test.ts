@@ -59,6 +59,7 @@ import {
   StudentHome,
   StudentSurvey,
   SurveyActivitySummary,
+  SurveyAnalysisView,
   SurveyDetail,
   SurveyResults,
 } from "@quiz/contracts";
@@ -964,6 +965,17 @@ describe("the mock's surveys (?surveys=1)", () => {
     // Under the minimum, the count alone (§16); before the close, `409 wrong_state`.
     expect(await get("/app/api/surveys/s6/results")).toEqual({ responses: 3, items: [], texts: [] });
     expect((await send("/app/api/surveys/s3/results", "GET")).body).toMatchObject({ error: "wrong_state" });
+  });
+
+  it("serves the closed survey's AI analysis, its edit, and none under the minimum (§22)", async () => {
+    const view = (await get("/app/api/surveys/s4/analysis")) as SurveyAnalysisView;
+    expect(issuesOf(SurveyAnalysisView, view)).toEqual([]);
+    expect(view).toMatchObject({ offer: "available", runningSince: null, analysis: { edited: false } });
+    const edited = (await send("/app/api/surveys/s4/analysis", "PUT", { text: "Mine" })).body as SurveyAnalysisView;
+    expect(issuesOf(SurveyAnalysisView, edited)).toEqual([]);
+    expect(edited.analysis).toMatchObject({ text: "Mine", edited: true });
+    expect(((await get("/app/api/surveys/s6/analysis")) as SurveyAnalysisView).offer).toBe("under_minimum");
+    expect((await send("/app/api/surveys/s6/analysis", "POST")).body).toMatchObject({ error: "analysis_unavailable" });
   });
 
   /** The mock's ids are readable, not UUIDs: every other issue fails. */

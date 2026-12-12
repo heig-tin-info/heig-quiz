@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MASK, maskNames, projectMaskTerms } from "./maskNames.js";
+import { MASK, maskNames, projectMaskTerms, STAFF_MASK } from "./maskNames.js";
 
 const alice = { givenName: "Alice", familyName: "Müller", email: "alice.muller@heig-vd.ch" };
 const jp = { givenName: "Jean-Pierre", familyName: "Le Gall", email: "jp@example.ch" };
@@ -45,6 +45,36 @@ describe("maskNames", () => {
 
   it("masks a person known by one name only", () => {
     expect(maskNames("Signé Prince", [{ givenName: "Prince", familyName: "", email: "" }])).toBe(`Signé ${MASK}`);
+  });
+});
+
+describe("maskNames with the course's staff (ADR-153 §22)", () => {
+  const teacher = { givenName: "Hélène", familyName: "Favre", email: "helene.favre@heig-vd.ch" };
+
+  it("masks the staff with a token of their own, beside the students'", () => {
+    expect(maskNames("Mme Favre a aidé Alice; écrire à helene.favre@heig-vd.ch", [alice], [], [teacher])).toBe(
+      `Mme ${STAFF_MASK} a aidé ${MASK}; écrire à ${STAFF_MASK}`,
+    );
+    expect(maskNames("Hélène FAVRE et Alice Müller", [alice], [], [teacher])).toBe(`${STAFF_MASK} ${STAFF_MASK} et ${MASK} ${MASK}`);
+  });
+
+  it("masks a word that names both a student and a member of the staff as a student's", () => {
+    const namesake = { givenName: "Alice", familyName: "Favre", email: "" };
+    expect(maskNames("Favre", [namesake], [], [teacher])).toBe(MASK);
+    expect(maskNames("Alice Favre", [namesake], [], [teacher])).toBe(`${MASK} ${MASK}`);
+  });
+
+  it("never masks a mask again: a person named Staff or Student leaves an address's mask whole", () => {
+    const seat = { givenName: "Staff", familyName: "Owner", email: "owner@heig-vd.ch" };
+    const pupil = { givenName: "Student", familyName: "Zed", email: "zed@heig-vd.ch" };
+    expect(maskNames("écrire à owner@heig-vd.ch ou zed@heig-vd.ch, Staff Owner", [pupil], [], [seat])).toBe(
+      `écrire à ${STAFF_MASK} ou ${MASK}, ${STAFF_MASK} ${STAFF_MASK}`,
+    );
+  });
+
+  it("changes nothing for a caller that gives no staff", () => {
+    expect(maskNames("Favre et Alice", [alice])).toBe(`Favre et ${MASK}`);
+    expect(maskNames("Favre et Alice", [alice], [], [])).toBe(`Favre et ${MASK}`);
   });
 });
 

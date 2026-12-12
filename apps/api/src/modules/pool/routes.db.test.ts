@@ -383,6 +383,7 @@ describe("POST /questions/:id/try (F-QST-09)", () => {
         },
         reviewProject: () => Promise.reject(new Error("not under test")),
         analyseContestation: () => Promise.reject(new Error("not under test")),
+        analyseSurvey: () => Promise.reject(new Error("not under test")),
       };
       return { llm, calls };
     }

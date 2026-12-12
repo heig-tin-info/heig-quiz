@@ -124,6 +124,7 @@ function recordingStub(
     },
     reviewProject: () => Promise.reject(new Error("no project here")),
     analyseContestation: () => Promise.reject(new Error("no project here")),
+    analyseSurvey: () => Promise.reject(new Error("no project here")),
   };
 }
 

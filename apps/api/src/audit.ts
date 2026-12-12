@@ -927,7 +927,9 @@ export type AuditAction =
    * the copy: `from`, `classroomId`; `delete`: `title`, `state`;
    * `export`, a part of a closed survey's export downloaded: `part`, `format`;
    * `text_mark`, a free text shown to the class or hidden (§20): `textId`,
-   * `shown` — never the text.
+   * `shown` — never the text; `analysis`, the AI analysis a member of the
+   * staff asked for, stored (§22): `model`, the actor the requester — never
+   * the analysis nor a text it read.
    */
   | "survey.create"
   | "survey.schedule"
@@ -939,6 +941,7 @@ export type AuditAction =
   | "survey.delete"
   | "survey.export"
   | "survey.text_mark"
+  | "survey.analysis"
   /**
    * An admin sent themselves the test e-mail of the System status (ADR-055
    * §6): actor and subject the admin, `payload.outcome` and `payload.error`

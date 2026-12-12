@@ -9,6 +9,8 @@ import { useRef } from "react";
 import type {
   StudentSurvey,
   SurveyActivitySummary,
+  SurveyAnalysisEdit,
+  SurveyAnalysisView,
   SurveyAnswerSet,
   SurveyAnswersWrite,
   SurveyCreate,
@@ -28,6 +30,7 @@ import {
   studentClassroomKey,
   studentHomeKey,
   studentSurveyKey,
+  surveyAnalysisKey,
   surveyKey,
   surveyPresentationKey,
   surveyResultsKey,
@@ -208,6 +211,44 @@ export function useSurveyTextMark(id: string) {
     select: (m) => (m.state.variables as { textId: string } | undefined)?.textId ?? "",
   });
   return { mark: mutation.mutateAsync, pending: new Set(pending) as ReadonlySet<string> };
+}
+
+// ------------------------------------------------------------ the AI analysis (§22)
+
+/**
+ * While an analysis runs, how often it is read again: a job that dies (a
+ * worker killed, a restart) sends no hint, and its lease ends with the
+ * clock only, so the page asks until the server says it no longer runs.
+ */
+const ANALYSIS_POLL_MS = 5_000;
+
+/** A closed survey's AI analysis, for its staff: whether it may be asked for, the one running, the last failure, the text. */
+export function useSurveyAnalysis(id: string) {
+  return useQuery<SurveyAnalysisView>({
+    queryKey: surveyAnalysisKey(id),
+    queryFn: () => api(`/app/api/surveys/${id}/analysis`),
+    refetchInterval: (query) => (query.state.data?.runningSince ? ANALYSIS_POLL_MS : false),
+  });
+}
+
+/** Asks for an analysis (`POST`, 202) or saves the staff's edit of it (`PUT`): the answer is the analysis's view, set as is. */
+export function useSurveyAnalysisWrite(id: string) {
+  const qc = useQueryClient();
+  const set = (view: SurveyAnalysisView) => qc.setQueryData(surveyAnalysisKey(id), view);
+  const refresh = () => qc.invalidateQueries({ queryKey: surveyAnalysisKey(id) });
+  return {
+    launch: useMutation({
+      mutationFn: () => api<SurveyAnalysisView>(`/app/api/surveys/${id}/analysis`, { method: "POST" }),
+      onSuccess: set,
+      // A refusal (one running meanwhile, a survey moved on) leaves the view stale: read it again.
+      onError: refresh,
+    }),
+    edit: useMutation({
+      mutationFn: (text: string) =>
+        api<SurveyAnalysisView>(`/app/api/surveys/${id}/analysis`, { method: "PUT", body: JSON.stringify({ text } satisfies SurveyAnalysisEdit) }),
+      onSuccess: set,
+    }),
+  };
 }
 
 /** One part of the export as one format (§19): a plain link, the server names and audits the file. */

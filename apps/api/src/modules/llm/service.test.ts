@@ -69,6 +69,7 @@ describe("askGrader", () => {
       grade: () => Promise.resolve(outcome({ criteria: [{ id: "a", criterion: "A", points: 1, maxPoints: 2, comment: "c" }] })),
       reviewProject: () => Promise.reject(new Error("not under test")),
       analyseContestation: () => Promise.reject(new Error("not under test")),
+      analyseSurvey: () => Promise.reject(new Error("not under test")),
     };
     const log = { error: () => {} } as never;
     const proposal = await askGrader(llm, { ...twoCriteria, maxPoints: 2 }, { billedTo: null, purpose: "try", own: { reason: "llm" }, log, context: {} });

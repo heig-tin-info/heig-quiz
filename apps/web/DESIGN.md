@@ -2653,6 +2653,20 @@ face per state, each with at most one primary (ADR-127 §2):
   count and that there are too few to show the distribution.
   The primary is Present, from the minimum only; Export is a secondary
   menu of four links (responses and free texts, CSV and JSON).
+- **The AI analysis** (`SurveyAnalysisSection`, F-SURV-29, ADR-153 §22)
+  sits between the Responses card and the Results, from the minimum only.
+  Its heading carries the one action, a `secondary` sm button (*Analyze
+  with AI*, then *Analyze again*, which asks first through `useConfirm`,
+  saying when the edits go too); Present stays the page's primary. Without
+  a model the section is absent; under five free texts or past the
+  model's cap it shows its heading and one muted line saying why, no
+  button. Running: the button's spinner and a `role="status"` line, the
+  view polled every 5 s; a failure is one danger line with its reason,
+  the analysis before it kept. The text is a `Card`: a blue *Written by an
+  AI* badge, a zinc *Edited* one when edited, the date, and a ghost *Edit*;
+  each blank-line-separated block is a semibold first line and its
+  paragraph, plain text, never Markdown. Edit swaps it for a `Textarea`
+  with Cancel and an explicit Save (no autosave: one text, saved whole).
 - **The drawings** follow `mockups/survey-scale.html` and reuse `ui/bar.tsx`:
   a `diverging` scale is a `SegmentedBar` placed about a 2 px `fg` axis at
   the middle, each half reaching the next quarter above its larger side,

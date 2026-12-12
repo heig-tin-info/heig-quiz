@@ -22,6 +22,10 @@
  * minimum. The export's four files are plain links the mock does not
  * serve.
  *
+ * The AI analysis (§22, F-SURV-26 to 29): the closed survey has one,
+ * written two hours ago; asked again, it runs for four seconds and the
+ * stub's text replaces it. The survey under the minimum offers none.
+ *
  * The student's side (F-SURV-15, F-SURV-16): the cards of the home and the
  * classroom page ({@link studentSurveyCards}), one survey's page and its
  * two writes, as the student view serves them — the reader is the student
@@ -33,6 +37,7 @@
 import {
   SurveyPatch,
   type StudentSurvey,
+  type SurveyAnalysisView,
   type StudentSurveyActivityCard,
   type SurveyActivitySummary,
   type SurveyAnswerSet,
@@ -45,6 +50,7 @@ import {
   surveyAnswerSetProblems,
   surveyDatesRefusal,
   surveyPresentation,
+  surveyAnalysisOffer,
   surveyResults,
   type StudentActivityGroup,
   type SurveyResponse,
@@ -339,6 +345,76 @@ on("PUT", "/app/api/surveys/:id/texts/:textId", (m, body) => {
   if (!found) throw new MockError(404, "Not found");
   found.shown = body.shown === true;
   return resultsOf(s);
+});
+
+// ------------------------------------------------------------ the AI analysis (§22)
+
+/** The analyses stored, by survey: the closed survey's, as the model would have written it. */
+const ANALYSES = new Map<string, NonNullable<SurveyAnalysisView["analysis"]>>([
+  [
+    "s4",
+    {
+      text: [
+        "Le rythme",
+        "La question 1 montre un rythme jugé plutôt adapté, mais plusieurs commentaires trouvent les dernières séances denses, en particulier au passage aux pointeurs.",
+        "",
+        "Les sujets à revoir",
+        "Les pointeurs dominent la question 3, suivis de l'allocation dynamique. Les libellés « Autre » demandent surtout des exemples de mémoire partagée.",
+        "",
+        "Les exercices en classe",
+        "Les remarques libres demandent plus de temps pour les exercices et des corrigés commentés. Les laboratoires sont décrits comme utiles quand l'énoncé est court.",
+      ].join("\n"),
+      model: "claude-sonnet-5-5",
+      generatedAt: iso(-2 * H),
+      edited: false,
+    },
+  ],
+]);
+/** When an analysis was asked for, by survey: it runs four seconds. */
+const RUNNING = new Map<string, number>();
+const ANALYSIS_RUNS_MS = 4_000;
+
+/** The analysis's view (§22): a run past its time ends with the stub's text, which replaces the one before. */
+function analysisOf(s: MockSurvey): SurveyAnalysisView {
+  const results = resultsOf(s);
+  const started = RUNNING.get(s.detail.id);
+  if (started !== undefined && Date.now() - started >= ANALYSIS_RUNS_MS) {
+    RUNNING.delete(s.detail.id);
+    ANALYSES.set(s.detail.id, {
+      text: "Le mock\nUne analyse du mock, pas d'un modèle : elle ne lit aucun texte.",
+      model: "development-stub",
+      generatedAt: new Date().toISOString(),
+      edited: false,
+    });
+  }
+  const running = RUNNING.get(s.detail.id);
+  return {
+    offer: surveyAnalysisOffer(results),
+    runningSince: running === undefined ? null : new Date(running).toISOString(),
+    failure: null,
+    analysis: ANALYSES.get(s.detail.id) ?? null,
+  };
+}
+
+on("GET", "/app/api/surveys/:id/analysis", (m) => analysisOf(surveyOr404(m.groups!.id!)));
+
+on("POST", "/app/api/surveys/:id/analysis", (m) => {
+  const s = surveyOr404(m.groups!.id!);
+  const view = analysisOf(s);
+  if (view.offer === "too_large") throw refuse(422, "analysis_too_large", "too large");
+  if (view.offer !== "available") throw refuse(409, "analysis_unavailable", "unavailable");
+  if (view.runningSince !== null) throw refuse(409, "analysis_running", "running");
+  RUNNING.set(s.detail.id, Date.now());
+  return analysisOf(s);
+});
+
+on("PUT", "/app/api/surveys/:id/analysis", (m, body) => {
+  const s = surveyOr404(m.groups!.id!);
+  const view = analysisOf(s);
+  if (view.analysis === null) throw refuse(409, "no_analysis", "no analysis");
+  if (view.runningSince !== null) throw refuse(409, "analysis_running", "running");
+  ANALYSES.set(s.detail.id, { ...view.analysis, text: String(body.text).trim(), edited: true });
+  return analysisOf(s);
 });
 
 on("DELETE", "/app/api/surveys/:id", (m) => {

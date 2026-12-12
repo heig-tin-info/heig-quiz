@@ -69,6 +69,7 @@ import { pollPlugin } from "./modules/poll/routes.js";
 import { privacyPlugin } from "./modules/privacy/routes.js";
 import { registerProjectJobs } from "./modules/project/jobs.js";
 import { registerPollJobs } from "./modules/poll/ai.js";
+import { registerSurveyJobs } from "./modules/survey/jobs.js";
 import { projectPlugin } from "./modules/project/routes.js";
 import { poolPlugin } from "./modules/pool/routes.js";
 import { readableAssets } from "./modules/pool/service.js";
@@ -342,6 +343,8 @@ export async function buildApp({ config, clock }: AppDeps): Promise<FastifyInsta
     await step("system jobs registration", () => registerSystemJobs(app, started, config));
     // A brainstorm's AI passes (ADR-072). Without a queue a pass runs inline.
     await step("poll jobs registration", () => registerPollJobs(app, started));
+    // A survey's AI analysis (ADR-153 §22). Without a queue it runs inline.
+    await step("survey jobs registration", () => registerSurveyJobs(app, started));
     // The close of a kiosk station's project sitting (ADR-089), whatever
     // KIOSK_ATTESTATION and KIOSK_PROJECTS say: the kill switch never stops
     // a close. Without a queue the kiosk sweep closes inline.

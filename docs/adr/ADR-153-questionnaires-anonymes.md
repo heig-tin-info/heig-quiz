@@ -80,6 +80,13 @@ course's staff still; and the bell of that notification cannot be
 switched off (its e-mail stays the recipient's choice), so that the
 consent's "you are notified" holds whatever the settings say.
 
+Amended 2026-12-12 (§15, §22), by the product owner (four decisions) and
+by the orchestrator (readings, marked as such in §22): the AI analysis is
+the teacher's only, nothing of it projected; the students' names are
+masked as `[student]` and the course's staff's as `[staff]`; it needs the
+minimum of responses and five free texts; past a cap it is refused with
+its reason, a long text cut with a visible mark, never sampled.
+
 ## Context
 
 A teacher wants to ask a classroom how the course is going: satisfaction,
@@ -256,7 +263,10 @@ read beside results that move, gives each answer back its author.
     lives a fixed hour, and outside development it writes nothing.
 15. **The audit log records the staff's actions only** — created, opened,
     closed, date moved, deleted, exported, comment shown or hidden,
-    analysis requested —, as `survey.*` members of the closed union. A
+    analysis requested —, as `survey.*` members of the closed union.
+    *Amended 2026-12-12 (§22): the analysis is `survey.analysis`, written
+    when an analysis is stored, the requester its actor and the model its
+    payload; a launch, a failure and an edit write none.* A
     payload names the survey and, for a comment shown or hidden, the
     text's identifier, never a text nor an answer: the log outlives a
     deleted survey. A student's sending writes no event: the log keeps a
@@ -325,6 +335,47 @@ read beside results that move, gives each answer back its author.
     it; hiding a comment afterwards withdraws it until it is produced
     again. Under `never` it stays the teacher's.
 
+    *Made precise 2026-12-12.* The product owner decided four points:
+    (a) the scope is the teacher's analysis on the results page, read by
+    the staff, editable and regenerable; nothing is projected, and the
+    class synthesis above is a later change, for which an analysis records
+    the ids of the free texts it read (`text_ids`); (b) before anything
+    reaches the model, the classroom's students' names are masked as
+    `[student]` and every member of the course's staff (a staff seat
+    included) as `[staff]`, by one parameter of `maskNames`; (c) the
+    action exists only on a closed survey at or above the minimum of
+    responses with at least five free texts in the whole survey (a
+    comment, an "Other" label, a `text` answer), below which it is absent
+    and refused (`409 analysis_unavailable`); (d) past a total cap
+    (120,000 characters of material) it is refused with a worded reason
+    (`422 analysis_too_large`), a text over 1,500 characters is cut with a
+    visible mark, and nothing is ever sampled.
+
+    The rest is the orchestrator's reading, open to revision: what is
+    sent is exactly `surveyResults` for the staff (an item under its
+    minimum with its count only, its texts sent; a text beside its item's
+    answer only where §18 shows it) plus the answerable items' wording,
+    all masked, never the survey's title nor the course's or classroom's
+    names; the reply is structured and validated (at most six themes, a
+    heading and a paragraph each, one resend of a refused reply), written
+    in the requester's UI language, rendered as plain text with an
+    "AI-generated" label; the system prompt adds to the data rule never to
+    suggest that two texts share an author, never to count authors, never
+    to relate one question's answers to another's, and to compute no
+    figure. Any member of the staff may ask; the call is billed to them
+    within their daily share (purpose `survey`, ADR-058 §1), in one job on
+    the contestation analysis's pattern (a lease, no retry, the result
+    stored by compare-and-set, a failure recorded and never shown as a
+    result). The analysis lives in `survey_analyses` (its text, model,
+    requester and time, whether it was edited, the texts read), deleted
+    with its survey; it relates a member of the staff to an analysis,
+    never a respondent to anything, and adds no column to the responses
+    or the texts. Asking again overwrites the text, the teacher's edits
+    included, after a confirmation in the page: one text, no history. The
+    analysis reaches no student, no staff seat's preview, no
+    impersonation, no personal file, no presentation, no export, no MCP
+    token and no help assistant.
+
 ### Around
 
 23. **Notifications**: the opening tells the classroom's claimed student
@@ -385,6 +436,10 @@ read beside results that move, gives each answer back its author.
   never per person. A nominative survey (choosing a topic, a slot) is
   another mode, fixed at creation and stored apart, never a switch on a
   survey that has answers (question 80).
+- The AI analysis adds a table that names a member of the staff, never a
+  respondent; the anonymity test covers it by its columns and keys, and
+  the exit test of 05 §5.7 searches for its text in every student
+  response and every survey route but its own (§22).
 - Owed with the implementation: N-DATA-02, -03, -04, -05, -07 and -08,
   F-LLM-04, the owner's acceptance of survey comments in question 43, a new F-SURV section, the glossary row, the badge grammar of
   ADR-104, the two notification rules of ADR-030, four locales (ADR-140)

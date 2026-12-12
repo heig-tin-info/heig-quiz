@@ -16,6 +16,7 @@
  */
 import { boolean, check, index, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
+import { SURVEY_ANALYSIS_FAILURES } from "@quiz/contracts";
 import { SURVEY_COMMENTS, SURVEY_STATES, type SurveyAnswerSet, type SurveyClosedAnswer, type SurveyItem, type SurveyResponse } from "@quiz/domain";
 
 import { users } from "./auth.js";
@@ -142,4 +143,39 @@ export const surveyParticipations = pgTable(
       .references(() => users.id),
   },
   (t) => [primaryKey({ columns: [t.surveyId, t.enrollmentId] }), index("survey_participations_enrollment_idx").on(t.enrollmentId)],
+);
+
+/**
+ * The teacher's AI analysis of a closed survey (ADR-153 §22): one per
+ * survey, regenerated over itself, deleted with it. It relates a member of
+ * the STAFF to an analysis — who asked, when, and the job's lease — never
+ * a respondent to anything: it holds no user but the requester, no
+ * enrollment, and no link to `survey_responses`; `text_ids` names the free
+ * texts it read (`survey_texts.id`, rows that name nobody), for the class
+ * synthesis of §22 to come. `survey.anonymity.db.test.ts` asserts it.
+ */
+export const surveyAnalyses = pgTable(
+  "survey_analyses",
+  {
+    surveyId: uuid("survey_id")
+      .primaryKey()
+      .references(() => surveys.id, { onDelete: "cascade" }),
+    /** The analysis as plain text, null until one is stored; the teacher's edit replaces it. */
+    text: text("text"),
+    /** The model that wrote it, as the gateway logged it. */
+    model: text("model"),
+    /** Whether the teacher changed the text since it was generated; a regeneration clears it. */
+    edited: boolean("edited").notNull().default(false),
+    /** The free texts the analysis read, by id: none of them names a person. */
+    textIds: jsonb("text_ids").$type<string[]>().notNull().default([]),
+    /** The member of the staff who asked for the analysis stored, or running: billed, and the audit's actor. NO ACTION, as `created_by`. */
+    requestedBy: uuid("requested_by").references(() => users.id),
+    /** When the analysis stored was generated. */
+    generatedAt: timestamp("generated_at", { withTimezone: true }),
+    /** The running job's lease (null: none runs); past `SURVEY_ANALYSIS_LEASE_MS` the job is taken for dead. */
+    runningSince: timestamp("running_since", { withTimezone: true }),
+    /** Why the last job stored nothing; null when none failed since. */
+    failure: text("failure", { enum: SURVEY_ANALYSIS_FAILURES }),
+  },
+  (t) => [check("survey_analyses_failure_ck", oneOf(t.failure, SURVEY_ANALYSIS_FAILURES))],
 );

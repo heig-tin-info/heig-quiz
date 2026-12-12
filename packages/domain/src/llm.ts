@@ -15,9 +15,26 @@
  * amendment of 2026-10-23: the grading prompt of `grade`, billed to the
  * teacher and within their share; `contestation`, the analysis of a project
  * criterion's contestation a member of the staff asks for, ADR-139 §14
- * amendment of 2026-12-11: billed to them and within their share).
+ * amendment of 2026-12-11: billed to them and within their share; `survey`,
+ * the analysis of a closed survey a member of the staff asks for, ADR-153
+ * §22: billed to them and within their share).
  */
-export const LLM_PURPOSES = ["test", "grade", "generate", "review", "poll", "assist", "describe", "domain", "concepts", "suggest", "project", "try", "contestation"] as const;
+export const LLM_PURPOSES = [
+  "test",
+  "grade",
+  "generate",
+  "review",
+  "poll",
+  "assist",
+  "describe",
+  "domain",
+  "concepts",
+  "suggest",
+  "project",
+  "try",
+  "contestation",
+  "survey",
+] as const;
 export type LlmPurpose = (typeof LLM_PURPOSES)[number];
 
 export interface LlmModel {

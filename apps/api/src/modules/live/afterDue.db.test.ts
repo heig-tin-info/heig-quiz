@@ -520,6 +520,7 @@ describe("a practice essay graded by the model (ADR-122 §6)", () => {
       grade: (req) => llm.grade(req),
       reviewProject: () => Promise.reject(new Error("no project here")),
       analyseContestation: () => Promise.reject(new Error("no project here")),
+      analyseSurvey: () => Promise.reject(new Error("no project here")),
     };
   };
 

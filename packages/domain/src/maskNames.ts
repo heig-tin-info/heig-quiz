@@ -1,7 +1,8 @@
 /**
  * The masking of student answers before they reach an LLM provider
  * (N-DATA-05, ADR-063 §4): the names and e-mail addresses of the people of
- * an evaluation, wherever a student typed them, become {@link MASK}.
+ * an evaluation, wherever a student typed them, become {@link MASK}; those
+ * of a course's staff, where a caller tells them apart, {@link STAFF_MASK}.
  */
 
 import { foldForSearch } from "./studentSearch.js";
@@ -50,18 +51,20 @@ function spells(text: string, tokens: Token[], at: number, name: string[]): bool
   });
 }
 
-/**
- * The text with every person's full name (given then family, or family then
- * given, any length), every part of a name of {@link MIN_PART} letters or
- * more, and every e-mail address replaced by {@link MASK}: whole words only,
- * ignoring case and accents. A name that is also an ordinary word (Pascal,
- * Max) is masked everywhere: a lost word costs less than a leaked name.
- * `handles` — identifiers written as one token, a GitHub login, a
- * repository's name (ADR-106 §4) — go whole like an e-mail address,
- * wherever no letter or digit touches them (`labo-00-jdoe` loses `jdoe`),
- * ignoring case; one of fewer than {@link MIN_HANDLE} characters is kept.
- */
-export function maskNames(text: string, people: readonly MaskedPerson[], handles: readonly string[] = []): string {
+/** What replaces the name of a member of the course's staff, where the caller tells them apart (ADR-153 §22). */
+export const STAFF_MASK = "[staff]";
+
+/** The masks as written, which a later pass leaves alone. */
+const MASK_WORDS: ReadonlySet<string> = new Set([MASK, STAFF_MASK]);
+
+/** One group's terms: name parts, full names as word lists, and the terms matched whole. */
+interface Terms {
+  parts: Set<string>;
+  names: string[][];
+  whole: string[];
+}
+
+function termsOf(people: readonly MaskedPerson[], handles: readonly string[]): Terms {
   const parts = new Set<string>();
   const names: string[][] = [];
   const emails: string[] = [];
@@ -75,24 +78,69 @@ export function maskNames(text: string, people: readonly MaskedPerson[], handles
     if (p.email.trim() !== "") emails.push(p.email.trim());
   }
   const whole = [...new Set([...emails, ...handles.map((h) => h.trim()).filter((h) => h.length >= MIN_HANDLE)])];
+  return { parts, names, whole };
+}
+
+/**
+ * The text with every person's full name (given then family, or family then
+ * given, any length), every part of a name of {@link MIN_PART} letters or
+ * more, and every e-mail address replaced by {@link MASK}: whole words only,
+ * ignoring case and accents. A name that is also an ordinary word (Pascal,
+ * Max) is masked everywhere: a lost word costs less than a leaked name.
+ * `handles` — identifiers written as one token, a GitHub login, a
+ * repository's name (ADR-106 §4) — go whole like an e-mail address,
+ * wherever no letter or digit touches them (`labo-00-jdoe` loses `jdoe`),
+ * ignoring case; one of fewer than {@link MIN_HANDLE} characters is kept.
+ * `staff`, the members of a course's staff, are masked the same way by
+ * {@link STAFF_MASK} (ADR-153 §22), so that the model tells a teacher from
+ * a student without reading either's name; a word that names both is
+ * masked as a student's.
+ */
+export function maskNames(
+  text: string,
+  people: readonly MaskedPerson[],
+  handles: readonly string[] = [],
+  staff: readonly MaskedPerson[] = [],
+): string {
+  const groups: [Terms, string][] = [
+    [termsOf(people, handles), MASK],
+    [termsOf(staff, []), STAFF_MASK],
+  ];
+  // Matched whole, a term keeps its group's mask; the people's first.
+  const wholeMask = new Map<string, string>();
+  for (const [terms, mask] of groups) for (const term of terms.whole) if (!wholeMask.has(term.toLowerCase())) wholeMask.set(term.toLowerCase(), mask);
   // The longest first: a login inside a repository's name or an address goes with it.
-  whole.sort((a, b) => b.length - a.length);
+  const whole = [...wholeMask.keys()].sort((a, b) => b.length - a.length);
   const unmailed =
     whole.length > 0
-      ? text.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${whole.map(escape).join("|")})(?![\\p{L}\\p{N}])`, "giu"), MASK)
+      ? text.replace(
+          new RegExp(`(?<![\\p{L}\\p{N}])(?:${whole.map(escape).join("|")})(?![\\p{L}\\p{N}])`, "giu"),
+          (found) => wholeMask.get(found.toLowerCase()) ?? MASK,
+        )
       : text;
 
   const tokens = [...unmailed.matchAll(WORD)].map((m) => ({ start: m.index, end: m.index + m[0].length, word: foldForSearch(m[0]) }));
-  const masked = tokens.map((t) => parts.has(t.word));
-  tokens.forEach((_, i) => {
-    for (const name of names) if (spells(unmailed, tokens, i, name)) masked.fill(true, i, i + name.length);
-  });
+  // A mask already written (an address's) is never masked again: a person named "Staff" leaves `[staff]` alone.
+  const written = (t: Token) => unmailed[t.start - 1] === "[" && unmailed[t.end] === "]" && MASK_WORDS.has(unmailed.slice(t.start - 1, t.end + 1));
+  const masked: (string | null)[] = tokens.map((t) => (written(t) ? "" : null));
+  for (const [terms, mask] of groups) {
+    tokens.forEach((t, i) => {
+      if (masked[i] === null && terms.parts.has(t.word)) masked[i] = mask;
+    });
+    tokens.forEach((_, i) => {
+      for (const name of terms.names) {
+        if (!spells(unmailed, tokens, i, name)) continue;
+        for (let k = i; k < i + name.length; k += 1) masked[k] ??= mask;
+      }
+    });
+  }
 
   let out = "";
   let from = 0;
   tokens.forEach((t, i) => {
-    if (!masked[i]) return;
-    out += unmailed.slice(from, t.start) + MASK;
+    const mask = masked[i];
+    if (!mask) return;
+    out += unmailed.slice(from, t.start) + mask;
     from = t.end;
   });
   return out + unmailed.slice(from);
