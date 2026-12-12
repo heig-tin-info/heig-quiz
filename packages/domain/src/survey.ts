@@ -329,8 +329,20 @@ export interface SurveyDetachment {
 /** The closed part of an answer to `item`, or null when it holds none. */
 function closedAnswer(item: SurveyAnswerableItem, answer: SurveyItemAnswer): SurveyClosedAnswer | null {
   if (!surveyItemAnswered(item, answer) || item.type === "text") return null;
-  if (item.type === "choice") return { options: answer.options ?? [], other: answer.other !== undefined };
+  if (item.type === "choice") return canonicalAnswer(item, { options: answer.options ?? [], other: answer.other !== undefined });
   return answer.notApplicable ? { notApplicable: true } : { point: answer.point! };
+}
+
+/**
+ * A closed answer in its one form: a choice's options in the ITEM's order,
+ * each once, so that the order a student ticked them in marks no row nor
+ * text (§18). Stored so at the close, and applied again when read, for
+ * rows detached before.
+ */
+export function canonicalAnswer(item: SurveyAnswerableItem, answer: SurveyClosedAnswer): SurveyClosedAnswer {
+  if (!("options" in answer)) return answer;
+  const options = item.type === "choice" ? item.options.map((o) => o.id).filter((id) => answer.options.includes(id)) : [];
+  return { options, other: answer.other };
 }
 
 /** The free text of an answer to `item`, trimmed, or null when it holds none. */

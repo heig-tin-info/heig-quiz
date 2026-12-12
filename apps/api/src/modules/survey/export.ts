@@ -3,13 +3,14 @@
  * the free texts, each as JSON (the record: ids and codes) or as CSV (for a
  * spreadsheet, by the application's one writer, `csv.ts`, its fixed words
  * in the reader's language from `@quiz/docexport`, N-I18N-01). Both follow
- * the decision of `surveyResults`: under the minimum they hold no row; an
- * item under it has no column and gives its texts no answer. A response
+ * the decision of `surveyResults` and `surveyResponseRows`: under the
+ * minimum they hold no row; an item under it has no column and gives its
+ * texts no answer. A response
  * holds no free text, and a text no answer but its own item's (§18).
  */
 import { SurveyResponsesExport, SurveyTextsExport, type SurveyExportPart } from "@quiz/contracts";
 import type { Labels } from "@quiz/docexport";
-import { answerableItems, surveyResponseRows, surveyShownItemIds, type SurveyAnswerableItem, type SurveyClosedAnswer } from "@quiz/domain";
+import { answerableItems, surveyResponseRows, type SurveyAnswerableItem, type SurveyClosedAnswer } from "@quiz/domain";
 
 import { audit, type AuditActor } from "../../audit.js";
 import { iso } from "../../clock.js";
@@ -42,13 +43,12 @@ function exportBody(row: SurveyRow, part: SurveyExportPart, format: SurveyExport
     const head = { survey: { id: row.id, title: row.title, closesAt: iso(row.closesAt!) }, items };
     // Indented: a record is read by people too.
     return part === "responses"
-      ? JSON.stringify(SurveyResponsesExport.parse({ ...head, responses: surveyResponseRows(read.results, read.responses) }), null, 2)
+      ? JSON.stringify(SurveyResponsesExport.parse({ ...head, responses: surveyResponseRows(row.items, read.results, read.responses).rows }), null, 2)
       : JSON.stringify(SurveyTextsExport.parse({ ...head, texts: read.results.texts.map(({ itemId, text, answer }) => ({ itemId, text, answer })) }), null, 2);
   }
   if (part === "responses") {
-    const shown = new Set(surveyShownItemIds(read.results.items));
-    const columns = items.filter((i) => shown.has(i.id));
-    const rows = surveyResponseRows(read.results, read.responses);
+    const { itemIds, rows } = surveyResponseRows(row.items, read.results, read.responses);
+    const columns = items.filter((i) => itemIds.includes(i.id));
     return csvFile([line(columns.map((i) => headerLabel(i.prompt))), ...rows.map((r) => line(columns.map((i) => answerCell(i, r[i.id], l))))]);
   }
   const byId = new Map(items.map((i) => [i.id, i]));

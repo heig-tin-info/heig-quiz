@@ -296,8 +296,9 @@ export type SurveyTally = z.infer<typeof SurveyTally>;
  * may be shown of a closed survey (`surveyResults` of `@quiz/domain`).
  * Under the minimum, `responses` and nothing else. An item's `tally` is null
  * under the minimum (its `answered` count only) and for a `text` item; a
- * text's `answer` is its own item's, null unless that item has its tally
- * and at least the minimum of responses gave that same answer (§18);
+ * text's `answer` is its own item's, null unless that item has its tally,
+ * at least the minimum of responses gave that same answer, and the item's
+ * texts without one hide among at least the minimum of rows (§18);
  * `shown`, whether the class sees the text (§20). Never a response row
  * (§16: no crossing on screen), never a respondent.
  * `GET /app/api/surveys/:id/presentation` (§21), the same results with the
@@ -342,7 +343,11 @@ const SurveyExportHead = z.object({
   items: z.array(SurveyItem),
 });
 
-/** `responses.json`: one record of closed answers per respondent, by item id; nothing that names one. */
+/**
+ * `responses.json`: one record of closed answers per respondent, by item
+ * id, a choice in its item's order and its "Other" only when the minimum
+ * chose it (`surveyResponseRows`); nothing that names one.
+ */
 export const SurveyResponsesExport = SurveyExportHead.extend({
   responses: z.array(z.record(SurveyKey, SurveyClosedAnswer)),
 });

@@ -99,6 +99,53 @@ async function everyStaffRoute(classroomId: string, id: string, who: Actor): Pro
 }
 
 
+/**
+ * What no export may let anyone do (§18): join a free text to its author's
+ * response row. Over the results, the presentation and both text files:
+ * an answer a text carries is shared by at least five rows; a choice reads
+ * in its item's order in every row; an "Other" fewer than five rows show
+ * is shown by none; and an item's texts without an answer hide among at
+ * least five rows whose answer no text carries. The texts of `texts.json`.
+ */
+async function expectUnjoinable(room: SurveyWorld, id: string) {
+  const get = (path: string) => call(server, "GET", `/app/api/surveys/${id}/${path}`, room.owner.headers);
+  const rows = SurveyResponsesExport.parse((await get("responses.json")).json()).responses;
+  const key = (a: SurveyClosedAnswer | undefined) => JSON.stringify(a ?? null);
+  for (const item of ITEMS) {
+    if (item.type !== "choice") continue;
+    const order = item.options.map((o) => o.id);
+    for (const r of rows) {
+      const a = r[item.id];
+      if (a && "options" in a) expect(a.options, `${item.id} in the item's order`).toEqual(order.filter((o) => a.options.includes(o)));
+    }
+    const others = rows.filter((r) => { const a = r[item.id]; return a && "options" in a && a.other; }).length;
+    expect(others === 0 || others >= SURVEY_MIN_ANSWERS, `${item.id}: ${others} rows show Other`).toBe(true);
+  }
+  const { texts } = SurveyTextsExport.parse((await get("texts.json")).json());
+  for (const path of ["results", "presentation"]) {
+    const served = SurveyResults.parse((await get(path)).json()).texts;
+    expect(served.map((t) => [t.text, t.answer]).sort(), path).toEqual(texts.map((t) => [t.text, t.answer]).sort());
+  }
+  for (const itemId of new Set(texts.map((t) => t.itemId))) {
+    const own = texts.filter((t) => t.itemId === itemId);
+    const labels = new Set(own.flatMap((t) => (t.answer === null ? [] : [key(t.answer)])));
+    for (const label of labels) expect(rows.filter((r) => key(r[itemId]) === label).length, `${itemId} ${label}`).toBeGreaterThanOrEqual(SURVEY_MIN_ANSWERS);
+    if (own.some((t) => t.answer === null)) {
+      expect(rows.filter((r) => !labels.has(key(r[itemId]))).length, `${itemId}: rows a bare text may be`).toBeGreaterThanOrEqual(SURVEY_MIN_ANSWERS);
+    }
+  }
+  // One line per text in the CSV: its item, the text, the cell of the answer the JSON gives it.
+  const cells = new Map(texts.map((t) => [t.text, t.answer]));
+  const lines = (await get("texts.csv")).body.split("\r\n").slice(1, -1);
+  expect(lines).toHaveLength(texts.length);
+  for (const csvLine of lines) {
+    const [, text, cell, ...rest] = csvLine.split(";");
+    expect(rest, csvLine).toEqual([]);
+    expect(cell === "", csvLine).toBe(cells.get(text!) === null);
+  }
+  return texts;
+}
+
 describe("the detached tables (§11, §13)", () => {
   it("have no column that names a person, a seat or a time", async () => {
     const columns = await db().execute<{ table_name: string; column_name: string; data_type: string }>(sql`
@@ -203,40 +250,36 @@ describe("no answer beside an identity (§12, §14; 05 §5.7)", () => {
     // with "Other" by all six (everyoneSends).
     const room = await surveyWorld(server, 6);
     const id = await closedSurvey(server, room, { comments: "all" });
-    const get = (path: string) => call(server, "GET", `/app/api/surveys/${id}/${path}`, room.owner.headers);
-    // Its author's answer to the text's own item: their point, their choice; a text item has none.
     const own = (t: { itemId: string; text: string }): SurveyClosedAnswer | null => {
       const point = (room.students.findIndex((s) => t.text.endsWith(s.tag)) % SCALE_POINTS) + 1;
       return { pace: { point }, topics: { options: ["ptr"], other: true }, remarks: null }[t.itemId]!;
     };
-    // How many response rows give each answer to each item: a text's answer must not single one out.
-    const rows = SurveyResponsesExport.parse((await get("responses.json")).json()).responses;
-    const sharing = (itemId: string, answer: SurveyClosedAnswer) => rows.filter((r) => JSON.stringify(r[itemId]) === JSON.stringify(answer)).length;
-    const expectUnjoinable = (texts: { itemId: string; text: string; answer: SurveyClosedAnswer | null }[], where: string) => {
-      expect(texts, where).toHaveLength(3 * room.students.length);
-      for (const t of texts) {
-        if (t.answer === null) continue;
-        expect(t.answer, `${where}: ${t.text}`).toEqual(own(t));
-        expect(sharing(t.itemId, t.answer), `${where}: ${t.text}`).toBeGreaterThanOrEqual(SURVEY_MIN_ANSWERS);
-      }
-      // The choice every respondent made is kept; no point, each given fewer than five times, is.
-      expect(texts.filter((t) => t.answer !== null).map((t) => t.itemId), where).toEqual(Array(room.students.length).fill("topics"));
-    };
-    for (const path of ["results", "presentation"]) expectUnjoinable(SurveyResults.parse((await get(path)).json()).texts, path);
-    const { texts } = SurveyTextsExport.parse((await get("texts.json")).json());
-    expectUnjoinable(texts, "texts.json");
-
-    // One line per text: its item, the text, the cell of the answer the JSON gives it; nothing else.
-    const cellOf = new Map(texts.map((t) => [t.text, t.answer === null ? "" : "Pointers | Other"]));
-    const lines = (await get("texts.csv")).body.split("\r\n").slice(1, -1);
-    expect(lines).toHaveLength(texts.length);
-    for (const csvLine of lines) {
-      const [, text, cell, ...rest] = csvLine.split(";");
-      expect(rest, csvLine).toEqual([]);
-      expect(cell, csvLine).toBe(cellOf.get(text!));
-    }
+    const texts = await expectUnjoinable(room, id);
+    for (const t of texts) if (t.answer !== null) expect(t.answer, t.text).toEqual(own(t));
+    // The choice every respondent made is kept; no point, each given fewer than five times, is.
+    expect(texts.filter((t) => t.answer !== null).map((t) => t.itemId)).toEqual(Array(room.students.length).fill("topics"));
     // And the responses, one row per respondent, hold no free text at all.
-    for (const path of ["responses.csv", "responses.json"]) expectNone((await get(path)).body, answerValues(room.students), path);
+    for (const path of ["responses.csv", "responses.json"]) {
+      expectNone((await call(server, "GET", `/app/api/surveys/${id}/${path}`, room.owner.headers)).body, answerValues(room.students), path);
+    }
+  });
+
+  it("places no text on a row by its options' order, a rare Other or elimination (§18)", async () => {
+    // Six respondents: five give point 2, one point 1, each with a comment; the same two options
+    // in two orders, and one "Other" with them.
+    const room = await surveyWorld(server, 6);
+    const id = await openSurvey(server, room, { comments: "all" });
+    for (const [n, s] of room.students.entries()) {
+      const topics = { options: n === 4 ? ["rec", "ptr"] : ["ptr", "rec"], ...(n === 5 ? { other: `other-label-${s.tag}` } : {}) };
+      const res = await answer(server, id, s, { pace: { point: n < 5 ? 2 : 1, comment: `pace-comment-${s.tag}` }, topics, remarks: { text: `remarks-text-${s.tag}` } });
+      expect(res.statusCode, res.body).toBe(200);
+    }
+    expect((await call(server, "POST", `/app/api/surveys/${id}/close`, room.owner.headers)).statusCode).toBe(200);
+    const texts = await expectUnjoinable(room, id);
+    // The bare point-1 comment would be its row's by elimination: no comment of the scale carries its point.
+    expect(texts.filter((t) => t.itemId === "pace").map((t) => t.answer)).toEqual(Array(6).fill(null));
+    const rows = SurveyResponsesExport.parse((await call(server, "GET", `/app/api/surveys/${id}/responses.json`, room.owner.headers)).json()).responses;
+    expect(new Set(rows.map((r) => JSON.stringify(r.topics)))).toEqual(new Set([JSON.stringify({ options: ["ptr", "rec"], other: false })]));
   });
 
   it("never shows a student another student's answers, nor an impersonation or a preview the impersonated student's", async () => {

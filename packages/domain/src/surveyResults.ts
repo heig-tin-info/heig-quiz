@@ -9,6 +9,7 @@
  */
 import {
   answerableItems,
+  canonicalAnswer,
   SCALE_POINTS,
   SURVEY_MIN_ANSWERS,
   scaleReading,
@@ -109,32 +110,48 @@ function choiceTally(item: SurveyChoiceItem, answers: readonly SurveyClosedAnswe
   };
 }
 
-function itemResult(item: SurveyAnswerableItem, responses: readonly SurveyResponse[], texts: readonly SurveyText[]): SurveyItemResult {
-  if (item.type === "text") return { itemId: item.id, answered: texts.filter((t) => t.itemId === item.id).length, tally: null };
-  const answers = responses.flatMap((r) => r[item.id] ?? []);
+/** The responses with every closed answer in its one form (`canonicalAnswer`), item by item in the survey's order. */
+function canonicalResponses(items: readonly SurveyAnswerableItem[], responses: readonly SurveyResponse[]): SurveyResponse[] {
+  return responses.map((r) => Object.fromEntries(items.flatMap((i) => (r[i.id] === undefined ? [] : [[i.id, canonicalAnswer(i, r[i.id]!)]]))));
+}
+
+/** One key per distinct closed answer, in its one form. */
+const answerKey = (a: SurveyClosedAnswer): string => JSON.stringify(a);
+
+/** An item's result, and whether a text of the item may carry a given answer (§18). */
+interface ItemReading {
+  result: SurveyItemResult;
+  labels: (answer: SurveyClosedAnswer | null) => boolean;
+}
+
+const none = () => false;
+
+/**
+ * One item's result over the canonical responses, and which answers its
+ * texts may carry (§18): one that at least the minimum of responses gave,
+ * on a tallied item. Unless the item has a text that carries none (a rarer
+ * answer, or none at all) while the responses that could be its author's —
+ * the item's rows whose answer is not a common one, unanswered included —
+ * are fewer than the minimum: the bare text would be placed among them by
+ * elimination, so no text of the item carries its answer.
+ */
+function readItem(item: SurveyAnswerableItem, rows: readonly SurveyResponse[], texts: readonly SurveyText[]): ItemReading {
+  const own = texts.filter((t) => t.itemId === item.id);
+  if (item.type === "text") return { result: { itemId: item.id, answered: own.length, tally: null }, labels: none };
+  const answers = rows.flatMap((r) => r[item.id] ?? []);
   const tally = item.type === "scale" ? scaleTally(item, answers) : choiceTally(item, answers);
-  return { itemId: item.id, answered: answers.length, tally };
+  const result = { itemId: item.id, answered: answers.length, tally };
+  if (tally === null) return { result, labels: none };
+  const counts = new Map<string, number>();
+  for (const key of answers.map(answerKey)) counts.set(key, (counts.get(key) ?? 0) + 1);
+  const common = (a: SurveyClosedAnswer | null) => a !== null && (counts.get(answerKey(a)) ?? 0) >= SURVEY_MIN_ANSWERS;
+  const candidates = rows.length - [...counts.values()].filter((n) => n >= SURVEY_MIN_ANSWERS).reduce((sum, n) => sum + n, 0);
+  return { result, labels: candidates < SURVEY_MIN_ANSWERS && own.some((t) => !common(t.answer)) ? none : common };
 }
 
 /** The items whose closed answers may be shown, in the survey's order: those with a tally. */
-export const surveyShownItemIds = (items: readonly SurveyItemResult[]): string[] =>
+const surveyShownItemIds = (items: readonly SurveyItemResult[]): string[] =>
   items.flatMap((r) => (r.tally === null ? [] : [r.itemId]));
-
-/** One key per distinct closed answer: the same point, or the same set of options and "Other". */
-const answerKey = (a: SurveyClosedAnswer): string =>
-  "point" in a ? `point:${a.point}` : "notApplicable" in a ? "na" : `options:${[...a.options].sort().join(",")}:${a.other}`;
-
-/** How many responses gave each closed answer to each item: `${itemId} ${key}`. */
-function answerCounts(responses: readonly SurveyResponse[]): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const r of responses) {
-    for (const [itemId, answer] of Object.entries(r)) {
-      const key = `${itemId} ${answerKey(answer)}`;
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-  }
-  return counts;
-}
 
 /**
  * What may be shown of a closed survey (§16, §18), whoever reads it.
@@ -143,9 +160,11 @@ function answerCounts(responses: readonly SurveyResponse[]): Map<string, number>
  * its tally when its base — a scale's points expressed, a choice's
  * respondents — reaches the minimum; a `text` item's list, like a comment,
  * is not held to its item's minimum. Every free text is listed, beside
- * its own item's closed answer only when that item has its tally AND at
- * least the minimum of responses gave that same answer: a rarer answer
- * would join the text to its author's response row.
+ * its own item's closed answer only when no row could be found from it
+ * (`readItem`): a tallied item, an answer at least the minimum of
+ * responses gave, and the texts left without one hidden among at least
+ * the minimum of rows. Answers are read in their one form, a choice's
+ * options in the item's order.
  */
 export function surveyResults(
   items: readonly SurveyItem[],
@@ -154,17 +173,16 @@ export function surveyResults(
 ): SurveyResults {
   if (responses.length < SURVEY_MIN_ANSWERS) return { responses: responses.length, items: [], texts: [] };
   const answerable = answerableItems(items);
-  const results = answerable.map((item) => itemResult(item, responses, texts));
-  const tallied = new Set(surveyShownItemIds(results));
-  const counts = answerCounts(responses);
-  const common = (itemId: string, answer: SurveyClosedAnswer | null) =>
-    answer !== null && tallied.has(itemId) && (counts.get(`${itemId} ${answerKey(answer)}`) ?? 0) >= SURVEY_MIN_ANSWERS;
+  const byId = new Map(answerable.map((item) => [item.id, item]));
+  const rows = canonicalResponses(answerable, responses);
+  const notes = texts.map((t) => ({ ...t, answer: t.answer && canonicalAnswer(byId.get(t.itemId)!, t.answer) }));
+  const readings = new Map(answerable.map((item) => [item.id, readItem(item, rows, notes)]));
   const position = new Map(answerable.map((item, n) => [item.id, n]));
   return {
     responses: responses.length,
-    items: results,
-    texts: texts
-      .map(({ id, itemId, text, answer, shown }) => ({ id, itemId, text, answer: common(itemId, answer) ? answer : null, shown }))
+    items: [...readings.values()].map((r) => r.result),
+    texts: notes
+      .map(({ id, itemId, text, answer, shown }) => ({ id, itemId, text, answer: readings.get(itemId)!.labels(answer) ? answer : null, shown }))
       .sort((a, b) => position.get(a.itemId)! - position.get(b.itemId)! || (a.id < b.id ? -1 : 1)),
   };
 }
@@ -173,12 +191,52 @@ export function surveyResults(
 export const surveyPresentation = (results: SurveyResults): SurveyResults => ({ ...results, texts: results.texts.filter((t) => t.shown) });
 
 /**
- * The responses an export holds (§17, §19): one per respondent, each with
- * the answers of the items {@link surveyResults} shows; none when it shows
- * none (under the minimum, or no closed item at its minimum).
+ * How a tallied item's answer reads in a row (§18): as given, but for an
+ * "Other" fewer than the minimum of responses chose — an "Other" label is
+ * its author's, so a rarer marker would place the labels on their rows —,
+ * which the row loses, reading as no answer when it had no option. Null
+ * when the rows that then read as no answer would be fewer than the
+ * minimum while some chose "Other" alone: the item's count of answers
+ * would point at them, so the item leaves every row.
  */
-export function surveyResponseRows(results: SurveyResults, responses: readonly SurveyResponse[]): SurveyResponse[] {
-  const shown = surveyShownItemIds(results.items);
-  if (shown.length === 0) return [];
-  return responses.map((r) => Object.fromEntries(shown.flatMap((id) => (r[id] === undefined ? [] : [[id, r[id]]]))));
+function rowReading(result: SurveyItemResult, rows: readonly SurveyResponse[]): ((a: SurveyClosedAnswer) => SurveyClosedAnswer | null) | null {
+  const { itemId, answered, tally } = result;
+  if (tally?.type !== "choice" || tally.other === null || tally.other.count >= SURVEY_MIN_ANSWERS) return (a) => a;
+  const otherOnly = rows.filter((r) => {
+    const a = r[itemId];
+    return a !== undefined && "options" in a && a.options.length === 0;
+  }).length;
+  if (otherOnly > 0 && rows.length - answered + otherOnly < SURVEY_MIN_ANSWERS) return null;
+  return (a) => (!("options" in a) || !a.other ? a : a.options.length > 0 ? { options: a.options, other: false } : null);
+}
+
+/**
+ * The responses an export holds (§17, §19), and the items they show: one
+ * row per respondent, each with the canonical answers of the items
+ * {@link surveyResults} tallies, as {@link rowReading} lets them read;
+ * none when no item is left.
+ */
+export function surveyResponseRows(
+  items: readonly SurveyItem[],
+  results: SurveyResults,
+  responses: readonly SurveyResponse[],
+): { itemIds: string[]; rows: SurveyResponse[] } {
+  const tallied = new Set(surveyShownItemIds(results.items));
+  const rows = canonicalResponses(answerableItems(items).filter((i) => tallied.has(i.id)), responses);
+  const readings = results.items.flatMap((r) => {
+    const read = r.tally === null ? null : rowReading(r, rows);
+    return read === null ? [] : [[r.itemId, read] as const];
+  });
+  if (readings.length === 0) return { itemIds: [], rows: [] };
+  return {
+    itemIds: readings.map(([id]) => id),
+    rows: rows.map((r) =>
+      Object.fromEntries(
+        readings.flatMap(([id, read]) => {
+          const answer = r[id] === undefined ? null : read(r[id]!);
+          return answer === null ? [] : [[id, answer]];
+        }),
+      ),
+    ),
+  };
 }

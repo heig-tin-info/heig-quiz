@@ -65,7 +65,7 @@ describe("surveyResults: the minimum (§16, §18)", () => {
       items: [],
       texts: [],
     });
-    expect(surveyResponseRows(surveyResults(ITEMS, rs, []), rs)).toEqual([]);
+    expect(surveyResponseRows(ITEMS, surveyResults(ITEMS, rs, []), rs)).toEqual({ itemIds: [], rows: [] });
   });
 
   it("shows a survey at exactly the minimum, and an item at exactly the minimum", () => {
@@ -93,7 +93,7 @@ describe("surveyResults: the minimum (§16, §18)", () => {
     expect(results.texts.map((t) => t.answer)).toEqual([null, null, null]);
     expect(results.texts.map((t) => t.text)).toEqual(texts.map((t) => t.text));
     // No closed item at its minimum: the export has no row to give.
-    expect(surveyResponseRows(results, rs)).toEqual([]);
+    expect(surveyResponseRows(ITEMS, results, rs)).toEqual({ itemIds: [], rows: [] });
   });
 
   it("lists a text item's texts, like a comment, whatever their number", () => {
@@ -107,22 +107,17 @@ describe("surveyResults: the minimum (§16, §18)", () => {
 });
 
 describe("surveyResults: a text's own answer (§18)", () => {
-  // Seven respond: point 4 five times, point 1 once, point 5 once; Pointers five times, Recursion and Other once.
-  const rs = responses(7, (i) => ({
-    mood: point(i < 5 ? 4 : i === 5 ? 1 : 5),
-    topics: i < 5 ? picked(["a"]) : i === 5 ? picked(["b", "a"], true) : picked([], true),
+  // Twelve respond: point 4 seven times, point 1 three times, two leave the scale; Pointers seven
+  // times, Recursion with Other once (its options in two orders), Other alone once.
+  const rs = responses(12, (i) => ({
+    ...(i < 7 ? { mood: point(4) } : i < 10 ? { mood: point(1) } : {}),
+    topics: i < 7 ? picked(["a"]) : i === 7 ? picked(["b", "a"], true) : picked([], true),
   }));
 
-  it("keeps an answer that at least the minimum of responses gave", () => {
-    const [text] = surveyResults(ITEMS, rs, [stored("mood", point(4))]).texts;
-    expect(text!.answer).toEqual(point(4));
-    const [choice] = surveyResults(ITEMS, rs, [stored("topics", picked(["a"]))]).texts;
-    expect(choice!.answer).toEqual(picked(["a"]));
-  });
-
-  it("drops a point chosen once, which would join the comment to its author's response", () => {
-    const [text] = surveyResults(ITEMS, rs, [stored("mood", point(1))]).texts;
-    expect(text).toMatchObject({ itemId: "mood", answer: null });
+  it("keeps an answer at least the minimum gave, while the bare texts hide among at least the minimum of rows", () => {
+    // Rare or unanswered on the scale: 3 + 2 = 5 rows.
+    const texts = [stored("mood", point(4)), stored("mood", point(1)), stored("mood", null)];
+    expect(surveyResults(ITEMS, rs, texts).texts.map((t) => t.answer)).toEqual([point(4), null, null]);
   });
 
   it("drops a choice set given once with its Other label, whatever the order of its options", () => {
@@ -130,12 +125,58 @@ describe("surveyResults: a text's own answer (§18)", () => {
     expect(surveyResults(ITEMS, rs, texts).texts.map((t) => t.answer)).toEqual([null, null]);
   });
 
-  it("counts a set whatever the order of its options", () => {
+  it("drops every answer of an item whose bare texts would be placed by elimination", () => {
+    // Six respond: point 2 five times, point 1 once, every one comments: the bare comment is the point-1 row's.
+    const six = responses(6, (i) => ({ mood: point(i < 5 ? 2 : 1) }));
+    const texts = [...Array.from({ length: 5 }, () => stored("mood", point(2))), stored("mood", point(1))];
+    expect(surveyResults(ITEMS, six, texts).texts.map((t) => t.answer)).toEqual(Array(6).fill(null));
+  });
+
+  it("drops them too when a comment without a point is the only bare text, its author among too few unanswered rows", () => {
+    const seven = responses(7, (i) => (i < 6 ? { mood: point(2) } : {}));
+    const texts = [stored("mood", point(2)), stored("mood", null)];
+    expect(surveyResults(ITEMS, seven, texts).texts.map((t) => t.answer)).toEqual([null, null]);
+    // Among five unanswered rows, it hides: the common answer keeps its label.
+    const ten = responses(10, (i) => (i < 5 ? { mood: point(2) } : {}));
+    expect(surveyResults(ITEMS, ten, texts).texts.map((t) => t.answer)).toEqual([point(2), null]);
+  });
+
+  it("reads a set in the item's order, whatever order it was stored in", () => {
     const sets = responses(5, (i) => ({ mood: point(3), topics: picked(i % 2 ? ["a", "b"] : ["b", "a"]) }));
-    const [text] = surveyResults(ITEMS, sets, [stored("topics", picked(["b", "a"], true))]).texts;
-    expect(text!.answer).toBeNull();
-    const [same] = surveyResults(ITEMS, sets, [stored("topics", picked(["b", "a"]))]).texts;
-    expect(same!.answer).toEqual(picked(["b", "a"]));
+    const [text] = surveyResults(ITEMS, sets, [stored("topics", picked(["b", "a"]))]).texts;
+    expect(text!.answer).toEqual(picked(["a", "b"]));
+    const { rows } = surveyResponseRows(ITEMS, surveyResults(ITEMS, sets, []), sets);
+    expect(new Set(rows.map((r) => JSON.stringify(r.topics)))).toEqual(new Set([JSON.stringify(picked(["a", "b"]))]));
+  });
+});
+
+describe("surveyResponseRows: an Other marker (§18)", () => {
+  const rowsOf = (rs: SurveyResponse[]) => surveyResponseRows(ITEMS, surveyResults(ITEMS, rs, []), rs);
+
+  it("withholds an Other fewer than the minimum chose: the row keeps its options", () => {
+    const rs = responses(6, (i) => ({ mood: point(3), topics: picked(["a"], i === 0) }));
+    expect(new Set(rowsOf(rs).rows.map((r) => JSON.stringify(r)))).toEqual(new Set([JSON.stringify({ mood: point(3), topics: picked(["a"]) })]));
+  });
+
+  it("reads an Other alone, withheld, as no answer, among at least the minimum of unanswered rows", () => {
+    // Five choose Pointers, four leave the item, one chooses Other alone.
+    const rs = responses(10, (i) => ({ mood: point(3), ...(i < 5 ? { topics: picked(["a"]) } : i === 9 ? { topics: picked([], true) } : {}) }));
+    const { itemIds, rows } = rowsOf(rs);
+    expect(itemIds).toEqual(["mood", "topics"]);
+    expect(rows[9]).toEqual(rows[5]);
+    expect(rows[9]).toEqual({ mood: point(3) });
+  });
+
+  it("takes the item out of every row when the rows reading as no answer would be too few", () => {
+    const rs = responses(6, (i) => ({ mood: point(3), topics: i < 5 ? picked(["a"]) : picked([], true) }));
+    const { itemIds, rows } = rowsOf(rs);
+    expect(itemIds).toEqual(["mood"]);
+    expect(rows.every((r) => !("topics" in r))).toBe(true);
+  });
+
+  it("keeps an Other the minimum chose", () => {
+    const rs = responses(5, () => ({ mood: point(3), topics: picked(["a"], true) }));
+    expect(rowsOf(rs).rows.every((r) => JSON.stringify(r.topics) === JSON.stringify(picked(["a"], true)))).toBe(true);
   });
 });
 
@@ -211,7 +252,8 @@ describe("surveyPresentation (§20, §21)", () => {
 describe("surveyResponseRows (§17, §19)", () => {
   it("keeps one row per response, the shown items' answers only", () => {
     const rs = responses(5, (i) => ({ mood: point(i + 1), ...(i === 0 ? { topics: picked(["a"]) } : {}) }));
-    const rows = surveyResponseRows(surveyResults(ITEMS, rs, []), rs);
+    const { itemIds, rows } = surveyResponseRows(ITEMS, surveyResults(ITEMS, rs, []), rs);
+    expect(itemIds).toEqual(["mood"]);
     expect(rows).toEqual(rs.map((r) => ({ mood: r.mood })));
   });
 });
