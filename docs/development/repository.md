@@ -52,6 +52,10 @@ scripts/      smoke.sh, the end-to-end HTTP walk; staging-export.sh and
               changelog's parser and guard (ADR-087); fetch-typst.mjs, the
               pinned Typst binary of the PDF exports (ADR-125)
 changes/      What's new: one entry per pull request (its README, ADR-087)
+mockups/      self-contained HTML mockups: the origins of the circuit (circuit.html)
+              and diagram (uml.html) editors, the categorize board, the cloze
+              labels (ADR-138) and the grading table (ADR-044); survey-scale.html,
+              the survey scale item, drawn before its implementation (#1260)
 ```
 
 This page owns the repository map; `CLAUDE.md` keeps the mandatory working

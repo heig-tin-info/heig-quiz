@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Questionnaire&#8239;: l'élément échelle</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+html,body{margin:0}
+[hidden]{display:none!important}
+
+/* A review board for the survey "scale" item (issue #1260): a control strip, then
+   the student's answer, the matrix variant and the teacher's side.
+   Tokens are Quiz's own (apps/web/DESIGN.md); the diverging pair of the results
+   is info (blue) against warning (amber), never red against green. */
+:root{
+  --canvas:#f6f5f2; --surface:#fff; --surface-2:#f3f1ed; --surface-3:#eae7e1;
+  --line:#e7e4de; --line-strong:#d3cfc7; --fg:#1a1917; --fg-muted:#67635b; --fg-faint:#726d64;
+  --accent:#b41f24; --accent-hover:#9a1b1f; --accent-soft:#fbebeb; --on-fill:#fff;
+  --success:#1f7a4d; --success-soft:#e7f4ec; --warning:#a35810; --warning-soft:#fdf1e2;
+  --danger:#c2242a; --danger-soft:#fbe9e9; --info:#1268a0; --info-soft:#e8f2f9; --info-mid:#b8d7f0;
+  --sans:Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --canvas:#131211; --surface:#1b1a18; --surface-2:#232220; --surface-3:#2c2a27;
+    --line:#2a2825; --line-strong:#3a3733; --fg:#ecebe7; --fg-muted:#a39e94; --fg-faint:#8d887f;
+    --accent:#e85f64; --accent-hover:#f0787c; --accent-soft:rgb(232 95 100 / .10); --on-fill:#131211;
+    --success:#4cc38a; --success-soft:rgb(76 195 138 / .14); --warning:#f0a04b; --warning-soft:rgb(240 160 75 / .14);
+    --danger:#f26d72; --danger-soft:rgb(242 109 114 / .14); --info:#58a9e0; --info-soft:rgb(88 169 224 / .14); --info-mid:rgb(88 169 224 / .35);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --canvas:#131211; --surface:#1b1a18; --surface-2:#232220; --surface-3:#2c2a27;
+  --line:#2a2825; --line-strong:#3a3733; --fg:#ecebe7; --fg-muted:#a39e94; --fg-faint:#8d887f;
+  --accent:#e85f64; --accent-hover:#f0787c; --accent-soft:rgb(232 95 100 / .10); --on-fill:#131211;
+  --success:#4cc38a; --success-soft:rgb(76 195 138 / .14); --warning:#f0a04b; --warning-soft:rgb(240 160 75 / .14);
+  --danger:#f26d72; --danger-soft:rgb(242 109 114 / .14); --info:#58a9e0; --info-soft:rgb(88 169 224 / .14); --info-mid:rgb(88 169 224 / .35);
+  color-scheme:dark;
+}
+/* The diverging pair of the results: two strengths per side, a gray midpoint. */
+:root{
+  --neg2:var(--warning); --neg1:color-mix(in srgb,var(--warning) 38%,var(--surface));
+  --mid:color-mix(in srgb,var(--fg-faint) 40%,var(--surface));
+  --pos1:color-mix(in srgb,var(--info) 38%,var(--surface)); --pos2:var(--info);
+}
+*,*::before,*::after{box-sizing:border-box}
+body{background:var(--canvas);color:var(--fg);font:400 14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+.wrap{max-width:1240px;margin:0 auto;padding-block:24px 64px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.bar h1{font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1.2;text-wrap:balance}
+.bar p{margin-top:6px;color:var(--fg-muted);max-width:72ch}
+@media (max-width:600px){.bar h1{font-size:22px}}
+
+/* ---- control strip ---- */
+.strip{margin:20px 0 32px;padding:12px 16px;background:var(--surface);border:1px solid var(--line);border-radius:12px;
+  display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center}
+.ctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.ctl-l{font-size:12px;font-weight:600;color:var(--fg-faint)}
+.seg{display:inline-flex;background:var(--surface-3);border-radius:999px;padding:3px;gap:2px;flex-wrap:wrap;max-width:100%}
+@media (max-width:600px){.seg{border-radius:12px}}
+.seg button{border:0;background:transparent;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:500;color:var(--fg-muted);cursor:pointer;min-height:28px}
+.seg button:hover{color:var(--fg)}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgb(0 0 0 / .08)}
+.switch{appearance:none;-webkit-appearance:none;width:34px;height:20px;border-radius:999px;background:var(--line-strong);position:relative;cursor:pointer;flex:none;margin:0;transition:background .15s}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.switch:checked{background:var(--success)}
+.switch:checked::after{transform:translateX(14px)}
+@media (prefers-reduced-motion:reduce){.switch,.switch::after{transition:none}}
+
+/* ---- buttons ---- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid transparent;border-radius:999px;
+  padding:0 16px;min-height:36px;font-size:14px;font-weight:500;cursor:pointer;background:transparent;color:var(--fg-muted);white-space:nowrap}
+.btn:hover{background:var(--surface-2);color:var(--fg)}
+.btn.primary{background:var(--accent);color:var(--on-fill)}
+.btn.primary:hover{background:var(--accent-hover);color:var(--on-fill)}
+.btn.secondary{border-color:var(--line-strong);background:var(--surface);color:var(--fg)}
+.btn.secondary:hover{background:var(--surface-2)}
+.btn.sm{min-height:28px;padding:0 12px;font-size:13px}
+.btn.ghost{color:var(--fg-muted)}
+@media (pointer:coarse){.btn{min-height:44px}}
+
+/* ---- panels ---- */
+.panel{margin-top:48px}
+.panel:first-of-type{margin-top:0}
+.panel-h{display:flex;align-items:baseline;gap:8px 16px;flex-wrap:wrap;margin-bottom:16px}
+.panel-h h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
+.panel-h span{color:var(--fg-faint);font-size:13px}
+.eyebrow{color:var(--fg-faint);font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.hint{color:var(--fg-faint);font-size:12px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}
+.cols.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media (max-width:980px){.cols,.cols.even{grid-template-columns:minmax(0,1fr)}}
+.stack{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;min-width:0}
+.card-h{padding:12px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px 12px;justify-content:space-between;flex-wrap:wrap}
+.card-h h3{font-size:16px;font-weight:600}
+.card-b{padding:16px 20px;display:flex;flex-direction:column;gap:12px}
+.note{color:var(--fg-muted);font-size:13px;line-height:1.55}
+.note + .note{margin-top:8px}
+
+/* ---- the device: the student's screen at the chosen width ---- */
+.device{width:100%;max-width:760px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.device[data-w="phone"]{max-width:390px}
+@media (min-width:600px){
+  .device[data-w="phone"]{border:1px solid var(--line-strong);border-radius:28px;padding:20px 16px;background:var(--canvas)}
+}
+.dev-cap{font-size:12px;color:var(--fg-faint);margin-bottom:8px}
+
+/* progress of the survey */
+.prog{display:flex;flex-direction:column;gap:8px}
+.prog-h{display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
+.prog-h b{font-size:16px;font-weight:600}
+.prog-h span{font-size:13px;color:var(--fg-muted);font-variant-numeric:tabular-nums}
+.cells{list-style:none;margin:0;padding:0;display:flex;gap:4px}
+.cells li{flex:1;height:8px;border-radius:999px;background:var(--surface-3);position:relative}
+.cells li.answered{background:var(--info)}
+.cells li.blank{background:var(--surface);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.cells li.req-missing{box-shadow:inset 0 0 0 2px var(--danger)}
+.cells li.current::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:2px;border-radius:2px;background:var(--fg)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--fg-faint)}
+.legend i{display:inline-block;width:16px;height:8px;border-radius:999px;vertical-align:middle;margin-right:6px}
+
+/* the question card */
+.qcard{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 24px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.device[data-narrow="1"] .qcard{padding:16px}
+.qcard.invalid{border-color:var(--danger);box-shadow:inset 0 0 0 1px var(--danger)}
+.q-top{display:flex;align-items:center;gap:8px;min-height:20px}
+.badge{display:inline-flex;align-items:center;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:500;background:var(--surface-2);color:var(--fg-muted);border:1px solid var(--line)}
+.q-fs{border:0;margin:0;padding:0;min-width:0}
+.q-fs > legend{float:left;width:100%;padding:0;margin:0 0 16px;font-size:16px;font-weight:600;line-height:1.4;text-wrap:pretty}
+.q-fs > legend + *{clear:both}
+.q-fs > legend .badge{margin-left:8px;vertical-align:2px;font-weight:500}
+
+/* the scale: five labelled points; neutral until one is chosen */
+.scale{display:grid;gap:8px}
+.scale.row{grid-template-columns:repeat(5,minmax(0,1fr))}
+.scale.list{grid-template-columns:minmax(0,1fr)}
+.opt{position:relative;display:flex;align-items:center;gap:12px;border:1px solid var(--line-strong);border-radius:10px;
+  background:var(--surface);cursor:pointer;min-height:48px;padding:10px 14px;color:var(--fg);-webkit-tap-highlight-color:transparent}
+.opt:hover{border-color:var(--fg-faint)}
+.opt input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.opt:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.dot{width:20px;height:20px;flex:none;border-radius:50%;border:1.5px solid var(--line-strong);background:var(--surface);display:grid;place-items:center}
+.dot::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--accent);transform:scale(0);transition:transform .12s}
+.opt-l{font-size:14px;line-height:1.3;min-width:0}
+.face{width:28px;height:28px;flex:none;color:var(--fg-muted)}
+.opt:has(input:checked){border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.opt:has(input:checked) .dot{border-color:var(--accent)}
+.opt:has(input:checked) .dot::after{transform:scale(1)}
+.opt:has(input:checked) .opt-l{font-weight:600}
+.opt:has(input:checked) .face{color:var(--accent)}
+@media (prefers-reduced-motion:reduce){.dot::after{transition:none}}
+.scale.row .opt{flex-direction:column;justify-content:flex-start;text-align:center;gap:8px;padding:14px 8px 12px;min-height:92px}
+.scale.row .opt-l{text-wrap:balance;overflow-wrap:break-word}
+.scale.row.faces .dot{display:none}
+.scale.row .face{width:36px;height:36px}
+
+/* "Non concerné": another row and another shape (a square box), after a hairline */
+.na-row{margin-top:16px;padding-top:12px;border-top:1px dashed var(--line-strong);display:flex}
+.na{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 14px 0 10px;border-radius:999px;cursor:pointer;color:var(--fg-muted);font-size:14px;position:relative}
+.na:hover{background:var(--surface-2);color:var(--fg)}
+.na input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.na:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.box{width:18px;height:18px;border-radius:4px;border:1.5px solid var(--line-strong);background:var(--surface);display:grid;place-items:center;flex:none}
+.box svg{width:12px;height:12px;opacity:0;color:var(--on-fill)}
+.na:has(input:checked){color:var(--fg);font-weight:600}
+.na:has(input:checked) .box{background:var(--fg);border-color:var(--fg)}
+.na:has(input:checked) .box svg{opacity:1;color:var(--surface)}
+
+.comment{display:flex;flex-direction:column;gap:6px}
+.comment label{font-size:13px;font-weight:500;color:var(--fg)}
+.comment label span{color:var(--fg-faint);font-weight:400}
+.comment textarea{width:100%;min-height:64px;resize:vertical;background:var(--surface);border:1px solid var(--line-strong);border-radius:10px;padding:8px 12px;font-size:14px;line-height:1.5}
+@media (pointer:coarse){.comment textarea{font-size:max(16px,1em)}}
+.q-err{display:flex;gap:8px;align-items:flex-start;color:var(--danger);font-size:13px;font-weight:500}
+.q-err svg{width:16px;height:16px;flex:none;margin-top:1px}
+.q-actions{display:flex;justify-content:flex-end;gap:8px;min-height:0}
+.q-actions:empty{display:none}
+
+.dev-foot{display:flex;justify-content:space-between;gap:8px}
+.send-msg{font-size:13px;padding:8px 12px;border-radius:10px}
+.send-msg.bad{color:var(--danger);background:var(--danger-soft)}
+.send-msg.ok{color:var(--success);background:var(--success-soft)}
+
+/* the notice before the first question */
+.notice-t{font-size:20px;font-weight:700;letter-spacing:-.01em}
+.notice-m{font-size:13px;color:var(--fg-muted)}
+.notice p.body{font-size:14px;line-height:1.6;color:var(--fg)}
+.mini-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line)}
+
+/* ---- matrix ---- */
+.mx-stem{font-size:16px;font-weight:600;line-height:1.4}
+.mx-wrap{overflow-x:auto}
+table.mx{width:100%;border-collapse:collapse;table-layout:fixed}
+table.mx th,table.mx td{padding:0;border-bottom:1px solid var(--line)}
+table.mx thead th{font-size:12.5px;font-weight:500;color:var(--fg-muted);line-height:1.3;padding:8px 4px 10px;text-align:center;vertical-align:bottom;text-wrap:balance;overflow-wrap:break-word}
+table.mx thead th .face{display:block;margin:0 auto 6px;width:26px;height:26px}
+table.mx thead td:first-child{width:20%}
+table.mx th.na-col,table.mx td.na-col{border-left:1px dashed var(--line-strong);width:13%}
+table.mx th.gap,table.mx td.gap{width:12px;border-bottom-color:transparent}
+table.mx tbody th{text-align:left;font-weight:500;font-size:14px;padding:8px 12px 8px 0}
+table.mx tbody tr:hover td:not(.gap),table.mx tbody tr:hover th{background:var(--surface-2)}
+.mx-cell{display:grid;place-items:center;min-height:48px;cursor:pointer;position:relative}
+.mx-cell input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.mx-cell:has(input:focus-visible) .dot,.mx-cell:has(input:focus-visible) .box{outline:2px solid var(--accent);outline-offset:3px}
+.mx-cell:has(input[type=radio]:checked) .dot{border-color:var(--accent)}
+.mx-cell:has(input[type=radio]:checked) .dot::after{transform:scale(1)}
+.mx-cell:has(input[type=checkbox]:checked) .box{background:var(--fg);border-color:var(--fg)}
+.mx-cell:has(input[type=checkbox]:checked) .box svg{opacity:1;color:var(--surface)}
+.mx-cell:hover .dot,.mx-cell:hover .box{border-color:var(--fg-faint)}
+.mx-stack{display:flex;flex-direction:column}
+.mx-item{border:0;margin:0;padding:16px 0;min-width:0;border-top:1px solid var(--line)}
+.mx-item:first-child{border-top:0;padding-top:0}
+.mx-item > legend{float:left;width:100%;padding:0;margin:0 0 10px;font-size:14px;font-weight:600}
+.mx-item > legend + *{clear:both}
+.mx-item .na-row{margin-top:8px;padding-top:4px}
+
+/* ---- teacher: preset picker ---- */
+.picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.pick{position:relative;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface);cursor:pointer;min-width:0}
+.pick:hover{border-color:var(--fg-faint)}
+.pick input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.pick:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.pick:has(input:checked){border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.pick-t{font-size:14px;font-weight:600}
+.pick-d{font-size:12px;color:var(--fg-muted);line-height:1.35}
+.mini{display:flex;justify-content:space-between;align-items:center;gap:2px;height:22px;color:var(--fg-faint)}
+.mini .md{width:12px;height:12px;border-radius:50%;border:1.5px solid currentColor}
+.mini .md.target{border-width:3px}
+.mini svg{width:20px;height:20px}
+.mini-line{flex:1;height:1px;background:var(--line-strong)}
+.custom{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field label{font-size:12px;color:var(--fg-muted);font-weight:500}
+.field input{width:100%;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);padding:6px 12px;font-size:13px;min-height:34px}
+@media (pointer:coarse){.field input{font-size:max(16px,1em)}}
+.setrow{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.setrow:first-child{border-top:0}
+.setrow .t b{display:block;font-weight:500;font-size:14px}
+.setrow .t span{font-size:12px;color:var(--fg-faint)}
+.setrow .switch{margin-top:2px}
+.setrow.stacked{flex-direction:column;align-items:flex-start;gap:8px;border-top:0;padding:0}
+
+/* ---- teacher: results miniature ---- */
+.res-h{display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
+.res-h b{font-size:14px;font-weight:600}
+.res-h span{font-size:12px;color:var(--fg-faint)}
+.res-q{font-size:13px;color:var(--fg-muted)}
+.res-grid{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:16px;align-items:start}
+@media (max-width:700px){.res-grid{grid-template-columns:minmax(0,1fr)}}
+.div-track{position:relative;height:28px}
+.div-axis{position:absolute;left:50%;top:-6px;bottom:-6px;width:2px;margin-left:-1px;background:var(--fg);border-radius:1px;z-index:0}
+.div-bar{position:absolute;top:0;bottom:0;display:flex;gap:2px;z-index:1}
+.seg-d{min-width:2px;display:grid;place-items:center;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;overflow:hidden;white-space:nowrap}
+.seg-d:first-child{border-radius:4px 0 0 4px}
+.seg-d:last-child{border-radius:0 4px 4px 0}
+.c-neg2{background:var(--neg2);color:var(--on-fill)} .c-neg1{background:var(--neg1);color:var(--fg)}
+.c-mid{background:var(--mid);color:var(--fg)}
+.c-pos1{background:var(--pos1);color:var(--fg)} .c-pos2{background:var(--pos2);color:var(--on-fill)}
+.div-sum{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;font-size:12px;color:var(--fg-muted);margin-top:10px;font-variant-numeric:tabular-nums}
+.div-sum span:nth-child(2){text-align:center} .div-sum span:last-child{text-align:right}
+.div-sum b{color:var(--fg);font-weight:600}
+table.leg{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px}
+table.leg td{padding:4px 0;border-top:1px solid var(--line);color:var(--fg-muted)}
+table.leg td.n{text-align:right;font-variant-numeric:tabular-nums;color:var(--fg);width:3.5em}
+table.leg td.p{text-align:right;font-variant-numeric:tabular-nums;width:4.5em}
+table.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+.missing{border:1px dashed var(--line-strong);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.missing .eyebrow{font-size:11px}
+.missing div{display:flex;justify-content:space-between;gap:8px;color:var(--fg-muted)}
+.missing div b{color:var(--fg);font-variant-numeric:tabular-nums;font-weight:600}
+.cols-chart{margin-top:28px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;align-items:end;height:170px;position:relative}
+.colc{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;position:relative;z-index:1}
+.colc .v{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.colc .v small{font-weight:400;color:var(--fg-muted);font-size:12px}
+.colc .b{width:min(44px,80%);background:color-mix(in srgb,var(--info) 55%,var(--surface));border-radius:4px 4px 0 0;min-height:2px}
+.colc.target .b{background:var(--info)}
+.band{position:absolute;top:-8px;bottom:0;border:1px dashed var(--fg-faint);border-bottom:0;border-radius:8px 8px 0 0;background:var(--surface-2)}
+.band span{position:absolute;top:-9px;left:50%;transform:translateX(-50%);background:var(--surface);padding:0 6px;font-size:11px;font-weight:600;color:var(--fg-muted);white-space:nowrap}
+.cols-base{height:1px;background:var(--line-strong)}
+.cols-lab{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:6px}
+.cols-lab span{font-size:12px;color:var(--fg-muted);text-align:center;line-height:1.25;text-wrap:balance;hyphens:auto}
+.cols-lab span.target{color:var(--fg);font-weight:600}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="bar">
+    <h1>Questionnaire : l'élément échelle</h1>
+    <p>Maquette validée par le responsable du produit le 12 décembre 2026 (issue #1260, ADR-153). Les réglages ci-dessous changent la carte de l'étudiant, la grille et le côté enseignant en même temps.</p>
+  </header>
+
+  <div class="strip" id="strip" aria-label="Réglages de la maquette"></div>
+
+  <section class="panel" aria-labelledby="p1">
+    <div class="panel-h"><h2 id="p1">1. La réponse de l'étudiant</h2><span id="p1cap"></span></div>
+    <div class="cols">
+      <div>
+        <div class="device" id="dev1">
+          <div class="prog" id="prog"></div>
+          <div id="qslot"></div>
+          <div class="send-msg" id="sendMsg" role="status" hidden></div>
+          <div class="dev-foot">
+            <button type="button" class="btn secondary">Précédente</button>
+            <button type="button" class="btn primary" id="nextBtn">Suivante</button>
+          </div>
+        </div>
+      </div>
+      <aside class="stack">
+        <div>
+          <p class="dev-cap">Avant la première question</p>
+          <div class="card notice">
+            <div class="card-b" style="gap:12px">
+              <div>
+                <p class="notice-t">Bilan de mi-semestre</p>
+                <p class="notice-m">6 questions · anonyme · environ 3 minutes</p>
+              </div>
+              <div id="noticeBody" class="stack" style="gap:8px"></div>
+              <div><button type="button" class="btn primary">Commencer</button></div>
+              <div class="mini-row">
+                <span class="hint" id="shownCap">Réglage du questionnaire : commentaires montrés à la classe</span>
+                <div class="seg" role="group" aria-labelledby="shownCap" id="shownSeg">
+                  <button type="button" data-v="never">Jamais</button><button type="button" data-v="picked">Choisis</button><button type="button" data-v="all">Tous</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-b">
+            <p class="eyebrow">Choix de la maquette</p>
+            <p class="note">Sur un téléphone, l'échelle est une liste verticale, l'extrémité négative en haut, dans l'ordre de la rangée du bureau et des flèches. Chaque ligne fait 48 px de haut et « Ni d'accord ni pas d'accord » y tient sur une ligne.</p>
+            <p class="note">Chaque question est facultative, sauf si l'enseignant la rend obligatoire. Aucun point n'est présélectionné, et « Effacer ma réponse » retire un choix.</p>
+            <p class="note">Le commentaire est toujours visible. Écrit sans point choisi, il reste un commentaire et ne répond pas à l'échelle.</p>
+            <p class="note">Un envoi qui manque une question obligatoire s'arrête sur la première d'entre elles et dit combien il en reste. « Simuler l'envoi » le montre, avec « Obligatoire » activé : les questions 3 et 5 sont alors obligatoires.</p>
+            <p class="note">Clavier : Tab entre dans l'échelle, les flèches déplacent le choix, Espace coche le point qui a le focus. « Non concerné » est un autre arrêt de tabulation, une case et non un sixième point.</p>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="p2">
+    <div class="panel-h"><h2 id="p2">2. La grille</h2><span>Prévue pour une version suivante</span></div>
+    <div class="cols">
+      <div>
+        <div class="device" id="dev2">
+          <div class="qcard" id="mxcard"></div>
+        </div>
+      </div>
+      <aside class="stack">
+        <div class="card"><div class="card-b">
+          <p class="eyebrow">Choix de la maquette</p>
+          <p class="note">La grille n'est pas dans la première version (ADR-153 §3). Sur un bureau, trois affirmations sur la même échelle, avec les cinq libellés en tête de colonne. « Non concerné » occupe une colonne à part, après un espace et un trait pointillé, avec une case carrée.</p>
+          <p class="note">Sur un téléphone, la grille ne tient pas : chaque affirmation reprend sa propre échelle, libellée en entier, l'une après l'autre.</p>
+        </div></div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="p3">
+    <div class="panel-h"><h2 id="p3">3. Le côté enseignant</h2><span>En miniature, pour juger le type</span></div>
+    <div class="cols even">
+      <div class="card">
+        <div class="card-h"><h3>Échelle</h3><span class="eyebrow">Éditeur</span></div>
+        <div class="card-b">
+          <div class="picks" id="picks" role="radiogroup" aria-label="Échelle"></div>
+          <div id="customBox" class="stack" style="gap:12px"></div>
+          <div id="setrows"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3>Résultats</h3><span class="eyebrow">42 répondants · données inventées</span></div>
+        <div class="card-b" id="results"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+/* ---------- typography: narrow no-break space before : ; ? ! % » and after « ---------- */
+const NB = " ";
+const fr = (s) => String(s).replace(/ ([:;?!%»])/g, NB + "$1").replace(/« /g, "«" + NB);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const t = (s) => esc(fr(s));
+const $ = (id) => document.getElementById(id);
+
+/* ---------- presets ---------- */
+const PRESETS = {
+  faces: { name: "Visages", faces: true, shape: "diverging",
+    labels: ["Très mal", "Plutôt mal", "Ni bien ni mal", "Plutôt bien", "Très bien"],
+    q: "Comment vous sentez-vous dans ce cours en ce moment ?",
+    mx: "Comment vous sentez-vous dans chaque partie du cours ?" },
+  satisfaction: { name: "Satisfaction", shape: "diverging",
+    labels: ["Très insatisfaisant", "Plutôt insatisfaisant", "Ni l'un ni l'autre", "Plutôt satisfaisant", "Très satisfaisant"],
+    q: "Comment jugez-vous les laboratoires ?",
+    mx: "Comment jugez-vous chaque partie du cours ?" },
+  agreement: { name: "Accord", shape: "diverging",
+    labels: ["Pas du tout d'accord", "Plutôt pas d'accord", "Ni d'accord ni pas d'accord", "Plutôt d'accord", "Tout à fait d'accord"],
+    q: "Les consignes des laboratoires sont claires.",
+    mx: "Cette partie du cours m'aide à progresser." },
+  pace: { name: "Rythme", shape: "centered",
+    labels: ["Beaucoup trop lent", "Un peu trop lent", "Adapté", "Un peu trop rapide", "Beaucoup trop rapide"],
+    q: "Comment trouvez-vous le rythme du cours ?",
+    mx: "Comment trouvez-vous le rythme de chaque partie ?" },
+  custom: { name: "Personnalisée", shape: null,
+    labels: null,
+    q: "Les supports de cours vous semblent-ils clairs ?",
+    mx: "Les supports de chaque partie vous semblent-ils clairs ?" },
+};
+const PRESET_KEYS = Object.keys(PRESETS);
+const STATEMENTS = ["Le cours", "Les laboratoires", "Les exercices"];
+
+/* Invented results, 42 respondents per preset: counts of the five points, then "Non concerné" and unanswered. */
+const DATA = {
+  faces: { c: [1, 4, 10, 19, 5], na: 0, blank: 3 },
+  satisfaction: { c: [2, 5, 8, 17, 6], na: 1, blank: 3 },
+  agreement: { c: [3, 7, 9, 15, 5], na: 1, blank: 2 },
+  pace: { c: [1, 5, 24, 9, 1], na: 0, blank: 2 },
+  custom: { c: [2, 6, 11, 14, 7], na: 0, blank: 2 },
+};
+
+/* ---------- state ---------- */
+const S = {
+  preset: "faces", comment: true, na: false, required: false,
+  width: innerWidth < 700 ? "phone" : "desktop",
+  theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+  shown: "picked",
+  custom: ["Très confus", "Plutôt confus", "Ni clair ni confus", "Plutôt clair", "Très clair"],
+  customShape: "diverging",
+  a: { v: null, na: false, comment: "" },
+  mx: STATEMENTS.map(() => ({ v: null, na: false })),
+  sendTried: false,
+};
+const labelsOf = (p) => (p === "custom" ? S.custom : PRESETS[p].labels);
+const shapeOf = (p) => (p === "custom" ? S.customShape : PRESETS[p].shape);
+const answered = () => S.a.v != null || S.a.na;
+
+/* ---------- pictograms: one stroke colour (currentColor), Quiz's line style ---------- */
+const MOUTHS = [
+  "M8 17.2Q12 12.6 16 17.2",
+  "M8.6 16.2Q12 14 15.4 16.2",
+  "M8.6 15.4H15.4",
+  "M8.6 14.4Q12 16.8 15.4 14.4",
+  "M8 13.6H16Q16 18 12 18Q8 18 8 13.6Z",
+];
+const face = (i, cls = "face") =>
+  `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
+  `<circle cx="12" cy="12" r="10"/><circle cx="8.8" cy="9.6" r="1" fill="currentColor" stroke="none"/><circle cx="15.2" cy="9.6" r="1" fill="currentColor" stroke="none"/>` +
+  `<path d="${MOUTHS[i]}"/></svg>`;
+const CHECK = `<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.2 5 8.6 9.5 3.4"/></svg>`;
+const ALERT = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 4.8v3.6M8 11h.01"/></svg>`;
+
+/* ---------- control strip ---------- */
+const STRIP = [
+  { key: "preset", label: "Échelle", opts: PRESET_KEYS.map((k) => [k, PRESETS[k].name]) },
+  { key: "comment", label: "Commentaire", sw: true },
+  { key: "na", label: "Non concerné", sw: true },
+  { key: "required", label: "Obligatoire", sw: true, extra: `<button type="button" class="btn secondary sm" id="trySend">Simuler l'envoi</button>` },
+  { key: "width", label: "Largeur", opts: [["phone", "Téléphone"], ["desktop", "Bureau"]] },
+  { key: "theme", label: "Thème", opts: [["light", "Clair"], ["dark", "Sombre"]] },
+];
+function buildStrip() {
+  $("strip").innerHTML = STRIP.map((c) => {
+    const id = "ctl-" + c.key;
+    if (c.sw) return `<div class="ctl"><label class="ctl-l" for="${id}">${t(c.label)}</label><input type="checkbox" class="switch" id="${id}" data-key="${c.key}">${c.extra || ""}</div>`;
+    return `<div class="ctl"><span class="ctl-l" id="${id}">${t(c.label)}</span><div class="seg" role="group" aria-labelledby="${id}">` +
+      c.opts.map(([v, l]) => `<button type="button" data-key="${c.key}" data-v="${v}">${t(l)}</button>`).join("") + `</div></div>`;
+  }).join("");
+  $("strip").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-key]");
+    if (b) set(b.dataset.key, b.dataset.v);
+    if (e.target.closest("#trySend")) trySend();
+  });
+  $("strip").addEventListener("change", (e) => {
+    if (e.target.matches(".switch")) set(e.target.dataset.key, e.target.checked);
+  });
+}
+function syncStrip() {
+  for (const b of document.querySelectorAll("#strip button[data-key]")) b.setAttribute("aria-pressed", String(S[b.dataset.key] === b.dataset.v));
+  for (const s of document.querySelectorAll("#strip .switch")) s.checked = !!S[s.dataset.key];
+  for (const b of document.querySelectorAll("#shownSeg button")) b.setAttribute("aria-pressed", String(S.shown === b.dataset.v));
+}
+
+function set(key, v) {
+  S[key] = v;
+  if (key === "required") S.sendTried = false;
+  if (key === "na" && !v) { S.a.na = false; S.mx.forEach((m) => (m.na = false)); }
+  renderAll();
+}
+
+/* ---------- a scale (shared by the card and the phone matrix) ---------- */
+function scaleHTML(name, preset, layout, labelledBy) {
+  const labels = labelsOf(preset), faces = !!PRESETS[preset].faces;
+  return `<div class="scale ${layout}${faces ? " faces" : ""}">` + labels.map((l, i) =>
+    `<label class="opt"><input type="radio" name="${name}" value="${i + 1}"${labelledBy ? ` aria-describedby="${labelledBy}"` : ""}>` +
+    `<span class="dot" aria-hidden="true"></span>${faces ? face(i) : ""}<span class="opt-l">${t(l || "Point " + (i + 1))}</span></label>`).join("") + `</div>`;
+}
+const naHTML = (attr, label = "Non concerné") =>
+  `<div class="na-row"><label class="na"><input type="checkbox" ${attr}><span class="box" aria-hidden="true">${CHECK}</span><span>${t(label)}</span></label></div>`;
+
+/* ---------- panel 1: the question card ---------- */
+function narrow(dev) { return dev.dataset.narrow === "1"; }
+function renderQuestion() {
+  const dev = $("dev1"), p = PRESETS[S.preset];
+  const layout = narrow(dev) ? "list" : "row";
+  const req = S.required ? ` <span class="badge">obligatoire</span>` : "";
+  $("qslot").innerHTML =
+    `<article class="qcard" id="qcard">
+      <div class="q-top"><span class="eyebrow">Question 3</span></div>
+      <fieldset class="q-fs" id="qfs" aria-describedby="qerr">
+        <legend>${t(p.q)}${req}</legend>
+        ${scaleHTML("q3", S.preset, layout)}
+        ${S.na ? naHTML('id="qna"') : ""}
+      </fieldset>
+      <p class="q-err" id="qerr" hidden>${ALERT}<span>${t("Cette question demande une réponse.")}</span></p>
+      ${S.comment ? `<div class="comment" id="cmtBox"><label for="cmt">Commentaire <span>(facultatif)</span></label><textarea id="cmt" rows="2"></textarea></div>` : ""}
+      <div class="q-actions">
+        <button type="button" class="btn ghost sm" id="clearBtn" hidden>Effacer ma réponse</button>
+      </div>
+    </article>`;
+  // restore the answer
+  if (S.a.v != null) document.querySelector(`#qslot input[name="q3"][value="${S.a.v}"]`).checked = true;
+  if ($("qna")) $("qna").checked = S.a.na;
+  if ($("cmt")) $("cmt").value = S.a.comment;
+}
+function clearScale(name) { for (const r of document.querySelectorAll(`input[name="${name}"]`)) r.checked = false; }
+
+function wireQuestion() {
+  const slot = $("qslot");
+  slot.addEventListener("change", (e) => {
+    const el = e.target;
+    if (el.name === "q3") { S.a.v = +el.value; S.a.na = false; if ($("qna")) $("qna").checked = false; }
+    else if (el.id === "qna") { S.a.na = el.checked; if (el.checked) { S.a.v = null; clearScale("q3"); } }
+    update();
+  });
+  slot.addEventListener("input", (e) => { if (e.target.id === "cmt") S.a.comment = e.target.value; });
+  slot.addEventListener("click", (e) => {
+    if (e.target.closest("#clearBtn")) {
+      S.a.v = null; S.a.na = false; clearScale("q3"); if ($("qna")) $("qna").checked = false;
+      update();
+      document.querySelector('#qslot input[name="q3"]').focus();
+    }
+  });
+}
+
+function trySend() {
+  S.sendTried = true;
+  update();
+  if (missingRequired()[0] === 3) {
+    $("qcard").scrollIntoView({ block: "center", behavior: "smooth" });
+    document.querySelector('#qslot input[name="q3"]').focus({ preventScroll: true });
+  }
+}
+
+/* Progress: each item has an answer or not. Q1 is answered; when "Obligatoire" is on,
+   Q3 and Q5 are required (Q5 is never answered in this mockup). */
+const REQUIRED = [3, 5];
+function missingRequired() {
+  if (!S.required) return [];
+  return REQUIRED.filter((n) => (n === 3 ? !answered() : n !== 1));
+}
+function renderProgress() {
+  const has = (i) => i === 0 || (i === 2 && answered());
+  const missing = S.sendTried ? missingRequired() : [];
+  const n = [0, 1, 2, 3, 4, 5].filter(has).length;
+  const req = (i) => S.required && REQUIRED.includes(i + 1);
+  $("prog").innerHTML =
+    `<div class="prog-h"><b>Bilan de mi-semestre</b><span>${t(`${n} sur 6 avec réponse`)}</span></div>
+     <ol class="cells" aria-label="Progression">${[0, 1, 2, 3, 4, 5].map((i) =>
+       `<li class="${has(i) ? "answered" : "blank"}${missing.includes(i + 1) ? " req-missing" : ""}${i === 2 ? " current" : ""}" aria-label="${t(`Question ${i + 1} : ${has(i) ? "avec réponse" : "sans réponse"}${req(i) ? ", obligatoire" : ""}${i === 2 ? ", affichée" : ""}`)}"></li>`).join("")}</ol>
+     <div class="legend" aria-hidden="true"><span><i style="background:var(--info)"></i>avec réponse</span><span><i style="background:var(--surface);box-shadow:inset 0 0 0 1px var(--line-strong)"></i>sans réponse</span>${missing.length ? `<span><i style="box-shadow:inset 0 0 0 2px var(--danger)"></i>obligatoire, sans réponse</span>` : ""}<span>${t("Question 3 sur 6")}</span></div>`;
+}
+
+function update() {
+  const ans = answered();
+  const left = S.sendTried ? missingRequired() : [];
+  const missing = left.includes(3);
+  $("clearBtn").hidden = !ans;
+  $("qerr").hidden = !missing;
+  $("qcard").classList.toggle("invalid", missing);
+  for (const r of document.querySelectorAll('#qslot input[name="q3"]')) r.setAttribute("aria-invalid", String(missing));
+  const msg = $("sendMsg");
+  if (!S.sendTried) msg.hidden = true;
+  else {
+    msg.hidden = false;
+    msg.className = "send-msg " + (left.length ? "bad" : "ok");
+    const list = left.length > 1 ? `questions ${left.slice(0, -1).join(", ")} et ${left[left.length - 1]}` : `question ${left[0]}`;
+    msg.textContent = fr(!left.length ? "Envoi accepté (simulation)."
+      : left.length > 1 ? `Envoi impossible : ${left.length} questions obligatoires restent sans réponse (${list}).`
+      : `Envoi impossible : 1 question obligatoire reste sans réponse (${list}).`);
+  }
+  renderProgress();
+}
+
+function renderNotice() {
+  const shown = {
+    never: "Aucun commentaire n'est montré à la classe.",
+    picked: "Ceux qu'elle choisit peuvent être montrés à la classe.",
+    all: "Tous peuvent être montrés à la classe, sauf ceux qu'elle masque.",
+  }[S.shown];
+  $("noticeBody").innerHTML =
+    `<p class="body">${t("Vos réponses sont anonymes : l'équipe enseignante voit les résultats de la classe, pas qui a répondu quoi. Elle lit vos commentaires tels que vous les écrivez et peut les faire analyser par une IA. " + shown)}</p>` +
+    `<p class="body">${t("Vous pouvez modifier vos réponses jusqu'à la clôture, le 19 décembre. Ensuite, personne ne peut les relire ni les corriger, vous compris, et les réponses non envoyées sont détruites.")}</p>`;
+}
+
+/* ---------- panel 2: the matrix ---------- */
+function renderMatrix() {
+  const dev = $("dev2"), p = PRESETS[S.preset], labels = labelsOf(S.preset);
+  let body;
+  if (narrow(dev)) {
+    body = `<div class="mx-stack">` + STATEMENTS.map((s, i) =>
+      `<fieldset class="mx-item"><legend>${t(s)}</legend>${scaleHTML("m" + i, S.preset, "list")}${S.na ? naHTML(`data-mxna="${i}"`) : ""}</fieldset>`).join("") + `</div>`;
+  } else {
+    const head = labels.map((l, j) => `<th scope="col" id="mxc${j}">${p.faces ? face(j) : ""}${t(l || "Point " + (j + 1))}</th>`).join("");
+    body = `<div class="mx-wrap"><table class="mx"><thead><tr><td></td>${head}${S.na ? `<th class="gap" aria-hidden="true"></th><th scope="col" class="na-col" id="mxcna">Non concerné</th>` : ""}</tr></thead><tbody>` +
+      STATEMENTS.map((s, i) => `<tr><th scope="row" id="mxr${i}">${t(s)}</th>` +
+        labels.map((_, j) => `<td><label class="mx-cell"><input type="radio" name="m${i}" value="${j + 1}" aria-labelledby="mxr${i} mxc${j}"><span class="dot" aria-hidden="true"></span></label></td>`).join("") +
+        (S.na ? `<td class="gap" aria-hidden="true"></td><td class="na-col"><label class="mx-cell"><input type="checkbox" data-mxna="${i}" aria-labelledby="mxr${i} mxcna"><span class="box" aria-hidden="true">${CHECK}</span></label></td>` : "") +
+        `</tr>`).join("") + `</tbody></table></div>`;
+  }
+  $("mxcard").innerHTML = `<div class="q-top"><span class="eyebrow">Question 4</span></div><p class="mx-stem" id="mxstem">${t(p.mx)}</p>${body}`;
+  S.mx.forEach((m, i) => {
+    if (m.v != null) dev.querySelector(`input[name="m${i}"][value="${m.v}"]`).checked = true;
+    const na = dev.querySelector(`input[data-mxna="${i}"]`); if (na) na.checked = m.na;
+  });
+}
+function wireMatrix() {
+  $("dev2").addEventListener("change", (e) => {
+    const el = e.target, dev = $("dev2");
+    const m = /^m(\d)$/.exec(el.name || "");
+    if (m) { const i = +m[1]; S.mx[i].v = +el.value; S.mx[i].na = false; const na = dev.querySelector(`input[data-mxna="${i}"]`); if (na) na.checked = false; }
+    if (el.dataset.mxna != null) { const i = +el.dataset.mxna; S.mx[i].na = el.checked; if (el.checked) { S.mx[i].v = null; clearScale("m" + i); } }
+  });
+}
+
+/* ---------- panel 3: picker, custom labels, switches ---------- */
+function miniHTML(k) {
+  const p = PRESETS[k];
+  if (p.faces) return `<span class="mini">${[0, 1, 2, 3, 4].map((i) => face(i, "")).join("")}</span>`;
+  const target = shapeOf(k) === "centered";
+  return `<span class="mini" aria-hidden="true">${[0, 1, 2, 3, 4].map((i) => `<span class="md${target && i === 2 ? " target" : ""}"></span>`).join('<span class="mini-line"></span>')}</span>`;
+}
+function renderTeacher() {
+  $("picks").innerHTML = PRESET_KEYS.map((k) => {
+    const l = labelsOf(k);
+    const desc = k === "pace" ? "Milieu idéal" : `${l[0] || "Point 1"} … ${l[4] || "Point 5"}`;
+    return `<label class="pick"><input type="radio" name="preset" value="${k}"${S.preset === k ? " checked" : ""}>` +
+      `<span class="pick-t">${t(PRESETS[k].name)}</span>${miniHTML(k)}<span class="pick-d">${t(desc)}</span></label>`;
+  }).join("");
+  $("customBox").innerHTML = S.preset !== "custom" ? "" :
+    `<div class="custom">${S.custom.map((l, i) => `<div class="field"><label for="cl${i}">${t(i === 2 ? "Point 3, milieu" : "Point " + (i + 1))}</label><input id="cl${i}" data-ci="${i}" value="${esc(l)}" maxlength="40"></div>`).join("")}</div>
+     <div class="setrow stacked"><div class="t"><b>Lecture des résultats</b><span>${t("Ordonnée : barre divergente. Milieu idéal : distribution simple.")}</span></div>
+       <div class="seg" role="group" aria-label="Lecture des résultats" id="shapeSeg"><button type="button" data-v="diverging" aria-pressed="${S.customShape === "diverging"}">Ordonnée</button><button type="button" data-v="centered" aria-pressed="${S.customShape === "centered"}">Milieu idéal</button></div></div>`;
+  const rows = [
+    ["comment", "Commentaire", "Quelques lignes sous l'échelle."],
+    ["na", "Non concerné", "Compté à part, jamais comme le milieu."],
+    ["required", "Obligatoire", "L'envoi attend une réponse à cette question."],
+  ];
+  $("setrows").innerHTML = rows.map(([k, b, d]) => {
+    const on = S[k];
+    return `<div class="setrow"><label class="t" for="tw-${k}"><b>${t(b)}</b><span>${t(d)}</span></label><input type="checkbox" class="switch" id="tw-${k}" data-tk="${k}"${on ? " checked" : ""}></div>`;
+  }).join("");
+}
+function wireTeacher() {
+  $("picks").addEventListener("change", (e) => { if (e.target.name === "preset") set("preset", e.target.value); });
+  $("customBox").addEventListener("input", (e) => {
+    const i = e.target.dataset.ci; if (i == null) return;
+    S.custom[+i] = e.target.value;
+    renderQuestion(); update(); renderMatrix(); renderResults();
+    const pd = $("picks").querySelectorAll(".pick-d")[PRESET_KEYS.indexOf("custom")];
+    pd.textContent = fr(`${S.custom[0] || "Point 1"} … ${S.custom[4] || "Point 5"}`);
+  });
+  $("customBox").addEventListener("click", (e) => { const b = e.target.closest("#shapeSeg button"); if (b) set("customShape", b.dataset.v); });
+  $("setrows").addEventListener("change", (e) => {
+    const k = e.target.dataset.tk;
+    set(k, e.target.checked);
+  });
+}
+
+/* ---------- panel 3: results miniature ---------- */
+function percents(counts) {
+  // largest remainder, so the five shares add up to 100
+  const total = counts.reduce((a, b) => a + b, 0);
+  const raw = counts.map((c) => (c / total) * 100), fl = raw.map(Math.floor);
+  let left = 100 - fl.reduce((a, b) => a + b, 0);
+  raw.map((r, i) => [r - fl[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { fl[i]++; left--; } });
+  return fl;
+}
+function renderResults() {
+  const k = S.preset, d = DATA[k], labels = labelsOf(k).map((l, i) => l || "Point " + (i + 1));
+  const na = S.na ? d.na : 0, blank = d.blank + (S.na ? 0 : d.na);
+  const valid = d.c.reduce((a, b) => a + b, 0), pc = percents(d.c);
+  const tip = (i) => esc(fr(`${labels[i]} : ${d.c[i]} (${pc[i]} %)`));
+  const head = `<div class="res-h"><b>${t(PRESETS[k].q)}</b></div>`;
+  const missing = `<div class="missing"><span class="eyebrow">Hors ${shapeOf(k) === "centered" ? "graphique" : "barre"}</span>
+      ${S.na ? `<div><span>Non concerné</span><b>${na}</b></div>` : ""}<div><span>Sans réponse</span><b>${blank}</b></div>
+      <span class="hint">${t(`Pourcentages sur les ${valid} réponses exprimées.`)}</span></div>`;
+  let chart;
+  if (shapeOf(k) === "centered") {
+    const max = Math.max(...d.c);
+    const lowP = pc[0] + pc[1], highP = pc[3] + pc[4];
+    const words = k === "pace" ? ["Trop lent", "Adapté", "Trop rapide"] : ["Sous le milieu", "Milieu", "Au-dessus"];
+    chart = `<div>
+      <div class="cols-chart" role="img" aria-label="${t(`Distribution : ${labels.map((l, i) => `${l} ${d.c[i]}`).join(", ")}`)}">
+        <div class="band" style="left:calc(40% + 3.2px);width:calc(20% - 6.4px)"><span>Milieu idéal</span></div>
+        ${d.c.map((c, i) => `<div class="colc${i === 2 ? " target" : ""}" title="${tip(i)}"><span class="v">${c} <small>${t(pc[i] + " %")}</small></span><span class="b" style="height:${Math.round((c / max) * 118)}px"></span></div>`).join("")}
+      </div>
+      <div class="cols-base"></div>
+      <div class="cols-lab">${labels.map((l, i) => `<span${i === 2 ? ' class="target"' : ""}>${t(l)}</span>`).join("")}</div>
+      <div class="div-sum"><span>${t(words[0])} <b>${t(lowP + " %")}</b></span><span>${t(words[1])} <b>${t(pc[2] + " %")}</b></span><span>${t(words[2])} <b>${t(highP + " %")}</b></span></div>
+    </div>`;
+  } else {
+    const sh = d.c.map((c) => c / valid);
+    const leftS = sh[0] + sh[1] + sh[2] / 2, rightS = sh[3] + sh[4] + sh[2] / 2;
+    const scale = Math.min(1, Math.ceil(Math.max(leftS, rightS) * 4) / 4);
+    const cls = ["c-neg2", "c-neg1", "c-mid", "c-pos1", "c-pos2"];
+    const startPct = 50 - (leftS / scale) * 50, widthPct = ((leftS + rightS) / scale) * 50;
+    const segs = d.c.map((c, i) => {
+      const w = (sh[i] / scale) * 50;
+      return `<span class="seg-d ${cls[i]}" style="flex:${sh[i]} 1 0" title="${tip(i)}">${w >= 11 ? t(pc[i] + " %") : ""}</span>`;
+    }).join("");
+    const legend = `<table class="leg"><tbody>${labels.map((l, i) =>
+      `<tr><td><i class="${cls[i]}"></i>${t(l)}</td><td class="n">${d.c[i]}</td><td class="p">${t(pc[i] + " %")}</td></tr>`).join("")}</tbody></table>`;
+    chart = `<div>
+      <div class="div-track" role="img" aria-label="${t(`Barre divergente : ${labels.map((l, i) => `${l} ${pc[i]} %`).join(", ")}`)}">
+        <div class="div-axis"></div>
+        <div class="div-bar" style="left:${startPct}%;width:${widthPct}%">${segs}</div>
+      </div>
+      <div class="div-sum"><span>Points 1 et 2 <b>${t(pc[0] + pc[1] + " %")}</b></span><span>Milieu <b>${t(pc[2] + " %")}</b></span><span>Points 4 et 5 <b>${t(pc[3] + pc[4] + " %")}</b></span></div>
+      ${legend}
+    </div>`;
+  }
+  $("results").innerHTML = `${head}<div class="res-grid">${chart}${missing}</div>
+    <p class="hint">${t(shapeOf(k) === "centered"
+      ? "Le milieu est le bon résultat : une barre divergente le couperait en deux, d'où une distribution simple."
+      : "Le milieu est centré sur l'axe. Non concerné et sans réponse restent hors de la barre.")}</p>`;
+}
+
+/* ---------- widths, theme, everything ---------- */
+function applyFrame() {
+  document.documentElement.dataset.theme = S.theme;
+  for (const id of ["dev1", "dev2"]) $(id).dataset.w = S.width;
+  $("p1cap").textContent = S.width === "phone" ? "Téléphone, 390 px" : "Bureau";
+}
+function measure() {
+  let changed = false;
+  for (const id of ["dev1", "dev2"]) {
+    const dev = $(id), n = dev.clientWidth < 560 ? "1" : "0";
+    if (dev.dataset.narrow !== n) { dev.dataset.narrow = n; changed = true; }
+  }
+  return changed;
+}
+function renderAll() {
+  applyFrame();
+  measure();
+  syncStrip();
+  renderNotice();
+  renderQuestion();
+  update();
+  renderMatrix();
+  renderTeacher();
+  renderResults();
+}
+
+/* URL hash presets the board, e.g. #preset=pace&width=phone&theme=dark&na=1 */
+function readHash() {
+  for (const [k, v] of new URLSearchParams(location.hash.slice(1))) {
+    if (!(k in S)) continue;
+    S[k] = typeof S[k] === "boolean" ? v === "1" || v === "true" : v;
+  }
+}
+
+buildStrip();
+$("shownSeg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) set("shown", b.dataset.v); });
+wireQuestion();
+wireMatrix();
+wireTeacher();
+readHash();
+renderAll();
+new ResizeObserver(() => { if (measure()) { renderQuestion(); update(); renderMatrix(); } }).observe(document.body);
+window.__survey = { set, S, renderAll };
+
+/* French spacing on the static text of the page */
+const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+for (let n; (n = walker.nextNode());) if (n.parentElement.tagName !== "SCRIPT" && n.parentElement.tagName !== "STYLE") n.nodeValue = fr(n.nodeValue);
+})();
+</script>
+</body>
+</html>
