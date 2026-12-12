@@ -71,6 +71,12 @@ export interface StudentScope {
    * (`surveyStudentSession`) — never a token, a `seb` or `kiosk` session.
    */
   surveys: boolean;
+  /**
+   * An impersonation session reads (ADR-034): a kind that says where the
+   * student stands on something the staff may not learn (a survey's
+   * answers, ADR-153 §8, §14) says nothing of it.
+   */
+  delegated: boolean;
 }
 
 /** A claimed student seat of the classroom: the roster line and its account. */

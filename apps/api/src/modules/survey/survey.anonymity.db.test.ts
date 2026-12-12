@@ -344,6 +344,41 @@ describe("no answer beside an identity (§12, §14; 05 §5.7)", () => {
     }
   });
 
+  it("shows an impersonation the same thing whether the student sent, saved without sending, or did nothing (§8, §14)", async () => {
+    // An admin impersonating each student in turn must not learn who answered:
+    // the student responses differ by nothing but the student's own ids and names.
+    const room = await surveyWorld(server);
+    const id = await openSurvey(server, room);
+    const closed = await closedSurvey(server, room, { title: "Closed before" });
+    const [sender, saver, idle] = room.students as [Respondent, Respondent, Respondent];
+    await answer(server, id, sender, setOf(sender, 1));
+    await answer(server, id, saver, setOf(saver, 2), false);
+    const admin = await server.signInWithSuperPowers();
+    const seen: string[] = [];
+    for (const student of [sender, saver, idle]) {
+      const as = await sessionOf(db(), student.id, { kind: "impersonation", actorUserId: admin.id });
+      const bodies: string[] = [];
+      for (const url of [
+        "/app/api/student/home",
+        `/app/api/student/classrooms/${room.classroomId}`,
+        `/app/api/student/classrooms/${room.classroomId}/surveys`,
+        `/app/api/student/surveys/${id}`,
+        `/app/api/student/surveys/${closed}`,
+      ]) {
+        const res = await call(server, "GET", url, as);
+        expect(res.statusCode, `${student.tag} ${url}`).toBe(200);
+        bodies.push(res.body);
+      }
+      let all = bodies.join("\n");
+      for (const own of [student.id, student.enrollmentId, student.tag, ...student.names]) all = all.split(own).join("<self>");
+      seen.push(all.replace(/"serverNow":"[^"]*"/g, '"serverNow":"<now>"'));
+    }
+    expect(seen[1]).toBe(seen[0]);
+    expect(seen[2]).toBe(seen[0]);
+    expect(seen[0]).not.toContain('"sent":true');
+    expect(seen[0]).not.toContain('"started":true');
+  });
+
   it("never logs an answer when its write fails in the database (§11)", async () => {
     const id = await openSurvey(server, w);
     const student = w.students[0]!;

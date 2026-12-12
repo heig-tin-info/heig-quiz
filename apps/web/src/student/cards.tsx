@@ -246,7 +246,7 @@ export function ActivityCard({
     return <ProjectRow card={card} group={group} now={now} navigate={navigate} primary={primary} showWhere={showWhere} />;
   }
   if (card.kind === "survey") {
-    return <SurveyRow card={card} group={group} now={now} navigate={navigate} primary={primary} showWhere={showWhere} />;
+    return <SurveyRow card={card} now={now} navigate={navigate} primary={primary} showWhere={showWhere} />;
   }
   if (group === "open") {
     return <EvaluationRow card={card} group={group} meta={openMeta(card, now, t)} showWhere={showWhere} action={actions?.open(card, primary)} />;

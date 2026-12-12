@@ -81,9 +81,13 @@ const TAB_ROUTE: Record<ClassroomTab, (id: string) => Route> = {
 
 type Header = StudentClassroomPage["classroom"];
 
-/** What an open card is due by: an attempt's deadline, else the evaluation's closing; a project's deadline; a survey's close. */
+/**
+ * What an open card is due by, when a grade is at stake: an attempt's
+ * deadline, else the evaluation's closing; a project's deadline. A survey's
+ * close is no deadline (nothing is graded), so it is due by nothing.
+ */
 function dueAt(card: StudentActivityCard): string | null {
-  if (card.kind === "survey") return card.closesAt;
+  if (card.kind === "survey") return null;
   return card.kind === "project" ? card.deadlineAt : (card.deadlineAt ?? card.closesAt);
 }
 
@@ -108,7 +112,7 @@ export function mostUrgent({ polls, open }: Pick<StudentActivities, "polls" | "o
       .filter((card) => (card.kind === "project" ? needsStudentAction(card, now) : card.kind !== "survey" || surveyNeedsAction(card)))
       .map((card) => {
         const due = dueAt(card);
-        const rank = card.kind === "evaluation" && finished(card) ? 3 : due === null || card.kind === "survey" ? 2 : 0;
+        const rank = card.kind === "evaluation" && finished(card) ? 3 : due === null ? 2 : 0;
         return { id: card.id, rank, due: due === null ? 0 : Date.parse(due) };
       }),
     ...polls.map((poll) => ({ id: poll.id, rank: 1, due: 0 })),

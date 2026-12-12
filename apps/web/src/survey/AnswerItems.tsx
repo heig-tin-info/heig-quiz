@@ -13,7 +13,7 @@
  * Each item says when a send found it missing (`missing`), under its
  * question, and its card turns red; the page puts the reader there.
  */
-import { AlertTriangle, Check } from "lucide-react";
+import { Check } from "lucide-react";
 import { useId, useRef, type ReactNode } from "react";
 
 import type { SurveyItem } from "@quiz/contracts";
@@ -21,7 +21,7 @@ import { SURVEY_LIMITS, type SurveyItemAnswer } from "@quiz/domain";
 
 import { useT } from "../i18n";
 import { Markdown } from "../markdown";
-import { Badge, Button, Checkbox, cx, FieldLabel, TextInput, Textarea } from "../ui";
+import { Badge, Button, Checkbox, cx, FieldError, fieldErrorProps, FieldLabel, TextInput, Textarea } from "../ui";
 import { clearScale, itemDomId, pickPoint, setNotApplicable, toggleOption, toggleOther } from "./answering";
 import { scaleLabels } from "./model";
 import { Face } from "./ScalePicture";
@@ -35,8 +35,10 @@ interface AnswerProps<I> {
   answer: SurveyItemAnswer;
   onChange: (next: SurveyItemAnswer) => void;
   disabled: boolean;
-  /** The id of the item's error line, which its controls name while it shows. */
-  errorId: string | undefined;
+  /** The id its error line takes (`FieldError`), which its controls name while it shows. */
+  errorId: string;
+  /** What a refused send says under the question; null while it is not missing. */
+  error: string | null;
 }
 
 /**
@@ -69,7 +71,7 @@ export function AnswerItem({
       </div>
     );
   }
-  const props = { answer: answer ?? {}, onChange, disabled, errorId: missing ? errorId : undefined };
+  const props = { answer: answer ?? {}, onChange, disabled, errorId, error: missing ? t("survey.answer.needed") : null };
   return (
     <article
       id={itemDomId(item.id)}
@@ -83,25 +85,13 @@ export function AnswerItem({
         {item.required ? <Badge tone="zinc">{t("survey.item.required")}</Badge> : null}
       </p>
       {item.type === "scale" ? (
-        <ScaleAnswer item={item} {...props} error={<MissingLine id={errorId} shown={missing} />} />
+        <ScaleAnswer item={item} {...props} />
       ) : item.type === "choice" ? (
-        <ChoiceAnswer item={item} {...props} error={<MissingLine id={errorId} shown={missing} />} />
+        <ChoiceAnswer item={item} {...props} />
       ) : (
-        <TextAnswer item={item} {...props} error={<MissingLine id={errorId} shown={missing} />} />
+        <TextAnswer item={item} {...props} />
       )}
     </article>
-  );
-}
-
-/** "This question needs an answer.", under the question a send found missing. */
-function MissingLine({ id, shown }: { id: string; shown: boolean }) {
-  const t = useT();
-  if (!shown) return null;
-  return (
-    <p id={id} className="flex items-start gap-2 text-[13px] font-medium text-danger">
-      <AlertTriangle className="mt-px size-4 shrink-0" aria-hidden />
-      {t("survey.answer.needed")}
-    </p>
   );
 }
 
@@ -120,6 +110,7 @@ function OptionCard({
   disabled,
   onChange,
   errorId,
+  error,
   wide = false,
   children,
 }: {
@@ -128,7 +119,8 @@ function OptionCard({
   checked: boolean;
   disabled: boolean;
   onChange: () => void;
-  errorId: string | undefined;
+  errorId: string;
+  error: string | null;
   /** A scale's point in the row of five, once the item is wide. */
   wide?: boolean;
   children: ReactNode;
@@ -150,7 +142,7 @@ function OptionCard({
         disabled={disabled}
         onChange={onChange}
         className="sr-only"
-        {...(errorId ? { "aria-invalid": true, "aria-describedby": errorId } : {})}
+        {...fieldErrorProps(errorId, error)}
       />
       {children}
     </label>
@@ -206,7 +198,7 @@ function ClearButton({ shown, disabled, onClear }: { shown: boolean; disabled: b
   );
 }
 
-function ScaleAnswer({ item, answer, onChange, disabled, errorId, error }: AnswerProps<ScaleItem> & { error: ReactNode }) {
+function ScaleAnswer({ item, answer, onChange, disabled, errorId, error }: AnswerProps<ScaleItem>) {
   const t = useT();
   const name = useId();
   const commentId = useId();
@@ -229,6 +221,7 @@ function ScaleAnswer({ item, answer, onChange, disabled, errorId, error }: Answe
                 disabled={disabled}
                 onChange={() => onChange(pickPoint(answer, point))}
                 errorId={errorId}
+                error={error}
                 wide
               >
                 <Dot className={faces ? "@xl:hidden" : undefined} />
@@ -250,7 +243,7 @@ function ScaleAnswer({ item, answer, onChange, disabled, errorId, error }: Answe
           </div>
         ) : null}
       </fieldset>
-      {error}
+      <FieldError id={errorId}>{error}</FieldError>
       {item.comment ? (
         <div className="flex flex-col gap-1.5">
           <FieldLabel htmlFor={commentId} hint={t("survey.answer.optional")}>
@@ -278,7 +271,7 @@ function ScaleAnswer({ item, answer, onChange, disabled, errorId, error }: Answe
   );
 }
 
-function ChoiceAnswer({ item, answer, onChange, disabled, errorId, error }: AnswerProps<ChoiceItem> & { error: ReactNode }) {
+function ChoiceAnswer({ item, answer, onChange, disabled, errorId, error }: AnswerProps<ChoiceItem>) {
   const t = useT();
   const name = useId();
   const otherId = useId();
@@ -301,6 +294,7 @@ function ChoiceAnswer({ item, answer, onChange, disabled, errorId, error }: Answ
               disabled={disabled}
               onChange={() => onChange(toggleOption(item, answer, option.id))}
               errorId={errorId}
+              error={error}
             >
               <Mark />
               <OptionLabel>{option.label}</OptionLabel>
@@ -318,6 +312,7 @@ function ChoiceAnswer({ item, answer, onChange, disabled, errorId, error }: Answ
                 if (!otherOn) requestAnimationFrame(() => otherInput.current?.focus());
               }}
               errorId={errorId}
+              error={error}
             >
               <Mark />
               <OptionLabel>{t("survey.choice.other")}</OptionLabel>
@@ -339,7 +334,7 @@ function ChoiceAnswer({ item, answer, onChange, disabled, errorId, error }: Answ
           </div>
         ) : null}
       </fieldset>
-      {error}
+      <FieldError id={errorId}>{error}</FieldError>
       {item.multiple ? null : (
         <ClearButton shown={chosen.length > 0 || otherOn} disabled={disabled} onClear={() => onChange({})} />
       )}
@@ -347,7 +342,7 @@ function ChoiceAnswer({ item, answer, onChange, disabled, errorId, error }: Answ
   );
 }
 
-function TextAnswer({ item, answer, onChange, disabled, errorId, error }: AnswerProps<TextItem> & { error: ReactNode }) {
+function TextAnswer({ item, answer, onChange, disabled, errorId, error }: AnswerProps<TextItem>) {
   const t = useT();
   const id = useId();
   const text = answer.text ?? "";
@@ -364,13 +359,13 @@ function TextAnswer({ item, answer, onChange, disabled, errorId, error }: Answer
           disabled={disabled}
           value={text}
           onChange={(e) => onChange({ text: e.target.value })}
-          {...(errorId ? { "aria-invalid": true, "aria-describedby": errorId } : {})}
+          {...fieldErrorProps(errorId, error)}
         />
         <p className="text-right text-xs tabular-nums text-fg-faint" aria-hidden>
           {t("survey.answer.count", { n: text.length, max: item.maxLength })}
         </p>
       </div>
-      {error}
+      <FieldError id={errorId}>{error}</FieldError>
     </>
   );
 }

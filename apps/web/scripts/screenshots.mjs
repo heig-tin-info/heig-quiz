@@ -72,6 +72,9 @@ const heightOpt = opt("height").map(Number).find(Boolean);
  * teacher who flipped the switches would have.
  */
 const ALL_ON = JSON.stringify({ names: true, answers: true, results: true });
+/** ADR-153: the mock's surveys on (`?surveys=1`), and an impersonation session beside them (`?impersonating=1`). */
+const SURVEYS = { "quiz-mock-surveys": "1" };
+const SURVEYS_IMPERSONATING = { ...SURVEYS, "quiz-mock-impersonating": "1" };
 /**
  * An exam ignores the browser's Answers and Results (#796): they are the
  * tab's, per evaluation (`examTogglesKey` in src/live/toggles.ts), so the
@@ -174,42 +177,44 @@ const scenes = [
   { name: "activities-projects-schedule", role: "teacher", path: "/activities?projects=1", ls: { "quiz-activities-view": "schedule" } },
   // #787: the current tab narrowed to what is scheduled, a scheduled project among them.
   { name: "activities-scheduled", role: "teacher", path: "/activities?projects=1", act: (p) => p.getByRole("button", { name: /^(scheduled|planifiées)$/i }).click() },
-  // ADR-153: the surveys (`?surveys=1`: one per state on PRG1-2026), the list, the editor and the open page's Close.
-  { name: "survey-activities", role: "teacher", path: "/activities?surveys=1" },
-  { name: "survey-classroom", role: "teacher", path: "/classrooms/r1?surveys=1" },
-  { name: "survey-editor-empty", role: "teacher", path: "/surveys/s1?surveys=1" },
-  { name: "survey-editor", role: "teacher", path: "/surveys/s2?surveys=1" },
-  { name: "survey-editor-incomplete", role: "teacher", path: "/surveys/s2?surveys=1", act: async (p) => {
+  // ADR-153: the surveys (the mock's `surveys` flag: one per state on PRG1-2026), the list, the editor and the open page's Close.
+  // The flag goes in through localStorage, which the init script sets again on every load: a `?surveys=1`
+  // is read once, so a reload (Vite optimizing a dependency on a first visit) used to drop it and the survey.
+  { name: "survey-activities", role: "teacher", ls: SURVEYS, path: "/activities" },
+  { name: "survey-classroom", role: "teacher", ls: SURVEYS, path: "/classrooms/r1" },
+  { name: "survey-editor-empty", role: "teacher", ls: SURVEYS, path: "/surveys/s1" },
+  { name: "survey-editor", role: "teacher", ls: SURVEYS, path: "/surveys/s2" },
+  { name: "survey-editor-incomplete", role: "teacher", ls: SURVEYS, path: "/surveys/s2", act: async (p) => {
     await p.getByRole("button", { name: /^(add|ajouter)$/i }).last().click();
     await p.getByRole("menuitem", { name: /^(choice|choix)/i }).click();
   } },
-  { name: "survey-classroom-menu", role: "teacher", path: "/classrooms/r1?surveys=1", fold: true, act: async (p) => {
+  { name: "survey-classroom-menu", role: "teacher", ls: SURVEYS, path: "/classrooms/r1", fold: true, act: async (p) => {
     await p.getByRole("button", { name: /^(actions for|actions pour) .*(rythme|retour)/i }).first().click();
   } },
-  { name: "survey-open", role: "teacher", path: "/surveys/s3?surveys=1" },
-  { name: "survey-close-confirm", role: "teacher", path: "/surveys/s3?surveys=1", fold: true, act: (p) => p.getByRole("button", { name: /^(close survey|clôturer)$/i }).click() },
-  { name: "survey-closed", role: "teacher", path: "/surveys/s4?surveys=1" },
+  { name: "survey-open", role: "teacher", ls: SURVEYS, path: "/surveys/s3" },
+  { name: "survey-close-confirm", role: "teacher", ls: SURVEYS, path: "/surveys/s3", fold: true, act: (p) => p.getByRole("button", { name: /^(close survey|clôturer)$/i }).click() },
+  { name: "survey-closed", role: "teacher", ls: SURVEYS, path: "/surveys/s4" },
   // ADR-153, F-SURV-15/16: the student's side — the cards in each state, the notice, an answer under way,
   // a required item missing on Send, sent, a staff seat's preview, an impersonation, scheduled and closed.
-  { name: "survey-student-classroom", role: "student", path: "/classrooms/r1?surveys=1" },
-  { name: "survey-student-home", role: "student", path: "/?surveys=1" },
-  { name: "survey-student-notice", role: "student", path: "/surveys/s3?surveys=1", fold: true },
-  { name: "survey-student-answering", role: "student", path: "/surveys/s3?surveys=1", act: async (p) => {
+  { name: "survey-student-classroom", role: "student", ls: SURVEYS, path: "/classrooms/r1" },
+  { name: "survey-student-home", role: "student", ls: SURVEYS, path: "/" },
+  { name: "survey-student-notice", role: "student", ls: SURVEYS, path: "/surveys/s3", fold: true },
+  { name: "survey-student-answering", role: "student", ls: SURVEYS, path: "/surveys/s3", act: async (p) => {
     // The answer cards: the native input is hidden, its label takes the click.
     await p.locator("label:has(input[type=radio])").nth(3).click();
     await p.getByRole("textbox").first().fill("Les pointeurs sont allés un peu vite.");
     await p.locator("label:has(input[type=checkbox].sr-only)").nth(0).click();
     await p.waitForTimeout(900);
   } },
-  { name: "survey-student-required", role: "student", path: "/surveys/s3?surveys=1", act: async (p) => {
+  { name: "survey-student-required", role: "student", ls: SURVEYS, path: "/surveys/s3", act: async (p) => {
     await p.getByRole("button", { name: /^(send|envoyer)$/i }).click();
     await p.waitForTimeout(600);
   } },
-  { name: "survey-student-sent", role: "student", path: "/surveys/s5?surveys=1" },
-  { name: "survey-student-preview", role: "teacher", path: "/surveys/s3?surveys=1", ss: { "quiz-view-as": "student", "quiz-view-as-return": "/surveys/s3" } },
-  { name: "survey-student-impersonation", role: "student", path: "/surveys/s5?surveys=1&impersonating=1", fold: true },
-  { name: "survey-student-scheduled", role: "student", path: "/surveys/s2?surveys=1" },
-  { name: "survey-student-closed", role: "student", path: "/surveys/s4?surveys=1" },
+  { name: "survey-student-sent", role: "student", ls: SURVEYS, path: "/surveys/s5" },
+  { name: "survey-student-preview", role: "teacher", ls: SURVEYS, path: "/surveys/s3", ss: { "quiz-view-as": "student", "quiz-view-as-return": "/surveys/s3" } },
+  { name: "survey-student-impersonation", role: "student", ls: SURVEYS_IMPERSONATING, path: "/surveys/s5", fold: true },
+  { name: "survey-student-scheduled", role: "student", ls: SURVEYS, path: "/surveys/s2" },
+  { name: "survey-student-closed", role: "student", ls: SURVEYS, path: "/surveys/s4" },
   // Teacher home (the courses)
   { name: "teacher-home", role: "teacher", path: "/" },
   { name: "teacher-home-empty", role: "teacher", path: "/?empty=1" },

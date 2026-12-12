@@ -19,7 +19,8 @@
  * classroom page ({@link studentSurveyCards}), one survey's page and its
  * two writes, as the student view serves them — the reader is the student
  * persona, a teacher in the student view (a preview) or, under
- * `?impersonating=1`, an impersonation session, which reads no answers.
+ * `?impersonating=1`, an impersonation session, which reads no answers nor
+ * where they stand.
  * The required and shape rules are the domain's, as on the server.
  */
 import type {
@@ -261,7 +262,8 @@ function studentSurveyOr404(id: string): MockSurvey {
 
 /** Where the reader's answers stand: none for a preview (§8). */
 function standing(s: MockSurvey): { sent: boolean; started: boolean } {
-  if (reader() === "preview") return { sent: false, started: false };
+  // §8: neither a preview nor an impersonation reads a row of the student's.
+  if (reader() !== "student") return { sent: false, started: false };
   if (s.detail.state === "closed") return { sent: SENT_BEFORE_CLOSE.has(s.detail.id), started: false };
   const mine = MINE.get(s.detail.id);
   return { sent: mine?.sent ?? false, started: mine !== undefined && !mine.sent };

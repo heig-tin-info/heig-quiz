@@ -115,18 +115,6 @@ h1,h2,h3,p{margin:0}
 .dev-cap{font-size:12px;color:var(--fg-faint);margin-bottom:8px}
 
 /* progress of the survey */
-.prog{display:flex;flex-direction:column;gap:8px}
-.prog-h{display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
-.prog-h b{font-size:16px;font-weight:600}
-.prog-h span{font-size:13px;color:var(--fg-muted);font-variant-numeric:tabular-nums}
-.cells{list-style:none;margin:0;padding:0;display:flex;gap:4px}
-.cells li{flex:1;height:8px;border-radius:999px;background:var(--surface-3);position:relative}
-.cells li.answered{background:var(--info)}
-.cells li.blank{background:var(--surface);box-shadow:inset 0 0 0 1px var(--line-strong)}
-.cells li.req-missing{box-shadow:inset 0 0 0 2px var(--danger)}
-.cells li.current::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:2px;border-radius:2px;background:var(--fg)}
-.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--fg-faint)}
-.legend i{display:inline-block;width:16px;height:8px;border-radius:999px;vertical-align:middle;margin-right:6px}
 
 /* the question card */
 .qcard{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 24px;display:flex;flex-direction:column;gap:16px;min-width:0}
@@ -571,7 +559,7 @@ function missingRequired() {
 function renderProgress() {
   const has = (i) => i === 0 || (i === 2 && answered());
   const n = [0, 1, 2, 3, 4, 5].filter(has).length;
-  $("progN").textContent = fr(`${n} sur 6 avec réponse`);
+  $("progN").textContent = fr(`Réponses : ${n} sur 6`);
 }
 
 function update() {
@@ -602,8 +590,8 @@ function renderNotice() {
   }[S.shown];
   $("noticeBody").innerHTML =
     `<p class="body">${t("Vos réponses sont anonymes : l'équipe enseignante voit les résultats de la classe, pas qui a répondu quoi. Elle lit vos commentaires tels que vous les écrivez et peut les faire analyser par une IA. " + shown)}</p>` +
-    `<p class="body">${t("Vos réponses restent groupées : une combinaison de réponses inhabituelle, comme la formulation d'un commentaire, peut permettre de vous reconnaître.")}</p>` +
-    `<p class="body">${t("Vous pouvez modifier vos réponses jusqu'à la clôture, le 19 décembre. Ensuite, personne ne peut les relire, les corriger ni les effacer, vous compris, et les réponses non envoyées sont détruites.")}</p>`;
+    `<p class="body">${t("Vos réponses sont conservées ensemble : une combinaison inhabituelle, comme la formulation d'un commentaire, peut vous désigner.")}</p>` +
+    `<p class="body">${t("Vous pouvez modifier vos réponses jusqu'à la clôture, le 19 décembre. Ensuite, personne, pas même vous, ne peut les relire, les corriger ni les effacer, et les réponses non envoyées sont détruites.")}</p>`;
 }
 
 /* ---------- panel 2: the matrix ---------- */

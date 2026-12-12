@@ -2648,56 +2648,42 @@ face per state, each with at most one primary (ADR-127 §2):
 
 ## The survey, the student's side
 
-`/surveys/:id` for a student, a teacher in the student view or an
-impersonation (`survey/StudentSurveyPage.tsx`, ADR-153, F-SURV-15): one
-page, never paged; its one primary is Send, in the card after the last
-item.
+`/surveys/:id` for a student (`survey/StudentSurveyPage.tsx`, ADR-153). What
+it does for each reader, and when, is F-SURV-15; this section keeps the
+visual rules. One page, never paged; its one primary is Send, in the card
+after the last item, with the count answered beside it.
 
-- **Notice**: a `Card` before the first item ("Before you answer", a
-  shield): anonymity and its limit, the comments setting's sentence (the
-  same `survey.comments.notice.*` the editor quotes), the one row per
-  respondent, the close date and what the close does. No Start button: the
-  items follow.
-- **An item** is a `rounded-card` with its "Question n" in small caps and a
-  zinc Required badge, the question as its fieldset's legend (16 px
-  semibold). A scale follows `mockups/survey-scale.html`: five answer cards
-  (48 px tall, `rounded-field`, the native radio hidden but reachable, a
-  dot, or a face then its word), stacked with the negative end on top while
-  the item is narrow and a row of five from a 36 rem item (a container
-  query, `@xl:`: the layout follows the width alone); the chosen card takes
-  the accent border, a 1 px accent ring and `accent-soft`, its word bold.
-  "Not applicable" is a `Checkbox` after a dashed hairline, never a sixth
-  card. The comment, when offered, is always shown (`Textarea`, "Optional"
-  as its hint). "Clear my answer" (ghost, small) shows while a point, Not
-  applicable or a single choice is held. A choice is the same cards, a dot
-  for one answer and a square box for several, "Other" last, its label
-  field under the list once chosen. A free text is a `Textarea` with its
-  `n / max`. An intro is Markdown between the cards.
-- **Missing**: Send stops on the first required item unanswered, scrolls it
-  to the centre and focuses its first control; each missing card turns red
-  (border and ring) with "This question needs an answer." under its
-  question, and a red line above Send says how many. An item answered loses
-  its error at once.
-- **Header**: the trail (Courses › classroom › title), the status badge in
-  the card's words, the time left and the `SyncBadge` while the student
-  answers. Above Send, the count answered.
-- **Sent**: a success `Alert` ("Answers sent", until when changes are
-  possible) replaces Send; every change keeps saving into the sent set. A
-  refused save is a red line in the same place, and at the items it names.
-- **Preview** (a staff seat) and **impersonation** each open with a neutral
-  `Alert` (an eye) saying what the reader is; Send is a `HeldButton` with
-  its reason. A preview's controls work and save nothing; an
-  impersonation's are disabled.
-- **Scheduled** and **closed** are an `EmptyState` under the header: when
-  it opens and closes; that it is closed and whether the answers were sent.
-  A `410` met while answering keeps the items, disabled, under a warning
-  `Alert`.
+The notice is a `Card` before the first item, a shield beside its title, and
+no button of its own: the items follow. An item is a `rounded-card` with its
+"Question n" in small caps and a zinc Required badge, the question as its
+fieldset's legend (16 px semibold). A scale follows
+`mockups/survey-scale.html`: five answer cards (48 px tall, `rounded-field`,
+the native radio hidden but reachable, a dot, or a face then its word),
+stacked with the negative end on top while the item is narrow and a row of
+five from a 36 rem item (a container query, `@xl:`, so the layout follows
+the width alone). The chosen card takes the accent border, a 1 px accent
+ring and `accent-soft`. "Not applicable" is a `Checkbox` after a dashed
+hairline, never a sixth card; the comment is a `Textarea` with "Optional" as
+its hint; "Clear my answer" is a small ghost button. A choice is the same
+cards, a dot for one answer and a square box for several, "Other" last. A
+free text is a `Textarea` with its `n / max`. An intro is Markdown between
+the cards.
+
+A missing item turns its card red (border and ring), its message under the
+question (`FieldError`, named by its controls); the line above Send is an
+`ErrorText`. The header carries the trail, the card's status badge in the
+same words (the student only), the time left and the `SyncBadge` while the
+student answers. Sent is a success `Alert` in Send's place. A preview and an
+impersonation each open with a neutral `Alert` (an eye); Send is a
+`HeldButton` with its reason. Scheduled and closed are an `EmptyState` under
+the header; a `410` met while answering keeps the items, disabled, under a
+warning `Alert`.
 
 The card among the student's Activities is `student/SurveyRow.tsx` (an
-`ActivityRow`, a heart-bubble kind icon): no badge while scheduled; amber
-"To answer" or "Not sent yet", green "Sent", zinc "Not sent" once closed;
-its button Answer, Continue, or Change my answers (secondary: nothing is
-owed once sent). Only an open survey's title links to its page.
+`ActivityRow`, a heart-bubble kind icon). Its badge is short and lowercase,
+in the cards' one tone rule: amber "to answer" or "in progress", green
+"sent", zinc "not sent" once closed; none while scheduled, and none to an
+impersonation. Its button is secondary once sent, nothing being owed.
 
 ## The pool's concept map (Concepts tab, "Map")
 

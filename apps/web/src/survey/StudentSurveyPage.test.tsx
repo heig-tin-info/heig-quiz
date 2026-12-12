@@ -68,7 +68,7 @@ function renderPage(read: StudentSurvey, { put, post, hold = false, strict = fal
   renderWithProviders(strict ? <StrictMode>{page}</StrictMode> : page);
   /** Whether a request of `method` left the page, answered or not. */
   const left = (method: string) => fetchMock.mock.calls.filter(([, init]) => init?.method === method).length;
-  return { calls, left, release: () => release() };
+  return { calls, left, release: () => release(), fetchMock };
 }
 
 const writes = (calls: RecordedCall[], method: "PUT" | "POST") => calls.filter((c) => c.method === method && c.url.startsWith(PATH));
@@ -79,7 +79,7 @@ describe("the student's answering screen", () => {
     renderPage(survey());
     expect(await screen.findByText(/Your answers are anonymous/)).toBeInTheDocument();
     expect(screen.getByText(/The comments the teaching team picks may be shown to the class/)).toBeInTheDocument();
-    expect(screen.getByText(/an unusual combination of answers/)).toBeInTheDocument();
+    expect(screen.getByText(/an unusual combination, like the wording of a comment/)).toBeInTheDocument();
   });
 
   it("writes nothing on opening, its effects run twice (strict mode)", async () => {
@@ -119,9 +119,35 @@ describe("the student's answering screen", () => {
     await waitFor(() => expect(writes(calls, "POST")).toHaveLength(1));
     expect(writes(calls, "POST")[0]!.body).toEqual({ answers: { pace: { point: 5 } } });
     expect(await screen.findByText("Answers sent")).toBeInTheDocument();
-    expect(screen.getByText(/You can change them until/)).toBeInTheDocument();
+    expect(screen.getByText("Each change is saved as you go.")).toBeInTheDocument();
     // Sent, there is nothing more to send: changes are saved into the sent set.
     expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+  });
+
+  it("sends nothing when the save before it failed on the network", async () => {
+    const { fetchMock, left } = renderPage(survey());
+    const answer = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init = {}) => {
+      if (init.method === "PUT") throw new TypeError("Failed to fetch");
+      return answer(input, init);
+    });
+    await userEvent.click(await screen.findByRole("radio", { name: "About right" }));
+    await userEvent.click(await sendButton());
+    await waitFor(() => expect(left("PUT")).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByRole("alert").length).toBeGreaterThan(0));
+    expect(left("POST")).toBe(0);
+    expect(screen.queryByText("Answers sent")).toBeNull();
+  });
+
+  it("sends once on a double click, the flush included", async () => {
+    const { calls, left, release } = renderPage(survey(), { hold: true });
+    await userEvent.click(await screen.findByRole("radio", { name: "About right" }));
+    await userEvent.dblClick(await sendButton());
+    await waitFor(() => expect(left("PUT")).toBe(1));
+    release();
+    await waitFor(() => expect(writes(calls, "POST")).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(left("POST")).toBe(1);
   });
 
   it("stops a send on the first required item left unanswered, and says so there", async () => {
@@ -171,10 +197,12 @@ describe("the student's answering screen", () => {
     expect(writes(calls, "PUT")).toHaveLength(0);
   });
 
-  it("shows an impersonation whether the student sent, never the answers, every control off", async () => {
-    renderPage(survey({ reader: "impersonation", sent: true, answers: null, canAnswer: false }));
+  it("tells an impersonation nothing of where the answers stand, every control off (§8)", async () => {
+    // The server sends `sent: false` to an impersonation; were it ever otherwise, the screen still says nothing.
+    renderPage(survey({ reader: "impersonation", sent: true, started: false, answers: null, canAnswer: false }));
     expect(await screen.findByText("Read only")).toBeInTheDocument();
-    expect(screen.getByText("Sent")).toBeInTheDocument();
+    expect(screen.queryByText("sent")).toBeNull();
+    expect(screen.queryByText("Answers sent")).toBeNull();
     expect(screen.getByRole("radio", { name: "About right" })).toBeDisabled();
     expect(screen.getByRole("radio", { name: "About right" })).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
@@ -186,9 +214,16 @@ describe("the student's answering screen", () => {
     expect(screen.queryByRole("radio")).toBeNull();
   });
 
+  it("says a closed survey is closed to an impersonation, never whether the student sent", async () => {
+    renderPage(survey({ reader: "impersonation", state: "closed", sent: true, items: null, answers: null, canAnswer: false }));
+    expect(await screen.findByText("Survey closed")).toBeInTheDocument();
+    expect(screen.queryByText(/sent before the close/)).toBeNull();
+    expect(screen.queryByText("sent")).toBeNull();
+  });
+
   it("says a closed survey is closed, and whether the student sent", async () => {
     renderPage(survey({ state: "closed", sent: true, items: null, answers: null, canAnswer: false }));
-    expect(await screen.findByText("This survey is closed")).toBeInTheDocument();
+    expect(await screen.findByText("Survey closed")).toBeInTheDocument();
     expect(screen.getByText("Your answers were sent before the close.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
   });

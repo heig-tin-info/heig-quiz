@@ -7,11 +7,15 @@
  * and whether they sent. The title leads to the survey's page while it is
  * open; its button is Answer, Continue, or Change my answers once sent,
  * never the accent then (nothing is owed any more).
+ *
+ * An impersonation session (§8) is told nothing of where the answers
+ * stand — the server sends none —, so its card says none either: no
+ * badge, the time left rather than "changeable until", and View. Who
+ * reads is the session's (`useMe`), the one source a card has.
  */
 import { CalendarClock, Clock, Lock, MessageSquareHeart } from "lucide-react";
 
-import type { StudentSurveyCard } from "@quiz/contracts";
-import type { StudentActivityGroup } from "@quiz/domain";
+import type { StudentSurveyActivityCard, StudentSurveyCard } from "@quiz/contracts";
 
 import { useMe } from "../api";
 import { useT, type TFunction } from "../i18n";
@@ -36,13 +40,13 @@ export function surveyStatus(card: Standing, t: TFunction): RowStatus | undefine
 /** Whether an open survey still asks something of its student: not sent yet. */
 export const surveyNeedsAction = (card: Standing): boolean => card.state === "open" && !card.sent;
 
-function surveyMeta(card: StudentSurveyCard, now: number, t: TFunction) {
+function surveyMeta(card: StudentSurveyCard, standing: boolean, now: number, t: TFunction) {
   if (card.state === "scheduled") {
     return card.opensAt ? <MetaItem icon={CalendarClock}>{startsLine(card.opensAt, now, t)}</MetaItem> : null;
   }
   if (!card.closesAt) return null;
   if (card.state === "closed") return <MetaItem icon={Lock}>{t("survey.card.closedOn", { when: isoDateTime(card.closesAt) })}</MetaItem>;
-  return card.sent ? (
+  return standing && card.sent ? (
     <MetaItem icon={Clock}>{t("survey.card.changeUntil", { when: isoDateTime(card.closesAt) })}</MetaItem>
   ) : (
     <MetaItem icon={Clock}>{leftLine(card.closesAt, now, t)}</MetaItem>
@@ -56,8 +60,7 @@ export function SurveyRow({
   primary = false,
   showWhere = true,
 }: {
-  card: StudentSurveyCard & { classroomName?: string; courseCode?: string };
-  group: StudentActivityGroup;
+  card: StudentSurveyActivityCard;
   now: number;
   navigate: Navigate;
   primary?: boolean;
@@ -80,9 +83,9 @@ export function SurveyRow({
       kind={{ label: t("survey.kind"), icon: MessageSquareHeart }}
       title={card.title}
       link={open ? { href: routeToPath(route), onNavigate: go } : undefined}
-      where={showWhere && card.courseCode && card.classroomName ? `${card.courseCode} · ${card.classroomName}` : undefined}
-      status={surveyStatus(card, t)}
-      meta={surveyMeta(card, now, t)}
+      where={showWhere ? `${card.courseCode} · ${card.classroomName}` : undefined}
+      status={impersonating ? undefined : surveyStatus(card, t)}
+      meta={surveyMeta(card, !impersonating, now, t)}
       action={action}
     />
   );

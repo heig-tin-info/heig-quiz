@@ -45,8 +45,8 @@ describe("a choice's answer", () => {
     expect(toggleOther(single, { options: ["a"] }, true)).toEqual({ options: [], other: "" });
   });
 
-  it("adds and removes options in the item's order for several, Other beside them", () => {
-    expect(toggleOption(several, { options: ["b"] }, "a")).toEqual({ options: ["a", "b"] });
+  it("adds and removes options for several, in the order clicked, Other beside them", () => {
+    expect(toggleOption(several, { options: ["b"] }, "a")).toEqual({ options: ["b", "a"] });
     expect(toggleOption(several, { options: ["a", "b"] }, "a")).toEqual({ options: ["b"] });
     expect(toggleOther(several, { options: ["a"] }, true)).toEqual({ options: ["a"], other: "" });
     expect(toggleOther(several, { options: ["a"], other: "mine" }, false)).toEqual({ options: ["a"] });

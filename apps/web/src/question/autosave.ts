@@ -125,17 +125,31 @@ export function useAutosave<T>({
     adopted.current = { value: next };
   }, []);
 
-  const first = useRef(true);
+  /** The last value seen while enabled; none while disabled. */
+  const seen = useRef<{ value: T } | null>(null);
   useEffect(() => {
-    // Nothing is watched until the editor has a draft to watch: the values
-    // seen while `enabled` is false are placeholders, and the first one after
-    // it flips is what the SERVER sent. Saving that back would write a draft
-    // nobody edited and would show "saving" on a freshly opened question.
-    if (!enabled) return;
-    if (first.current) {
-      first.current = false;
+    if (!enabled) {
+      // Nothing is watched while disabled: the values are placeholders, or
+      // the draft can no longer be written (read-only, closed). What was
+      // still pending is dropped, so that it neither holds the tab nor
+      // leaves on unmount, and a `flush()` waiting for it hears it failed.
+      seen.current = null;
+      if (pending.current) {
+        pending.current = false;
+        setDirty(false);
+        settle(false);
+      }
       return;
     }
+    // The first value seen once enabled is what the SERVER sent: saving it
+    // back would write a draft nobody edited and show "saving" on a freshly
+    // opened question. Compared by reference, not counted, so that an effect
+    // run twice for the same value (StrictMode) is no edit either.
+    if (seen.current === null || seen.current.value === value) {
+      seen.current = { value };
+      return;
+    }
+    seen.current = { value };
     if (adopted.current !== null && adopted.current.value === value) {
       adopted.current = null;
       return;
@@ -151,7 +165,7 @@ export function useAutosave<T>({
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [value, delay, enabled, run]);
+  }, [value, delay, enabled, run, settle]);
 
   // Leaving the editor sends what the delay still held, which unmounting
   // used to drop; the chain of saves holds the tab from there (ADR-110).

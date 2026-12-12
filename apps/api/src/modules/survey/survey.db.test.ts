@@ -321,14 +321,20 @@ describe("who reaches what (invariant 6, §8, §25)", () => {
     expect(await db().select().from(surveyAnswers).where(eq(surveyAnswers.surveyId, id))).toEqual([]);
   });
 
-  it("shows an impersonation session the cards and whether the student sent, never the answers, and takes no write (ADR-034)", async () => {
+  it("shows an impersonation session the cards and the survey's state, never where the student's answers stand, and takes no write (ADR-034)", async () => {
     const id = await openSurvey(server, w);
     const student = w.students[1]!;
     await answer(server, id, student, answersOf(student.tag));
     const admin = await server.signInWithSuperPowers();
     const as = await sessionOf(db(), student.id, { kind: "impersonation", actorUserId: admin.id });
-    expect((await cards({ headers: as })).find((c) => c.id === id)).toMatchObject({ state: "open", sent: true });
-    expect(await studentRead(id, { id: student.id, headers: as })).toMatchObject({ reader: "impersonation", sent: true, answers: null, canAnswer: false });
+    expect((await cards({ headers: as })).find((c) => c.id === id)).toMatchObject({ state: "open", sent: false, started: false });
+    expect(await studentRead(id, { id: student.id, headers: as })).toMatchObject({
+      reader: "impersonation",
+      sent: false,
+      started: false,
+      answers: null,
+      canAnswer: false,
+    });
     for (const send of [true, false]) {
       expect(refusal(await answer(server, id, { id: student.id, headers: as }, answersOf("imp"), send))).toEqual([403, "impersonation_read_only"]);
     }

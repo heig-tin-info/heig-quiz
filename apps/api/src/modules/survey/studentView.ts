@@ -2,15 +2,19 @@
  * THE student view of a survey (ADR-153; invariant 4): the only place a
  * survey is shaped for a student. A student reads the classroom's surveys
  * that are not drafts — a scheduled one announced without its items —,
- * whether THEY sent, and while a survey is open its items and their own
- * saved answers. Never another student's answers, a count, nor anything of
- * the staff's.
+ * whether THEY saved or sent, and while a survey is open its items and
+ * their own saved answers. Never another student's answers, a count, nor
+ * anything of the staff's.
  *
  * Who reads decides what (§8), by a pure rule ({@link surveyReader}): a
  * student on their own seat reads their answers and writes them; a staff
  * member in the student view previews; an impersonation session (the
- * loaded classroom `delegated`) reads the cards and the items, never the
- * answers. The loaders (`surveyClassroom`, `studentSurvey`) refuse a
+ * loaded classroom `delegated`) reads the cards, the survey's state and
+ * its items, never where the student's answers stand nor what they are —
+ * an admin impersonating each student in turn would otherwise learn who
+ * has answered, which §14 denies the staff. A preview and an impersonation
+ * read no row of the student's at all: their payload is the same whatever
+ * the student did. The loaders (`surveyClassroom`, `studentSurvey`) refuse a
  * Bearer token, a `seb` or `kiosk` session; the Activities' cards
  * ({@link studentSurveyCards}) reach the same sessions only
  * (`surveyStudentSession`, the activity module's routes).
@@ -61,8 +65,10 @@ type Standing = "started" | "sent";
  */
 async function standings(db: Db, readings: readonly Reading[], surveyIds: string[]): Promise<Map<string, Standing>> {
   if (readings.length === 0 || surveyIds.length === 0) return new Map();
+  // One pair per seat: a seat comes once per survey of its classroom.
+  const pairs = [...new Map(readings.map((r) => [`${r.seatId}:${r.userId}`, r])).values()];
   const ofReader = (table: typeof surveyAnswers | typeof surveyParticipations) =>
-    or(...readings.map((r) => and(eq(table.enrollmentId, r.seatId), eq(table.userId, r.userId))));
+    or(...pairs.map((r) => and(eq(table.enrollmentId, r.seatId), eq(table.userId, r.userId))));
   const [open, closed] = await Promise.all([
     db
       .select({ id: surveyAnswers.surveyId, sent: surveyAnswers.sent })
@@ -94,8 +100,9 @@ function card(row: SurveyRow, standing: Standing | undefined): StudentSurveyCard
 }
 
 /** The reader's seat, when it is a student's: an impersonated student's too, for "sent". */
-const readingOf = (scope: Pick<ReadableClassroom, "seat">, userId: string): Reading | null =>
-  scope.seat && !scope.seat.staff ? { seatId: scope.seat.id, userId } : null;
+/** The reader's own student seat; none for a staff seat (a preview) nor an impersonation (§8). */
+const readingOf = (scope: Pick<ReadableClassroom, "seat" | "delegated">, userId: string): Reading | null =>
+  scope.seat && !scope.seat.staff && !scope.delegated ? { seatId: scope.seat.id, userId } : null;
 
 /** `GET /app/api/student/classrooms/:id/surveys`, for every reader. */
 export async function studentSurveys(db: Db, scope: ReadableClassroom, userId: string): Promise<StudentSurveyCard[]> {
@@ -148,14 +155,14 @@ export type StudentSurveyCards = Record<StudentActivityGroup, StudentSurveyActiv
  * where `userId` holds a claimed seat — `classroomId` alone for the
  * classroom page, loaded through `readableClassroom` first —, through
  * those seats, as {@link studentSurveys} shapes them. A staff seat's card
- * says nothing of answers (a preview never answers); an impersonated
- * student's says where their answers stand, never what they are. Open by
- * close date, coming up by opening, past the latest close first.
+ * says nothing of answers (a preview never answers), nor does any card to
+ * an impersonation (`delegated`, §8): no row of the student's is read.
+ * Open by close date, coming up by opening, past the latest close first.
  */
 export async function studentSurveyCards(
   db: Db,
   userId: string,
-  { classroomId }: { classroomId?: string | undefined } = {},
+  { classroomId, delegated = false }: { classroomId?: string | undefined; delegated?: boolean } = {},
 ): Promise<StudentSurveyCards> {
   const rows = await db
     .select({ survey: surveys, classroomName: classrooms.name, courseCode: courses.code, seat: { id: enrollments.id, staff: enrollments.staff } })
@@ -164,7 +171,7 @@ export async function studentSurveyCards(
     .innerJoin(courses, eq(classrooms.courseId, courses.id))
     .innerJoin(surveys, and(eq(surveys.classroomId, classrooms.id), ne(surveys.state, "draft")))
     .where(and(eq(enrollments.userId, userId), classroomId === undefined ? undefined : eq(enrollments.classroomId, classroomId)));
-  const readings = rows.flatMap(({ seat }) => (seat.staff ? [] : [{ seatId: seat.id, userId }]));
+  const readings = delegated ? [] : rows.flatMap(({ seat }) => (seat.staff ? [] : [{ seatId: seat.id, userId }]));
   const stand = await standings(db, readings, rows.map((r) => r.survey.id));
   const groups: StudentSurveyCards = { open: [], upcoming: [], past: [] };
   for (const { survey, classroomName, courseCode } of rows) {

@@ -1,4 +1,5 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, render, renderHook } from "@testing-library/react";
+import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { build } from "../build";
@@ -65,6 +66,76 @@ describe("useAutosave", () => {
     });
     expect(save).not.toHaveBeenCalled();
     expect(result.current.state).toBe("saved");
+  });
+
+  it("saves nothing under StrictMode, whose effects run twice on mount", async () => {
+    vi.useFakeTimers();
+    const save = vi.fn((_: string) => Promise.resolve());
+    // `render`, not `renderHook`'s wrapper: only a component under StrictMode has its effects run twice.
+    let dirty: boolean | undefined;
+    function Editor({ v }: { v: string }) {
+      dirty = useAutosave({ value: v, save }).dirty;
+      return null;
+    }
+    const { rerender } = render(
+      <StrictMode>
+        <Editor v="a" />
+      </StrictMode>,
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(AUTOSAVE_DELAY_MS * 4);
+    });
+    expect(save).not.toHaveBeenCalled();
+    expect(dirty).toBe(false);
+    rerender(
+      <StrictMode>
+        <Editor v="ab" />
+      </StrictMode>,
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+    });
+    expect(save.mock.calls).toEqual([["ab"]]);
+  });
+
+  it("takes the first value once enabled as the server's, not as an edit", async () => {
+    vi.useFakeTimers();
+    const save = vi.fn((_: string) => Promise.resolve());
+    const { rerender } = renderHook(({ v, on }) => useAutosave({ value: v, save, enabled: on }), {
+      initialProps: { v: "", on: false },
+    });
+    rerender({ v: "loaded", on: true });
+    await act(async () => {
+      vi.advanceTimersByTime(AUTOSAVE_DELAY_MS * 4);
+    });
+    expect(save).not.toHaveBeenCalled();
+    rerender({ v: "edited", on: true });
+    await act(async () => {
+      vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+    });
+    expect(save.mock.calls).toEqual([["edited"]]);
+  });
+
+  it("drops what a failed save left pending once disabled: no hold, no save on unmount", async () => {
+    vi.useFakeTimers();
+    const save = vi.fn((_: string) => Promise.reject(new Error("closed")));
+    const { rerender, result, unmount } = renderHook(({ v, on }) => useAutosave({ value: v, save, enabled: on }), {
+      initialProps: { v: "a", on: true },
+    });
+    rerender({ v: "b", on: true });
+    await act(async () => {
+      vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
+    });
+    expect(result.current.dirty).toBe(true);
+    expect(build.isHeld()).toBe(true);
+    // The draft can no longer be written (a survey closed: 410): the page disables the hook.
+    rerender({ v: "b", on: false });
+    expect(result.current.dirty).toBe(false);
+    expect(build.isHeld()).toBe(false);
+    await expect(result.current.flush()).resolves.toBe(true);
+    await act(async () => unmount());
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(build.isHeld()).toBe(false);
   });
 
   it("debounces: three keystrokes, one request, the last value", async () => {

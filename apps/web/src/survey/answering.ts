@@ -1,17 +1,23 @@
 /*
  * The pure half of the student's answering screen (ADR-153 §4, §5): what
  * a click or a keystroke makes of one item's answer, and of the whole set.
- * Nothing is preselected and every answer can be cleared, so an answer
- * that holds nothing leaves the set: what the server stores is what the
- * student gave, never an empty shell. No component, so every rule is
- * tested on its own.
+ * Nothing is preselected and every answer can be cleared. No component,
+ * so every rule is tested on its own. The rules of what an answer IS —
+ * whether it answers its item, its one form at the close — are the
+ * domain's (`surveyItemAnswered`, `canonicalAnswer`); this file only
+ * shapes what the screen sends.
  */
 import type { SurveyAnswerSet, SurveyItem } from "@quiz/contracts";
 import { answerableItems, surveyItemAnswered, type SurveyItemAnswer } from "@quiz/domain";
 
 type ChoiceItem = Extract<SurveyItem, { type: "choice" }>;
 
-/** The answer without its fields that hold nothing: an empty comment or text, no option. */
+/**
+ * The answer without its fields that hold nothing: an empty comment or
+ * text, no option. UI tidiness, not a rule: the server takes the empty
+ * fields too and judges an answer by `surveyItemAnswered` alone; this only
+ * keeps the saved set to what the student gave.
+ */
 function trimmed(answer: SurveyItemAnswer): SurveyItemAnswer {
   const out: SurveyItemAnswer = {};
   if (answer.point !== undefined) out.point = answer.point;
@@ -24,7 +30,7 @@ function trimmed(answer: SurveyItemAnswer): SurveyItemAnswer {
   return out;
 }
 
-/** The set with `id`'s answer replaced; an answer that holds nothing leaves it. */
+/** The set with `id`'s answer replaced; an answer that holds nothing leaves it (UI tidiness, as `trimmed`). */
 export function withAnswer(set: SurveyAnswerSet, id: string, answer: SurveyItemAnswer): SurveyAnswerSet {
   const next = { ...set };
   const kept = trimmed(answer);
@@ -51,7 +57,8 @@ export const clearScale = (answer: SurveyItemAnswer): SurveyItemAnswer => setNot
 /**
  * An option of a choice clicked. Single: it becomes the answer, "Other"
  * included in the one choice, and clicking it again clears it. Several:
- * it is added or removed, in the item's order (the server stores it so).
+ * it is added or removed, in the order clicked; the order means nothing,
+ * and the close stores the domain's one form (`canonicalAnswer`).
  */
 export function toggleOption(item: ChoiceItem, answer: SurveyItemAnswer, optionId: string): SurveyItemAnswer {
   const chosen = answer.options ?? [];
@@ -60,8 +67,7 @@ export function toggleOption(item: ChoiceItem, answer: SurveyItemAnswer, optionI
     const { other: _other, options: _options, ...rest } = answer;
     return on ? { ...rest, options: [optionId] } : rest;
   }
-  const next = on ? [...chosen, optionId] : chosen.filter((id) => id !== optionId);
-  return { ...answer, options: item.options.map((o) => o.id).filter((id) => next.includes(id)) };
+  return { ...answer, options: on ? [...chosen, optionId] : chosen.filter((id) => id !== optionId) };
 }
 
 /** "Other" chosen or not: single, it replaces the options; its label is kept while it stays chosen. */

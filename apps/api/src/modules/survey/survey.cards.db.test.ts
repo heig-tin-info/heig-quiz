@@ -4,18 +4,27 @@
  * page — a scheduled survey in Upcoming without its items, an open one in
  * Open now saying whether the caller saved or sent, a closed one in Past
  * saying whether they sent —, never a draft, never another classroom's;
- * where the caller's answers stand and never what they are; and only to the
- * sessions the survey module's student reads admit, while surveys are on.
+ * where the caller's answers stand and never what they are, and not even
+ * that to an impersonation; and only to the sessions the survey module's
+ * student reads admit, while surveys are on.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { StudentClassroomPage, StudentHome, type StudentActivityCard } from "@quiz/contracts";
 
+import { randomUUID } from "node:crypto";
+
+import { eq } from "drizzle-orm";
+
+import type { SessionAuth } from "../../auth/sessionAuth.js";
+import { createApiToken } from "../../auth/tokens.js";
+import { enrollments } from "../../db/schema.js";
 import { kioskStation } from "../../test/kiosk.js";
 import { sessionOf, testServer, type TestServer } from "../../test/http.js";
 import { SYSTEM_ACTOR } from "../../audit.js";
 import { answer, answersOf, call, closedSurvey, inAnHour, ITEMS, openSurvey, surveyWorld, type SurveyWorld } from "../../test/survey.js";
 import * as evaluationService from "../evaluation/service.js";
+import { confinedSession } from "../guards.js";
 import { createSurvey, publishSurvey } from "./service.js";
 
 let server: TestServer;
@@ -114,15 +123,21 @@ describe("a survey's card on the student's Activities (ADR-153 §1, §7)", () =>
     expect((await pageCards(w.owner.headers)).find((c) => c.id === id)).toMatchObject({ sent: false, started: false });
   });
 
-  it("shows an impersonation session the impersonated student's card and where they stand", async () => {
+  it("shows an impersonation session the impersonated student's card, never where they stand (§8, §14)", async () => {
     const id = await openSurvey(server, w, { title: "Impersonated" });
-    const student = w.students[1]!;
+    const closed = await closedSurvey(server, w, { title: "Impersonated, closed" });
+    const [student, saver] = [w.students[1]!, w.students[2]!];
     expect((await answer(server, id, student, answersOf(student.tag))).statusCode).toBe(200);
+    expect((await answer(server, id, saver, answersOf(saver.tag), false)).statusCode).toBe(200);
     const admin = await server.signInWithSuperPowers();
-    const as = await sessionOf(server.app.db, student.id, { kind: "impersonation", actorUserId: admin.id });
-    expect((await homeCards(as)).open.find((c) => c.id === id)).toMatchObject({ sent: true });
-    expect((await pageCards(as)).find((c) => c.id === id)).toMatchObject({ sent: true });
-    expect(JSON.stringify(await homeCards(as))).not.toContain(student.tag);
+    for (const who of [student, saver]) {
+      const as = await sessionOf(server.app.db, who.id, { kind: "impersonation", actorUserId: admin.id });
+      const home = await homeCards(as);
+      expect(home.open.find((c) => c.id === id)).toMatchObject({ sent: false, started: false });
+      expect(home.past.find((c) => c.id === closed)).toMatchObject({ sent: false, started: false });
+      for (const card of await pageCards(as)) expect(card).toMatchObject({ sent: false, started: false });
+      expect(JSON.stringify(home)).not.toContain(who.tag);
+    }
   });
 
   it("gives a student of another classroom none of this classroom's, and its page is the 404 of a missing classroom", async () => {
@@ -143,18 +158,76 @@ describe("a survey's card on the student's Activities (ADR-153 §1, §7)", () =>
     });
     const station = await kioskStation(server.app);
     const kiosk = await sessionOf(server.app.db, student.id, { kind: "kiosk", evaluationId: exam.id, deviceId: station.deviceId });
+    const statuses: number[] = [];
     for (const headers of [
       await sessionOf(server.app.db, student.id, { kind: "seb", evaluationId: exam.id }),
       { ...kiosk, cookie: `${kiosk.cookie}; ${station.cookie}` },
     ]) {
       const res = await call(server, "GET", "/app/api/student/home", headers);
-      // A confined session reads its home (its exam); no survey is on it.
-      if (res.statusCode === 200) {
-        const home = StudentHome.parse(res.json());
-        expect([...home.open, ...home.upcoming, ...home.past].filter((c) => c.kind === "survey")).toEqual([]);
-      }
+      statuses.push(res.statusCode);
       expect(res.body).not.toContain(id);
     }
+    // The home refuses both outright today (`requireSession`); should it ever
+    // serve one, the cards' gate still refuses it, fail closed (`confinedSession`).
+    expect(statuses).toEqual([401, 401]);
+    for (const kind of ["seb", "kiosk", "a kind added later"]) expect(confinedSession({ kind: kind as SessionAuth["kind"], actorUserId: null })).toBe(true);
+    expect(confinedSession({ kind: "portal", actorUserId: null })).toBe(false);
+    expect(confinedSession({ kind: "impersonation" as SessionAuth["kind"], actorUserId: w.owner.id })).toBe(false);
+  });
+
+  it("gives a personal token no survey card, as no survey route serves one (§8)", async () => {
+    const id = await openSurvey(server, w, { title: "Not to a token" });
+    const student = w.students[0]!;
+    const { token } = await createApiToken(server.app.db, student.id, { name: "MCP", expiresInDays: 7, scope: "api" }, server.clock.now());
+    const res = await call(server, "GET", "/app/api/student/home", { authorization: `Bearer ${token}` });
+    expect(res.statusCode, res.body).toBe(200);
+    const home = StudentHome.parse(res.json());
+    expect([...home.open, ...home.upcoming, ...home.past].filter((c) => c.kind === "survey")).toEqual([]);
+    expect(res.body).not.toContain(id);
+  });
+});
+
+describe("a survey's card as the student's line changes hands (§8, §13)", () => {
+  /** A sent survey of a fresh classroom: its world, its id and its sender. */
+  async function sent(closeIt = false) {
+    const room = await surveyWorld(server, 2);
+    const id = await openSurvey(server, room);
+    const [student] = room.students;
+    expect((await answer(server, id, student!, answersOf(student!.tag))).statusCode).toBe(200);
+    if (closeIt) expect((await call(server, "POST", `/app/api/surveys/${id}/close`, room.owner.headers)).statusCode).toBe(200);
+    return { room, id, student: student! };
+  }
+  const allCards = async (headers: Record<string, string>) => {
+    const home = await homeCards(headers);
+    return [...home.open, ...home.upcoming, ...home.past];
+  };
+
+  it("leaves an unclaimed line's former holder without the card, and its new holder reading not sent", async () => {
+    const { room, id, student } = await sent();
+    const res = await call(server, "POST", `/app/api/classrooms/${room.classroomId}/roster/${student.enrollmentId}/unclaim`, room.owner.headers);
+    expect(res.statusCode, res.body).toBe(200);
+    expect((await allCards(student.headers)).map((c) => c.id)).not.toContain(id);
+    const other = await server.signIn("student");
+    await server.app.db.update(enrollments).set({ userId: other.id, claimedAt: new Date() }).where(eq(enrollments.id, student.enrollmentId));
+    expect((await allCards(other.headers)).find((c) => c.id === id)).toMatchObject({ sent: false, started: false });
+  });
+
+  it("gives a student whose line was removed no card of the classroom", async () => {
+    const { room, id, student } = await sent();
+    const res = await call(server, "DELETE", `/app/api/classrooms/${room.classroomId}/roster/${student.enrollmentId}`, room.owner.headers);
+    expect(res.statusCode, res.body).toBeLessThan(300);
+    expect((await allCards(student.headers)).map((c) => c.id)).not.toContain(id);
+  });
+
+  it("shows a line re-addressed after the close to its new holder as not sent", async () => {
+    const { room, id, student } = await sent(true);
+    expect((await allCards(student.headers)).find((c) => c.id === id)).toMatchObject({ state: "closed", sent: true });
+    const controlled = `alias-${randomUUID().slice(0, 6)}@heig.test`;
+    const res = await call(server, "PATCH", `/app/api/classrooms/${room.classroomId}/roster/${student.enrollmentId}`, room.owner.headers, { email: controlled });
+    expect(res.statusCode, res.body).toBe(200);
+    const alias = await server.signIn("student", controlled);
+    await server.app.db.update(enrollments).set({ userId: alias.id, claimedAt: new Date() }).where(eq(enrollments.id, student.enrollmentId));
+    expect((await allCards(alias.headers)).find((c) => c.id === id)).toMatchObject({ state: "closed", sent: false, started: false });
   });
 });
 

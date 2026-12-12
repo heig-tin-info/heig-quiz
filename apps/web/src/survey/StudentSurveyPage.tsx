@@ -18,13 +18,16 @@
  *
  * Who reads (`reader`, §8): the student answers; a staff member's preview
  * (a teacher in the student view) may click through and nothing is saved,
- * Send held with its reason; an impersonation session sees whether the
- * student sent and never the answers, every control off.
+ * Send held with its reason; an impersonation session sees the survey's
+ * state and its items, never where the student's answers stand nor what
+ * they are (the server sends neither), every control off. Neither of the
+ * two is told anything about answers: no status, no "sent", no sentence
+ * about the student's at the close.
  */
 import { CalendarClock, CheckCircle2, ClipboardList, Eye, Lock, MessageSquareHeart, ShieldCheck } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 
-import type { StudentSurvey, SurveyAnswerSet } from "@quiz/contracts";
+import type { StudentSurvey, SurveyAnswerSet, SurveyErrorCode } from "@quiz/contracts";
 import { answerableItems, missingRequiredItems, type SurveyItemAnswer } from "@quiz/domain";
 
 import { ApiError, isNotFound, refusalCodeOf, wordedRefusal } from "../api";
@@ -41,6 +44,7 @@ import {
   Button,
   Card,
   EmptyState,
+  ErrorText,
   HeldButton,
   isoDateTime,
   MetaItem,
@@ -78,7 +82,7 @@ export function StudentSurveyPage({ id, navigate }: { id: string; navigate: Navi
 }
 
 /** The refusals a write words here; any other is the server's message. */
-const REFUSALS: Partial<Record<string, keyof Dict>> = {
+const REFUSALS: Partial<Record<SurveyErrorCode, keyof Dict>> = {
   classroom_archived: "survey.answer.refused.archived",
   answers_invalid: "survey.answer.refused.invalid",
   survey_closed: "survey.answer.closedNow",
@@ -116,8 +120,16 @@ function SurveyBody({ survey, navigate }: { survey: StudentSurvey; navigate: Nav
   const [sendError, setSendError] = useState<string | null>(null);
   /** The server said 410 meanwhile: the screen turns read-only. */
   const [closedNow, setClosedNow] = useState(false);
+  /**
+   * Send is on its way, from the flush of the autosave to the server's word:
+   * a second click sends nothing. A ref decides (two clicks may share a
+   * render), the state shows it on the button.
+   */
+  const inSend = useRef(false);
+  const [sending, setSending] = useState(false);
 
-  const answering = survey.reader === "student" && survey.canAnswer && !closedNow;
+  const student = survey.reader === "student";
+  const answering = student && survey.canAnswer && !closedNow;
   const previewing = survey.reader === "preview" && survey.state === "open";
 
   const onRefused = useCallback(
@@ -147,14 +159,6 @@ function SurveyBody({ survey, navigate }: { survey: StudentSurvey; navigate: Nav
       ),
   });
 
-  // The set the server sent is no edit: a second run of the watching effect (React's strict
-  // mode in development) must not write it back, which would mark an untouched survey started.
-  const adopted = useRef(false);
-  if (!adopted.current) {
-    adopted.current = true;
-    autosave.adopt(answers);
-  }
-
   const change = (itemId: string, next: SurveyItemAnswer) => {
     setAnswers((set) => withAnswer(set, itemId, next));
     setSendError(null);
@@ -171,6 +175,7 @@ function SurveyBody({ survey, navigate }: { survey: StudentSurvey; navigate: Nav
   }, [items]);
 
   const onSend = async () => {
+    if (inSend.current) return;
     setSendError(null);
     const left = missingRequiredItems(items, answers);
     if (left.length > 0) {
@@ -179,9 +184,12 @@ function SurveyBody({ survey, navigate }: { survey: StudentSurvey; navigate: Nav
       goToItem(left[0]!);
       return;
     }
-    // What the delay still holds, and a write in flight, land before the send.
-    await autosave.flush();
+    inSend.current = true;
+    setSending(true);
     try {
+      // What the delay still holds, and a write in flight, land before the send;
+      // a save that failed has said why above Send, and nothing is sent.
+      if (!(await autosave.flush())) return;
       await send.mutateAsync(answers);
       setMissing([]);
       setSaveError(null);
@@ -190,12 +198,15 @@ function SurveyBody({ survey, navigate }: { survey: StudentSurvey; navigate: Nav
       const items = refusedItems(error);
       if (items.length > 0) goToItem(items[0]!);
       else setSendError(message);
+    } finally {
+      inSend.current = false;
+      setSending(false);
     }
   };
 
   const closesAt = survey.closesAt;
-  // The card's badge, in the same words; a preview has no answers to stand anywhere.
-  const status = survey.reader === "preview" ? undefined : surveyStatus(survey, t);
+  // The card's badge, in the same words; a preview and an impersonation are told nothing of answers.
+  const status = student ? surveyStatus(survey, t) : undefined;
   const header = (
     <PageHeader
       eyebrow={
@@ -237,7 +248,7 @@ function SurveyBody({ survey, navigate }: { survey: StudentSurvey; navigate: Nav
       <div className="space-y-6">
         {header}
         <EmptyState icon={Lock} title={t("survey.answer.closed.title")}>
-          {survey.reader === "preview" ? null : t(survey.sent ? "survey.answer.closed.sent" : "survey.answer.closed.notSent")}
+          {student ? t(survey.sent ? "survey.answer.closed.sent" : "survey.answer.closed.notSent") : null}
         </EmptyState>
       </div>
     );
@@ -295,26 +306,14 @@ function SurveyBody({ survey, navigate }: { survey: StudentSurvey; navigate: Nav
       </ol>
 
       <Card className="space-y-3 p-4 sm:p-5">
-        {survey.sent && !closedNow ? (
+        {student && survey.sent && !closedNow ? (
           <Alert tone="success" icon={CheckCircle2} title={t("survey.answer.sent.title")}>
-            {t("survey.answer.sent.desc", { date: closesAt ? isoDateTime(closesAt) : "" })}
+            {t("survey.answer.sent.desc")}
           </Alert>
         ) : null}
-        {missingLine ? (
-          <p role="alert" className="rounded-field bg-danger-soft px-3 py-2 text-[13px] font-medium text-danger">
-            {missingLine}
-          </p>
-        ) : null}
-        {saveError && !closedNow ? (
-          <p role="alert" className="rounded-field bg-danger-soft px-3 py-2 text-[13px] font-medium text-danger">
-            {saveError}
-          </p>
-        ) : null}
-        {sendError && !closedNow ? (
-          <p role="alert" className="rounded-field bg-danger-soft px-3 py-2 text-[13px] font-medium text-danger">
-            {sendError}
-          </p>
-        ) : null}
+        {missingLine ? <ErrorText role="alert">{missingLine}</ErrorText> : null}
+        {saveError && !closedNow ? <ErrorText role="alert">{saveError}</ErrorText> : null}
+        {sendError && !closedNow ? <ErrorText role="alert">{sendError}</ErrorText> : null}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-fg-muted tabular-nums">
             <ClipboardList className="mr-1.5 inline size-4 align-[-3px] text-fg-faint" aria-hidden />
@@ -323,7 +322,7 @@ function SurveyBody({ survey, navigate }: { survey: StudentSurvey; navigate: Nav
           {survey.sent && answering ? null : (
             <HeldButton
               disabledReason={heldReason}
-              loading={send.isPending}
+              loading={sending}
               onClick={() => void onSend()}
               className="w-full sm:w-auto"
             >

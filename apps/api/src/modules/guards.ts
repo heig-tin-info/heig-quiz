@@ -1069,10 +1069,7 @@ export async function findReadableClassroom(
   if (!row) return null;
   const isDelegated = delegated(auth);
   const payload = classroomPayload({
-    // Fail closed: every kind that is neither the portal nor a delegated
-    // session is confined here (`seb`, `kiosk`, and any kind added later),
-    // not only the ones `confined()` lists. A null auth is an API token.
-    confined: auth !== null && auth.kind !== "portal" && !isDelegated,
+    confined: confinedSession(auth),
     delegated: isDelegated,
     staff: row.staff,
     seat: row.seat !== null,
@@ -1135,15 +1132,26 @@ export const accessibleSurvey = routeLoader(
 );
 
 /**
+ * A session confined to one sitting, fail closed: every kind that is neither
+ * the portal nor a delegated (impersonation) session — `seb`, `kiosk`, and
+ * any kind added later, not only the ones `confined()` lists. A null auth
+ * is an API token, which is not a session at all: not confined here, and
+ * refused by whoever admits sessions only. One rule for
+ * `findReadableClassroom` and {@link surveyStudentSession}.
+ */
+export function confinedSession(auth: Pick<SessionAuth, "kind" | "actorUserId"> | null): boolean {
+  return auth !== null && auth.kind !== "portal" && !delegated(auth);
+}
+
+/**
  * Who reads a student's surveys (§8), as their loaders admit them: a session,
  * never a token nor the help assistant (`admit: "session"`), and among
- * sessions the portal or an impersonation one — never a `seb`, a `kiosk`
- * or any kind added later, fail closed as `findReadableClassroom` is. What
- * the Activities' survey cards need, since they lead to those loaders.
+ * sessions the portal or an impersonation one — never a confined one
+ * ({@link confinedSession}). What the Activities' survey cards need, since
+ * they lead to those loaders.
  */
 export function surveyStudentSession(req: FastifyRequest): boolean {
-  const auth = req.auth;
-  return admits("session", req) && auth !== null && (auth.kind === "portal" || delegated(auth));
+  return admits("session", req) && req.auth !== null && !confinedSession(req.auth);
 }
 
 /** A classroom as a student reads its surveys, through a session only. */

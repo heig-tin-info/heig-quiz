@@ -116,10 +116,14 @@ read beside results that move, gives each answer back its author.
    `seb` or `kiosk` session, nor a token. A staff seat in the student view
    previews the survey and never sends: its answer could be neither
    excluded nor recognised once detached. An impersonation session sees
-   the card and its state, never the content of the answers, and never
-   sends. There is one access path: the student's reads load through
-   `readableClassroom`, and the survey's student view, a pure rule, omits
-   the answers when the loaded classroom is `delegated`; a write asks for
+   the card and the survey's state, never where the student's answers
+   stand nor what they are, and never sends: an admin impersonating each
+   student in turn would otherwise learn who answered, which §14 denies the
+   staff. There is one access path: the student's reads load through
+   `readableClassroom`, and the survey's student view, a pure rule, reads
+   none of the student's rows when the loaded classroom is `delegated`
+   (nor for the Activities' cards of an impersonation session), so its
+   payload is the same whatever the student did; a write asks for
    the caller's own portal session on a claimed seat that is not a staff
    seat, the group sets' write rule (`selfFormingSeat`), in development
    too. A read creates no row. Every route of the module refuses a token
@@ -286,7 +290,8 @@ read beside results that move, gives each answer back its author.
   reaches a student. Tested (05 §5.7) by a second student's row, a staff
   seat's preview and an impersonation session: the other student's and
   the impersonated student's answer values are searched for in every
-  student response and event; after the close, every staff response, export, live
+  student response and event, and an impersonation's responses are equal
+  for a student who sent, one who saved and one who did nothing; after the close, every staff response, export, live
   event, audit payload and the personal file are searched for an answer
   value beside an enrollment id, a user id or a name.
 - While a survey is open its answers are nominative in the database, and a

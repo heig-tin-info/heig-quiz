@@ -3,13 +3,14 @@
  * §2). Each list is the concatenation of the kinds' own; the web app orders
  * and groups the rows itself (`activities/model.ts`).
  *
- * `KINDS` is a plain list, not a registry: a kind is added here by hand, in
- * the same pull request as its kind (the projects: M3-01, filled by M3-02;
- * the surveys: ADR-153). `CARD_KINDS` and `GRADED_KINDS` are the kinds of
- * the two narrower levels (`kind.ts`): a survey gives cards but is never
- * graded, so it never reaches the gradebook. The staff's lists carry the
- * surveys only when the route says so ({@link StaffLists}), the student's
- * cards only when their scope does (`StudentScope.surveys`).
+ * `CARD_KINDS` is a plain list, not a registry: a kind is added here by
+ * hand, in the same pull request as its kind (the projects: M3-01, filled
+ * by M3-02; the surveys: ADR-153). Every kind gives cards; `GRADED_KINDS`
+ * are those of the narrower level (`kind.ts`): a survey is never graded, so
+ * it never reaches the gradebook. One flag, one gate at the list: the
+ * staff's lists carry the surveys only when the route says so
+ * ({@link StaffLists}), the student's cards only when their scope does
+ * (`StudentScope.surveys`).
  */
 import { and, eq, inArray } from "drizzle-orm";
 
@@ -24,7 +25,7 @@ import type {
 } from "@quiz/contracts";
 import { activityBucket } from "@quiz/domain";
 
-import { confined, type SessionAuth } from "../../auth/sessionAuth.js";
+import { confined, delegated, type SessionAuth } from "../../auth/sessionAuth.js";
 import { iso } from "../../clock.js";
 import type { Db } from "../../db/client.js";
 import { enrollments, evaluationAudience } from "../../db/schema.js";
@@ -40,7 +41,6 @@ import { surveyActivity } from "./survey.js";
 
 const GRADED_KINDS = [evaluationActivity, projectActivity] as const;
 const CARD_KINDS = [...GRADED_KINDS, surveyActivity] as const;
-const KINDS = CARD_KINDS;
 
 /**
  * What the staff's lists may carry beyond the graded kinds: the surveys,
@@ -53,7 +53,7 @@ export interface StaffLists {
 
 /** `GET /activities`: what the caller manages in their own name, every kind the route lets in. */
 export async function listForTeacher(db: Db, caller: Caller, now: Date, lists: StaffLists): Promise<ActivitySummary[]> {
-  const kinds = lists.surveys ? KINDS : GRADED_KINDS;
+  const kinds = lists.surveys ? CARD_KINDS : GRADED_KINDS;
   return (await Promise.all(kinds.map((k) => k.listForTeacher(db, caller, now)))).flat();
 }
 
@@ -116,7 +116,7 @@ async function studentCards(
   scope: StudentScope,
 ): Promise<StudentActivities & { practice: PracticeCard[] }> {
   const [kinds, groupSets] = await Promise.all([
-    Promise.all(CARD_KINDS.map((k): Promise<KindCards> => k.studentCards(db, caller, now, scope))),
+    Promise.all((scope.surveys ? CARD_KINDS : GRADED_KINDS).map((k): Promise<KindCards> => k.studentCards(db, caller, now, scope))),
     scope.confined ? [] : studentGroupSetCards(db, caller.id, now, scope.classroomId),
   ]);
   return {
@@ -144,7 +144,7 @@ export async function studentHome(
   { codespace = false, surveys = false }: { codespace?: boolean; surveys?: boolean } = {},
 ): Promise<StudentHome> {
   const isConfined = confined(auth);
-  const { practice, ...cards } = await studentCards(db, caller, now, { confined: isConfined, codespace, surveys });
+  const { practice, ...cards } = await studentCards(db, caller, now, { confined: isConfined, delegated: delegated(auth), codespace, surveys });
   // ADR-122, "Past series": never on a trusted client, which sits one evaluation.
   return { ...cards, practice: isConfined ? [] : practice, serverNow: iso(now) };
 }
@@ -169,7 +169,7 @@ export async function studentClassroomPage(
   // the past series (ADR-122) need no trusted-client guard here.
   const [classroom, { practice, ...activities }, journal, groups] = await Promise.all([
     studentClassroomHeader(db, scope),
-    studentCards(db, caller, now, { classroomId: scope.room.id, confined: false, codespace, surveys }),
+    studentCards(db, caller, now, { classroomId: scope.room.id, confined: false, delegated: scope.delegated, codespace, surveys }),
     hasJournal(db, scope.room.id),
     hasStudentGroupSets(db, scope.room.id, now),
   ]);
