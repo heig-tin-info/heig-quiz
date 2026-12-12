@@ -214,7 +214,12 @@ export async function collectWorkspace(order: CollectionOrder, deps: CollectDeps
   } catch (err) {
     return fail("git_error", err, "git failed on the host");
   } finally {
-    await rm(work, { recursive: true, force: true });
     if (authorization !== null) deps.forge.settle?.(authorization);
+    // Out of time, a git process left running may still write into `work`
+    // while it is removed (ENOTEMPTY): retried, and never thrown over the
+    // outcome. What is left is swept at the next startup.
+    await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch((err: unknown) => {
+      deps.log?.warn({ assignment: order.assignment, student: order.userId, err: String(err) }, "collection: its temporary directory could not be removed");
+    });
   }
 }
