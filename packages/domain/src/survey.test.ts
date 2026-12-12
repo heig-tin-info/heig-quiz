@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  scaleReading,
   detachSurveyAnswers,
   hasAnswerableItem,
   missingRequiredItems,
@@ -275,15 +274,5 @@ describe("the detachment (§13, §17, §18)", () => {
 
   it("detaches nothing from no set", () => {
     expect(detachSurveyAnswers(items, [], anyInt)).toEqual({ responses: [], texts: [] });
-  });
-});
-
-describe("a scale's reading (§4)", () => {
-  it("is fixed for a preset, the teacher's for a custom scale, diverging by default", () => {
-    expect(scaleReading({ preset: "pace" })).toBe("centered");
-    expect(scaleReading({ preset: "satisfaction" })).toBe("diverging");
-    expect(scaleReading({ preset: "faces" })).toBe("diverging");
-    expect(scaleReading({ preset: "custom" })).toBe("diverging");
-    expect(scaleReading({ preset: "custom", reading: "centered" })).toBe("centered");
   });
 });

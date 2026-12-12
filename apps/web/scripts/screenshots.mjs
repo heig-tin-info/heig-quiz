@@ -179,6 +179,13 @@ const scenes = [
   { name: "survey-classroom", role: "teacher", path: "/classrooms/r1?surveys=1" },
   { name: "survey-editor-empty", role: "teacher", path: "/surveys/s1?surveys=1" },
   { name: "survey-editor", role: "teacher", path: "/surveys/s2?surveys=1" },
+  { name: "survey-editor-incomplete", role: "teacher", path: "/surveys/s2?surveys=1", act: async (p) => {
+    await p.getByRole("button", { name: /^(add|ajouter)$/i }).last().click();
+    await p.getByRole("menuitem", { name: /^(choice|choix)/i }).click();
+  } },
+  { name: "survey-classroom-menu", role: "teacher", path: "/classrooms/r1?surveys=1", fold: true, act: async (p) => {
+    await p.getByRole("button", { name: /^(actions for|actions pour) .*(rythme|retour)/i }).first().click();
+  } },
   { name: "survey-open", role: "teacher", path: "/surveys/s3?surveys=1" },
   { name: "survey-close-confirm", role: "teacher", path: "/surveys/s3?surveys=1", fold: true, act: (p) => p.getByRole("button", { name: /^(close survey|clôturer)$/i }).click() },
   { name: "survey-closed", role: "teacher", path: "/surveys/s4?surveys=1" },

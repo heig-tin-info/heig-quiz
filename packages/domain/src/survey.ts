@@ -113,8 +113,8 @@ const PRESET_READING: Record<Exclude<ScalePreset, "custom">, ScaleReading> = {
   pace: "centered",
 };
 
-/** How a scale's results are drawn (§16): its preset's, or the teacher's for a custom one. */
-export function scaleReading(item: SurveyScaleItem): ScaleReading {
+/** How a scale reads (§4, §16): its preset's, or the teacher's for a custom one; what its results draw and the editor's picture shows. */
+export function scaleReading(item: Pick<SurveyScaleItem, "preset" | "reading">): ScaleReading {
   return item.preset === "custom" ? (item.reading ?? "diverging") : PRESET_READING[item.preset];
 }
 
@@ -389,15 +389,4 @@ export function detachSurveyAnswers(
     responses.push(response);
   }
   return { responses: shuffle(responses, randomInt), texts: shuffle(texts, randomInt) };
-}
-
-/**
- * How a scale reads (§4, §16): a preset's reading is fixed — `pace` has its
- * optimum in the middle, the others two poles —, a custom scale's is the
- * teacher's, `diverging` when unsaid. What its results draw, and what the
- * editor's picture of it shows.
- */
-export function scaleReading(item: Pick<SurveyScaleItem, "preset" | "reading">): ScaleReading {
-  if (item.preset === "custom") return item.reading ?? "diverging";
-  return item.preset === "pace" ? "centered" : "diverging";
 }
