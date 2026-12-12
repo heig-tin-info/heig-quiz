@@ -135,7 +135,7 @@ Last full run: 2026-10-14, commit `75d362c1`, 76 scenes.
 | `try-code` | teacher | `/questions/43f3ffaf-582d-47b3-b296-b860e077a1c3?tab=try` | seeded | Clicked “Run the tests” on the visible cases, then “Run all the tests”, with the template as it is. | 1440×900, full page |
 | `try-blocks` | teacher | `/questions/a38c1007-d3be-4ef6-8e84-6edbda1567d2?tab=try` | seeded | Opened the Try tab and clicked “Test on every warehouse”, with the starter as it is. | 1440×900, full page |
 | `eval-questions` | teacher | `/evaluations/51337bd3-8f80-40f9-8388-850fd15c4161?step=questions` | seeded | Nothing: the page as it loads. | 1440×900 |
-| `eval-timing` | teacher | `/evaluations/51337bd3-8f80-40f9-8388-850fd15c4161?step=timing` | seeded | Nothing: the page as it loads. | 1440×900 |
+| `eval-timing` | teacher | `/evaluations/53d16583-947e-417b-84bf-8b40d0e33cf8?step=timing` | seeded | Nothing: the page as it loads. | 1440×900 |
 | `eval-launch` | teacher | `/evaluations/51337bd3-8f80-40f9-8388-850fd15c4161?step=launch` | seeded | Nothing: the page as it loads. | 1440×900 |
 | `eval-rename` | teacher | `/evaluations/51337bd3-8f80-40f9-8388-850fd15c4161?step=questions` | seeded | Clicked the title, which turns the heading into a field. | 1440×900 |
 | `eval-scheduled` | teacher | `/evaluations/d55a1c2a-932c-4f78-912e-70283ba3452f` | seeded | Nothing: the page as it loads. | 1440×900 |

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EvaluationDetail, GradebookColumnSettings } from "@quiz/contracts";
 
 import { PAGE_SIZE } from "../pool/filters";
-import { makeClassroomDetail } from "../test/fixtures";
+import { makeClassroomDetail, makeRosterEntry } from "../test/fixtures";
 import {
   EVALUATION_ID,
   id,
@@ -21,7 +21,7 @@ import {
   renderWithProviders,
   type RouteHandler,
 } from "../test/render";
-import { isoDateTime, toLocalInput } from "../ui";
+import { isoDateTime } from "../ui";
 import { EvaluationConfig } from "./EvaluationConfig";
 
 /*
@@ -188,11 +188,14 @@ describe("EvaluationConfig", () => {
       renderWithProviders(<EvaluationConfig id={EVALUATION_ID} navigate={navigate} />, {
         route: "/evaluations/x?step=timing",
       });
-      const backstop = await screen.findByLabelText(/^closes at the latest$/i);
-      expect(backstop).toHaveValue(toLocalInput(future));
+      const user = userEvent.setup();
+      const backstop = await screen.findByRole("button", { name: /^closes at the latest/i });
+      expect(backstop).not.toHaveTextContent(/none/i);
+      const minute = screen.getByRole("combobox", { name: "Closes at the latest, minutes" });
+      // A stored minute off the five-minute step is shown exactly.
+      expect(minute).toHaveValue(String(new Date(future).getMinutes()));
       expect(screen.getByLabelText(/^duration$/i)).toBeInTheDocument();
-      fireEvent.change(backstop, { target: { value: "" } });
-      fireEvent.blur(backstop);
+      await user.click(screen.getByRole("button", { name: /^remove$/i }));
       await waitFor(() =>
         expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ closesAt: null }),
       );
@@ -206,7 +209,7 @@ describe("EvaluationConfig", () => {
       expect(body).toEqual({ settings: { timing: "manual", lobby: "manual" } });
     });
 
-    it("writes the Scheduled window as one patch, from one calendar", async () => {
+    it("writes each click of the Scheduled window at once, the ends that changed in one patch", async () => {
       const user = userEvent.setup();
       const base = makeEvaluationDetail().evaluation;
       const detail = makeEvaluationDetail({
@@ -217,21 +220,28 @@ describe("EvaluationConfig", () => {
           closesAt: new Date(2030, 2, 11, 18, 0).toISOString(),
         },
       });
-      const { calls } = mockFetch(routes(detail, { [`PATCH /app/api/evaluations/${EVALUATION_ID}`]: ok(detail) }));
+      // The server answers with what it stored: the dates just written.
+      const { calls } = mockFetch(
+        routes(detail, {
+          [`PATCH /app/api/evaluations/${EVALUATION_ID}`]: (call) =>
+            ok({ ...detail, evaluation: { ...detail.evaluation, ...(call.body as object) } }),
+        }),
+      );
       renderWithProviders(<EvaluationConfig id={EVALUATION_ID} navigate={navigate} />, {
         route: "/evaluations/x?step=timing",
       });
-      await user.click(await screen.findByRole("button", { name: /^opens at/i }));
-      await user.click(screen.getByRole("button", { name: /\b6 March 2030/ }));
-      await user.click(screen.getByRole("button", { name: /\b13 March 2030/ }));
-      expect(calls.find((c) => c.method === "PATCH")).toBeUndefined();
-      await user.keyboard("{Escape}");
+      const patches = () => calls.filter((c) => c.method === "PATCH").map((c) => c.body);
+      // The first day past the last: both move, in one patch, at once.
+      await user.click(await screen.findByRole("button", { name: /\b13 March 2030/ }));
       await waitFor(() =>
-        expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({
-          opensAt: new Date(2030, 2, 6, 8, 0).toISOString(),
-          closesAt: new Date(2030, 2, 13, 18, 0).toISOString(),
-        }),
+        expect(patches()).toEqual([
+          { opensAt: new Date(2030, 2, 13, 8, 0).toISOString(), closesAt: new Date(2030, 2, 13, 18, 0).toISOString() },
+        ]),
       );
+      // The calendar now sets the closing: one end, at once.
+      await user.click(screen.getByRole("button", { name: /\b20 March 2030/ }));
+      await waitFor(() => expect(patches()).toHaveLength(2));
+      expect(patches()[1]).toEqual({ closesAt: new Date(2030, 2, 20, 18, 0).toISOString() });
     });
 
     it("offers 'Allow drill' among the feedback options, with its own writer", async () => {
@@ -263,21 +273,22 @@ describe("EvaluationConfig", () => {
       renderWithProviders(<EvaluationConfig id={EVALUATION_ID} navigate={navigate} />, {
         route: "/evaluations/x?step=timing",
       });
-      expect(await screen.findByLabelText(/^planned for$/i)).toHaveAccessibleDescription(/calendar only/i);
-      expect(screen.getByLabelText(/^closes at the latest$/i)).toHaveAccessibleDescription(/optional/i);
+      expect(await screen.findByRole("button", { name: /^planned for/i })).toHaveAccessibleDescription(/calendar only/i);
+      expect(screen.getByRole("button", { name: /^closes at the latest none$/i })).toHaveAccessibleDescription(/optional/i);
+      expect(screen.getByRole("grid")).toBeInTheDocument();
     });
   });
 
   /*
-   * #178: a `datetime-local` reports a complete value at every keystroke of
-   * the year, each a past time the server refuses on a scheduled evaluation.
-   * The date is written once, on leaving the field, and a refusal is said in
-   * the teacher's language.
+   * #178, #254: every click of the Schedule card is a whole value, written at
+   * once; a refusal is said in the teacher's language and the stored values
+   * come back, so the card never shows a time the server did not take.
    */
-  it("writes a date on leaving the field, and translates a refused past time (#178)", async () => {
-    const scheduled = makeEvaluationDetail({
-      evaluation: { ...makeEvaluationDetail().evaluation, state: "scheduled" },
-    });
+  it("writes a planned date at once, translates a refused past time and puts the stored one back (#178, #254)", async () => {
+    const user = userEvent.setup();
+    const base = makeEvaluationDetail().evaluation;
+    const opens = new Date(2030, 9, 1, 8, 0).toISOString();
+    const scheduled = makeEvaluationDetail({ evaluation: { ...base, state: "scheduled", opensAt: opens } });
     const { calls } = mockFetch(
       routes(scheduled, {
         [`PATCH /app/api/evaluations/${EVALUATION_ID}`]: fail(409, {
@@ -291,44 +302,152 @@ describe("EvaluationConfig", () => {
       route: "/evaluations/x?step=timing",
     });
 
-    const opensAt = await screen.findByLabelText(/^planned for$/i);
-    for (const value of ["0002-10-01T10:00", "0020-10-01T10:00", "2020-10-01T10:00"]) {
-      fireEvent.change(opensAt, { target: { value } });
-    }
-    expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
-    fireEvent.blur(opensAt);
+    const planned = await screen.findByRole("button", { name: /^planned for/i });
+    expect(planned).toHaveTextContent("Tue, 1 Oct 2030");
+    await user.click(screen.getByRole("button", { name: /\b3 October 2030/ }));
+    await waitFor(() =>
+      expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([
+        { opensAt: new Date(2030, 9, 3, 8, 0).toISOString() },
+      ]),
+    );
     expect(await screen.findByText(/its start has passed/i)).toBeInTheDocument();
-    expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1);
-    // #254: the refused time does not stay on screen as if it were saved.
-    await waitFor(() => expect(opensAt).toHaveValue(toLocalInput(scheduled.evaluation.opensAt)));
-    expect(screen.getByText(/its start has passed/i)).toBeInTheDocument();
+    await waitFor(() => expect(planned).toHaveTextContent("Tue, 1 Oct 2030"));
   });
 
-  it("puts a cleared time back when the server keeps it, and says why (#254)", async () => {
+  it("never sends an Automatic window with an end missing or reversed, and says why", async () => {
+    const user = userEvent.setup();
     const base = makeEvaluationDetail().evaluation;
-    const opens = "2030-10-01T08:00:00.000Z";
-    const scheduled = makeEvaluationDetail({
-      evaluation: { ...base, state: "scheduled", opensAt: opens },
+    const detail = makeEvaluationDetail({
+      evaluation: { ...base, settings: { ...base.settings, timing: "deadline", lobby: "skip" }, opensAt: null, closesAt: null },
     });
-    mockFetch(
-      routes(scheduled, {
-        [`PATCH /app/api/evaluations/${EVALUATION_ID}`]: fail(409, {
-          error: "illegal_transition",
-          message: "a scheduled evaluation needs an opening time",
-          reason: "opens_at_missing",
-        }),
-      }),
-    );
+    const { calls } = mockFetch(routes(detail, { [`PATCH /app/api/evaluations/${EVALUATION_ID}`]: ok(detail) }));
     renderWithProviders(<EvaluationConfig id={EVALUATION_ID} navigate={navigate} />, {
       route: "/evaluations/x?step=timing",
     });
+    const today = new Date();
+    const name = (d: Date) =>
+      new RegExp(`\\b${d.getDate()} ${d.toLocaleString("en", { month: "long" })} ${d.getFullYear()}`);
+    await user.click(await screen.findByRole("button", { name: name(today) }));
+    expect(await screen.findByText("Saved once the opening and the closing are both set.")).toBeInTheDocument();
+    // The same day for the closing: 08:00 to 23:55, a whole window.
+    await user.click(screen.getByRole("button", { name: name(today) }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1));
+    // A closing hour before the opening's: said, never sent.
+    await user.selectOptions(screen.getByRole("combobox", { name: "Closes at, hour" }), "7");
+    expect(await screen.findByText(/not saved: “closes at” must come after “opens at”/i)).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1);
+  });
 
-    const opensAt = await screen.findByLabelText(/^planned for$/i);
-    expect(opensAt).toHaveValue(toLocalInput(opens));
-    fireEvent.change(opensAt, { target: { value: "" } });
-    fireEvent.blur(opensAt);
-    expect(await screen.findByText(/choose when it opens/i)).toBeInTheDocument();
-    await waitFor(() => expect(opensAt).toHaveValue(toLocalInput(opens)));
+  describe("what students get (ADR-086, amendment 2026-12-12)", () => {
+    const at = (h: number, m = 0) => new Date(2030, 2, 4, h, m).toISOString();
+    const render = (
+      over: Partial<EvaluationDetail["evaluation"]>,
+      bonus: number[] = [],
+      audience: string[] | null = null,
+      editable = true,
+      closesAtShiftS = 0,
+    ) => {
+      const base = makeEvaluationDetail();
+      const detail = makeEvaluationDetail({ evaluation: { ...base.evaluation, ...over }, audience, editable, closesAtShiftS });
+      const roster = [
+        ...bonus.map((p, i) => makeRosterEntry({ id: `s${i}`, timeBonusPercent: p })),
+        // A staff seat's accommodation never counts (ADR-018).
+        makeRosterEntry({ id: "staff", staff: true, timeBonusPercent: 100 }),
+      ];
+      const { calls } = mockFetch(
+        routes(detail, {
+          [`GET /app/api/classrooms/${CLASSROOM}`]: ok(makeClassroomDetail({ id: CLASSROOM, roster })),
+          [`PATCH /app/api/evaluations/${EVALUATION_ID}`]: ok(detail),
+        }),
+      );
+      renderWithProviders(<EvaluationConfig id={EVALUATION_ID} navigate={navigate} />, {
+        route: "/evaluations/x?step=timing",
+      });
+      return { calls };
+    };
+    const block = async () => within(await screen.findByRole("region", { name: "What students get" }));
+    const scheduled = { settings: { ...makeEvaluationDetail().evaluation.settings, timing: "duration" as const, lobby: "skip" as const } };
+
+    it("Automatic with a limit: rows by the deadline rule, the class's largest accommodation among them", async () => {
+      render({ ...scheduled, opensAt: at(8), closesAt: at(9), durationS: 45 * 60 }, [25, 50]);
+      const b = await block();
+      expect(b.getByText("To get all of it, start by 08:15 at the latest.")).toBeInTheDocument();
+      expect(await b.findByText(/^2 students with an accommodation, up to \+50%\./)).toBeInTheDocument();
+      expect(b.getByText("Last full start")).toBeInTheDocument();
+      expect(b.getAllByText("Start 2 min later")).toHaveLength(2);
+      expect(b.getAllByText("+50%")).toHaveLength(2);
+      expect(screen.queryByRole("button", { name: /^close at/i })).toBeNull();
+    });
+
+    it("counts only the audience of a partial exam, and shows no accommodation row without one", async () => {
+      render({ ...scheduled, opensAt: at(8), closesAt: at(9), durationS: 45 * 60 }, [25], ["nobody"]);
+      const b = await block();
+      expect(b.getByText("Start at the opening")).toBeInTheDocument();
+      expect(b.queryByText(/accommodation/)).toBeNull();
+    });
+
+    it("warns of a window equal to the limit and closes it at the opening + limit + 5 min, rounded up, in one click", async () => {
+      const user = userEvent.setup();
+      const { calls } = render({ ...scheduled, opensAt: at(8), closesAt: at(8, 43), durationS: 43 * 60 });
+      expect(await screen.findByText("No margin for latecomers")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Close at 08:50" }));
+      await waitFor(() =>
+        expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ closesAt: at(8, 50) }),
+      );
+    });
+
+    it("Live without a limit: says an accommodation gives no extra time", async () => {
+      render({ settings: { ...makeEvaluationDetail().evaluation.settings, timing: "manual" }, closesAt: at(10) }, [33]);
+      const b = await block();
+      expect(await b.findByText(/without a time limit, an accommodation gives no extra time/i)).toBeInTheDocument();
+      expect(b.getByText(/if you do not close it, everything stops at/i)).toBeInTheDocument();
+    });
+
+    it("Live with a limit: worded from the planned time", async () => {
+      render({ opensAt: at(8), closesAt: null, durationS: 30 * 60 }, [50]);
+      const b = await block();
+      expect(b.getByText("Each attempt lasts 30 min from its own start, latecomers included.")).toBeInTheDocument();
+      expect(await b.findByText(/the extra time adds to the limit: 45 min in all/i)).toBeInTheDocument();
+      expect(b.getAllByText("If you start at the planned time")).toHaveLength(2);
+      expect(b.getByText(/without a closing at the latest, it stays open/i)).toBeInTheDocument();
+    });
+
+    it("Live with a limit and a closing at the latest: the closing cuts a late start, never 'latecomers included'", async () => {
+      // Planned 08:00, 45 min, closing 08:50: a start at 08:20 gets 30 min, not 45.
+      render({ opensAt: at(8), closesAt: at(8, 50), durationS: 45 * 60 }, [50]);
+      const b = await block();
+      expect(b.getByText("Each attempt lasts 45 min from its own start, but the closing at the latest cuts it short.")).toBeInTheDocument();
+      expect(b.queryByText(/latecomers included/i)).toBeNull();
+      expect(b.getByText("To get all of it, start by 08:05 at the latest.")).toBeInTheDocument();
+      expect(b.getByText("Last full start")).toBeInTheDocument();
+      expect(await b.findByText(/the extra time comes after the closing: until 09:12 at the latest/i)).toBeInTheDocument();
+    });
+
+    it("Automatic without a limit: counts an accommodation on the announced window, the server's shift taken out (D8)", async () => {
+      const user = userEvent.setup();
+      // A 60-minute window that "+10 min to all" closed at 09:10 before the start: 50 % of 60 min, not of 70.
+      const deadline = { settings: { ...makeEvaluationDetail().evaluation.settings, timing: "deadline" as const, lobby: "skip" as const } };
+      render({ ...deadline, opensAt: at(8), closesAt: at(9, 10), durationS: null }, [50], null, true, 600);
+      const b = await block();
+      expect(await b.findByText(/a share of the whole window \(1 h\): until .*09:40\.$/)).toBeInTheDocument();
+      // An end changed on the card: its write resets the shift, so the draft is read without one.
+      await user.selectOptions(screen.getByRole("combobox", { name: "Closes at, minutes" }), "20");
+      expect(await b.findByText(/a share of the whole window \(1 h 20 min\): until .*10:00\.$/)).toBeInTheDocument();
+    });
+
+    it("shows no preview, nor warning, once the configuration is locked: the live dashboard is the truth", async () => {
+      render(
+        { ...scheduled, state: "running", opensAt: at(8), closesAt: at(8, 45), durationS: 45 * 60 },
+        [50],
+        null,
+        false,
+      );
+      const opens = await screen.findByRole("button", { name: /^opens at/i });
+      expect(opens).toBeDisabled();
+      expect(screen.getByRole("combobox", { name: "Closes at, minutes" })).toHaveValue("45");
+      expect(screen.queryByRole("region", { name: "What students get" })).toBeNull();
+      expect(screen.queryByText("No margin for latecomers")).toBeNull();
+    });
   });
 
   it("the card of the mode in force says the values in force, the other what it means (#87)", async () => {
@@ -601,6 +720,29 @@ describe("EvaluationConfig", () => {
       expect(opensAt).toHaveFocus();
       // The closing time is set: only the missing field is marked.
       expect(screen.getByRole("button", { name: /^closes at/i })).not.toHaveAttribute("aria-invalid");
+
+    });
+
+    it("never marks an end that holds a day, picked but not written: a reversed pair has its own line", async () => {
+      const user = userEvent.setup();
+      const detail = takeHome();
+      const close = new Date(Date.now() + 7 * DAY_MS);
+      close.setHours(7, 0, 0, 0);
+      detail.evaluation.closesAt = close.toISOString();
+      const { calls } = mockFetch(routes(detail));
+      renderWithProviders(<EvaluationConfig id={EVALUATION_ID} navigate={navigate} />, {
+        route: "/evaluations/x?step=timing",
+      });
+      const opensAt = await screen.findByRole("button", { name: /^opens at/i });
+      await user.click(screen.getByRole("button", { name: /^go to launch$/i }));
+      expect(opensAt).toHaveAttribute("aria-invalid", "true");
+      // The closing's own day for the opening: 08:00, after the closing's 07:00.
+      const day = new RegExp(`\\b${close.getDate()} ${close.toLocaleString("en", { month: "long" })} ${close.getFullYear()}, Closes at$`);
+      await user.click(screen.getByRole("button", { name: day }));
+      expect(opensAt).not.toHaveAttribute("aria-invalid");
+      expect(screen.queryByText(/enter when it opens/i)).toBeNull();
+      expect(screen.getByText(/not saved: “closes at” must come after “opens at”/i)).toBeInTheDocument();
+      expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
     });
 
     it("asks a live exam without a limit for its safety deadline (ADR-086 §2)", async () => {
@@ -610,7 +752,7 @@ describe("EvaluationConfig", () => {
       renderWithProviders(<EvaluationConfig id={EVALUATION_ID} navigate={navigate} />, {
         route: "/evaluations/x?step=timing",
       });
-      const backstop = await screen.findByLabelText(/^closes at the latest$/i);
+      const backstop = await screen.findByRole("button", { name: /^closes at the latest/i });
       await user.click(screen.getByRole("button", { name: /^go to launch$/i }));
       expect(backstop).toHaveAttribute("aria-invalid", "true");
       expect(backstop).toHaveAccessibleDescription(/required for an exam\. enter when the exam closes at the latest/i);

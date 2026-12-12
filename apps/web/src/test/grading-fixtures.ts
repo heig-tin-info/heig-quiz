@@ -215,6 +215,7 @@ export function makeEvaluationDetail(over: Partial<EvaluationDetail> = {}): Eval
     deletionRole: "owner",
     holdsStudentWork: false,
     editable: false,
+    closesAtShiftS: 0,
     self: { seat: false, staffSeat: false, attemptId: null },
     editableQuestionIds: ["q1", "q2"],
     roster: { enrolled: 24, unlinked: 0, conflicts: 0 },

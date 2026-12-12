@@ -1043,3 +1043,24 @@ describe("applying a patch", () => {
     expect(reopened.closesAtShiftS).toBe(0);
   });
 });
+
+/*
+ * ADR-086, amendment 2026-12-12: the timing step's "What students get"
+ * counts an accommodation on the announced window, so the staff detail
+ * carries the live shift; a date written from the configuration resets it.
+ */
+describe("the live shift in the staff detail", () => {
+  it("carries what the live controls added, and 0 once a date is written from the configuration", async () => {
+    const teacher = await server.signIn("teacher");
+    const seed = await seedLive(server.app.db, { teacherId: teacher.id });
+    await server.app.db.update(evaluations).set({ closesAtShiftS: 600 }).where(eq(evaluations.id, seed.evaluationId));
+    const url = `/app/api/evaluations/${seed.evaluationId}`;
+    const read = await server.app.inject({ method: "GET", url, headers: teacher.headers });
+    expect(read.statusCode).toBe(200);
+    expect(read.json()).toMatchObject({ editable: true, closesAtShiftS: 600 });
+    const closesAt = new Date(server.clock.now().getTime() + 24 * 3_600_000).toISOString();
+    const patched = await server.app.inject({ method: "PATCH", url, headers: teacher.headers, payload: { closesAt } });
+    expect(patched.statusCode).toBe(200);
+    expect(patched.json()).toMatchObject({ closesAtShiftS: 0 });
+  });
+});

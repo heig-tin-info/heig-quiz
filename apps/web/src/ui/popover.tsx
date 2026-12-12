@@ -47,7 +47,7 @@ export function Popover({
   /** Accessible name of the card (`role="dialog"`). */
   label: string;
   /** A function gets `close`, for a card with its own "Done". */
-  children: ReactNode | ((close: () => void, opened: { keyboard: boolean }) => ReactNode);
+  children: ReactNode | ((close: () => void) => ReactNode);
   open?: "click" | "hover";
   align?: "start" | "end";
   className?: string;
@@ -260,7 +260,7 @@ export function Popover({
               )}
               style={panelStyle(pos, align)}
             >
-              {typeof children === "function" ? children(() => close(true), { keyboard: trap }) : children}
+              {typeof children === "function" ? children(() => close(true)) : children}
             </div>,
             document.body,
           )

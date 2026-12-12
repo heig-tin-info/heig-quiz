@@ -931,6 +931,7 @@ export async function evaluationDetail(
     deletionRole: deletionRoleOf(row, counted.students),
     holdsStudentWork: holdsWorkOf(row, counted.withWork, (await scoreMarksOf(db, "evaluationId", [row.id], { lock: false })).get(row.id) ?? 0),
     editable: isConfigEditable(row.state, attemptsSoFar),
+    closesAtShiftS: row.closesAtShiftS,
     self: await selfOf(db, row, viewer.id),
     editableQuestionIds: await editableQuestionIdsOf(db, items, viewer),
     roster: await rosterOf(db, row, enrolled),

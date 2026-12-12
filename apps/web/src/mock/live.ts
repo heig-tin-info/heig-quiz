@@ -75,6 +75,8 @@ on("POST", "/app/api/evaluations/:id/extend", (m, body) => {
   }
   if (target === null && e.closesAt) {
     e.closesAt = new Date(Date.parse(e.closesAt) + ms).toISOString();
+    // The announced window does not grow with it (D8, #253).
+    e.closesAtShiftS = (e.closesAtShiftS ?? 0) + ms / 1000;
   }
   return { updated, serverNow: iso(0) };
 });

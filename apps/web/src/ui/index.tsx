@@ -28,8 +28,11 @@
 //             layers, menu and controls.
 //   popover   the small floating card anchored on a trigger (Popover), on
 //             layers and menu (menuPosition).
-//   dateRange a period picked on one month calendar (DateRangeField), on
-//             controls, dates and popover.
+//   monthGrid the month calendar a period is picked on (MonthGrid) and its
+//             day arithmetic, on layers and dates.
+//   period    a period on an inline month calendar, each end a day and a
+//             time on a five-minute step (PeriodField), on monthGrid,
+//             controls and dates.
 //   people    a person as a disc, its card, and a row of them (PersonPill,
 //             PersonCard, PeopleStack), on actions, popover and identity.
 //   live      the live primitives (PLAN-MVP §6.4).
@@ -77,7 +80,7 @@ export * from "./meta";
 export * from "./breadcrumb";
 export * from "./actions";
 export * from "./popover";
-export { DateRangeField, type RangeChange, type RangeEnd } from "./dateRange";
+export { PeriodField, type PeriodEnd, type PeriodValue } from "./period";
 export * from "./people";
 export * from "./live";
 export * from "./bar";

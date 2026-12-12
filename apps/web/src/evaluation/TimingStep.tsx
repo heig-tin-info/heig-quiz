@@ -38,7 +38,6 @@ import {
   Button,
   Card,
   cx,
-  DateRangeField,
   EndOfWeek,
   FieldError,
   fromLocalInput,
@@ -58,6 +57,8 @@ import { ConditionsSetting } from "./ConditionsSetting";
 import { ModeControl } from "./ModeChoice";
 import type { ConfigPatch, ConfigView } from "./editTarget";
 import { RetakesSetting } from "./RetakesSetting";
+import { invalid, MissingNote } from "./MissingNote";
+import { ScheduleDates } from "./ScheduleDates";
 import {
   missingTiming,
   missingTimingKey,
@@ -138,25 +139,6 @@ function ModeCard({
 }
 
 /**
- * The line under a field the launch needs (#76): quiet until the teacher has
- * tried to go on to the launch step, then one sentence that says what to
- * enter, tied to the control by `aria-describedby` (`FieldError`).
- */
-function MissingNote({ field, timing }: { field: TimingField; timing: EvaluationTiming }) {
-  const t = useT();
-  return (
-    <FieldError id={TIMING_FIELD_ID[field]} className="max-w-52">
-      {t(missingTimingKey(field, timing))}
-    </FieldError>
-  );
-}
-
-/** `aria-invalid` and the note's id, for a control whose field is missing (#76). */
-function invalid(missing: ReadonlySet<TimingField>, field: TimingField) {
-  return fieldErrorProps(TIMING_FIELD_ID[field], missing.has(field) ? field : null);
-}
-
-/**
  * A date of the timing, written when the teacher leaves the field (#178).
  * A `datetime-local` reports a complete value at every keystroke of the year
  * — 0002, 0020, 0202 — each one a past time the server refuses on a
@@ -219,9 +201,12 @@ export function DateField({
 }
 
 /**
- * The configuration an evaluation and a template share. What a run adds is
- * handed in: `dates` sits in the timing card beside the minutes, and gets the
- * mode in force so it shows that mode's fields (ADR-086 §1).
+ * The configuration an evaluation and a template share. The time sits in
+ * ONE card, Schedule (ADR-086, amendment 2026-12-12): what a run adds — its
+ * two ends on a calendar, what students get from them — is handed in as
+ * `schedule`, which gets the mode in force (so it shows that mode's ends) and
+ * the time limit's row to lay out among them. A template has no dates: its
+ * card holds the limit and says the dates come later.
  */
 export function ConfigSettings({
   config,
@@ -232,7 +217,7 @@ export function ConfigSettings({
   feedbackDisabled = disabled,
   retakesWidenOnly = false,
   missing = new Set(),
-  dates,
+  schedule,
   closesAt = null,
   holdsCategorize = false,
   feedbackExtra,
@@ -254,7 +239,8 @@ export function ConfigSettings({
   retakesWidenOnly?: boolean;
   /** The timing fields the launch still needs (#76); none on arrival. */
   missing?: ReadonlySet<TimingField>;
-  dates: (choice: ClockChoice) => ReactNode;
+  /** The Schedule card's body around the time limit's row, `limit`. */
+  schedule: (choice: ClockChoice, limit: ReactNode) => ReactNode;
   /** The run's end, for the conditions' deadline line (ADR-079); a template has none. */
   closesAt?: string | null;
   /** An item is a `categorize` question: its policy row is shown (ADR-036). */
@@ -296,6 +282,55 @@ export function ConfigSettings({
   const choose = (next: ClockChoice) =>
     patch.mutate(clockPatch(next, { ...settings, durationS }));
 
+  /*
+   * The time limit: a switch, and the minutes only while it is on. Minutes
+   * stay a free number, written when the field is left, brought back into
+   * its range rather than sent for the server to refuse (DESIGN.md: a
+   * control never leads to a refusal).
+   */
+  const limit = (
+    <div>
+      <SettingRow
+        title={t("eval.limit")}
+        desc={t(choice.limited ? `eval.limit.desc.${choice.mode}` : `eval.limit.off.${choice.mode}`)}
+      >
+        {clockFields(choice).includes("durationS") ? (
+          <Field
+            id={TIMING_FIELD_ID.durationS}
+            {...invalid(missing, "durationS")}
+            placeholder="45"
+            label={t("eval.duration")}
+            labelHidden
+            suffix={t("eval.duration.unit")}
+            type="number"
+            min={1}
+            max={EVALUATION_DURATION_MAX_MINUTES}
+            width="w-24"
+            disabled={disabled}
+            value={minutes}
+            onChange={(e) => setMinutes(e.target.value)}
+            onBlur={() => {
+              const n = Number(minutes);
+              if (minutes.trim() === "" || !Number.isFinite(n)) return;
+              const clamped = Math.min(EVALUATION_DURATION_MAX_MINUTES, Math.max(1, Math.round(n)));
+              setMinutes(String(clamped));
+              const next = clamped * 60;
+              if (next !== durationS) patch.mutate({ durationS: next });
+            }}
+            className="text-right tabular-nums"
+          />
+        ) : null}
+        <Switch
+          checked={choice.limited}
+          disabled={disabled}
+          label={t("eval.limit")}
+          onChange={(limited) => choose({ mode: choice.mode, limited })}
+        />
+      </SettingRow>
+      {missing.has("durationS") ? <MissingNote field="durationS" timing={settings.timing} /> : null}
+    </div>
+  );
+
   return (
     <>
       {/* The question itself, said once above its two answers. */}
@@ -319,57 +354,9 @@ export function ConfigSettings({
         </div>
       </div>
 
-      <Card className="divide-y divide-line px-4">
-        <SettingRow
-          title={t("eval.limit")}
-          desc={t(choice.limited ? `eval.limit.desc.${choice.mode}` : `eval.limit.off.${choice.mode}`)}
-        >
-          <Switch
-            checked={choice.limited}
-            disabled={disabled}
-            label={t("eval.limit")}
-            onChange={(limited) => choose({ mode: choice.mode, limited })}
-          />
-        </SettingRow>
-
-        {/* The minutes and the dates share one row: inside a settings row
-            they would repeat the row's own title, and a field per row does
-            not fit a phone's width. */}
-        <div className="flex flex-wrap gap-4 py-3">
-          {clockFields(choice).includes("durationS") ? (
-            <div className="flex flex-col gap-1">
-              <Field
-                id={TIMING_FIELD_ID.durationS}
-                {...invalid(missing, "durationS")}
-                placeholder="45"
-                label={t("eval.duration")}
-                suffix={t("eval.duration.unit")}
-                type="number"
-                min={1}
-                max={EVALUATION_DURATION_MAX_MINUTES}
-                size="sm"
-                width="w-24"
-                disabled={disabled}
-                value={minutes}
-                onChange={(e) => setMinutes(e.target.value)}
-                onBlur={() => {
-                  const n = Number(minutes);
-                  if (minutes.trim() === "" || !Number.isFinite(n)) return;
-                  // Brought back into the field's range rather than sent for
-                  // the server to refuse (DESIGN.md: a control never leads
-                  // to a refusal).
-                  const clamped = Math.min(EVALUATION_DURATION_MAX_MINUTES, Math.max(1, Math.round(n)));
-                  setMinutes(String(clamped));
-                  const next = clamped * 60;
-                  if (next !== durationS) patch.mutate({ durationS: next });
-                }}
-                className="text-right tabular-nums"
-              />
-              {missing.has("durationS") ? <MissingNote field="durationS" timing={settings.timing} /> : null}
-            </div>
-          ) : null}
-          {dates(choice)}
-        </div>
+      <Card className="space-y-3 px-4 pt-4 pb-1">
+        <h3 className="text-base font-semibold text-fg">{t("eval.plan")}</h3>
+        {schedule(choice, limit)}
       </Card>
 
       {/* F-EVAL-15: an exercise only; an exam is one sitting. */}
@@ -431,7 +418,7 @@ export function TimingStep({
   showMissing?: boolean;
 }) {
   const t = useT();
-  const { settings, opensAt, closesAt, mode, state } = detail.evaluation;
+  const { settings, closesAt, mode, state } = detail.evaluation;
   // Structural settings freeze once somebody has started (W5-17), and the
   // whole configuration while the evaluation runs (#86) — the server says so
   // in `editable`, the domain says which fields stay writable.
@@ -447,77 +434,6 @@ export function TimingStep({
     : null;
   const column = { classroomId: detail.evaluation.classroomId, kind: "evaluation" as const, activityId: detail.evaluation.id };
   const refreshColumn = useColumnSettingsRefresh(column);
-
-  /*
-   * The dates of the mode in force (ADR-086 §1). Scheduled: the window the
-   * platform opens and closes. Live: a date for the calendar only — nothing
-   * opens by itself — and the optional safety deadline the
-   * ticker closes on (required for an exam without a limit: it must end by
-   * itself).
-   */
-  const dates = (choice: ClockChoice) => {
-    const live = choice.mode === "live";
-    const date = (field: "opensAt" | "closesAt", value: string | null, label: string, description?: string) => (
-      <div className="flex flex-col gap-1">
-        <DateField
-          key={value ?? ""}
-          id={TIMING_FIELD_ID[field]}
-          {...invalid(missing, field)}
-          label={label}
-          description={description}
-          endOfWeek={field === "closesAt"}
-          disabled={locked}
-          value={value}
-          onCommit={(next, reset) => patch.mutate({ [field]: next }, { onError: reset })}
-        />
-        {missing.has(field) ? <MissingNote field={field} timing={settings.timing} /> : null}
-      </div>
-    );
-    if (!live) {
-      // One calendar for the window the platform opens and closes (ADR-086 §1).
-      const rangeEnd = (field: "opensAt" | "closesAt", value: string | null, label: string) => ({
-        id: TIMING_FIELD_ID[field],
-        label,
-        value,
-        ...invalid(missing, field),
-      });
-      return (
-        <div className="flex flex-col gap-1">
-          <DateRangeField
-            key={`${opensAt ?? ""}|${closesAt ?? ""}`}
-            label={t("eval.window")}
-            start={rangeEnd("opensAt", opensAt, t("eval.opensAt"))}
-            end={rangeEnd("closesAt", closesAt, t("eval.closesAt"))}
-            disabled={locked}
-            onCommit={(change, reset) =>
-              patch.mutate(
-                {
-                  ...(change.start !== undefined ? { opensAt: change.start } : {}),
-                  ...(change.end !== undefined ? { closesAt: change.end } : {}),
-                },
-                { onError: reset },
-              )
-            }
-          />
-          {missing.has("opensAt") ? <MissingNote field="opensAt" timing={settings.timing} /> : null}
-          {missing.has("closesAt") ? <MissingNote field="closesAt" timing={settings.timing} /> : null}
-        </div>
-      );
-    }
-    return (
-      <>
-        {date("opensAt", opensAt, t("eval.liveDate"), t("eval.liveDate.desc"))}
-        {clockFields(choice).includes("closesAt")
-          ? date(
-              "closesAt",
-              closesAt,
-              t("eval.safetyDeadline"),
-              t(mode === "exam" && !choice.limited ? "eval.safetyDeadline.descExam" : "eval.safetyDeadline.desc"),
-            )
-          : null}
-      </>
-    );
-  };
 
   return (
     <div className="space-y-5">
@@ -575,7 +491,17 @@ export function TimingStep({
         windowSet={detail.evaluation.contestationClosesAt !== null}
         missing={missing}
         closesAt={closesAt}
-        dates={dates}
+        schedule={(choice, limit) => (
+          <ScheduleDates
+            detail={detail}
+            patch={patch}
+            choice={choice}
+            showMissing={showMissing}
+            locked={locked}
+          >
+            {limit}
+          </ScheduleDates>
+        )}
         participants={audienceAllowedFor(mode) ? <AudienceSetting detail={detail} patch={patch} /> : undefined}
         keyWarning={<MakeupLeakNote makeups={detail.openMakeups} className="mt-1" />}
         /* ADR-041 §2 (#317): its own writer, editable until the release —

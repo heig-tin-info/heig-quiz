@@ -252,8 +252,11 @@ function Editor({ data, navigate }: { data: TemplateDetail; navigate: (r: Route)
               patch={patch}
               summary={clockSummary(template, t, isoDateTime)}
               holdsCategorize={data.items.some((i) => i.type === "categorize")}
-              dates={() => (
-                <p className="self-center text-[13px] text-fg-muted">{t("templates.datesLater")}</p>
+              schedule={(_, limit) => (
+                <>
+                  {limit}
+                  <p className="border-t border-line py-3 text-[13px] text-fg-muted">{t("templates.datesLater")}</p>
+                </>
               )}
               /* ADR-131 §15: the column its instances start with; a poll is never a template. */
               gradebook={<GradebookSettingRow home={column} title={template.title} />}
