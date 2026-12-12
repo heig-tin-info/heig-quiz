@@ -27,21 +27,19 @@ import {
   schedulePreview,
   type ClockChoice,
   type ClockMode,
-  type EvaluationTiming,
+  type Locale,
   type SchedulePreview,
   type ScheduleRow,
 } from "@quiz/domain";
 
 import { useClassroom } from "../course/parts";
-import { intlTag, useI18n, useT, type Dict } from "../i18n";
+import { intlTag, useI18n, useT, type Dict, type TFunction } from "../i18n";
 import {
   Alert,
   Badge,
   Button,
   cx,
   EndOfWeek,
-  FieldError,
-  fieldErrorProps,
   percent,
   PeriodField,
   spanLeft,
@@ -49,7 +47,8 @@ import {
   toLocalInput,
   type PeriodValue,
 } from "../ui";
-import { missingTimingKey, TIMING_FIELD_ID, type TimingField } from "./timing";
+import { invalid, MissingNote } from "./MissingNote";
+import { TIMING_FIELD_ID } from "./timing";
 import type { ConfigWriter } from "./usePatch";
 
 /** The time a freshly picked first day gets: the morning. */
@@ -73,26 +72,9 @@ const WORDS: Record<
   },
 };
 
-/**
- * The line under a field the launch needs (#76): quiet until the teacher has
- * tried to go on to the launch step, then one sentence that says what to
- * enter, tied to the control by `aria-describedby` (`FieldError`).
- */
-export function MissingNote({ field, timing }: { field: TimingField; timing: EvaluationTiming }) {
-  const t = useT();
-  return (
-    <FieldError id={TIMING_FIELD_ID[field]} className="max-w-52">
-      {t(missingTimingKey(field, timing))}
-    </FieldError>
-  );
-}
-
-/** `aria-invalid` and the note's id, for a control whose field is missing (#76). */
-export function invalid(missing: ReadonlySet<TimingField>, field: TimingField) {
-  return fieldErrorProps(TIMING_FIELD_ID[field], missing.has(field) ? field : null);
-}
-
 const dateOf = (iso: string | null): Date | null => (iso === null ? null : new Date(iso));
+/** An accommodation as the block writes it: "+33 %". */
+const plus = (percentOf: number, locale: Locale): string => `+${percent(percentOf / 100, locale)}`;
 /** Whether an end changed, in the reader's minutes: a stored second never makes a write. */
 const changed = (a: string | null, b: string | null): boolean => toLocalInput(a) !== toLocalInput(b);
 
@@ -239,8 +221,9 @@ type Limited = Extract<SchedulePreview, { kind: "limited" }>;
 function WindowWarning({ preview, onMargin }: { preview: Limited; onMargin: (closesAt: Date) => void }) {
   const t = useT();
   const stampOf = useStamp();
-  const { warning, opensAt, closesAt } = preview;
-  if (!warning || !opensAt || !closesAt) return null;
+  const { warning } = preview;
+  if (!warning) return null;
+  const { opensAt, closesAt } = warning;
   const limit = spanLeft(preview.limitS * 1000, t);
   const time = (at: Date) => stampOf(at, opensAt);
   return (
@@ -249,8 +232,8 @@ function WindowWarning({ preview, onMargin }: { preview: Limited; onMargin: (clo
       icon={TriangleAlert}
       title={warning.kind === "shorter" ? t("eval.plan.warn.shorter", { limit }) : t("eval.plan.warn.equal")}
       action={
-        <Button size="sm" variant="secondary" onClick={() => onMargin(warning.closesAt)}>
-          {t("eval.plan.warn.action", { time: time(warning.closesAt) })}
+        <Button size="sm" variant="secondary" onClick={() => onMargin(warning.margin)}>
+          {t("eval.plan.warn.action", { time: time(warning.margin) })}
         </Button>
       }
     >
@@ -313,26 +296,15 @@ function StudentsPreview({ preview, examNeedsEnd }: { preview: SchedulePreview; 
       break;
   }
   if (acc) {
-    const plus = `+${percent(acc.percent / 100, locale)}`;
+    const most = plus(acc.percent, locale);
     const count =
-      acc.count === 1 ? t("eval.plan.acc.one", { percent: plus }) : t("eval.plan.acc.many", { n: acc.count, percent: plus });
+      acc.count === 1 ? t("eval.plan.acc.one", { percent: most }) : t("eval.plan.acc.many", { n: acc.count, percent: most });
     notes.push(`${count} ${accGives}`);
   }
 
-  const rows = preview.kind === "limited" ? preview.rows : [];
-  const scale =
-    preview.kind === "limited" && preview.bars && preview.opensAt && rows.length > 0
-      ? scaleOf(rows, preview.opensAt, preview.closesAt)
-      : null;
-  const label = (row: ScheduleRow) =>
-    row.kind === "opening"
-      ? t(WORDS[preview.kind === "limited" ? preview.clock : "scheduled"].opening)
-      : row.kind === "lastFull"
-        ? t("eval.plan.row.lastFull")
-        : // Two minutes after the last full start, or after the opening when there is none.
-          t(preview.kind === "limited" && preview.lastFullStart ? "eval.plan.row.later" : "eval.plan.row.late", {
-            n: LATE_START_S / 60,
-          });
+  // Rows exist with a limit only: read once, with their words.
+  const limited = preview.kind === "limited" && preview.rows.length > 0 ? preview : null;
+  const scale = limited?.bars && limited.opensAt ? scaleOf(limited.rows, limited.opensAt, limited.closesAt) : null;
 
   return (
     <section aria-labelledby="eval-plan-students" className="space-y-3 rounded-field bg-surface-2 px-4 py-3">
@@ -344,15 +316,15 @@ function StudentsPreview({ preview, examNeedsEnd }: { preview: SchedulePreview; 
           <li key={n}>{n}</li>
         ))}
       </ul>
-      {rows.length > 0 ? (
+      {limited ? (
         <div className="space-y-2 border-t border-line-strong pt-3">
           <ul className="space-y-2">
-            {rows.map((row) => (
+            {limited.rows.map((row) => (
               <AttemptRow
                 key={`${row.kind}-${row.percent}`}
                 row={row}
-                label={label(row)}
-                time={time}
+                label={rowLabel(row, limited, t)}
+                range={`${time(row.start)}–${stampOf(row.end, row.start)}`}
                 scale={scale}
                 closesAt={preview.closesAt}
               />
@@ -367,6 +339,14 @@ function StudentsPreview({ preview, examNeedsEnd }: { preview: SchedulePreview; 
   );
 }
 
+/** What a hypothetical attempt is called: by its start, the opening's word per clock. */
+function rowLabel(row: ScheduleRow, preview: Limited, t: TFunction): string {
+  if (row.kind === "opening") return t(WORDS[preview.clock].opening);
+  if (row.kind === "lastFull") return t("eval.plan.row.lastFull");
+  // Two minutes after the last full start, or after the opening when there is none.
+  return t(preview.lastFullStart ? "eval.plan.row.later" : "eval.plan.row.late", { n: LATE_START_S / 60 });
+}
+
 /** The span the bars are drawn on: from the opening to the last end, a little past it. */
 function scaleOf(rows: readonly ScheduleRow[], from: Date, closesAt: Date | null) {
   const last = Math.max(...rows.map((r) => r.end.getTime()), closesAt?.getTime() ?? 0);
@@ -378,25 +358,24 @@ function scaleOf(rows: readonly ScheduleRow[], from: Date, closesAt: Date | null
 function AttemptRow({
   row,
   label,
-  time,
+  range,
   scale,
   closesAt,
 }: {
   row: ScheduleRow;
   label: string;
-  /** An instant of the block, against the opening's day. */
-  time: (at: Date) => string;
+  /** "08:07–08:50": its start against the opening's day, its end against its start's. */
+  range: string;
   scale: ((at: Date) => number) | null;
   closesAt: Date | null;
 }) {
   const t = useT();
   const { locale } = useI18n();
-  const stampOf = useStamp();
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
       <span className="flex min-w-0 flex-[1_1_14rem] flex-wrap items-center gap-x-2 gap-y-0.5">
         {label}
-        {row.percent > 0 ? <Badge tone="zinc">{`+${percent(row.percent / 100, locale)}`}</Badge> : null}
+        {row.percent > 0 ? <Badge tone="zinc">{plus(row.percent, locale)}</Badge> : null}
       </span>
       {scale ? (
         // Geometry from the data: where the attempt starts and ends on the window's scale.
@@ -409,7 +388,7 @@ function AttemptRow({
           {closesAt ? <span className="absolute inset-y-0 w-0.5 bg-fg" style={{ left: `${scale(closesAt)}%` }} /> : null}
         </span>
       ) : null}
-      <span className="tabular-nums text-fg-muted">{`${time(row.start)}–${stampOf(row.end, row.start)}`}</span>
+      <span className="tabular-nums text-fg-muted">{range}</span>
       <span className={cx("w-20 text-right font-semibold tabular-nums", row.cut ? "text-warning" : "text-fg")}>
         {spanLeft(row.workS * 1000, t)}
       </span>

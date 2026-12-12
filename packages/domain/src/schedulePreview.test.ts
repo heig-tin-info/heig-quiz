@@ -95,12 +95,12 @@ describe("schedulePreview, Automatic with a limit", () => {
     const p = as(schedulePreview(input({ closesAt: at("10:45") })), "limited");
     expect(p.rows.map(line)).toEqual(["opening 10:00-10:45:00 45", "late 10:02-10:45:00 43 cut"]);
     expect(p.lastFullStart).toBeNull();
-    expect(p.warning).toEqual({ kind: "equal", closesAt: at("10:50") });
+    expect(p.warning).toEqual({ kind: "equal", opensAt: at("10:00"), closesAt: at("10:45"), margin: at("10:50") });
   });
 
   it("puts the margin at the opening + the limit + 5 min, rounded UP to five minutes", () => {
     const margin = (opensAt: Date, closesAt: Date, limit: number) =>
-      as(schedulePreview(input({ opensAt, closesAt, durationS: limit * MIN })), "limited").warning?.closesAt;
+      as(schedulePreview(input({ opensAt, closesAt, durationS: limit * MIN })), "limited").warning?.margin;
     expect(margin(at("10:00"), at("10:43"), 43)).toEqual(at("10:50"));
     expect(margin(at("10:03"), at("10:10"), 10)).toEqual(at("10:20"));
     expect(margin(new Date(at("10:00").getTime() + 1000), at("10:05"), 10)).toEqual(at("10:20"));
@@ -109,7 +109,7 @@ describe("schedulePreview, Automatic with a limit", () => {
   it("warns of a window shorter than the limit: even a start at the opening is cut", () => {
     const p = as(schedulePreview(input({ closesAt: at("10:30") })), "limited");
     expect(p.rows.map(line)).toEqual(["opening 10:00-10:30:00 30 cut", "late 10:02-10:30:00 28 cut"]);
-    expect(p.warning).toEqual({ kind: "shorter", closesAt: at("10:50") });
+    expect(p.warning).toEqual({ kind: "shorter", opensAt: at("10:00"), closesAt: at("10:30"), margin: at("10:50") });
   });
 
   it("drops the late row when two minutes later is the closing already", () => {
@@ -203,8 +203,8 @@ describe("schedulePreview, Live with a limit", () => {
   });
 
   it("warns when the safety deadline is no later than the planned time plus the limit", () => {
-    expect(as(schedulePreview(live({ closesAt: at("10:45") })), "limited").warning).toEqual({ kind: "equal", closesAt: at("10:50") });
-    expect(as(schedulePreview(live({ closesAt: at("10:20") })), "limited").warning).toEqual({ kind: "shorter", closesAt: at("10:50") });
+    expect(as(schedulePreview(live({ closesAt: at("10:45") })), "limited").warning).toMatchObject({ kind: "equal", margin: at("10:50") });
+    expect(as(schedulePreview(live({ closesAt: at("10:20") })), "limited").warning).toMatchObject({ kind: "shorter", margin: at("10:50") });
     expect(schedulePreview(live({ closesAt: at("09:00") }))).toEqual({ kind: "reversed" });
   });
 });

@@ -82,8 +82,11 @@ export interface ScheduleRow {
 /** The window is no longer than the limit (Live: from the planned time to the closing at the latest). */
 export interface ScheduleWarning {
   kind: "equal" | "shorter";
-  /** The one-click way out: a closing at the opening + the limit + five minutes ({@link marginClosesAt}). */
+  /** The window it speaks of (Live: the planned time to the closing at the latest). */
+  opensAt: Date;
   closesAt: Date;
+  /** The one-click way out: a closing at the opening + the limit + five minutes ({@link marginClosesAt}). */
+  margin: Date;
 }
 
 /** What an accommodation gives the students concerned; `null` when none of them has one. */
@@ -230,7 +233,12 @@ function limited(input: ScheduleInput, limitS: number): SchedulePreview {
     warning:
       windowS === null || windowS > limitS
         ? null
-        : { kind: windowS === limitS ? "equal" : "shorter", closesAt: marginClosesAt(opensAt!, limitS) },
+        : {
+            kind: windowS === limitS ? "equal" : "shorter",
+            opensAt: opensAt!,
+            closesAt: closesAt!,
+            margin: marginClosesAt(opensAt!, limitS),
+          },
   };
 }
 

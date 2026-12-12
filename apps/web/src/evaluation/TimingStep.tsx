@@ -57,7 +57,8 @@ import { ConditionsSetting } from "./ConditionsSetting";
 import { ModeControl } from "./ModeChoice";
 import type { ConfigPatch, ConfigView } from "./editTarget";
 import { RetakesSetting } from "./RetakesSetting";
-import { invalid, MissingNote, ScheduleDates } from "./ScheduleDates";
+import { invalid, MissingNote } from "./MissingNote";
+import { ScheduleDates } from "./ScheduleDates";
 import {
   missingTiming,
   missingTimingKey,
