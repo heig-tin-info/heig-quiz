@@ -11,7 +11,8 @@
  *
  * It writes only a temporary bare repository under `<VOLUMES_ROOT>/.collect/`
  * (the portal's `/tmp` is a tmpfs in its memory), borrowing `staging.git`'s
- * objects, removed on every exit and swept at startup. It never reads
+ * objects, removed on every exit when it can be (a leftover is swept at
+ * startup). It never reads
  * `shadow.git`. The token is in no argv, URL, file or log line, and never
  * near the reader. Nothing is forced: `<sha>:<ref>` under
  * `refs/quiz/collect/`, never a branch, no relay declaration, no
@@ -214,7 +215,12 @@ export async function collectWorkspace(order: CollectionOrder, deps: CollectDeps
   } catch (err) {
     return fail("git_error", err, "git failed on the host");
   } finally {
-    await rm(work, { recursive: true, force: true });
     if (authorization !== null) deps.forge.settle?.(authorization);
+    // Out of time, the reader's `git fast-import` (no token) may still write into `work`
+    // while it is removed (ENOTEMPTY): retried, and never thrown over the
+    // outcome. What is left is swept at the next startup.
+    await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch((err: unknown) => {
+      deps.log?.warn({ assignment: order.assignment, student: order.userId, err: String(err) }, "collection: its temporary directory could not be removed");
+    });
   }
 }
