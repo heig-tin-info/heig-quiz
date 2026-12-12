@@ -753,7 +753,10 @@ describe("the evaluation is seeded from its creator's preference", () => {
  * items, and one student who ticks exactly one of the two correct choices of
  * each, closed and through the grading pass.
  */
-async function oneTickGraded(policy: McqPolicy, questions: (seed: Awaited<ReturnType<typeof seedLive>>) => Promise<string[]>) {
+async function oneTickGraded(
+  policy: McqPolicy,
+  questions: (seed: Awaited<ReturnType<typeof seedLive>>) => Promise<string[]>,
+) {
   const app = await testApp(db);
   app.clock.set("2026-09-20T09:00:00.000Z");
   const seed = await seedLive(db, { students: 1, questions: 0 });
@@ -847,15 +850,16 @@ describe("the grading pass applies the hierarchy", () => {
       { note: "default changed" },
     );
     await runEvaluationGrading(app, { evaluationId: evaluation.id, itemIds: [item.item.id], regradeNote: note! });
+    // Both rows may share one `createdAt` (the clock does not move): pick them by state.
     const history = await rows();
-    expect(history).toHaveLength(2);
-    expect(history[0]!.state).toBe("superseded");
-    expect(history[1]).toMatchObject({
-      state: "validated",
+    expect(history.map((r) => r.state).sort()).toEqual(["superseded", "validated"]);
+    expect(history.find((r) => r.state === "superseded")!.id).toBe(first!.id);
+    const regraded = history.find((r) => r.state === "validated")!;
+    expect(regraded).toMatchObject({
       regradeNote: "default changed",
       details: { policy: "all_or_nothing", fraction: 0 },
     });
-    expect(Number(history[1]!.points)).toBe(0);
+    expect(Number(regraded.points)).toBe(0);
   });
 });
 

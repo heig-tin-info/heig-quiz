@@ -71,8 +71,10 @@ which a student must know before answering.
   policy they stored. A template instantiated later copies the template's own
   policy, not the default.
 - A view built for no evaluation (the Try panel, a pool's question preview)
-  states no rule: the Try panel grades with the default but does not show the
-  line. A poll's views state none either (`mcq.scored` is false).
+  states no rule before answering: the question shows no line. The review of
+  a try, like any review, follows the rule that graded it (`details.policy`),
+  so a try graded under the default shows the line there. A poll's views
+  state none either (`mcq.scored` is false).
 - The student view before answering never names the policy; the feedback
   after grading already carried the resolved policy in `details.policy`
   (`studentDetails`), which this record does not change.
