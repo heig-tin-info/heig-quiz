@@ -201,6 +201,7 @@ so this index does not duplicate their status or maintain a second dependency gr
 - [ADR-136 — Per-member commit attribution: the author GitHub names, resolved at receipt, staff only](ADR-136-attribution-des-commits-par-membre.md)
 - [ADR-137 — A repository's own page replaces the row's sheet: its primary by state, its previous and next](ADR-137-page-du-depot.md)
 - [ADR-127 — A project's `scheduled` state: armed by Schedule, announced, opened by the ticker](ADR-127-etat-planifie-des-projets.md)
+- [ADR-153 — Surveys: a third kind of activity, anonymous through the application, answers detached from identities at the close](ADR-153-questionnaires-anonymes.md)
 
 ## Maintaining a record
 
