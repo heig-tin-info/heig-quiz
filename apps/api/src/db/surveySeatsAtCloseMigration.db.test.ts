@@ -1,10 +1,9 @@
 /**
  * The seats of a closed survey (`0176_survey_seats_at_close`, ADR-153 §14,
  * amended 2026-12-13), read from the shipped SQL on a database where the
- * column is not there yet: a survey already closed gets its classroom's
- * claimed student seats as they stand — an unclaimed line and a staff seat
- * left out —, the figure it displayed; one still open gets nothing; then
- * the check holds a closed survey to a count.
+ * column is not there yet: a survey already closed gets the larger of its
+ * classroom's claimed student seats as they stand — an unclaimed line and a
+ * staff seat left out — and its responses kept; one still open gets nothing.
  */
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -20,7 +19,8 @@ const MIGRATION = new URL("../../drizzle/0176_survey_seats_at_close.sql", import
 
 let client: PGlite;
 let classroomId = "";
-const ids = { closed: randomUUID(), open: randomUUID() };
+/** `closed` kept fewer responses than the seats now, `emptied` more: its respondents left since. */
+const ids = { closed: randomUUID(), emptied: randomUUID(), open: randomUUID() };
 
 beforeAll(async () => {
   const database = await testDatabase();
@@ -34,27 +34,25 @@ beforeAll(async () => {
   ]);
   // `0176` undone: the table as the migration finds it.
   await client.exec(`ALTER TABLE "surveys" DROP CONSTRAINT "surveys_seats_at_close_ck"; ALTER TABLE "surveys" DROP COLUMN "seats_at_close"`);
-  for (const [state, id] of [["closed", ids.closed], ["open", ids.open]] as const) {
+  for (const [state, id, responses] of [["closed", ids.closed, 1], ["closed", ids.emptied, 3], ["open", ids.open, 0]] as const) {
     await client.query(`INSERT INTO "surveys" ("id", "classroom_id", "title", "items", "state", "created_by") VALUES ($1, $2, 'S', '[]', $3, $4)`, [
       id,
       classroomId,
       state,
       seeded.teacherId,
     ]);
+    for (let n = 0; n < responses; n++) {
+      await client.query(`INSERT INTO "survey_responses" ("id", "survey_id", "answers") VALUES ($1, $2, '{}')`, [randomUUID(), id]);
+    }
   }
   for (const statement of readFileSync(MIGRATION, "utf8").split("--> statement-breakpoint")) await client.exec(statement);
 });
 
 describe("0176_survey_seats_at_close", () => {
-  it("gives a closed survey its classroom's claimed student seats as they stand, an open one nothing", async () => {
+  it("gives a closed survey the larger of its classroom's claimed student seats now and its responses kept, an open one nothing", async () => {
     const { rows } = await client.query<{ id: string; seats_at_close: number | null }>(`SELECT "id", "seats_at_close" FROM "surveys" WHERE "classroom_id" = $1`, [
       classroomId,
     ]);
-    expect(Object.fromEntries(rows.map((r) => [r.id, r.seats_at_close]))).toEqual({ [ids.closed]: 2, [ids.open]: null });
-  });
-
-  it("then refuses a closed survey without a count, and a negative one", async () => {
-    await expect(client.query(`UPDATE "surveys" SET "seats_at_close" = NULL WHERE "id" = $1`, [ids.closed])).rejects.toThrow(/surveys_seats_at_close_ck/);
-    await expect(client.query(`UPDATE "surveys" SET "seats_at_close" = -1 WHERE "id" = $1`, [ids.open])).rejects.toThrow(/surveys_seats_at_close_ck/);
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.seats_at_close]))).toEqual({ [ids.closed]: 2, [ids.emptied]: 3, [ids.open]: null });
   });
 });

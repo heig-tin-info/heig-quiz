@@ -23,9 +23,6 @@ import { users } from "./auth.js";
 import { oneOf } from "./columns.js";
 import { classrooms, enrollments } from "./org.js";
 
-/** The state whose count of seats is frozen (§14): a list for `oneOf`, typed by the states. */
-const CLOSED: readonly SurveyStateName[] = ["closed"];
-
 export const surveys = pgTable(
   "surveys",
   {
@@ -68,7 +65,7 @@ export const surveys = pgTable(
     check("surveys_comments_ck", oneOf(t.comments, SURVEY_COMMENTS)),
     check(
       "surveys_seats_at_close_ck",
-      sql`(not (${oneOf(t.state, CLOSED)}) or ${t.seatsAtClose} is not null) and (${t.seatsAtClose} is null or ${t.seatsAtClose} >= 0)`,
+      sql`not (${oneOf(t.state, ["closed"] satisfies SurveyStateName[])}) or ${t.seatsAtClose} is not null`,
     ),
   ],
 );

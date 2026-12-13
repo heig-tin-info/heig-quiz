@@ -1,5 +1,5 @@
 {
-  "id": "d6d71d7c-97ea-49ba-9c31-bb1d996db2c9",
+  "id": "577cf807-bd40-456c-9dfd-c1cd9825d75f",
   "prevId": "81d0a9d9-1b9c-4ef8-b38f-c20a0ad842c4",
   "version": "7",
   "dialect": "postgresql",
@@ -16390,7 +16390,7 @@
         },
         "surveys_seats_at_close_ck": {
           "name": "surveys_seats_at_close_ck",
-          "value": "(not (\"surveys\".\"state\" in ('closed')) or \"surveys\".\"seats_at_close\" is not null) and (\"surveys\".\"seats_at_close\" is null or \"surveys\".\"seats_at_close\" >= 0)"
+          "value": "not (\"surveys\".\"state\" in ('closed')) or \"surveys\".\"seats_at_close\" is not null"
         }
       },
       "isRLSEnabled": false

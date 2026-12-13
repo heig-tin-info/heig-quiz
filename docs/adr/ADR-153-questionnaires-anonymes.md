@@ -96,11 +96,9 @@ is withdrawn for good when a text it read is hidden. Precision (a) of
 
 Amended 2026-12-13 (§14), by the product owner: a closed survey's rate is
 over the claimed student seats its close counted, never the roster's
-current count, so it no longer moves when a student leaves or joins the
-classroom afterwards. The count is a column of the survey
-(`seats_at_close`), written by the close in its transaction; the surveys
-closed before it got their classroom's count at the migration, the figure
-they displayed then.
+current count; the surveys closed before got the larger of their
+classroom's claimed student seats at the migration and their responses
+kept.
 
 ## Context
 

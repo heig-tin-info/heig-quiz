@@ -139,9 +139,8 @@ async function participations(
     rooms.length === 0 ? new Map<string, number>() : seatCounts(db, rooms),
   ]);
   const sent = new Map([...sentOpen, ...sentClosed]);
-  // A closed survey's seats are never null (`surveys_seats_at_close_ck`).
-  const seatsOf = (r: (typeof counted)[number]) => (r.state === "closed" ? r.seatsAtClose : seatsNow.get(r.classroomId)) ?? 0;
-  return new Map(counted.map((r) => [r.id, { sent: sent.get(r.id) ?? 0, seats: seatsOf(r) }]));
+  // Set from the close on (`surveys_seats_at_close_ck`): an open survey's seats are the roster's now.
+  return new Map(counted.map((r) => [r.id, { sent: sent.get(r.id) ?? 0, seats: r.seatsAtClose ?? seatsNow.get(r.classroomId) ?? 0 }]));
 }
 
 export async function surveyDetail(db: Db, row: SurveyRow): Promise<SurveyDetail> {
