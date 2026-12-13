@@ -27,18 +27,20 @@ qui ni quelle réponse. Tout membre de l'équipe déplace la clôture. Seule
 la personne responsable du cours clôture plus tôt : la clôture est
 définitive, détache les réponses de leurs auteurs et détruit celles qui
 n'ont pas été envoyées. Les étudiants qui n'ont pas envoyé reçoivent un
-rappel 24 heures avant la clôture.
+rappel 24 heures avant la clôture, si le questionnaire s'est ouvert au
+moins un jour avant.
 
 ## Clôturé
 
-Les résultats s'affichent dès cinq réponses, et le détail d'une
-question dès cinq réponses à cette question. Chaque texte libre figure
-sous sa question, jamais à côté des autres réponses de son auteur. Avec
+Les résultats s'affichent dès cinq réponses, et le détail d'une question
+dès cinq réponses à cette question. Chaque texte libre figure sous sa
+question, jamais à côté des autres réponses de son auteur. Avec
 **Choisis** ou **Tous**, marquez chaque texte **Montré à la classe** ou
 **Masqué** ; **Projeter** ne montre à la classe que les textes montrés.
 **Exporter** fournit les réponses et les textes libres en CSV ou en JSON.
-**Analyser avec l'IA** demande cinq textes libres : les noms sont masqués,
-le texte reste à l'équipe enseignante, et vous pouvez le modifier.
+**Analyser avec l'IA** demande cinq textes libres : les noms de la liste
+de classe et de l'équipe enseignante sont masqués, le texte reste à
+l'équipe enseignante, et vous pouvez le modifier.
 
 ## Dupliquer et supprimer
 

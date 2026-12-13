@@ -106,10 +106,10 @@ A survey (ADR-153, [Surveys](surveys.md)) keeps its answers in two forms: the st
 | While it is open, each student's answers, saved or sent, with the class list line and the account | `survey_answers` | the student | The close, which detaches the sent rows and deletes them all; sooner, the student's removal from the class list, a seat turned into a staff seat, or the account's pseudonymization |
 | From the close, one row per respondent: a random identifier and the closed answers (points, options, "Not applicable"), with no user, no class list line and no time, written in random order | `survey_responses` | the close | A teacher deletes the survey or its classroom |
 | From the close, each free text (a comment, an "Other" label, a text answer) beside its own question's answer only, in another random order, with no link to a response; whether the class sees it | `survey_texts` | the close, teacher | A teacher deletes the survey or its classroom |
-| Who sent: the survey, the class list line and the account, with no time | `survey_participations` | the close | A teacher deletes the survey or its classroom |
+| Who sent: the survey, the class list line and the account, with no time | `survey_participations` | the close | A teacher deletes the survey or its classroom, or the student's line is removed from the class list |
 | The AI analysis: its text, the model, the staff member who asked, when, whether it was edited, the identifiers of the texts it read | `survey_analyses` | AI model, teacher | Replaced when asked again; deleted with the survey |
 
-`survey_participations` serves the student's own card ("sent" or "not sent"), the response count and the student's copy of their data; no route serves it to the staff. The analysis relates a member of the staff to a text, never a respondent to anything.
+`survey_participations` serves the student's own card ("sent" or "not sent"), the student's copy of their data, and an administrator's support session in the student's name; no route serves it to the staff. A closed survey's response count is read from `survey_responses`. The analysis relates a member of the staff to a text, never a respondent to anything.
 
 ### AI, logs and traces
 
@@ -188,7 +188,7 @@ The audit log (`apps/api/src/audit.ts`) records the actions that change somethin
 - an AI assistant reading a classroom's student rows in the class insights, once unlocked: one entry per read, naming the classroom and the assistant's connection, never what it read (`insights.unlocked_read`, ADR-151); the unlock and its revocation are recorded too;
 - a person downloading their own data (`privacy.export`, counts only, ADR-112).
 
-For a survey, the audit log records the staff's actions only (`survey.*`): created, scheduled, opened, its close moved, edited by an AI assistant's token, closed, duplicated, deleted, exported, a text shown or hidden, an analysis stored. A payload names the survey, and a text's identifier for a text shown or hidden; never a text nor an answer. A student's saving or sending writes no entry, and neither does the reminder: its kind is discreet (`DISCREET_KINDS`), so no audit entry, no count in the ticker's report and no log line names its recipient (F-SURV-20).
+For a survey, the audit log records the staff's actions only (`survey.*`): created, scheduled, opened, its close moved, edited by an AI assistant's token, closed, duplicated, deleted, exported, a text shown or hidden, an analysis stored. Each entry names the survey and who acted, with the facts of the action: the classroom of a new survey, the dates of a schedule, the close of an opening, the old and new close dates, the number of responses kept at the close, a duplicate's source and classroom, a deleted survey's title and state, an export's part and format, a text's identifier and whether it is shown, the model of an analysis, the names of the fields an AI assistant's token changed; never a text nor an answer. A student's saving or sending writes no entry and no live event, and neither does the reminder: its kind is discreet (`DISCREET_KINDS`), so no audit entry, no count in the ticker's report and no log line names its recipient (F-SURV-20). Like every request, a student's saving or sending leaves a line in the technical log, with the address (which carries the survey's identifier), the time and the IP address, never an answer ([Technical logs](#technical-logs)), and counts in that student's hours of activity.
 
 The reads of a whole class are not traced, by decision (product owner, 2026-10-15, issue #875): one question's answers across the class, the grading table, the grade table, the per-question view and the CSV export. Nor are the grading history of one answer and the class lists. Who looked at those is recorded nowhere.
 
@@ -275,8 +275,8 @@ Deletions by a teacher:
 | Deleting an evaluation | Its attempts, answers, attempt journals, gradings, notifications, and the drill cards it gave rise to are deleted, with the answers of revision rounds on those cards (the rounds and their counts stay) |
 | Deleting a classroom or a course | The same for all its evaluations and projects, plus the class list and the classroom's drill data, its revision rounds included |
 | Deleting a project | Its rows on the platform; nothing on GitHub |
-| Deleting a survey (the course owner) | Its answers, open or detached, its participations and its analysis; the audit log keeps the survey's id |
-| Removing a student from the class list | Their seat, gradebook marks, group memberships and repository-access rows go (their GitHub access is revoked first), with their answers to every open survey of the classroom; their attempts, answers, grades and drill data stay, and so does the fact that they sent a closed survey |
+| Deleting a survey (the course owner) | Its answers, open or detached, its participations and its analysis; the audit log keeps the survey's id, title and state |
+| Removing a student from the class list | Their seat, gradebook marks, group memberships and repository-access rows go (their GitHub access is revoked first), with their answers to every open survey of the classroom and the record that they sent a closed one (its detached answers stay, linked to nobody); their attempts, answers, grades and drill data stay |
 | Archiving a classroom | Nothing is deleted: the classroom is only hidden |
 
 What is never deleted automatically: the accounts' rows (their identity is pseudonymized, [Accounts](#accounts)), the AI call log, the kiosk pairings, and the online workspace's users (name, e-mail address) and working directories (no deletion of them is in the repository). The audit log, which keeps among others the name and address of a student removed from a class list, and the imported heig-classroom audit log keep each entry three years.
@@ -398,6 +398,7 @@ Surveys:
 - while a survey is open its answers are stored with the student's account, and a nightly dump taken then keeps them for the backups' horizon (about four months); whoever reads the database or the backups is outside the promise of anonymity, a residual risk the product owner accepted (ADR-153 §11);
 - after the close the answers are kept one row per respondent, so an unusual combination of answers, or a comment's wording, can point at its author in a small class;
 - an administrator's session in a student's name sees whether that student sent a survey (ADR-153 §14, amended 2026-12-12);
+- a student's saving and sending, like every request, leave a line in the technical log with the survey's identifier in the address, the time and the IP address (never an answer), kept about 30 days and read by the system administrators only;
 - the rights of access, correction and erasure of a survey answer end at its close, by construction; the legal wording of the promise is owed to the data protection review (open question 43).
 
 Statistics:

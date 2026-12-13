@@ -25,7 +25,8 @@ You see how many students sent their answers, never who and never an
 answer. Any member of the staff moves the close date. Only the course
 owner closes it sooner: the close is final, detaches the answers from
 their authors and destroys those not sent. Students who have not sent get
-one reminder 24 hours before the close.
+one reminder 24 hours before the close, if the survey opened at least a
+day before it.
 
 ## Closed
 
@@ -34,8 +35,9 @@ answers. Each free text stands under its question, never beside its
 author's other answers. Under **Picked** or **All**, mark each text
 **Shown to the class** or **Hidden**; **Present** shows the class only the
 texts shown. **Export** gives the responses and the free texts as CSV or
-JSON. **Analyse with AI** needs five free texts: names are masked, the
-text stays with the teaching team, and you can edit it.
+JSON. **Analyse with AI** needs five free texts: the class list's and the
+staff's names are masked, the text stays with the teaching team, and you
+can edit it.
 
 ## Duplicate and delete
 

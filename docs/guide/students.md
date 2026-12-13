@@ -261,7 +261,7 @@ A teacher may ask your classroom for your opinion with a survey: how the course 
   <figcaption>Surveys among your activities: one to answer, one sent, one coming up.</figcaption>
 </figure>
 
-The survey's page opens on **Before you answer**, which tells you what happens to your answers. Read it once: the teaching team sees the class's results, not who answered what; it reads your comments as you wrote them, may have them analysed by an AI, and may show some to the class if the survey says so; your answers are kept together, so an unusual combination of answers, or the wording of a comment, can point to you; and once the survey closes nobody, not even you, can read back, correct or erase them.
+The survey's page opens on **Before you answer**, which tells you what happens to your answers. Read it once: the teaching team sees the class's results, not who answered what; it reads what you write (comments, "Other" labels, text answers) as you wrote it, may have it analysed by an AI, and may show some of it to the class if the survey says so; your answers are kept together, so an unusual combination of answers, or the wording of a comment, can point to you; and once the survey closes nobody, not even you, can read back, correct or erase them.
 
 <figure markdown="span">
   ![A survey's page: Before you answer, with its three paragraphs, then the first question, a scale of five boxes from Much too slow to Much too fast, and an optional comment](../assets/screenshots/mock-survey-student-notice-light.png#only-light)
@@ -271,7 +271,7 @@ The survey's page opens on **Before you answer**, which tells you what happens t
 
 All the questions are on one page. A scale has five labelled points; on a narrow screen they stack, the lowest on top. **Not applicable**, when offered, sits apart: use it for a question that does not concern you. A comment box under a scale is always optional. A choice takes one option (round boxes) or several (square boxes), and **Other** lets you write your own. **Clear my answer** removes an answer you gave; nothing is ever chosen for you. Questions marked **required** must be answered before you can send.
 
-Every change is saved as you make it, so you can stop and come back later, from any device. Nothing reaches the teaching team until you press **Send**. If a required question has no answer, the page takes you to it and says how many remain. Once sent, the page says **Answers sent**, and every change you make is still saved into your sent answers until the close.
+Every change is saved as you make it, so you can stop and come back later, from any device. Nothing reaches the teaching team until you press **Send**. If a required question has no answer, the page takes you to it and says how many remain. Once sent, the page says **Answers sent**, and every change you make is still saved into your sent answers until the close, as long as every required question keeps an answer.
 
 <figure markdown="span">
   ![A sent survey: the sent badge, About right chosen on the first scale, Not applicable ticked on the second, and Answers sent, Each change is saved as you go](../assets/screenshots/mock-survey-student-sent-light.png#only-light)
@@ -279,7 +279,7 @@ Every change is saved as you make it, so you can stop and come back later, from 
   <figcaption>Sent, and still changeable until the close.</figcaption>
 </figure>
 
-**What the teaching team sees.** While the survey is open, only how many students sent their answers: never who, never an answer. At the close, the answers you sent are detached from your name and kept with no name and no time; the answers you saved but never sent are destroyed. The teaching team then reads the class's results, only once at least five students answered, and every comment as written. If the survey's notice says so, it may show the class some comments, on the projector and without names. No results page for the class exists in the app. If you have not sent your answers 24 hours before the close, you receive one reminder; nobody in the teaching team knows who was reminded.
+**What the teaching team sees.** While the survey is open, only how many students sent their answers: never who, never an answer. At the close, the answers you sent are detached from your name and kept with no name and no time; the answers you saved but never sent are destroyed. The teaching team then reads the class's results, only once at least five students answered, and every text you wrote, as written. If the survey's notice says so, it may show the class some of these texts, on the projector and without names. No results page for the class exists in the app. If you have not sent your answers 24 hours before the close, you receive one reminder, unless the survey opened less than a day before its close; nobody in the teaching team knows who was reminded.
 
 An administrator who opens a session in your name to help you with a problem (you receive a notification once it is closed, and the **Data and privacy** page explains it) sees whether you sent a survey and the reminder among your notifications, never your answers.
 

@@ -19,7 +19,7 @@ The promise has limits, and the students read them before their first answer. Wh
 
 One exception concerns support. An administrator who opens a session in a student's name to help them (with Super Powers, for at most an hour, recorded in the audit log, see [Administration](admin.md)) sees the student's survey card and page, the survey's state and whether the student sent their answers, and the reminder among the student's notifications. That session never sees whether the student saved answers without sending them, never sees an answer, and cannot answer. Through the platform, whether a student sent is otherwise known to that student alone: an administrator who opened such a session for each student in turn would learn who answered, never what.
 
-The audit log records what the teaching team does with a survey (created, scheduled, opened, its close moved, closed, duplicated, deleted, exported, a comment shown or hidden, an analysis stored), naming the survey only, never a text or an answer. A student's answer or sending records nothing.
+The audit log records what the teaching team does with a survey (created, scheduled, opened, its close moved, changed by an AI assistant while scheduled, closed, duplicated, deleted, exported, a comment shown or hidden, an analysis stored). Each entry names the survey and who acted, with the facts of the action (its dates, the number of responses kept at the close, the export's file, the model, a deleted survey's title), never a text or an answer. A student's saving or sending writes no audit entry and no live event. Like every request, it leaves a line in the technical log (the address with the survey's identifier, the time and the IP address, never an answer), which only the system administrators read.
 
 ## Writing a survey
 
@@ -83,13 +83,13 @@ An open survey shows its **Answers**: how many students sent, over the claimed s
   <figcaption>While a survey is open, a count and a rate, nothing else.</figcaption>
 </figure>
 
-The classroom's **Activities** tab lists each survey with its state badge, its dates and, from the opening, its answers over the seats.
+The classroom's **Activities** tab lists each survey with its state badge, its dates and, from the opening, its answers over the seats. For a closed survey the count is the responses kept, and the seats are counted when the page loads.
 
 Any member of the staff can **Move the close date**, earlier or later, as long as it lies ahead. A student added to the class list while the survey is open can answer it too. A student removed from the class list, or whose seat becomes a staff seat, loses their answers to every open survey of the classroom at once.
 
 ## Closing
 
-A survey closes at its close date, by itself. The course owner may also close it sooner with **Close survey**, which asks first: closing is final, the answers are detached from their authors, the answers not sent are destroyed, and the survey cannot be reopened. An assistant of the course reads that only a teacher of the course can close it before its date.
+A survey closes at its close date, by itself. The course owner may also close it sooner with **Close survey**, which asks first: closing is final, the answers are detached from their authors, the answers not sent are destroyed, and the survey cannot be reopened. An assistant of the course reads "Only a teacher of the course can close it before this date", which means an owner.
 
 <figure markdown="span">
   ![The confirmation: Close Retour sur le rythme? Closing is final. The answers are detached from their authors, the answers not sent are destroyed, and the survey cannot be reopened.](../assets/screenshots/mock-survey-close-confirm-light.png#only-light)
@@ -113,7 +113,7 @@ Results start at five responses. Under five, the page shows the number of respon
 
 A scale shows each of its five labels with its count and its share of the answers placed on a point, in whole percentages, and the low end, the middle and the high end summed. An ordered scale is drawn as a bar that diverges about its middle (amber below, blue above), a scale with an ideal middle as five columns. "Not applicable" and the responses that left the question unanswered are counted beside it, never in a share. A choice shows a bar per option, then "Other", each as a share of those who answered the question; with several answers allowed, the shares can add up past 100 %. No figure crosses two questions.
 
-The free texts follow their question: a scale's **Comments**, a choice's **Other labels**, a free text's **Answers**. Their list is not held to the question's own minimum, only to the survey's. A text may carry, as a small label, the answer its author gave to that same question, and only then: when at least five responses gave that same answer, and when the texts of the question without a label still hide among at least five possible authors. Otherwise no text of that question carries an answer. A text never appears beside its author's answers to other questions.
+The free texts follow their question: a scale's **Comments**, a choice's **Other labels**, a free text's **Answers**. Their list is not held to the question's own minimum, only to the survey's. A text may carry, as a small label, the answer its author gave to that same question, but only when the question shows its distribution and at least five responses gave that same answer. If the question's texts left without a label would hide among fewer than five responses that could have written them, no text of that question carries a label. A text never appears beside its author's answers to other questions.
 
 ## Comments and what the class sees
 
