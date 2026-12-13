@@ -7,7 +7,7 @@ import { isNotFound, refusalCodeOf, wordedRefusal } from "../api";
 import { useConfirm } from "../confirm";
 import { useClassroomOwner } from "../course/parts";
 import { useI18n, useT } from "../i18n";
-import { Markdown } from "../markdown";
+import { MarkdownView } from "../markdown/MarkdownView";
 import { useToast } from "../notify";
 import type { Navigate } from "../router";
 import { Trail, useClassroomCrumbs } from "../Trail";
@@ -398,8 +398,8 @@ function ItemSummary({ item }: { item: SurveyItem }) {
   const t = useT();
   if (item.type === "intro") {
     return (
-      <div className="space-y-2 text-sm">
-        <Markdown source={item.markdown} />
+      <div className="text-sm">
+        <MarkdownView source={item.markdown} />
       </div>
     );
   }

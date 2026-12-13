@@ -20,7 +20,7 @@ import type { SurveyItem } from "@quiz/contracts";
 import { SURVEY_LIMITS, type SurveyItemAnswer } from "@quiz/domain";
 
 import { useT } from "../i18n";
-import { Markdown } from "../markdown";
+import { MarkdownView } from "../markdown/MarkdownView";
 import { Badge, Button, Checkbox, cx, FieldError, fieldErrorProps, FieldLabel, TextInput, Textarea } from "../ui";
 import { clearScale, itemDomId, pickPoint, setNotApplicable, toggleOption, toggleOther } from "./answering";
 import { scaleLabels } from "./model";
@@ -42,9 +42,9 @@ interface AnswerProps<I> {
 }
 
 /**
- * One item of the answering screen: an intro's Markdown, or a question's
- * card — its number, "Required", the controls, and the error a refused
- * send left on it.
+ * One item of the answering screen: an intro, through the one renderer a
+ * student sees (`MarkdownView`), or a question's card — its number,
+ * "Required", the controls, and the error a refused send left on it.
  */
 export function AnswerItem({
   item,
@@ -66,8 +66,8 @@ export function AnswerItem({
   const errorId = useId();
   if (item.type === "intro") {
     return (
-      <div id={itemDomId(item.id)} className="space-y-2 px-1 text-sm">
-        <Markdown source={item.markdown} />
+      <div id={itemDomId(item.id)} className="px-1 text-sm">
+        <MarkdownView source={item.markdown} />
       </div>
     );
   }

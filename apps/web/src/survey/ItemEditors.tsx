@@ -244,11 +244,8 @@ export function TextEditor({ item, onChange }: EditorProps<"text">) {
 }
 
 /**
- * A text between questions: the question editor's own markdown field (its
- * rich surface and its source), as the evaluation's intro is written. No
- * image: a survey has no asset of its own. Its limit is not a `maxLength`
- * (a rich surface has none): a text over it is not saved, and its card says
- * so (`SurveyEditor`).
+ * A text between questions, in the question editor's markdown field, without images (a survey has no asset).
+ * No `maxLength` (a rich surface has none): over the limit, its card says so (`itemGap`).
  */
 export function IntroEditor({ item, onChange }: EditorProps<"intro">) {
   const t = useT();

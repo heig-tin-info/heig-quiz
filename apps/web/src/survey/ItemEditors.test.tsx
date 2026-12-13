@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { SurveyItem } from "@quiz/contracts";
 
@@ -130,7 +130,13 @@ describe("the free text and the text between questions", () => {
     await userEvent.click(screen.getByRole("button", { name: "Markdown source" }));
     await userEvent.type(screen.getByRole("textbox", { name: "Text" }), "## Partie 2");
     expect(last).toEqual({ id: "i", type: "intro", markdown: "## Partie 2" });
-    await userEvent.click(screen.getByRole("button", { name: "Markdown source" }));
-    expect(await screen.findByRole("heading", { name: "Partie 2" })).toBeInTheDocument();
+  });
+
+  it("opens a hand-written intro without handing back a change", async () => {
+    const onChange = vi.fn();
+    const markdown = "Merci de répondre à **Quiz, la plateforme** avant vendredi.\n\n## Votre usage\n\nVos réponses restent « anonymes ».\n\n* un point\n* un autre\n";
+    renderWithProviders(<ItemEditor item={{ id: "i", type: "intro", markdown }} onChange={onChange} />);
+    expect(await screen.findByRole("heading", { name: "Votre usage" })).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

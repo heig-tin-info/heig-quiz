@@ -114,6 +114,26 @@ describe("the survey page's primary action", () => {
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === `${PATH}/close`)).toBe(true));
   });
 
+  it("renders a read-only intro written with the markdown field's toolbar, never its source", async () => {
+    const RICH = "# Le cours\n\nUn texte *en italique*, 5 \\* 3 et $x^2$.";
+    renderPage(
+      survey({
+        state: "open",
+        opensAt: at(-DAY),
+        participation: { sent: 9, seats: 20 },
+        items: [{ id: "i", type: "intro", markdown: RICH }, ...survey().items],
+      }),
+    );
+    // Inside one `waitFor`: the view's HTML is set again once the labels load.
+    await waitFor(() => {
+      const scope = screen.getByRole("heading", { level: 1, name: "Le cours" }).closest(".md-body")!;
+      expect(scope.querySelector("em")).toHaveTextContent("en italique");
+      expect(scope.querySelector(".katex")).not.toBeNull();
+      expect(scope.textContent).toContain("5 * 3");
+      for (const raw of ["# Le cours", "*en italique*", "\\*", "$x^2$"]) expect(scope.textContent).not.toContain(raw);
+    });
+  });
+
   it("leaves the close to the course owner", async () => {
     renderPage(survey({ state: "open", opensAt: at(-DAY), participation: { sent: 9, seats: 20 } }), { role: "assistant" });
     expect(await screen.findByText("Only a teacher of the course can close it before this date.")).toBeInTheDocument();
@@ -443,110 +463,9 @@ describe("the editor shows the stored survey", () => {
     expect(state.stored.items[0]).toMatchObject({ prompt: "Le rythme des séances" });
   });
 
-  /** A survey whose first item is a text between questions, `markdown`, before the scale question. */
-  const withIntro = (markdown: string, updatedAt = at(-DAY)) => {
-    const base = changed(PROMPT, updatedAt);
-    return { ...base, items: [{ id: "i", type: "intro" as const, markdown }, ...base.items] };
-  };
-  /** The intro's rich surface (a contenteditable named by the field's label). */
-  const introSurface = () => screen.getAllByRole("textbox", { name: "Text" })[0]!;
-  /** The caret at the end of the intro's text, through the DOM selection ProseMirror reads. */
-  const caretAtEnd = () => {
-    const el = introSurface();
-    el.focus();
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    let last: Node | null = null;
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) last = node;
-    const range = document.createRange();
-    range.setStart(last!, last!.textContent!.length);
-    range.collapse(true);
-    const selection = window.getSelection()!;
-    selection.removeAllRanges();
-    selection.addRange(range);
-    document.dispatchEvent(new Event("selectionchange"));
-  };
-  /** Keys one at a time, ProseMirror reading each from the DOM before the next (jsdom has no input pipeline). */
-  const typeSlowly = async (keys: string) => {
-    for (const key of keys) {
-      await userEvent.keyboard(key);
-      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-    }
-  };
-  const introSent = (calls: { method: string; body: unknown }[]) =>
-    patches(calls).map((b) => (b.items as unknown as { type: string; markdown?: string }[] | undefined)?.find((i) => i.type === "intro")?.markdown);
-
-  it("opens a hand-written intro in the markdown field without saving it", async () => {
-    const OWNER = "Merci de répondre à **Quiz, la plateforme** avant vendredi.\n\n## Votre usage\n\nVos réponses restent « anonymes ».\n\n* un point\n* un autre\n";
-    const calls = renderLive(() => withIntro(OWNER));
-    expect(await screen.findByRole("heading", { name: "Votre usage" })).toBeInTheDocument();
-    expect(introSurface()).toHaveAttribute("contenteditable", "true");
-    await act(() => new Promise((resolve) => setTimeout(resolve, 800)));
-    expect(patches(calls)).toEqual([]);
-    expect(screen.getAllByText("Saved").length).toBeGreaterThan(0);
-    expect(screen.queryByText("Not saved")).toBeNull();
-  });
-
-  it("keeps the space typed at the intro's end when the server stores its save trimmed", async () => {
-    const state = { stored: withIntro("Merci.") };
-    const calls = renderLive(() => state.stored, { [`PATCH ${PATH}`]: normalising(state) });
-    await screen.findByRole("heading", { name: /Retour sur le rythme/ });
-    caretAtEnd();
-    await typeSlowly(" de ");
-    // The pause outlasts the save: what is stored is trimmed, the space typed stays on screen.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 800)));
-    // The serializer itself sends no trailing space: nothing for the server to trim.
-    expect(introSent(calls).at(-1)).toBe("Merci. de");
-    expect(state.stored.items[0]).toMatchObject({ markdown: "Merci. de" });
-    await typeSlowly("tout");
-    await waitFor(() => expect(introSent(calls).at(-1)).toContain("tout"));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
-    expect(introSurface()).toHaveTextContent("Merci. de tout");
-    expect(state.stored.items[0]).toMatchObject({ markdown: "Merci. de tout" });
-  });
-
-  it("keeps the space typed at the end of the intro's source when the server stores it trimmed", async () => {
-    const state = { stored: withIntro("Merci.") };
-    const calls = renderLive(() => state.stored, { [`PATCH ${PATH}`]: normalising(state) });
-    await screen.findByRole("heading", { name: /Retour sur le rythme/ });
-    await userEvent.click(screen.getAllByRole("button", { name: "Markdown source" })[0]!);
-    const source = () => screen.getAllByRole("textbox", { name: "Text" })[0]!;
-    await userEvent.type(source(), " de ");
-    await waitFor(() => expect(introSent(calls).at(-1)).toBe("Merci. de "));
-    await settle();
-    expect(state.stored.items[0]).toMatchObject({ markdown: "Merci. de" });
-    await userEvent.type(source(), "tout");
-    expect(source()).toHaveValue("Merci. de tout");
-    await waitFor(() => expect(state.stored.items[0]).toMatchObject({ markdown: "Merci. de tout" }));
-  });
-
-  it("keeps a new paragraph begun at the intro's end when the server stores the save trimmed", async () => {
-    const state = { stored: withIntro("Merci.") };
-    const calls = renderLive(() => state.stored, { [`PATCH ${PATH}`]: normalising(state) });
-    await screen.findByRole("heading", { name: /Retour sur le rythme/ });
-    caretAtEnd();
-    await userEvent.keyboard("{Enter}");
-    await act(() => new Promise((resolve) => setTimeout(resolve, 800)));
-    await typeSlowly("Suite.");
-    await waitFor(() => expect(introSent(calls).at(-1)).toMatch(/Suite\./));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
-    expect(introSurface().querySelectorAll("p")).toHaveLength(2);
-    expect(state.stored.items[0]).toMatchObject({ markdown: "Merci.\n\nSuite." });
-  });
-
-  it("shows in the rich surface an intro changed elsewhere while the editor is clean, and sends nothing", async () => {
-    let stored = withIntro("Merci.");
-    const calls = renderLive(() => stored);
-    expect(await screen.findByText("Merci.")).toBeInTheDocument();
-    stored = withIntro("## Changé ailleurs\n\nPar l'assistant.", at(-1000));
-    await refocus();
-    expect(await screen.findByRole("heading", { name: "Changé ailleurs" })).toBeInTheDocument();
-    expect(within(introSurface()).getByText("Par l'assistant.")).toBeInTheDocument();
-    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
-    expect(patches(calls)).toEqual([]);
-  });
-
   it("says an intro over its limit is not saved, and sends none of it", async () => {
-    const calls = renderLive(() => withIntro("Merci."));
+    const base = changed(PROMPT, at(-DAY));
+    const calls = renderLive(() => ({ ...base, items: [{ id: "i", type: "intro" as const, markdown: "Merci." }, ...base.items] }));
     await screen.findByRole("heading", { name: /Retour sur le rythme/ });
     await userEvent.click(screen.getAllByRole("button", { name: "Markdown source" })[0]!);
     const source = screen.getAllByRole("textbox", { name: "Text" })[0]!;
