@@ -1,0 +1,4 @@
+-- ADR-153 §14, amended 2026-12-13: a closed survey's rate is over the claimed student seats its close counted, frozen. The surveys already closed get their classroom's claimed student seats as they stand now: a backfill of the figure they display today, not a reconstruction of the count at their close, which nothing kept.
+ALTER TABLE "surveys" ADD COLUMN "seats_at_close" integer;--> statement-breakpoint
+UPDATE "surveys" SET "seats_at_close" = (SELECT count(*) FROM "enrollments" WHERE "enrollments"."classroom_id" = "surveys"."classroom_id" AND "enrollments"."user_id" IS NOT NULL AND NOT "enrollments"."staff") WHERE "surveys"."state" = 'closed';--> statement-breakpoint
+ALTER TABLE "surveys" ADD CONSTRAINT "surveys_seats_at_close_ck" CHECK ((not ("surveys"."state" in ('closed')) or "surveys"."seats_at_close" is not null) and ("surveys"."seats_at_close" is null or "surveys"."seats_at_close" >= 0));

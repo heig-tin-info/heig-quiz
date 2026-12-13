@@ -94,6 +94,14 @@ edited, reaches the presentation once a member of the staff shows it, and
 is withdrawn for good when a text it read is hidden. Precision (a) of
 2026-12-12, "nothing is projected", is overturned for this text alone.
 
+Amended 2026-12-13 (§14), by the product owner: a closed survey's rate is
+over the claimed student seats its close counted, never the roster's
+current count, so it no longer moves when a student leaves or joins the
+classroom afterwards. The count is a column of the survey
+(`seats_at_close`), written by the close in its transaction; the surveys
+closed before it got their classroom's count at the migration, the figure
+they displayed then.
+
 ## Context
 
 A teacher wants to ask a classroom how the course is going: satisfaction,
@@ -268,6 +276,10 @@ read beside results that move, gives each answer back its author.
     admin with active Super Powers issues the link, the session's start
     and end are audited (`impersonation.started`, naming the student), it
     lives a fixed hour, and outside development it writes nothing.
+    *Amended 2026-12-13: the rate is `sent / seats`, over the classroom's
+    claimed student seats now while the survey is open; once closed, the
+    responses kept over the seats its close counted, which never move
+    again.*
 15. **The audit log records the staff's actions only** — created, opened,
     closed, date moved, deleted, exported, comment shown or hidden,
     analysis requested —, as `survey.*` members of the closed union.

@@ -544,6 +544,33 @@ describe("a roster line that leaves its claimant (§12)", () => {
     expect(await rowsOf(id)).toEqual([]);
   });
 
+  it("keeps a closed survey's seats as its close counted them, while an open one follows the roster (§14)", async () => {
+    const { room, id: closedId, student } = await sent();
+    await close(closedId);
+    // The close wrote the count it read, in its own transaction.
+    expect((await db().select({ n: surveys.seatsAtClose }).from(surveys).where(eq(surveys.id, closedId)))[0]?.n).toBe(3);
+    const openId = await openSurvey(server, room);
+    const counts = async () => {
+      const res = await call(server, "GET", `/app/api/classrooms/${room.classroomId}/surveys`, room.owner.headers);
+      const listed = new Map(SurveyActivitySummary.array().parse(res.json()).map((r) => [r.id, r.participation]));
+      expect([(await detailOf(closedId, room.owner)).participation, (await detailOf(openId, room.owner)).participation]).toEqual([
+        listed.get(closedId),
+        listed.get(openId),
+      ]);
+      return [listed.get(closedId)?.seats, listed.get(openId)?.seats];
+    };
+    // A student who sent leaves the classroom, then two others join it.
+    const removed = await call(server, "DELETE", `/app/api/classrooms/${room.classroomId}/roster/${student.enrollmentId}`, room.owner.headers);
+    expect(removed.statusCode, removed.body).toBe(204);
+    expect(await counts()).toEqual([3, 2]);
+    for (const tag of ["late-a", "late-b"]) {
+      const late = await server.signIn("student");
+      await db().insert(enrollments).values({ id: randomUUID(), classroomId: room.classroomId, nom: tag, prenom: tag, email: `${tag}-${late.id.slice(0, 6)}@heig.test`, userId: late.id, claimedAt: new Date() });
+    }
+    expect(await counts()).toEqual([3, 4]);
+    expect((await detailOf(closedId, room.owner)).participation).toEqual({ sent: 1, seats: 3 });
+  });
+
   /** A write of `who` on `seat`, as the route runs it once its loader has passed. */
   const save = (id: string, seat: string, who: { id: string; tag: string }) =>
     saveAnswers(db(), { surveyId: id, enrollmentId: seat, userId: who.id, answers: answersOf(who.tag), send: true });

@@ -87,21 +87,36 @@ const SENT_BY_SEAT_HOLDER = and(
 const countsBy = async (rows: Promise<{ key: string; n: number }[]>) => new Map((await rows).map((r) => [r.key, r.n]));
 
 /**
- * §14: from the opening on, how many sent — the sent rows while open, the
- * responses once closed — over the classroom's claimed student seats; null
- * before. For many surveys at once, three grouped counts whatever their
- * number: the Activities list every survey of the caller's classrooms.
+ * The claimed student seats of each classroom of `rooms` (§14): what an
+ * open survey's rate is over, and what its close freezes (`seats_at_close`).
+ */
+const seatCounts = (db: Db | Tx, rooms: string[]) =>
+  countsBy(
+    db
+      .select({ key: enrollments.classroomId, n: count() })
+      .from(enrollments)
+      .where(and(inArray(enrollments.classroomId, rooms), isNotNull(enrollments.userId), eq(enrollments.staff, false)))
+      .groupBy(enrollments.classroomId),
+  );
+
+/**
+ * §14: from the opening on, how many sent over how many seats; null
+ * before. While open, the sent rows over the classroom's claimed student
+ * seats now; once closed, the responses kept over the seats its close
+ * counted, both frozen. For many surveys at once, three grouped counts
+ * whatever their number: the Activities list every survey of the caller's
+ * classrooms.
  */
 async function participations(
   db: Db,
-  rows: readonly Pick<SurveyRow, "id" | "state" | "classroomId">[],
+  rows: readonly Pick<SurveyRow, "id" | "state" | "classroomId" | "seatsAtClose">[],
 ): Promise<Map<string, SurveyParticipation>> {
   const counted = rows.filter((r) => r.state === "open" || r.state === "closed");
   if (counted.length === 0) return new Map();
   const ids = (state: SurveyStateName) => counted.filter((r) => r.state === state).map((r) => r.id);
   const [open, closed] = [ids("open"), ids("closed")];
-  const rooms = [...new Set(counted.map((r) => r.classroomId))];
-  const [sentOpen, sentClosed, seats] = await Promise.all([
+  const rooms = [...new Set(counted.filter((r) => r.state === "open").map((r) => r.classroomId))];
+  const [sentOpen, sentClosed, seatsNow] = await Promise.all([
     open.length === 0
       ? new Map<string, number>()
       : countsBy(
@@ -121,16 +136,12 @@ async function participations(
             .where(inArray(surveyResponses.surveyId, closed))
             .groupBy(surveyResponses.surveyId),
         ),
-    countsBy(
-      db
-        .select({ key: enrollments.classroomId, n: count() })
-        .from(enrollments)
-        .where(and(inArray(enrollments.classroomId, rooms), isNotNull(enrollments.userId), eq(enrollments.staff, false)))
-        .groupBy(enrollments.classroomId),
-    ),
+    rooms.length === 0 ? new Map<string, number>() : seatCounts(db, rooms),
   ]);
   const sent = new Map([...sentOpen, ...sentClosed]);
-  return new Map(counted.map((r) => [r.id, { sent: sent.get(r.id) ?? 0, seats: seats.get(r.classroomId) ?? 0 }]));
+  // A closed survey's seats are never null (`surveys_seats_at_close_ck`).
+  const seatsOf = (r: (typeof counted)[number]) => (r.state === "closed" ? r.seatsAtClose : seatsNow.get(r.classroomId)) ?? 0;
+  return new Map(counted.map((r) => [r.id, { sent: sent.get(r.id) ?? 0, seats: seatsOf(r) }]));
 }
 
 export async function surveyDetail(db: Db, row: SurveyRow): Promise<SurveyDetail> {
@@ -147,6 +158,7 @@ async function activityRows(db: Db, where: SQL | undefined): Promise<SurveyActiv
       state: surveys.state,
       opensAt: surveys.opensAt,
       closesAt: surveys.closesAt,
+      seatsAtClose: surveys.seatsAtClose,
       classroomId: classrooms.id,
       classroomName: classrooms.name,
       courseCode: courses.code,
@@ -419,7 +431,9 @@ async function reminding(log: NotifyLog, run: () => Promise<void>): Promise<void
  * sent by their seat's holder detached into responses and texts, each
  * inserted in its own random order under a fresh v4 id (never the answer
  * row's); who sent kept as participations; every answer row of the survey
- * deleted, sent or not. A student's write takes the same lock
+ * deleted, sent or not; the classroom's claimed student seats counted into
+ * `seats_at_close` (§14). The one path to `closed`: the ticker's and Close
+ * now both come here. A student's write takes the same lock
  * (`answers.ts`), so none lands between the read and the delete.
  *
  * `due` is the ticker's: the survey closes only if its close date has
@@ -461,7 +475,13 @@ export async function closeSurvey(
     }
     await tx.delete(surveyAnswers).where(eq(surveyAnswers.surveyId, row.id));
     const closesAt = row.closesAt !== null && row.closesAt < now ? row.closesAt : now;
-    const [next] = await tx.update(surveys).set({ state: "closed", closesAt, updatedAt: now }).where(eq(surveys.id, row.id)).returning();
+    // The rate's seats, frozen with its responses (§14): the count an open survey reads.
+    const seatsAtClose = (await seatCounts(tx, [row.classroomId])).get(row.classroomId) ?? 0;
+    const [next] = await tx
+      .update(surveys)
+      .set({ state: "closed", closesAt, seatsAtClose, updatedAt: now })
+      .where(eq(surveys.id, row.id))
+      .returning();
     await audit(tx, { ...input.actor, action: "survey.close", subjectType: "survey", subjectId: row.id, payload: { responses: responses.length } });
     return next!;
   });
