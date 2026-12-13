@@ -414,7 +414,7 @@ describe("the consent and the reach (decision 3)", () => {
     expect((await tool(old, "update_survey", { surveyId: made.id, title: "Renamed" })).isError).toBe(false);
     const read = (await tool(old, "get_survey", { surveyId: made.id })).data as AssistantSurvey;
     const refused = await tool(old, "schedule_survey", { surveyId: made.id, opensAt: later(2 * HOUR), closesAt: later(3 * HOUR), updatedAt: read.updatedAt });
-    expect(refused.data).toMatchObject({ status: 403, body: { error: "consent_required", message: expect.stringMatching(/schedule a questionnaire.*reconnect the assistant/) } });
+    expect(refused.data).toMatchObject({ status: 403, body: { error: "consent_required", message: expect.stringMatching(/schedule a survey.*reconnect the assistant/) } });
     expect((await db().select({ state: surveys.state }).from(surveys).where(eq(surveys.id, made.id)))[0]!.state).toBe("draft");
     const fresh = await mint("quiz");
     expect((await tool(fresh, "schedule_survey", { surveyId: made.id, opensAt: later(2 * HOUR), closesAt: later(3 * HOUR), updatedAt: read.updatedAt })).isError).toBe(false);

@@ -339,7 +339,7 @@ describe("the inbox in the account menu", () => {
     const navigate = vi.fn();
     renderMenu(navigate);
     await openInbox();
-    await userEvent.click(screen.getByText("The questionnaire “Mid-term” is open."));
+    await userEvent.click(screen.getByText("The survey “Mid-term” is open."));
     expect(navigate).toHaveBeenCalledWith({ view: "survey", id: "sv1" });
     await openInbox();
     await userEvent.click(screen.getByText("“Mid-term” closes in less than 24 hours. You have not sent your answers."));
@@ -362,8 +362,8 @@ describe("the inbox in the account menu", () => {
     const navigate = vi.fn();
     renderMenu(navigate);
     await openInbox();
-    expect(screen.getByText(`An AI assistant changed the questionnaire “Week 5”, which opens on ${isoDateTime(opensAt)}.`)).toBeVisible();
-    await userEvent.click(screen.getByText(`An AI assistant scheduled the questionnaire “Week 5”. It opens on ${isoDateTime(opensAt)}.`));
+    expect(screen.getByText(`An AI assistant changed the survey “Week 5”, which opens on ${isoDateTime(opensAt)}.`)).toBeVisible();
+    await userEvent.click(screen.getByText(`An AI assistant scheduled the survey “Week 5”. It opens on ${isoDateTime(opensAt)}.`));
     expect(navigate).toHaveBeenCalledWith({ view: "survey", id: "sv2" });
   });
 

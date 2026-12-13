@@ -189,7 +189,7 @@ const TOOL_NAME = /^[a-z_]{1,64}$/;
 /** What each consent revision added, as the refusal below names it. */
 const CONSENT_REACH: Readonly<Record<number, string>> = {
   [CONTESTATIONS_CONSENT]: "read students' contestations",
-  [SURVEYS_CONSENT]: "schedule a questionnaire",
+  [SURVEYS_CONSENT]: "schedule a survey",
 };
 
 /**

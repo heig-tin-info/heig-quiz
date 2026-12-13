@@ -61,7 +61,7 @@ describe("ApiTokensCard", () => {
     await user.click(await screen.findByRole("button", { name: /new token/i }));
     const dialog = await screen.findByRole("dialog");
     // The form records the current consent, so it names what it grants: the surveys' schedule too (ADR-153 §25).
-    expect(within(dialog).getByText("MCP server only: all its tools, contestations with names masked, questionnaires scheduled for your students.")).toBeVisible();
+    expect(within(dialog).getByText("MCP server only: all its tools, contestations with names masked, surveys scheduled for your students.")).toBeVisible();
     await user.type(within(dialog).getByRole("textbox", { name: /name/i }), "Claude");
     await user.click(within(dialog).getByRole("button", { name: /create token/i }));
 
@@ -127,7 +127,7 @@ describe("ApiTokensCard", () => {
         token({ consentRevision: 1 }),
         token({ id: "0190d3c4-0000-7000-8000-000000000002", name: "Reader", scope: "quiz:read", consentRevision: 1 }),
         token({ id: "0190d3c4-0000-7000-8000-000000000003", name: "Fresh" }),
-        // Before the surveys' consent: it cannot schedule a questionnaire.
+        // Before the surveys' consent: it cannot schedule a survey.
         token({ id: "0190d3c4-0000-7000-8000-000000000006", name: "Before surveys", consentRevision: 2 }),
         token({ id: "0190d3c4-0000-7000-8000-000000000004", name: "Gone", consentRevision: 1, revokedAt: "2026-09-02T08:00:00.000Z" }),
         // A Full API token reads the contestations through the API whatever its revision: no note.

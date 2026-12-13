@@ -67,9 +67,9 @@ A scheduled survey stays editable, questions and dates included, until it opens,
 
 ## What students get
 
-When a survey opens, each student of the classroom is told (*The questionnaire “Title” is open.*) in the app and by e-mail under their notification settings (the **Activity open** row), never through Teams. The survey appears on their home and on the classroom's page as a card, with **Answer**, **Continue** or **Change my answers**; a scheduled one shows under **Coming up** without its questions.
+When a survey opens, each student of the classroom is told (*The survey “Title” is open.*) in the app and by e-mail under their notification settings (the **Activity open** row), never through Teams. The survey appears on their home and on the classroom's page as a card, with **Answer**, **Continue** or **Change my answers**; a scheduled one shows under **Coming up** without its questions.
 
-Once per survey, 24 hours before its close, the students who have not sent their answers receive a reminder (*“Title” closes in less than 24 hours. You have not sent your answers.*) in the app and by e-mail (the **Questionnaire closing** row of their settings, on by default). A student who saved without sending is reminded; one who sent is not. A survey that opens less than 24 hours before its close is never reminded. The server picks the recipients: you never see who was reminded, and the reminder records nothing in the audit log.
+Once per survey, 24 hours before its close, the students who have not sent their answers receive a reminder (*“Title” closes in less than 24 hours. You have not sent your answers.*) in the app and by e-mail (the **Survey closing** row of their settings, on by default). A student who saved without sending is reminded; one who sent is not. A survey that opens less than 24 hours before its close is never reminded. The server picks the recipients: you never see who was reminded, and the reminder records nothing in the audit log.
 
 What a student sees and does is described in [For students](students.md#surveys). To see the page as they do, switch to the student view: you click through the questions, and nothing is saved or sent.
 
