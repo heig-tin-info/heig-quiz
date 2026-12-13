@@ -2653,7 +2653,7 @@ face per state, each with at most one primary (ADR-127 §2):
   count and that there are too few to show the distribution.
   The primary is Present, from the minimum only; Export is a secondary
   menu of four links (responses and free texts, CSV and JSON).
-- **The AI analysis** (`SurveyAnalysisSection`, F-SURV-29, ADR-153 §22)
+- **The AI analysis** (`SurveyAnalysisSection`, F-SURV-38, ADR-153 §22)
   sits between the Responses card and the Results, from the minimum only.
   Its heading carries the one action, a `secondary` sm button (*Analyse
   with AI*, then *Analyse again*, which asks first through `useConfirm`,

@@ -20,7 +20,7 @@ const FAILURE: Record<SurveyAnalysisFailure, keyof Dict> = {
 };
 
 /**
- * The AI analysis of a closed survey (ADR-153 §22, F-SURV-26 to 29): a
+ * The AI analysis of a closed survey (ADR-153 §22, F-SURV-35 to 38): a
  * secondary act of the page, whose primary stays Present. Any member of the
  * staff asks; a model reads the results and the free texts, names masked,
  * and writes their main themes for the staff — never projected, exported

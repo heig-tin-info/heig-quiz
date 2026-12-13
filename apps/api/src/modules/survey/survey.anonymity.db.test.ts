@@ -28,11 +28,12 @@ import { asc, eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { PERSONAL_DATA_EXPORT_PATH, SurveyResponsesExport, SurveyResults, SurveyTextsExport } from "@quiz/contracts";
+import { MCP_CONSENT_REVISION, PERSONAL_DATA_EXPORT_PATH, SurveyResponsesExport, SurveyResults, SurveyTextsExport } from "@quiz/contracts";
 import { rng } from "@quiz/core/rng";
 import { detachSurveyAnswers, SCALE_POINTS, SURVEY_MIN_ANSWERS, type SurveyAnswerSet, type SurveyClosedAnswer } from "@quiz/domain";
 
 import { SYSTEM_ACTOR } from "../../audit.js";
+import { createApiToken } from "../../auth/tokens.js";
 import type { AppConfig } from "../../config.js";
 import { auditLog, notifications, surveyAnalyses, surveyAnswers, surveyResponses, surveyTexts, users } from "../../db/schema.js";
 import { InProcessQueue } from "../../jobs.js";
@@ -417,8 +418,12 @@ describe("no answer beside an identity (§12, §14; 05 §5.7)", () => {
     for (const headers of [student.headers, impersonation, room.owner.headers]) {
       for (const url of studentUrls) bodies.push((await call(server, "GET", url, headers)).body);
     }
-    // The analysis's own route, asked by a student and by an impersonation: refused.
-    for (const headers of [student.headers, impersonation]) bodies.push((await call(server, "GET", `/app/api/surveys/${id}/analysis`, headers)).body);
+    // The analysis's own route, asked by a student, an impersonation and the owner's token: refused.
+    const made = await createApiToken(db(), room.owner.id, { name: "t", expiresInDays: 30, scope: "quiz", consentRevision: MCP_CONSENT_REVISION });
+    const token = { authorization: `Bearer ${made.token}` };
+    for (const headers of [student.headers, impersonation, token]) bodies.push((await call(server, "GET", `/app/api/surveys/${id}/analysis`, headers)).body);
+    // What a token reads of the survey (§25, amended): the definition, never the analysis.
+    for (const url of [`/app/api/surveys/${id}`, `/app/api/classrooms/${room.classroomId}/surveys`]) bodies.push((await call(server, "GET", url, token)).body);
     // The staff's other routes: the results, the presentation, the exports, the detail and the list.
     for (const url of [`/app/api/surveys/${id}`, `/app/api/classrooms/${room.classroomId}/surveys`, `/app/api/surveys/${id}/results`, `/app/api/surveys/${id}/presentation`]) {
       bodies.push((await call(server, "GET", url, room.owner.headers)).body);

@@ -10,7 +10,7 @@ import { SurveyPage } from "./SurveyPage";
 
 /*
  * The AI analysis of a closed survey on the staff's page (ADR-153 §22,
- * F-SURV-26 to 29): absent without a model or under the minimum, a reason
+ * F-SURV-35 to 38): absent without a model or under the minimum, a reason
  * under five free texts, the launch's refusal past the model's cap, the launch as a secondary
  * act beside Present, running, failed with its reason, the text written by
  * an AI as plain text, its edit by an explicit Save, and a confirmation

@@ -22,7 +22,7 @@
  * minimum. The export's four files are plain links the mock does not
  * serve.
  *
- * The AI analysis (§22, F-SURV-26 to 29): the closed survey has one,
+ * The AI analysis (§22, F-SURV-35 to 38): the closed survey has one,
  * written two hours ago; asked again, it runs for four seconds and the
  * stub's text replaces it. The survey under the minimum offers none.
  *
