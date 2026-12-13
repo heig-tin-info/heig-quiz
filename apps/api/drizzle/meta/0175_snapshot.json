@@ -1,5 +1,5 @@
 {
-  "id": "1354985d-e9e3-4f86-979d-06cdd20fc841",
+  "id": "81d0a9d9-1b9c-4ef8-b38f-c20a0ad842c4",
   "prevId": "f57b683c-4330-4531-9ad4-2082ed75077d",
   "version": "7",
   "dialect": "postgresql",
@@ -15801,19 +15801,11 @@
           "notNull": true,
           "default": false
         },
-        "shown": {
-          "name": "shown",
-          "type": "boolean",
+        "display": {
+          "name": "display",
+          "type": "text",
           "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "withdrawn": {
-          "name": "withdrawn",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
+          "notNull": false
         },
         "text_ids": {
           "name": "text_ids",
@@ -15896,9 +15888,9 @@
           "name": "survey_analyses_kind_ck",
           "value": "\"survey_analyses\".\"kind\" in ('staff', 'class')"
         },
-        "survey_analyses_class_only_ck": {
-          "name": "survey_analyses_class_only_ck",
-          "value": "\"survey_analyses\".\"kind\" = 'class' or (not \"survey_analyses\".\"shown\" and not \"survey_analyses\".\"withdrawn\")"
+        "survey_analyses_display_ck": {
+          "name": "survey_analyses_display_ck",
+          "value": "(\"survey_analyses\".\"kind\" = 'staff' and \"survey_analyses\".\"display\" is null) or (\"survey_analyses\".\"kind\" = 'class' and \"survey_analyses\".\"display\" in ('off', 'shown', 'withdrawn'))"
         },
         "survey_analyses_staff_only_ck": {
           "name": "survey_analyses_staff_only_ck",

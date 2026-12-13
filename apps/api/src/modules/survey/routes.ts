@@ -262,30 +262,37 @@ export async function surveyPlugin(app: FastifyInstance) {
     }),
   );
 
-  // ------------------------------------------------------------ the AI analysis (§22)
+  // ------------------------------------------------------------ the AI texts (§22)
 
-  const analysis = (row: service.SurveyRow, now: Date) => surveyAnalysisView(app, row, now).then((v) => SurveyAnalysisView.parse(v));
+  /** A survey's two AI texts, by path: the teacher's analysis and the class synthesis (2026-12-13), each its own view. */
+  const aiTexts = {
+    analysis: { kind: "staff", view: (row: service.SurveyRow, now: Date) => surveyAnalysisView(app, row, now).then((v) => SurveyAnalysisView.parse(v)) },
+    synthesis: { kind: "class", view: (row: service.SurveyRow, now: Date) => surveySynthesisView(app, row, now).then((v) => SurveySynthesisView.parse(v)) },
+  } as const;
 
-  /** Whether an analysis may be asked for, the one running, the last failure, the text: the staff's only. */
-  app.get("/app/api/surveys/:id/analysis", session, teacher(onSurvey, ({ now, scope }) => analysis(scope.survey, now)));
+  for (const [path, { kind, view }] of Object.entries(aiTexts)) {
+    /** Whether the text may be asked for, the one running, the last failure, the text: the staff's only. */
+    app.get(`/app/api/surveys/:id/${path}`, session, teacher(onSurvey, ({ now, scope }) => view(scope.survey, now)));
 
-  /**
-   * A member of the course's staff asks for the analysis, written in their
-   * language: `503 llm_not_configured` without a model, `409
-   * analysis_unavailable`, `422 analysis_too_large`, `409
-   * analysis_running`. Answered 202 once the lease is taken; billed to the
-   * caller; audited when an analysis is stored.
-   */
-  app.post(
-    "/app/api/surveys/:id/analysis",
-    session,
-    teacher(onSurvey, async ({ req, reply, now, scope }) => {
-      if (!app.llm) return reply.code(503).send({ error: "llm_not_configured" });
-      const job = await launchSurveyAnalysis(app.db, { row: scope.survey, kind: "staff", userId: callerOf(req).id, locale: readerLocale(req), now });
-      await sendSurveyAnalysis(app, job);
-      return reply.code(202).send(await analysis(scope.survey, app.clock.now()));
-    }),
-  );
+    /**
+     * A member of the course's staff asks for it, written in their
+     * language: `503 llm_not_configured` without a model, `409
+     * analysis_unavailable`, `422 analysis_too_large`, `409
+     * analysis_running`. Answered 202 once the lease is taken; billed to
+     * the caller; audited when the text is stored (a synthesis stored off
+     * the presentation).
+     */
+    app.post(
+      `/app/api/surveys/:id/${path}`,
+      session,
+      teacher(onSurvey, async ({ req, reply, now, scope }) => {
+        if (!app.llm) return reply.code(503).send({ error: "llm_not_configured" });
+        const job = await launchSurveyAnalysis(app.db, { row: scope.survey, kind, userId: callerOf(req).id, locale: readerLocale(req), now });
+        await sendSurveyAnalysis(app, job);
+        return reply.code(202).send(await view(scope.survey, app.clock.now()));
+      }),
+    );
+  }
 
   /** The teacher's edit of the analysis, its whole text: the 404 of a missing analysis before one, `409 analysis_running` during one. */
   app.put(
@@ -293,30 +300,7 @@ export async function surveyPlugin(app: FastifyInstance) {
     session,
     teacher({ ...onSurvey, body: SurveyAnalysisEdit }, async ({ now, body, scope }) => {
       await editSurveyAnalysis(app.db, scope.survey, body.text, now);
-      return analysis(scope.survey, now);
-    }),
-  );
-
-  // ------------------------------------------------------------ the class synthesis (§22, 2026-12-13)
-
-  const synthesis = (row: service.SurveyRow, now: Date) => surveySynthesisView(app, row, now).then((v) => SurveySynthesisView.parse(v));
-
-  /** Whether a class synthesis may be asked for, the one running, the last failure, the text and its approval: the staff's only. */
-  app.get("/app/api/surveys/:id/synthesis", session, teacher(onSurvey, ({ now, scope }) => synthesis(scope.survey, now)));
-
-  /**
-   * A member of the course's staff asks for a class synthesis, written in
-   * their language from what the presentation shows: as the analysis's
-   * launch, its refusals included. Stored unapproved; billed to the caller.
-   */
-  app.post(
-    "/app/api/surveys/:id/synthesis",
-    session,
-    teacher(onSurvey, async ({ req, reply, now, scope }) => {
-      if (!app.llm) return reply.code(503).send({ error: "llm_not_configured" });
-      const job = await launchSurveyAnalysis(app.db, { row: scope.survey, kind: "class", userId: callerOf(req).id, locale: readerLocale(req), now });
-      await sendSurveyAnalysis(app, job);
-      return reply.code(202).send(await synthesis(scope.survey, app.clock.now()));
+      return aiTexts.analysis.view(scope.survey, now);
     }),
   );
 
@@ -326,7 +310,7 @@ export async function surveyPlugin(app: FastifyInstance) {
     session,
     teacher({ ...onSurvey, body: SurveySynthesisShow }, async ({ req, now, body, scope }) => {
       await showSurveySynthesis(app.db, scope.survey, { shown: body.shown, actor: actorOf(req), now });
-      return synthesis(scope.survey, now);
+      return aiTexts.synthesis.view(scope.survey, now);
     }),
   );
 

@@ -431,9 +431,11 @@ read beside results that move, gives each answer back its author.
     and withdraws it, so the race never yields a synthesis that can be
     shown. The synthesis is stored off the presentation; "Show on the
     presentation", off by default, is an explicit switch any member of the
-    staff may turn, cleared by every new synthesis, refused while one runs
-    (`409 analysis_running`) and, to show, on a withdrawn one (`409
-    synthesis_withdrawn`). Hiding a text (`PUT /surveys/:id/texts/:textId`)
+    staff may turn, cleared by every new synthesis, refused, to show, while
+    one runs (`409 analysis_running`: the new one would replace the one
+    approved) and on a withdrawn one (`409 synthesis_withdrawn`). Taking it
+    off always holds, during a run too; the one on the presentation stays
+    there until the new one is stored, off. Hiding a text (`PUT /surveys/:id/texts/:textId`)
     withdraws, in the same transaction, the synthesis that read it; the
     staff page says why and offers a new one. The presentation's read
     checks on the server, at every read, that the synthesis is shown, not
@@ -443,18 +445,33 @@ read beside results that move, gives each answer back its author.
     it does not cover. It is written in the requester's UI language,
     billed to them (purpose `survey`), in the same job as the analysis
     with a kind, each kind holding its own lease. The system prompt
-    addresses the class's own results and names no person, masked or not
-    (decision 4); a rule shared with the analysis forbids attributing a
+    tells the model to address the class's own results and to name no
+    person, masked or not (decision 4). That is an instruction, and it is
+    said as one, never as a fact, wherever the synthesis is described. One
+    guard costs no false positive: a class reply in which a theme carries
+    `[student]` or `[staff]` is refused by its schema, so the gateway asks
+    once more, then the job records the failure the staff already read. It
+    covers a masked mention echoed, nothing more. Running the roster's
+    names over the reply would not add to it: the model never saw them
+    (they were masked in what it read), so a match there is a coincidence
+    with a common word. Anybody the masks do not cover (a name spelled
+    otherwise, a person outside the roster and the staff) and anything a
+    shown comment tried to make the model write stay the staff's reading,
+    which is why it is stored off and shown by their act alone. A rule shared with the analysis forbids attributing a
     text to an answer it does not carry, and tying a text to a rare point
     or option of its question. The presentation shows it as its last
     screen, labelled as written by an AI from the comments shown, with
     the grading's "AI" label.
 
     One table holds both texts: `survey_analyses` gains a `kind` (`staff`
-    or `class`), the key `(survey_id, kind)`, and `shown` and `withdrawn`;
-    check constraints hold `shown` and `withdrawn` false for the staff's
-    analysis and `edited` false for the synthesis, and no route edits the
-    synthesis. Like the analysis it relates a member of the staff to a
+    or `class`), the key `(survey_id, kind)`, and `display`, one value
+    for where the synthesis stands with the presentation (`off`, `shown`,
+    `withdrawn`), so no fourth state can be written; a check holds
+    `display` null for the staff's analysis and set for the synthesis,
+    another `edited` false for the synthesis, and no route edits the
+    synthesis. An open presentation reads again every ten seconds, so a
+    synthesis withdrawn or a text hidden in another window leaves the wall
+    within seconds. Like the analysis it relates a member of the staff to a
     text, never a respondent to anything (invariant 16). It reaches the
     staff's synthesis routes and, standing and shown, the presentation;
     never a student, a staff seat's preview, an impersonation, a personal

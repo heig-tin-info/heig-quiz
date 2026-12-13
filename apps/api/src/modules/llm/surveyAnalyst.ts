@@ -81,7 +81,7 @@ const THEMES = [
   "say, in your own words, without quoting a whole text. Plain text only: no Markdown, no list markers, no link, no HTML.",
 ].join(" ");
 
-export function surveySystem(language: string, audience: SurveyAnalysisKind = "staff"): string {
+export function surveySystem(language: string, audience: SurveyAnalysisKind): string {
   return [AUDIENCE[audience], THEMES, KEPT_APART, SURVEY_IS_DATA, `Write in ${language}.`].join(" ");
 }
 
@@ -98,6 +98,20 @@ export const SurveyAnalysisReply = z.object({
     .max(SURVEY_ANALYSIS_THEMES_MAX),
 });
 
+/** A mask a theme of the class's reply must not echo: the material's `[student]` and `[staff]`. */
+const MASKED = /\[(student|staff)\]/;
+
+/**
+ * The class synthesis's reply (§22, decision 4): the analysis's shape, and
+ * no theme that echoes a masked mention — a refused reply, so the gateway
+ * asks once more, then the job records the failure. It catches that echo
+ * only: a person the masks did not cover is not known to be one here.
+ */
+export const SurveyClassReply = SurveyAnalysisReply.refine(
+  (reply) => reply.themes.every((t) => !MASKED.test(t.heading) && !MASKED.test(t.paragraph)),
+  { message: "the class synthesis mentions no person, masked or not" },
+);
+
 /** A line of the reply as stored: trimmed, its runs of blank space made one space. */
 const tidy = (text: string): string => text.trim().replace(/\s+/g, " ");
 
@@ -107,7 +121,7 @@ export async function analyseSurveyThroughGateway(gateway: LlmGateway, req: Surv
     userId: billedTo,
     system: surveySystem(req.language, req.audience),
     prompt: surveyPrompt(req),
-    schema: SurveyAnalysisReply,
+    schema: req.audience === "class" ? SurveyClassReply : SurveyAnalysisReply,
     maxTokens: MAX_TOKENS,
     effort: "medium",
   });

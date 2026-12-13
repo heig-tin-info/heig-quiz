@@ -43,7 +43,8 @@ can edit it.
 
 Under **Picked** or **All**, with five texts shown to the class, **Write
 with AI** writes a synthesis for the class from the results and the texts
-shown only, naming nobody. You cannot edit it. Read it, then switch on
+shown only; the model is asked to name no one. You cannot edit it. Read
+it, then switch on
 **Show on the presentation**: it becomes the presentation's last screen.
 Hiding a text it read takes it off for good; showing that text again does
 not bring it back, only **Write again** does, and a new one starts off the

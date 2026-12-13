@@ -38,7 +38,9 @@ const fake: LlmProvider = {
   converse: () => Promise.reject(new Error("no conversation here")),
   async complete<T>(req: ProviderRequest<T>) {
     seen.push(req as ProviderRequest<unknown>);
-    return { value: (await reply()) as T, model: "claude-sonnet-5-5", inputTokens: 100, outputTokens: 50 };
+    // As the provider: a reply the schema refuses is no value (the gateway asks once more).
+    const parsed = req.schema.safeParse(await reply());
+    return { value: parsed.success ? parsed.data : null, model: "claude-sonnet-5-5", inputTokens: 100, outputTokens: 50 };
   },
 };
 const THEMES = { themes: [{ heading: "Le rythme", paragraph: "La plupart trouvent le rythme adapté." }] };
@@ -156,16 +158,16 @@ describe("the approval and the withdrawal (§22, decisions 2 and 3)", () => {
     server.app.llm = stub();
     const { w, id } = await presentable();
     const first = await written(id, w.assistant.headers);
-    expect(first).toMatchObject({ shown: false, withdrawn: false, uncovered: 0 });
+    expect(first).toMatchObject({ display: "off", uncovered: 0 });
     expect(first.text).toContain("for the class");
     expect((await wall(id, w.owner.headers)).synthesis).toBeNull();
 
     expect((await show(id, w.assistant.headers)).statusCode).toBe(200);
-    expect((await view(id, w.owner.headers)).synthesis?.shown).toBe(true);
+    expect((await view(id, w.owner.headers)).synthesis?.display).toBe("shown");
     expect((await wall(id, w.owner.headers)).synthesis).toEqual({ text: first.text });
 
     await written(id, w.owner.headers);
-    expect((await view(id, w.owner.headers)).synthesis?.shown).toBe(false);
+    expect((await view(id, w.owner.headers)).synthesis?.display).toBe("off");
     expect((await wall(id, w.owner.headers)).synthesis).toBeNull();
 
     const entries = await db().select().from(auditLog).where(eq(auditLog.subjectId, id));
@@ -186,7 +188,7 @@ describe("the approval and the withdrawal (§22, decisions 2 and 3)", () => {
     const text = (await results(id, w.owner.headers)).texts[3]!;
 
     expect((await mark(id, text.id, w.assistant.headers, false)).statusCode).toBe(200);
-    expect((await view(id, w.owner.headers)).synthesis).toMatchObject({ shown: false, withdrawn: true });
+    expect((await view(id, w.owner.headers)).synthesis).toMatchObject({ display: "withdrawn" });
     expect((await wall(id, w.owner.headers)).synthesis).toBeNull();
 
     expect((await mark(id, text.id, w.assistant.headers, true)).statusCode).toBe(200);
@@ -194,7 +196,7 @@ describe("the approval and the withdrawal (§22, decisions 2 and 3)", () => {
     expect((await show(id, w.owner.headers)).json()).toMatchObject({ error: "synthesis_withdrawn" });
 
     await written(id, w.owner.headers);
-    expect((await view(id, w.owner.headers)).synthesis).toMatchObject({ shown: false, withdrawn: false });
+    expect((await view(id, w.owner.headers)).synthesis).toMatchObject({ display: "off" });
     expect((await show(id, w.owner.headers)).statusCode).toBe(200);
     expect((await wall(id, w.owner.headers)).synthesis).not.toBeNull();
   });
@@ -208,7 +210,7 @@ describe("the approval and the withdrawal (§22, decisions 2 and 3)", () => {
     await written(id, w.owner.headers);
     expect((await show(id, w.owner.headers)).statusCode).toBe(200);
     expect((await mark(id, texts[5]!.id, w.owner.headers, true)).statusCode).toBe(200);
-    expect((await view(id, w.owner.headers)).synthesis).toMatchObject({ shown: true, withdrawn: false, uncovered: 1 });
+    expect((await view(id, w.owner.headers)).synthesis).toMatchObject({ display: "shown", uncovered: 1 });
     expect((await wall(id, w.owner.headers)).synthesis).not.toBeNull();
   });
 
@@ -236,10 +238,44 @@ describe("the approval and the withdrawal (§22, decisions 2 and 3)", () => {
       return THEMES;
     };
     const synthesis = await written(id, w.owner.headers);
-    expect(seen[0]!.prompt).toContain(text.text);
-    expect(synthesis).toMatchObject({ shown: false, withdrawn: true });
+    // The job read that text (its id among those it stored). Not its words in the prompt: the world's random tags
+    // may share a fragment with another student's name, which the mask replaces.
+    const [row] = await db().select().from(surveyAnalyses).where(and(eq(surveyAnalyses.surveyId, id), eq(surveyAnalyses.kind, "class")));
+    expect(row!.textIds).toContain(text.id);
+    expect(synthesis).toMatchObject({ display: "withdrawn" });
     expect((await show(id, w.owner.headers)).json()).toMatchObject({ error: "synthesis_withdrawn" });
     expect((await wall(id, w.owner.headers)).synthesis).toBeNull();
+  });
+
+  it("is taken off the presentation while a new one is written, never shown then", async () => {
+    server.app.llm = stub();
+    const { w, id } = await presentable();
+    await written(id, w.owner.headers);
+    expect((await show(id, w.owner.headers)).statusCode).toBe(200);
+    // A run holds the lease (the job not yet stored): taking it off holds, showing it again waits.
+    await db()
+      .update(surveyAnalyses)
+      .set({ runningSince: server.clock.now() })
+      .where(and(eq(surveyAnalyses.surveyId, id), eq(surveyAnalyses.kind, "class")));
+    const off = await show(id, w.assistant.headers, false);
+    expect(off.statusCode, off.body).toBe(200);
+    expect(SurveySynthesisView.parse(off.json()).synthesis?.display).toBe("off");
+    expect((await wall(id, w.owner.headers)).synthesis).toBeNull();
+    expect((await show(id, w.owner.headers)).json()).toMatchObject({ error: "analysis_running" });
+  });
+
+  it("refuses a reply that echoes a masked mention: asked once more, then the failure, no synthesis", async () => {
+    server.app.llm = gateway();
+    reply = () => Promise.resolve({ themes: [{ heading: "Le rythme", paragraph: "[student] trouve le rythme rapide." }] });
+    const { w, id } = await presentable();
+    expect((await ask(id, w.owner.headers)).statusCode).toBe(202);
+    expect(seen).toHaveLength(2);
+    const after = await view(id, w.owner.headers);
+    expect(after).toMatchObject({ synthesis: null, failure: "grader_error" });
+    // The analysis's reply is not held to it: the staff read `[staff]` and `[student]` as masks.
+    reply = () => Promise.resolve({ themes: [{ heading: "Le rythme", paragraph: "[staff] va trop vite selon un commentaire." }] });
+    expect((await call(server, "POST", `/app/api/surveys/${id}/analysis`, w.owner.headers)).statusCode).toBe(202);
+    expect((await call(server, "GET", `/app/api/surveys/${id}/analysis`, w.owner.headers)).json()).toMatchObject({ analysis: { edited: false } });
   });
 
   it("has no edit, and its switch needs a synthesis: the 404 of a missing one", async () => {
@@ -280,7 +316,7 @@ describe("its callers (§22; 05 §5.7)", () => {
         expect([401, 403, 404], `${who} ${method} ${url}: ${res.statusCode} ${res.body}`).toContain(res.statusCode);
       }
     }
-    expect((await view(id, w.owner.headers)).synthesis?.shown).toBe(false);
+    expect((await view(id, w.owner.headers)).synthesis?.display).toBe("off");
   });
 
   it("an open survey has none: the 409 of its state", async () => {

@@ -175,12 +175,13 @@ describe("the class synthesis (ADR-153 §22, 2026-12-13)", () => {
       offer: "available",
       runningSince: null,
       failure: null,
-      synthesis: { text: "Pace\nMost found it right.", model: "m", generatedAt: AT, shown: false, withdrawn: false, uncovered: 0 },
+      synthesis: { text: "Pace\nMost found it right.", model: "m", generatedAt: AT, display: "off", uncovered: 0 },
     };
     expect(SurveySynthesisView.safeParse(done).success).toBe(true);
     expect(SurveySynthesisView.safeParse({ ...done, offer: "comments_never" }).success).toBe(true);
     expect(SurveySynthesisView.safeParse({ ...done, offer: "too_large" }).success).toBe(false);
     expect(SurveySynthesisView.safeParse({ ...done, synthesis: { ...done.synthesis, uncovered: -1 } }).success).toBe(false);
+    expect(SurveySynthesisView.safeParse({ ...done, synthesis: { ...done.synthesis, display: "approved" } }).success).toBe(false);
   });
 
   it("is switched on or off, nothing else, and reaches the presentation by its text only", () => {

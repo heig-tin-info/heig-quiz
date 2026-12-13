@@ -12,7 +12,7 @@ import {
   SURVEY_ANALYSIS_THEMES_MAX,
   surveyAnalysisOffer,
   surveyAnalysisReads,
-  surveySynthesisOffer,
+  surveyAnalysisOfferOf,
   synthesisStands,
 } from "./surveyAnalysis.js";
 
@@ -38,18 +38,20 @@ describe("the class synthesis (ADR-153 §22, 2026-12-13)", () => {
     expect(surveyAnalysisReads(results(2, 3), "staff").texts).toHaveLength(5);
   });
 
-  it("is offered from five texts shown, never under the setting never", () => {
-    expect(surveySynthesisOffer(results(SURVEY_ANALYSIS_MIN_TEXTS, 0), "never")).toBe("comments_never");
-    expect(surveySynthesisOffer(results(SURVEY_ANALYSIS_MIN_TEXTS - 1, 9), "picked")).toBe("too_few_texts");
-    expect(surveySynthesisOffer(results(SURVEY_ANALYSIS_MIN_TEXTS, 0), "all")).toBe("available");
-    expect(surveySynthesisOffer({ responses: SURVEY_MIN_ANSWERS - 1, items: [], texts: [] }, "all")).toBe("under_minimum");
+  it("is offered from five texts shown, never under the setting never; the analysis from five texts at all", () => {
+    expect(surveyAnalysisOfferOf("class", results(SURVEY_ANALYSIS_MIN_TEXTS, 0), "never")).toBe("comments_never");
+    expect(surveyAnalysisOfferOf("class", results(SURVEY_ANALYSIS_MIN_TEXTS - 1, 9), "picked")).toBe("too_few_texts");
+    expect(surveyAnalysisOfferOf("staff", results(SURVEY_ANALYSIS_MIN_TEXTS - 1, 9), "never")).toBe("available");
+    expect(surveyAnalysisOfferOf("class", results(SURVEY_ANALYSIS_MIN_TEXTS, 0), "all")).toBe("available");
+    expect(surveyAnalysisOfferOf("class", { responses: SURVEY_MIN_ANSWERS - 1, items: [], texts: [] }, "all")).toBe("under_minimum");
   });
 
-  it("stands approved, not withdrawn, every text it read still shown", () => {
-    const read = { shown: true, withdrawn: false, textIds: ["a", "b"] };
+  it("stands shown, every text it read still shown; never off nor withdrawn", () => {
+    const read = { display: "shown" as const, textIds: ["a", "b"] };
     expect(synthesisStands(read, new Set(["a", "b", "c"]))).toBe(true);
-    expect(synthesisStands({ ...read, shown: false }, new Set(["a", "b"]))).toBe(false);
-    expect(synthesisStands({ ...read, withdrawn: true }, new Set(["a", "b"]))).toBe(false);
+    expect(synthesisStands({ ...read, display: "off" }, new Set(["a", "b"]))).toBe(false);
+    expect(synthesisStands({ ...read, display: "withdrawn" }, new Set(["a", "b"]))).toBe(false);
+    expect(synthesisStands({ ...read, display: null }, new Set(["a", "b"]))).toBe(false);
     expect(synthesisStands(read, new Set(["a"]))).toBe(false);
   });
 });

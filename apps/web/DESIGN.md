@@ -2669,7 +2669,9 @@ face per state, each with at most one primary (ADR-127 §2):
   reads as it was typed. Edit swaps it for a `Textarea` with Cancel and
   an explicit Save (no autosave: one text, saved whole).
 - **The class synthesis** (`SurveySynthesisSection`, F-SURV-29, ADR-153
-  §22, 2026-12-13) sits under the analysis, built the same way: a
+  §22, 2026-12-13) sits under the analysis, in the same shell
+  (`SurveyAiTextSection`, which owns the heading, the lines, the launch
+  and its confirmation, and the card; each kind adds its card's parts): a
   `Presentation` icon, the one `secondary` sm button in its heading
   (*Write with AI*, then *Write again*, which asks first and says the new
   one stays off the presentation), the same running and failed lines.
@@ -2677,8 +2679,9 @@ face per state, each with at most one primary (ADR-127 §2):
   under five texts shown, its heading and one muted line saying why. The
   text is a `Card` with the blue *AI* badge and the date, no *Edit*: in
   the badge row, right-aligned, the visible label *Show on the
-  presentation* and a `Switch` (off by default; held with a tooltip while
-  one runs or once withdrawn). Withdrawn: a `warning` `Alert` above the
+  presentation* and a `Switch` (off by default; held with a tooltip once
+  withdrawn, or while a new one is written if it is off: taking it off
+  always works). Withdrawn: a `warning` `Alert` above the
   text says a comment it read is now hidden and that only a new one can
   be shown. Standing, a muted line counts the comments shown since that
   it does not cover. A text's mark in the Results reads it again.
@@ -2717,7 +2720,10 @@ face per state, each with at most one primary (ADR-127 §2):
   questions is its one action. It keeps no copy of its results: opened,
   by Present, the back button or a reload, it starts from its skeleton and
   reads afresh, so a text just hidden is never projected. A wall left open
-  in another window reads afresh only when it is focused, not on a timer.
+  in another window reads afresh every 10 s and when it is focused, so a
+  synthesis withdrawn or a text hidden there leaves it within seconds; the
+  same reply keeps the same screen, and a screen that goes leaves the last
+  one current.
   When the server serves the class synthesis, it is the last screen, its
   stepper chip *AI*: "Class synthesis" in small caps with the blue *AI* badge,
   the muted line "Written by an AI from the comments shown", then the

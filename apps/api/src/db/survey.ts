@@ -17,7 +17,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, index, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
-import { LLM_FAILURES, SURVEY_ANALYSIS_KINDS, SURVEY_COMMENTS, SURVEY_STATES, type SurveyAnswerSet, type SurveyClosedAnswer, type SurveyItem, type SurveyResponse } from "@quiz/domain";
+import { LLM_FAILURES, SURVEY_ANALYSIS_KINDS, SURVEY_SYNTHESIS_DISPLAYS, SURVEY_COMMENTS, SURVEY_STATES, type SurveyAnswerSet, type SurveyClosedAnswer, type SurveyItem, type SurveyResponse } from "@quiz/domain";
 
 import { users } from "./auth.js";
 import { oneOf } from "./columns.js";
@@ -170,10 +170,13 @@ export const surveyAnalyses = pgTable(
     model: text("model"),
     /** Whether the teacher changed the text since it was generated; a regeneration clears it. Never for `class` (a check). */
     edited: boolean("edited").notNull().default(false),
-    /** A class synthesis the staff show on the presentation; a regeneration clears it. Never for `staff` (a check). */
-    shown: boolean("shown").notNull().default(false),
-    /** A class synthesis a text it read was hidden from: only a regeneration clears it. Never for `staff` (a check). */
-    withdrawn: boolean("withdrawn").notNull().default(false),
+    /**
+     * Where a class synthesis stands with the presentation: `off` as written
+     * (every regeneration), `shown` by the staff, `withdrawn` once a text it
+     * read was hidden (only a regeneration clears it). Null for `staff`,
+     * set for `class` (a check): one value, no fourth state.
+     */
+    display: text("display", { enum: SURVEY_SYNTHESIS_DISPLAYS }),
     /** The free texts the analysis read, by id: none of them names a person. */
     textIds: jsonb("text_ids").$type<string[]>().notNull().default([]),
     /** The member of the staff who asked for the analysis stored, or running: billed, and the audit's actor. NO ACTION, as `created_by`. */
@@ -189,8 +192,11 @@ export const surveyAnalyses = pgTable(
     primaryKey({ columns: [t.surveyId, t.kind] }),
     check("survey_analyses_failure_ck", oneOf(t.failure, LLM_FAILURES)),
     check("survey_analyses_kind_ck", oneOf(t.kind, SURVEY_ANALYSIS_KINDS)),
-    // The approval and the withdrawal are the class synthesis's; the edit is the teacher's analysis's (§22).
-    check("survey_analyses_class_only_ck", sql`${t.kind} = 'class' or (not ${t.shown} and not ${t.withdrawn})`),
+    // The display is the class synthesis's, and it always has one; the edit is the teacher's analysis's (§22).
+    check(
+      "survey_analyses_display_ck",
+      sql`(${t.kind} = 'staff' and ${t.display} is null) or (${t.kind} = 'class' and ${t.display} in ('off', 'shown', 'withdrawn'))`,
+    ),
     check("survey_analyses_staff_only_ck", sql`${t.kind} = 'staff' or not ${t.edited}`),
   ],
 );

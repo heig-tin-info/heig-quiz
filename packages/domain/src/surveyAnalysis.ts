@@ -73,7 +73,8 @@ export function surveyAnalysisOffer(results: Pick<SurveyResults, "responses" | "
 }
 
 /**
- * Whether a class synthesis may be asked for: never under the setting
+ * Whether a kind may be asked for. The analysis: {@link surveyAnalysisOffer}
+ * of the staff's results. The class synthesis: never under the setting
  * `never` (`comments_never`: frozen at the opening, the class sees no
  * text), otherwise {@link surveyAnalysisOffer} of what the presentation
  * shows — five texts currently shown to the class.
@@ -81,21 +82,31 @@ export function surveyAnalysisOffer(results: Pick<SurveyResults, "responses" | "
 export const SURVEY_SYNTHESIS_OFFERS = [...SURVEY_ANALYSIS_OFFERS, "comments_never"] as const;
 export type SurveySynthesisOffer = (typeof SURVEY_SYNTHESIS_OFFERS)[number];
 
-export function surveySynthesisOffer(results: SurveyResults, comments: SurveyCommentsName): SurveySynthesisOffer {
+export function surveyAnalysisOfferOf(kind: SurveyAnalysisKind, results: SurveyResults, comments: SurveyCommentsName): SurveySynthesisOffer {
+  if (kind === "staff") return surveyAnalysisOffer(results);
   return comments === "never" ? "comments_never" : surveyAnalysisOffer(surveyAnalysisReads(results, "class"));
 }
 
 /**
+ * Where a class synthesis stands with the presentation (§22, 2026-12-13):
+ * `off` as written (every new one), `shown` once a member of the staff
+ * shows it (their approval), `withdrawn` for good once a text it read is
+ * hidden — only a new synthesis comes back. One value, so no fourth state.
+ */
+export const SURVEY_SYNTHESIS_DISPLAYS = ["off", "shown", "withdrawn"] as const;
+export type SurveySynthesisDisplay = (typeof SURVEY_SYNTHESIS_DISPLAYS)[number];
+
+/**
  * Whether a class synthesis reaches the presentation (§22, decision 3 of
- * 2026-12-13): shown by the staff (their approval), not withdrawn, and every text it
- * read still shown. A text hidden since withdraws it for good (the stored
- * flag); this check holds on its own as well, on the server, at every read.
+ * 2026-12-13): `shown`, and every text it read still shown. A text hidden
+ * since withdraws it for good (the stored value); this check holds on its
+ * own as well, on the server, at every read.
  */
 export function synthesisStands(
-  synthesis: { shown: boolean; withdrawn: boolean; textIds: readonly string[] },
+  synthesis: { display: SurveySynthesisDisplay | null; textIds: readonly string[] },
   shownTextIds: ReadonlySet<string>,
 ): boolean {
-  return synthesis.shown && !synthesis.withdrawn && synthesis.textIds.every((id) => shownTextIds.has(id));
+  return synthesis.display === "shown" && synthesis.textIds.every((id) => shownTextIds.has(id));
 }
 
 /** A free text as the model reads it: whole, or cut at {@link SURVEY_ANALYSIS_TEXT_MAX} with a visible mark. */

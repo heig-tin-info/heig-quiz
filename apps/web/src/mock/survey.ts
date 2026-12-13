@@ -61,8 +61,8 @@ import {
   surveyDatesRefusal,
   surveyPresentation,
   surveyAnalysisOffer,
+  surveyAnalysisOfferOf,
   surveyResults,
-  surveySynthesisOffer,
   synthesisStands,
   type StudentActivityGroup,
   type SurveyResponse,
@@ -369,7 +369,7 @@ on("PUT", "/app/api/surveys/:id/texts/:textId", (m, body) => {
   found.shown = body.shown === true;
   // A text hidden withdraws the class synthesis that read it (§22, 2026-12-13).
   const synthesis = SYNTHESES.get(s.detail.id);
-  if (!found.shown && synthesis?.textIds.includes(found.id)) SYNTHESES.set(s.detail.id, { ...synthesis, shown: false, withdrawn: true });
+  if (!found.shown && synthesis?.textIds.includes(found.id)) SYNTHESES.set(s.detail.id, { ...synthesis, display: "withdrawn" });
   return resultsOf(s);
 });
 
@@ -468,8 +468,7 @@ const SYNTHESES = new Map<string, MockSynthesis>(
             ].join("\n"),
             model: "claude-sonnet-5-5",
             generatedAt: iso(-H),
-            shown: true,
-            withdrawn: false,
+            display: "shown",
             textIds: SYNTHESIS_TEXTS,
           },
         ],
@@ -492,15 +491,14 @@ function synthesisOf(s: MockSurvey): SurveySynthesisView {
       text: "Le mock\nUne synthèse du mock, pas d'un modèle : elle ne lit aucun texte.",
       model: "development-stub",
       generatedAt: new Date().toISOString(),
-      shown: false,
-      withdrawn: false,
+      display: "off",
       textIds: shownIds,
     });
   }
   const running = SYNTHESIS_RUNNING.get(s.detail.id);
   const stored = SYNTHESES.get(s.detail.id);
   return {
-    offer: surveySynthesisOffer(results, s.detail.comments),
+    offer: surveyAnalysisOfferOf("class", results, s.detail.comments),
     runningSince: running === undefined ? null : new Date(running).toISOString(),
     failure: SYNTHESIS_FAILED.has(s.detail.id) ? "grader_error" : null,
     synthesis: stored
@@ -508,8 +506,7 @@ function synthesisOf(s: MockSurvey): SurveySynthesisView {
           text: stored.text,
           model: stored.model,
           generatedAt: stored.generatedAt,
-          shown: stored.shown,
-          withdrawn: stored.withdrawn,
+          display: stored.display,
           uncovered: shownIds.filter((id) => !stored.textIds.includes(id)).length,
         }
       : null,
@@ -533,9 +530,10 @@ on("PUT", "/app/api/surveys/:id/synthesis/shown", (m, body) => {
   const view = synthesisOf(s);
   const stored = SYNTHESES.get(s.detail.id);
   if (!stored) throw new MockError(404, "Not found");
-  if (view.runningSince !== null) throw refuse(409, "analysis_running", "running");
-  if (body.shown === true && stored.withdrawn) throw refuse(409, "synthesis_withdrawn", "withdrawn");
-  SYNTHESES.set(s.detail.id, { ...stored, shown: body.shown === true });
+  // As the server: refused to show while a new one is written or once withdrawn; taking it off always holds.
+  if (body.shown === true && view.runningSince !== null) throw refuse(409, "analysis_running", "running");
+  if (body.shown === true && stored.display === "withdrawn") throw refuse(409, "synthesis_withdrawn", "withdrawn");
+  if (stored.display !== "withdrawn") SYNTHESES.set(s.detail.id, { ...stored, display: body.shown === true ? "shown" : "off" });
   return synthesisOf(s);
 });
 

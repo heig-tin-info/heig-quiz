@@ -213,7 +213,7 @@ describe("the analysis's table (§22)", () => {
     const columns = await db().execute<{ column_name: string }>(sql`
       SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'survey_analyses'`);
     const names = (columns as unknown as { rows: { column_name: string }[] }).rows.map((r) => r.column_name).sort();
-    expect(names).toEqual(["edited", "failure", "generated_at", "kind", "model", "requested_by", "running_since", "shown", "survey_id", "text", "text_ids", "withdrawn"]);
+    expect(names).toEqual(["display", "edited", "failure", "generated_at", "kind", "model", "requested_by", "running_since", "survey_id", "text", "text_ids"]);
     for (const name of names) expect(name).not.toMatch(/enrollment|seat|response|author|participation/);
     const fks = await db().execute<{ column_name: string; foreign_table: string }>(sql`
       SELECT kcu.column_name, ccu.table_name AS foreign_table
@@ -456,8 +456,8 @@ describe("no answer beside an identity (§12, §14; 05 §5.7)", () => {
     expect((await call(server, "GET", `/app/api/surveys/${id}/synthesis`, room.assistant.headers)).body).toContain(marker);
     expect((await call(server, "GET", `/app/api/surveys/${id}/presentation`, room.owner.headers)).body).toContain(marker);
     const staffUrls = [`/app/api/surveys/${id}`, `/app/api/classrooms/${room.classroomId}/surveys`, `/app/api/surveys/${id}/results`, `/app/api/surveys/${id}/analysis`];
-    const own = [`/app/api/surveys/${id}/synthesis`, `/app/api/surveys/${id}/presentation`];
-    expectNone(await everyOtherExit(room, id, own, staffUrls), [marker], "a response other than the staff's synthesis and the presentation");
+    // Its own routes refused to every other caller are `survey.synthesis.db.test.ts`'s: not asked again here.
+    expectNone(await everyOtherExit(room, id, [], staffUrls), [marker], "a response other than the staff's synthesis and the presentation");
   });
 
   it("shows an impersonation whether the student sent, and nothing else of where their answers stand (§8, §14)", async () => {

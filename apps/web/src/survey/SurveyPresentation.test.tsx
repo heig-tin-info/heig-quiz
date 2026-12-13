@@ -9,7 +9,7 @@ import { surveyPresentation } from "@quiz/domain";
 
 import type { Route } from "../router";
 import { at, DAY, makeClassroomDetail, makeCourseSummary } from "../test/fixtures";
-import { fail, mockFetch, ok, renderWithProviders, type RouteHandler } from "../test/render";
+import { fail, makeQueryClient, mockFetch, ok, renderWithProviders, type RouteHandler } from "../test/render";
 import { SurveyPage } from "./SurveyPage";
 import { SurveyPresentation } from "./SurveyPresentation";
 
@@ -68,6 +68,26 @@ describe("the survey's projection", () => {
     expect(within(last).getByText("AI")).toBeInTheDocument();
     expect(within(last).getByText("Written by an AI from the comments shown.")).toBeInTheDocument();
     expect(within(last).getByText(/Pour la plupart d'entre vous, il convient\./)).toBeInTheDocument();
+  });
+
+  it("follows a synthesis withdrawn while its screen is shown: the last question becomes current, the same reply moving nothing", async () => {
+    let presented: Presented = { ...PRESENTED, synthesis: { text: "Le rythme\nIl convient." } };
+    const queryClient = makeQueryClient();
+    mockFetch({ [`GET ${PATH}`]: ok(SURVEY), [`GET ${PATH}/presentation`]: () => ok(presented) });
+    renderWithProviders(<SurveyPresentation id={ID} navigate={vi.fn()} />, { queryClient });
+    const steps = await screen.findByRole("navigation", { name: "Questions" });
+    for (let n = 0; n < 3; n += 1) fireEvent.keyDown(window, { key: "ArrowDown" });
+    expect(within(steps).getByRole("button", { name: "Class synthesis" })).toHaveAttribute("aria-current", "step");
+    // Read again, the same reply: the screen stays where it is.
+    await queryClient.refetchQueries({ queryKey: ["survey", ID, "presentation"] });
+    expect(within(steps).getByRole("button", { name: "Class synthesis" })).toHaveAttribute("aria-current", "step");
+    // Withdrawn meanwhile (a comment it read hidden in another window): its screen goes, the last question is current.
+    presented = { ...presented, synthesis: null };
+    await queryClient.refetchQueries({ queryKey: ["survey", ID, "presentation"] });
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Class synthesis" })).toBeNull());
+    expect(within(steps).getByRole("button", { name: "Question 2" })).toHaveAttribute("aria-current", "step");
+    fireEvent.keyDown(window, { key: "ArrowUp" });
+    expect(within(steps).getByRole("button", { name: "Question 1" })).toHaveAttribute("aria-current", "step");
   });
 
   it("has no synthesis screen when the server serves none", async () => {

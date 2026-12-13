@@ -10,11 +10,10 @@ import { SurveyPage } from "./SurveyPage";
 
 /*
  * The AI analysis of a closed survey on the staff's page (ADR-153 §22,
- * F-SURV-35 to 38): absent without a model or under the minimum, a reason
- * under five free texts, the launch's refusal past the model's cap, the launch as a secondary
- * act beside Present, running, failed with its reason, the text written by
- * an AI as plain text, its edit by an explicit Save, and a confirmation
- * before an analysis replaces another.
+ * F-SURV-35 to 38), its own part (the shell's is `SurveyAiTextSection`'s):
+ * a reason under five free texts, the launch's refusal past the model's
+ * cap, the text written by an AI as plain text, its edit by an explicit
+ * Save, and the confirmation that says the edits are lost.
  */
 
 const ID = "0190d3c4-0000-7000-8000-00000000a701";
@@ -66,13 +65,6 @@ function renderPage(analysis: RouteHandler, routes: Record<string, RouteHandler>
 const section = () => screen.findByRole("region", { name: "AI analysis" });
 
 describe("the AI analysis of a closed survey", () => {
-  it("is absent without a model, Present staying the page's one primary", async () => {
-    renderPage(ok(view({ offer: "llm_off" })));
-    expect(await screen.findByRole("button", { name: "Present" })).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByTestId("survey-analysis")).toBeNull());
-    expect(screen.queryByRole("button", { name: "Analyse with AI" })).toBeNull();
-  });
-
   it("says once why it is not offered under five free texts", async () => {
     renderPage(ok(view({ offer: "too_few_texts" })));
     expect(await within(await section()).findByText("The AI analysis needs at least 5 free texts. This survey has fewer.")).toBeInTheDocument();
@@ -84,30 +76,6 @@ describe("the AI analysis of a closed survey", () => {
     const s = await section();
     await userEvent.click(within(s).getByRole("button", { name: "Analyse with AI" }));
     expect(await within(s).findByText("The free texts are too long for an AI analysis.")).toBeInTheDocument();
-  });
-
-  it("is asked for as a secondary act, then waits while it runs", async () => {
-    let current = view();
-    const { calls } = renderPage(() => ok(current), {
-      [`POST ${PATH}/analysis`]: () => {
-        current = view({ runningSince: at(0) });
-        return ok(current);
-      },
-    });
-    const s = await section();
-    expect(within(s).getByText(/An AI sums up the results and the free texts for the teaching team only/)).toBeInTheDocument();
-    const run = within(s).getByRole("button", { name: "Analyse with AI" });
-    expect(run.className).not.toBe(screen.getByRole("button", { name: "Present" }).className);
-    await userEvent.click(run);
-    expect(await within(s).findByText("Analysis in progress…")).toBeInTheDocument();
-    expect(calls.filter((c) => c.method === "POST" && c.url === `${PATH}/analysis`)).toHaveLength(1);
-  });
-
-  it("says why the last one failed, the quota included, and offers to try again", async () => {
-    renderPage(ok(view({ failure: "llm_budget" })));
-    const s = await section();
-    expect(within(s).getByText("The analysis failed: your daily AI share is used up, try again tomorrow.")).toBeInTheDocument();
-    expect(within(s).getByRole("button", { name: "Analyse with AI" })).toBeEnabled();
   });
 
   it("shows the analysis as plain text, labelled as written by an AI", async () => {
@@ -140,23 +108,10 @@ describe("the AI analysis of a closed survey", () => {
     expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ text: "Ce que j'en retiens." });
   });
 
-  it("asks before an analysis replaces an edited one, and does nothing when declined", async () => {
-    const { calls } = renderPage(ok(view({ analysis: stored(true) })), { [`POST ${PATH}/analysis`]: ok(view({ runningSince: at(0) })) });
-    const s = await section();
-    await userEvent.click(within(s).getByRole("button", { name: "Analyse again" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("The model writes a new one, and your edits are lost.")).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(calls.some((c) => c.method === "POST")).toBe(false);
-    await userEvent.click(within(s).getByRole("button", { name: "Analyse again" }));
-    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Analyse again" }));
-    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
+  it("says before replacing an edited analysis that the edits are lost", async () => {
+    renderPage(ok(view({ analysis: stored(true) })));
+    await userEvent.click(within(await section()).getByRole("button", { name: "Analyse again" }));
+    expect(within(await screen.findByRole("dialog")).getByText("The model writes a new one, and your edits are lost.")).toBeInTheDocument();
   });
 
-  it("words a refused launch", async () => {
-    renderPage(ok(view()), { [`POST ${PATH}/analysis`]: fail(409, { error: "analysis_running", message: "running" }) });
-    const s = await section();
-    await userEvent.click(within(s).getByRole("button", { name: "Analyse with AI" }));
-    expect(await within(s).findByText("An analysis of this survey is already in progress.")).toBeInTheDocument();
-  });
 });

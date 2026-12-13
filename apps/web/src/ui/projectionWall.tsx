@@ -78,7 +78,8 @@ export function useWallSteps(count: number): WallSteps {
     },
     [],
   );
-  return { count, current, go, scroller, register };
+  // A screen that goes (the class synthesis withdrawn while it is shown, the wall read again) leaves the last one current.
+  return { count, current: Math.max(0, Math.min(current, count - 1)), go, scroller, register };
 }
 
 /**

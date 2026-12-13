@@ -46,8 +46,8 @@ l'équipe enseignante, et vous pouvez le modifier.
 
 Avec **Choisis** ou **Tous**, et cinq textes montrés à la classe,
 **Rédiger avec l'IA** rédige une synthèse pour la classe à partir des
-résultats et des seuls textes montrés, sans nommer personne. Elle ne se
-modifie pas. Lisez-la, puis activez **Montrer dans la présentation** :
+résultats et des seuls textes montrés ; le modèle a pour consigne de
+ne nommer personne. Elle ne se modifie pas. Lisez-la, puis activez **Montrer dans la présentation** :
 elle devient le dernier écran de la présentation. Masquer un texte
 qu'elle a lu la retire pour de bon ; montrer à nouveau ce texte ne la
 rétablit pas, seul **Rédiger à nouveau** le fait, et la nouvelle synthèse

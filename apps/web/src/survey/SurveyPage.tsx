@@ -271,8 +271,12 @@ function SurveyScreen({ survey, navigate }: { survey: SurveyDetail; navigate: Na
         <div className="space-y-8">
           <Participation survey={survey} owner={owner} onMove={() => setMoving(true)} />
           {/* The AI analysis (§22), a secondary act once the results are drawn: above them, as their reading. */}
-          {closed && presentable ? <SurveyAnalysisSection surveyId={id} /> : null}
-          {closed && presentable ? <SurveySynthesisSection surveyId={id} /> : null}
+          {closed && presentable ? (
+            <>
+              <SurveyAnalysisSection surveyId={id} />
+              <SurveySynthesisSection surveyId={id} />
+            </>
+          ) : null}
           {closed ? <SurveyResultsSection survey={survey} results={results} /> : null}
           {/* Once the results draw the questions, the list of them would say it twice. */}
           {closed && (results.isPending || presentable) ? null : <ReadOnlyItems survey={survey} />}

@@ -18,6 +18,7 @@ import {
   SURVEY_LIMITS,
   SURVEY_ANALYSIS_OFFERS,
   SURVEY_ANALYSIS_TEXT_LIMIT,
+  SURVEY_SYNTHESIS_DISPLAYS,
   SURVEY_SYNTHESIS_OFFERS,
   SURVEY_ANSWER_PROBLEMS,
   SURVEY_STATES,
@@ -485,18 +486,13 @@ export type SurveyAnalysisFailure = z.infer<typeof SurveyAnalysisFailure>;
  * `POST` asks for one (answered 202 with this view); `PUT` saves the
  * teacher's edit ({@link SurveyAnalysisEdit}).
  */
-export const SurveyAnalysisView = z.object({
+/** What the two AI texts of §22 share in their staff views: the run, the last failure; and of a text, its words, model and time. */
+const AiTextRun = z.object({ runningSince: z.iso.datetime().nullable(), failure: SurveyAnalysisFailure.nullable() });
+const AiText = z.object({ text: z.string(), model: z.string(), generatedAt: z.iso.datetime() });
+
+export const SurveyAnalysisView = AiTextRun.extend({
   offer: SurveyAnalysisOffer,
-  runningSince: z.iso.datetime().nullable(),
-  failure: SurveyAnalysisFailure.nullable(),
-  analysis: z
-    .object({
-      text: z.string(),
-      model: z.string(),
-      generatedAt: z.iso.datetime(),
-      edited: z.boolean(),
-    })
-    .nullable(),
+  analysis: AiText.extend({ edited: z.boolean() }).nullable(),
 });
 export type SurveyAnalysisView = z.infer<typeof SurveyAnalysisView>;
 
@@ -574,28 +570,17 @@ export type SurveySynthesisOffer = z.infer<typeof SurveySynthesisOffer>;
 /**
  * `GET /app/api/surveys/:id/synthesis`, the course's staff only: the offer,
  * the run, the last failure, and the synthesis — the model's text,
- * written from what the presentation shows, never edited —, whether it is
- * shown on the presentation (`shown`, the staff's approval, cleared by
- * every regeneration), whether a text it read was hidden since
- * (`withdrawn`: only a regeneration brings it back), and how many texts
- * shown to the class it does not cover (`uncovered`, shown since). `POST`
- * asks for one (202 with this view); `PUT …/synthesis/shown` switches the
- * approval ({@link SurveySynthesisShow}).
+ * written from what the presentation shows, never edited —, where it
+ * stands with the presentation (`display`: `off` as written, `shown` by
+ * the staff's approval, `withdrawn` once a text it read was hidden, only a
+ * regeneration bringing it back), and how many texts shown to the class
+ * it does not cover (`uncovered`, shown since). `POST` asks for one (202
+ * with this view); `PUT …/synthesis/shown` switches the approval
+ * ({@link SurveySynthesisShow}).
  */
-export const SurveySynthesisView = z.object({
+export const SurveySynthesisView = AiTextRun.extend({
   offer: SurveySynthesisOffer,
-  runningSince: z.iso.datetime().nullable(),
-  failure: SurveyAnalysisFailure.nullable(),
-  synthesis: z
-    .object({
-      text: z.string(),
-      model: z.string(),
-      generatedAt: z.iso.datetime(),
-      shown: z.boolean(),
-      withdrawn: z.boolean(),
-      uncovered: z.number().int().min(0),
-    })
-    .nullable(),
+  synthesis: AiText.extend({ display: z.enum(SURVEY_SYNTHESIS_DISPLAYS), uncovered: z.number().int().min(0) }).nullable(),
 });
 export type SurveySynthesisView = z.infer<typeof SurveySynthesisView>;
 

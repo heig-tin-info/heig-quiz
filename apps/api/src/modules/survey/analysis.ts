@@ -35,7 +35,7 @@
  *   gives the lease back with none.
  */
 import type { FastifyInstance } from "fastify";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import type { SurveyAnalysisView, SurveySynthesisView } from "@quiz/contracts";
 import {
@@ -47,12 +47,12 @@ import {
   scaleReading,
   SURVEY_ANALYSIS_MATERIAL_MAX,
   SURVEY_MIN_ANSWERS,
-  surveyAnalysisOffer,
+  surveyAnalysisOfferOf,
   surveyAnalysisReads,
-  surveySynthesisOffer,
   synthesisStands,
   wholePercents,
   type SurveyAnalysisKind,
+  type SurveySynthesisDisplay,
   type LlmFailure,
   type Locale,
   type MaskedPerson,
@@ -218,70 +218,53 @@ export function analysisMaterial(items: SurveyRow["items"], results: SurveyResul
 /** What the model reads of a survey, measured: the material, the questions it numbers, the texts it holds. */
 type AnalysisRequest = { material: string; questions: number; textIds: string[] };
 
-/** Whether a kind may be asked for, by the results' counts alone (and, for the class, the setting). */
-const offerOf = (row: SurveyRow, results: SurveyResults, kind: SurveyAnalysisKind) =>
-  kind === "class" ? surveySynthesisOffer(results, row.comments) : surveyAnalysisOffer(results);
-
 /** The request of a closed survey for a kind, or why there is none: not offered, or `too_large` past the cap. */
 async function readRequest(db: Db, row: SurveyRow, kind: SurveyAnalysisKind): Promise<AnalysisRequest | "unavailable" | "too_large"> {
   const { results } = await readSurveyResults(db, row);
-  if (offerOf(row, results, kind) !== "available") return "unavailable";
+  if (surveyAnalysisOfferOf(kind, results, row.comments) !== "available") return "unavailable";
   const read = analysisMaterial(row.items, surveyAnalysisReads(results, kind), await surveyMask(db, row));
   return read.material.length > SURVEY_ANALYSIS_MATERIAL_MAX ? "too_large" : read;
 }
 
-/** A kind's stored row, and whether its run still holds the lease at `now`. */
-async function storedOf(db: Db, row: SurveyRow, kind: SurveyAnalysisKind, now: Date) {
-  const [stored] = await db.select().from(surveyAnalyses).where(kindRow(row.id, kind));
-  return { stored, runningSince: stored && lease.live(stored.runningSince, now) ? iso(stored.runningSince) : null };
-}
-
 /**
- * A closed survey's analysis as its staff read it: the offer (by the
- * results' counts alone), the run, the last failure and the text. `409
- * wrong_state` before the close. Read every 5 s while one runs: it reads
- * no roster and renders nothing.
+ * What a kind's staff view shares (§22): the offer (by the results'
+ * counts alone, and the setting for the class), the run, the last failure
+ * and the stored text; with the stored row and the results, for the
+ * caller's extras. `409 wrong_state` before the close. Read every 5 s
+ * while one runs: it reads no roster and renders nothing.
  */
-export async function surveyAnalysisView(app: FastifyInstance, row: SurveyRow, now: Date): Promise<SurveyAnalysisView> {
+async function aiTextView(app: FastifyInstance, row: SurveyRow, kind: SurveyAnalysisKind, now: Date) {
   const { results } = await readSurveyResults(app.db, row);
-  const { stored, runningSince } = await storedOf(app.db, row, "staff", now);
+  const [stored] = await app.db.select().from(surveyAnalyses).where(kindRow(row.id, kind));
   return {
-    offer: app.llm === null ? "llm_off" : surveyAnalysisOffer(results),
-    runningSince,
-    failure: stored?.failure ?? null,
-    analysis:
-      stored?.text != null && stored.generatedAt !== null
-        ? { text: stored.text, model: stored.model ?? "", generatedAt: iso(stored.generatedAt), edited: stored.edited }
-        : null,
+    results,
+    stored,
+    view: {
+      offer: app.llm === null ? ("llm_off" as const) : surveyAnalysisOfferOf(kind, results, row.comments),
+      runningSince: stored && lease.live(stored.runningSince, now) ? iso(stored.runningSince) : null,
+      failure: stored?.failure ?? null,
+    },
+    text: stored?.text != null && stored.generatedAt !== null ? { text: stored.text, model: stored.model ?? "", generatedAt: iso(stored.generatedAt) } : null,
   };
 }
 
+/** A closed survey's analysis as its staff read it, whether it was edited included. */
+export async function surveyAnalysisView(app: FastifyInstance, row: SurveyRow, now: Date): Promise<SurveyAnalysisView> {
+  const { view, stored, text } = await aiTextView(app, row, "staff", now);
+  // The staff's offer is never `comments_never` (`surveyAnalysisOfferOf`); the route's parse holds it too.
+  return { ...view, offer: view.offer as SurveyAnalysisView["offer"], analysis: text && { ...text, edited: stored!.edited } };
+}
+
 /**
- * A closed survey's class synthesis as its staff read it: the offer, the
- * run, the last failure, and the synthesis with its approval, its
- * withdrawal and how many texts shown to the class it does not cover
- * (shown since it was written). `409 wrong_state` before the close.
+ * A closed survey's class synthesis as its staff read it: where it stands
+ * with the presentation, and how many texts shown to the class it does
+ * not cover (shown since it was written).
  */
 export async function surveySynthesisView(app: FastifyInstance, row: SurveyRow, now: Date): Promise<SurveySynthesisView> {
-  const { results } = await readSurveyResults(app.db, row);
-  const { stored, runningSince } = await storedOf(app.db, row, "class", now);
+  const { view, stored, text, results } = await aiTextView(app, row, "class", now);
   const read = new Set(stored?.textIds ?? []);
-  return {
-    offer: app.llm === null ? "llm_off" : surveySynthesisOffer(results, row.comments),
-    runningSince,
-    failure: stored?.failure ?? null,
-    synthesis:
-      stored?.text != null && stored.generatedAt !== null
-        ? {
-            text: stored.text,
-            model: stored.model ?? "",
-            generatedAt: iso(stored.generatedAt),
-            shown: stored.shown,
-            withdrawn: stored.withdrawn,
-            uncovered: surveyAnalysisReads(results, "class").texts.filter((t) => !read.has(t.id)).length,
-          }
-        : null,
-  };
+  const uncovered = surveyAnalysisReads(results, "class").texts.filter((t) => !read.has(t.id)).length;
+  return { ...view, synthesis: text && { ...text, display: stored!.display ?? "off", uncovered } };
 }
 
 /**
@@ -301,7 +284,7 @@ export async function launchSurveyAnalysis(
   const a = surveyAnalyses;
   const [taken] = await db
     .insert(a)
-    .values({ surveyId: row.id, kind, runningSince: now })
+    .values({ surveyId: row.id, kind, runningSince: now, display: kind === "class" ? "off" : null })
     .onConflictDoUpdate({ target: [a.surveyId, a.kind], set: { runningSince: now, failure: null }, setWhere: lease.free(now) })
     .returning({ runningSince: a.runningSince });
   if (!taken) throw new SurveyError("analysis_running");
@@ -340,25 +323,25 @@ export function runSurveyAnalysis(app: FastifyInstance, job: SurveyAnalysisJob):
 /**
  * The text written over the one before, the lease still the job's and
  * given back with it, and audited; dropped otherwise. A class synthesis
- * is stored unapproved, and withdrawn when a text it read is no longer
- * shown: the texts it read are locked first (`for share`), so a text
- * hidden meanwhile either is seen hidden here, or waits for this write
- * and withdraws it (`markSurveyText` locks the text, then the synthesis).
+ * is stored `off`, or `withdrawn` when a text it read is no longer shown:
+ * the texts it read are locked first (`for share`), so a text hidden
+ * meanwhile either is seen hidden here, or waits for this write and
+ * withdraws it (`markSurveyText` locks the text, then the synthesis).
  */
 async function store(app: FastifyInstance, job: SurveyAnalysisJob, stored: { text: string; model: string; textIds: string[] }): Promise<LlmJobStore<LlmFailure>> {
   return app.db.transaction(async (tx) => {
-    let withdrawn = false;
-    if (job.kind === "class" && stored.textIds.length > 0) {
-      const read = await tx
+    let display: SurveySynthesisDisplay | null = null;
+    if (job.kind === "class") {
+      const read = stored.textIds.length === 0 ? [] : await tx
         .select({ shown: surveyTexts.shown })
         .from(surveyTexts)
         .where(and(eq(surveyTexts.surveyId, job.surveyId), inArray(surveyTexts.id, stored.textIds)))
         .for("share");
-      withdrawn = read.length < stored.textIds.length || read.some((t) => !t.shown);
+      display = read.length < stored.textIds.length || read.some((t) => !t.shown) ? "withdrawn" : "off";
     }
     const [done] = await tx
       .update(surveyAnalyses)
-      .set({ ...stored, edited: false, shown: false, withdrawn, requestedBy: job.userId, generatedAt: app.clock.now(), runningSince: null, failure: null })
+      .set({ ...stored, edited: false, display, requestedBy: job.userId, generatedAt: app.clock.now(), runningSince: null, failure: null })
       .where(lease.held(job))
       .returning({ surveyId: surveyAnalyses.surveyId });
     if (!done) return "dropped";
@@ -386,7 +369,7 @@ export async function sendSurveyAnalysis(app: FastifyInstance, job: SurveyAnalys
  * The class synthesis has no edit (decision 2 of 2026-12-13).
  */
 export async function editSurveyAnalysis(db: Db, row: SurveyRow, text: string, now: Date): Promise<void> {
-  const { stored } = await storedOf(db, row, "staff", now);
+  const [stored] = await db.select().from(surveyAnalyses).where(kindRow(row.id, "staff"));
   if (!stored || stored.text === null) throw notFoundError("survey analysis");
   if (lease.live(stored.runningSince, now)) throw new SurveyError("analysis_running");
   await db.update(surveyAnalyses).set({ text, edited: true }).where(kindRow(row.id, "staff"));
@@ -394,45 +377,38 @@ export async function editSurveyAnalysis(db: Db, row: SurveyRow, text: string, n
 
 /**
  * A member of the staff shows the class synthesis on the presentation, or
- * takes it off (§22, 2026-12-13): the 404 of a missing analysis before one
- * is stored, `409 analysis_running` while a new one is written (it would
- * replace the one approved), `409 synthesis_withdrawn` to show one a
- * hidden text withdrew. Audited `survey.synthesis_show` when it changes:
- * `shown`, nothing else.
+ * takes it off (§22, 2026-12-13): the 404 of a missing one before one is
+ * stored; to show it, `409 analysis_running` while a new one is written
+ * (it would replace the one approved) and `409 synthesis_withdrawn` once a
+ * hidden text withdrew it. Taking it off always holds (a withdrawn one is
+ * off already). Audited `survey.synthesis_show` when it changes: `shown`,
+ * nothing else.
  */
 export async function showSurveySynthesis(db: Db, row: SurveyRow, input: { shown: boolean; actor: AuditActor; now: Date }): Promise<void> {
   const { shown, actor, now } = input;
   await db.transaction(async (tx) => {
     const [stored] = await tx.select().from(surveyAnalyses).where(kindRow(row.id, "class")).for("update");
     if (!stored || stored.text === null) throw notFoundError("survey analysis");
-    if (lease.live(stored.runningSince, now)) throw new SurveyError("analysis_running");
-    if (shown && stored.withdrawn) throw new SurveyError("synthesis_withdrawn");
-    if (stored.shown === shown) return;
-    await tx.update(surveyAnalyses).set({ shown }).where(kindRow(row.id, "class"));
+    if (shown && lease.live(stored.runningSince, now)) throw new SurveyError("analysis_running");
+    if (stored.display === "withdrawn") {
+      if (shown) throw new SurveyError("synthesis_withdrawn");
+      return;
+    }
+    const display = shown ? "shown" : "off";
+    if (stored.display === display) return;
+    await tx.update(surveyAnalyses).set({ display }).where(kindRow(row.id, "class"));
     await audit(tx, { ...actor, action: "survey.synthesis_show", subjectType: "survey", subjectId: row.id, payload: { shown } });
   });
 }
 
 /**
  * The class synthesis as the presentation shows it, or null (§22): only
- * when it stands — approved, not withdrawn, and every text it read still
- * among `shownTextIds`, the texts this very presentation shows. Checked
- * here at every read, never left to a stored flag alone nor to the browser.
+ * when it stands — `shown`, and every text it read still among
+ * `shownTextIds`, the texts this very presentation shows. Checked here at
+ * every read, never left to a stored value alone nor to the browser.
  */
 export async function presentedSynthesis(db: Db, row: SurveyRow, shownTextIds: ReadonlySet<string>): Promise<{ text: string } | null> {
   const [stored] = await db.select().from(surveyAnalyses).where(kindRow(row.id, "class"));
   if (!stored || stored.text === null) return null;
   return synthesisStands(stored, shownTextIds) ? { text: stored.text } : null;
-}
-
-/**
- * A free text hidden from the class withdraws the class synthesis that
- * read it, for good (decision 3 of 2026-12-13): off the presentation, and
- * only a regeneration brings it back. In the hiding's transaction.
- */
-export async function withdrawSynthesisOf(tx: Pick<Db, "update">, surveyId: string, textId: string): Promise<void> {
-  await tx
-    .update(surveyAnalyses)
-    .set({ shown: false, withdrawn: true })
-    .where(and(kindRow(surveyId, "class"), sql`${surveyAnalyses.textIds} @> ${JSON.stringify([textId])}::jsonb`));
 }

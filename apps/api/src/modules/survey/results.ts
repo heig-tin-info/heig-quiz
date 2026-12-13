@@ -5,15 +5,14 @@
  * Nothing here reads `survey_answers` or `survey_participations`: a result
  * is built from rows that name nobody (§13).
  */
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 
 import { surveyResults, type SurveyResponse, type SurveyResults } from "@quiz/domain";
 
 import { audit, type AuditActor } from "../../audit.js";
 import type { Db } from "../../db/client.js";
-import { surveyResponses, surveyTexts } from "../../db/schema.js";
+import { surveyAnalyses, surveyResponses, surveyTexts } from "../../db/schema.js";
 import { notFoundError } from "../http.js";
-import { withdrawSynthesisOf } from "./analysis.js";
 import { SurveyError, type SurveyRow } from "./errors.js";
 
 /** A survey has results once closed only (§16): `409 wrong_state` before. */
@@ -56,7 +55,14 @@ export async function markSurveyText(db: Db, row: SurveyRow, input: { textId: st
     if (!text) throw notFoundError("survey text");
     if (text.shown === shown) return;
     await tx.update(surveyTexts).set({ shown }).where(where);
-    if (!shown) await withdrawSynthesisOf(tx, row.id, input.textId);
+    // A text hidden withdraws the class synthesis that read it, for good (decision 3 of 2026-12-13): only a regeneration
+    // brings it back. After the text's lock, as the synthesis's store takes them (no deadlock).
+    if (!shown) {
+      await tx
+        .update(surveyAnalyses)
+        .set({ display: "withdrawn" })
+        .where(and(eq(surveyAnalyses.surveyId, row.id), eq(surveyAnalyses.kind, "class"), sql`${surveyAnalyses.textIds} @> ${JSON.stringify([input.textId])}::jsonb`));
+    }
     await audit(tx, {
       ...input.actor,
       action: "survey.text_mark",

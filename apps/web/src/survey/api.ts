@@ -25,6 +25,7 @@ import type {
   SurveySynthesisView,
   SurveyTextMark,
 } from "@quiz/contracts";
+import type { SurveyAnalysisKind } from "@quiz/domain";
 
 import { api, refusalCodeOf, usePublicConfig } from "../api";
 import {
@@ -162,20 +163,26 @@ export function useSurveyResults(id: string, enabled: boolean) {
   return useQuery<SurveyResults>({ queryKey: surveyResultsKey(id), queryFn: () => api(`/app/api/surveys/${id}/results`), enabled });
 }
 
+/** How often an open presentation reads again: a text hidden or a synthesis withdrawn in another window reaches the wall within it. */
+const PRESENTATION_POLL_MS = 10_000;
+
 /**
  * The same results with the texts the class sees only (§21): the
  * projection's, never filtered in the browser. Kept for no time once the
  * wall leaves (`gcTime: 0`): a wall opened again starts from its skeleton
  * and reads afresh, so a text hidden meanwhile is never projected from a
  * stale copy, whether the wall is reached by Present, the back button or a
- * reload. A wall left open in another window reads afresh when it is
- * focused (DESIGN.md, "The survey page (staff)").
+ * reload. A wall left open in another window reads afresh every
+ * {@link PRESENTATION_POLL_MS} and when it is focused (DESIGN.md, "The
+ * survey page (staff)"); the same answer keeps the same objects
+ * (structural sharing), so the wall does not move.
  */
 export function useSurveyPresentation(id: string) {
   return useQuery<SurveyPresentation>({
     queryKey: surveyPresentationKey(id),
     queryFn: () => api(`/app/api/surveys/${id}/presentation`),
     gcTime: 0,
+    refetchInterval: PRESENTATION_POLL_MS,
   });
 }
 
@@ -222,69 +229,59 @@ export function useSurveyTextMark(id: string) {
 // ------------------------------------------------------------ the AI analysis (§22)
 
 /**
- * While an analysis runs, how often it is read again: a job that dies (a
- * worker killed, a restart) sends no hint, and its lease ends with the
+ * While an AI text is written, how often it is read again: a job that dies
+ * (a worker killed, a restart) sends no hint, and its lease ends with the
  * clock only, so the page asks until the server says it no longer runs.
  */
-const ANALYSIS_POLL_MS = 5_000;
+const AI_TEXT_POLL_MS = 5_000;
 
-/** A closed survey's AI analysis, for its staff: whether it may be asked for, the one running, the last failure, the text. */
-export function useSurveyAnalysis(id: string) {
-  return useQuery<SurveyAnalysisView>({
-    queryKey: surveyAnalysisKey(id),
-    queryFn: () => api(`/app/api/surveys/${id}/analysis`),
-    refetchInterval: (query) => (query.state.data?.runningSince ? ANALYSIS_POLL_MS : false),
+/** A closed survey's two AI texts (§22), by kind: the teacher's analysis and the class synthesis, each its key, path and view. */
+const AI_TEXT = {
+  staff: { key: surveyAnalysisKey, path: "analysis" },
+  class: { key: surveySynthesisKey, path: "synthesis" },
+} as const;
+export type SurveyAiView = { staff: SurveyAnalysisView; class: SurveySynthesisView };
+
+/** A closed survey's AI text of a kind, for its staff: whether it may be asked for, the one running, the last failure, the text. */
+export function useSurveyAiText<K extends SurveyAnalysisKind>(id: string, kind: K) {
+  return useQuery<SurveyAiView[K]>({
+    queryKey: AI_TEXT[kind].key(id),
+    queryFn: () => api(`/app/api/surveys/${id}/${AI_TEXT[kind].path}`),
+    refetchInterval: (query) => (query.state.data?.runningSince ? AI_TEXT_POLL_MS : false),
   });
 }
 
-/** Asks for an analysis (`POST`, 202) or saves the staff's edit of it (`PUT`): the answer is the analysis's view, set as is. */
-export function useSurveyAnalysisWrite(id: string) {
+/** Sets a kind's view as the server answered it, or reads it again after a refusal (one running meanwhile, a survey moved on). */
+function useAiTextReply<K extends SurveyAnalysisKind>(id: string, kind: K) {
   const qc = useQueryClient();
-  const set = (view: SurveyAnalysisView) => qc.setQueryData(surveyAnalysisKey(id), view);
-  const refresh = () => qc.invalidateQueries({ queryKey: surveyAnalysisKey(id) });
   return {
-    launch: useMutation({
-      mutationFn: () => api<SurveyAnalysisView>(`/app/api/surveys/${id}/analysis`, { method: "POST" }),
-      onSuccess: set,
-      // A refusal (one running meanwhile, a survey moved on) leaves the view stale: read it again.
-      onError: refresh,
-    }),
-    edit: useMutation({
-      mutationFn: (text: string) =>
-        api<SurveyAnalysisView>(`/app/api/surveys/${id}/analysis`, { method: "PUT", body: JSON.stringify({ text } satisfies SurveyAnalysisEdit) }),
-      onSuccess: set,
-    }),
+    onSuccess: (view: SurveyAiView[K]) => qc.setQueryData(AI_TEXT[kind].key(id), view),
+    onError: () => qc.invalidateQueries({ queryKey: AI_TEXT[kind].key(id) }),
   };
 }
 
-/** A closed survey's class synthesis, for its staff (§22, 2026-12-13): the offer, the one running, the last failure, the text and its approval. */
-export function useSurveySynthesis(id: string) {
-  return useQuery<SurveySynthesisView>({
-    queryKey: surveySynthesisKey(id),
-    queryFn: () => api(`/app/api/surveys/${id}/synthesis`),
-    refetchInterval: (query) => (query.state.data?.runningSince ? ANALYSIS_POLL_MS : false),
+/** Asks for a kind's text (`POST`, 202): the answer is its view, set as is. */
+export function useSurveyAiLaunch<K extends SurveyAnalysisKind>(id: string, kind: K) {
+  return useMutation({ mutationFn: () => api<SurveyAiView[K]>(`/app/api/surveys/${id}/${AI_TEXT[kind].path}`, { method: "POST" }), ...useAiTextReply(id, kind) });
+}
+
+/** The staff's edit of the analysis (`PUT`): the answer is its view. */
+export function useSurveyAnalysisEdit(id: string) {
+  const { onSuccess } = useAiTextReply(id, "staff");
+  return useMutation({
+    mutationFn: (text: string) =>
+      api<SurveyAnalysisView>(`/app/api/surveys/${id}/analysis`, { method: "PUT", body: JSON.stringify({ text } satisfies SurveyAnalysisEdit) }),
+    onSuccess,
   });
 }
 
-/** Asks for a class synthesis (`POST`, 202), or shows it on the presentation or takes it off (`PUT …/shown`): the answer is its view, set as is. */
-export function useSurveySynthesisWrite(id: string) {
-  const qc = useQueryClient();
-  const set = (view: SurveySynthesisView) => qc.setQueryData(surveySynthesisKey(id), view);
-  const refresh = () => qc.invalidateQueries({ queryKey: surveySynthesisKey(id) });
-  return {
-    launch: useMutation({
-      mutationFn: () => api<SurveySynthesisView>(`/app/api/surveys/${id}/synthesis`, { method: "POST" }),
-      onSuccess: set,
-      onError: refresh,
-    }),
-    show: useMutation({
-      mutationFn: (shown: boolean) =>
-        api<SurveySynthesisView>(`/app/api/surveys/${id}/synthesis/shown`, { method: "PUT", body: JSON.stringify({ shown } satisfies SurveySynthesisShow) }),
-      onSuccess: set,
-      // Withdrawn or rewritten meanwhile: read it again, the refusal says why.
-      onError: refresh,
-    }),
-  };
+/** The class synthesis shown on the presentation or taken off (`PUT …/shown`): the answer is its view; a refusal reads it again. */
+export function useSurveySynthesisShow(id: string) {
+  return useMutation({
+    mutationFn: (shown: boolean) =>
+      api<SurveySynthesisView>(`/app/api/surveys/${id}/synthesis/shown`, { method: "PUT", body: JSON.stringify({ shown } satisfies SurveySynthesisShow) }),
+    ...useAiTextReply(id, "class"),
+  });
 }
 
 /** One part of the export as one format (§19): a plain link, the server names and audits the file. */

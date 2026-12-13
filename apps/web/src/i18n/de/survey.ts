@@ -252,7 +252,7 @@ export const survey: Record<keyof typeof en, string> = {
   "survey.refusal.analysisUnavailable": "Die KI-Analyse braucht die Mindestzahl an Antworten und mindestens fünf freie Texte.",
   "survey.refusal.analysisRunning": "Eine Analyse dieses Fragebogens läuft bereits.",
   "survey.synthesis": "Zusammenfassung für die Klasse",
-  "survey.synthesis.desc": "Eine KI fasst für die Klasse die Ergebnisse und die gezeigten Kommentare zusammen, ohne jemanden zu nennen.",
+  "survey.synthesis.desc": "Eine KI fasst zusammen, was die Klasse sieht, und soll niemanden nennen. Lesen Sie sie vor dem Zeigen.",
   "survey.synthesis.run": "Mit KI verfassen",
   "survey.synthesis.rerun": "Neu verfassen",
   "survey.synthesis.running": "Zusammenfassung läuft…",

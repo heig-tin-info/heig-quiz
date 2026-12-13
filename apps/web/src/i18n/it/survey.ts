@@ -252,7 +252,7 @@ export const survey: Record<keyof typeof en, string> = {
   "survey.refusal.analysisUnavailable": "L'analisi con IA richiede il numero minimo di risposte e almeno cinque testi liberi.",
   "survey.refusal.analysisRunning": "Un'analisi di questo questionario è già in corso.",
   "survey.synthesis": "Sintesi per la classe",
-  "survey.synthesis.desc": "Un'IA riassume per la classe i risultati e i commenti che vede, senza nominare nessuno.",
+  "survey.synthesis.desc": "Un'IA riassume ciò che vede la classe, con l'istruzione di non nominare nessuno. La legga prima di mostrarla.",
   "survey.synthesis.run": "Redigi con l'IA",
   "survey.synthesis.rerun": "Redigi di nuovo",
   "survey.synthesis.running": "Sintesi in corso…",

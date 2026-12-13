@@ -251,7 +251,7 @@ export const survey = {
   "survey.refusal.analysisUnavailable": "The AI analysis needs the minimum of responses and at least five free texts.",
   "survey.refusal.analysisRunning": "An analysis of this survey is already in progress.",
   "survey.synthesis": "Class synthesis",
-  "survey.synthesis.desc": "An AI sums up, for the class, the results and the comments it sees, naming no one.",
+  "survey.synthesis.desc": "An AI sums up what the class sees, asked to name no one. Read it before you show it.",
   "survey.synthesis.run": "Write with AI",
   "survey.synthesis.rerun": "Write again",
   "survey.synthesis.running": "Synthesis in progress…",
