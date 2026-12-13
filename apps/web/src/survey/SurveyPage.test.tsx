@@ -12,6 +12,18 @@ import { fail, mockFetch, ok, renderWithProviders, type RouteHandler } from "../
 import { SurveyPage } from "./SurveyPage";
 
 /*
+ * jsdom implements `Range` but none of its layout methods, which ProseMirror
+ * calls while mapping the intro's rich surface to coordinates (as in
+ * `RichText.test.tsx`, where the same stubs say why they are not global).
+ */
+if (typeof Range !== "undefined") {
+  Range.prototype.getClientRects = () =>
+    ({ length: 0, item: () => null, [Symbol.iterator]: function* () {} }) as unknown as DOMRectList;
+  Range.prototype.getBoundingClientRect = () => new DOMRect();
+}
+document.elementFromPoint ??= () => null;
+
+/*
  * The survey page's one primary action per state (ADR-127 §2, ADR-153):
  * Publish or Schedule on a draft, Publish now as a secondary on a scheduled
  * one, the course owner's Close behind a confirmation on an open one, and
@@ -100,6 +112,26 @@ describe("the survey page's primary action", () => {
     expect(within(dialog).getByText(/cannot be reopened/)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Close survey" }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === `${PATH}/close`)).toBe(true));
+  });
+
+  it("renders a read-only intro written with the markdown field's toolbar, never its source", async () => {
+    const RICH = "# Le cours\n\nUn texte *en italique*, 5 \\* 3 et $x^2$.";
+    renderPage(
+      survey({
+        state: "open",
+        opensAt: at(-DAY),
+        participation: { sent: 9, seats: 20 },
+        items: [{ id: "i", type: "intro", markdown: RICH }, ...survey().items],
+      }),
+    );
+    // Inside one `waitFor`: the view's HTML is set again once the labels load.
+    await waitFor(() => {
+      const scope = screen.getByRole("heading", { level: 1, name: "Le cours" }).closest(".md-body")!;
+      expect(scope.querySelector("em")).toHaveTextContent("en italique");
+      expect(scope.querySelector(".katex")).not.toBeNull();
+      expect(scope.textContent).toContain("5 * 3");
+      for (const raw of ["# Le cours", "*en italique*", "\\*", "$x^2$"]) expect(scope.textContent).not.toContain(raw);
+    });
   });
 
   it("leaves the close to the course owner", async () => {
@@ -431,18 +463,17 @@ describe("the editor shows the stored survey", () => {
     expect(state.stored.items[0]).toMatchObject({ prompt: "Le rythme des séances" });
   });
 
-  it("keeps the new line typed at an intro's end when the server stores it trimmed", async () => {
-    const intro = { id: "i", type: "intro" as const, markdown: "Merci." };
-    const state = { stored: { ...changed(PROMPT, at(-DAY)), items: [intro, ...changed(PROMPT, at(-DAY)).items] } };
-    const calls = renderLive(() => state.stored, { [`PATCH ${PATH}`]: normalising(state) });
-    const text = await screen.findByRole("textbox", { name: "Text" });
-    await userEvent.type(text, "{Enter}");
-    await waitFor(() => expect(patches(calls)).toHaveLength(1));
-    await settle();
-    await userEvent.type(screen.getByRole("textbox", { name: "Text" }), "Suite.");
-    expect(screen.getByRole("textbox", { name: "Text" })).toHaveValue("Merci.\nSuite.");
-    await waitFor(() => expect(patches(calls)).toHaveLength(2));
-    expect(state.stored.items[0]).toMatchObject({ markdown: "Merci.\nSuite." });
+  it("says an intro over its limit is not saved, and sends none of it", async () => {
+    const base = changed(PROMPT, at(-DAY));
+    const calls = renderLive(() => ({ ...base, items: [{ id: "i", type: "intro" as const, markdown: "Merci." }, ...base.items] }));
+    await screen.findByRole("heading", { name: /Retour sur le rythme/ });
+    await userEvent.click(screen.getAllByRole("button", { name: "Markdown source" })[0]!);
+    const source = screen.getAllByRole("textbox", { name: "Text" })[0]!;
+    fireEvent.change(source, { target: { value: "x".repeat(10_001) } });
+    expect(await screen.findByText("At most 10000 characters (10001 now).")).toBeInTheDocument();
+    expect(screen.getAllByText("Not saved").length).toBeGreaterThan(0);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+    expect(patches(calls)).toEqual([]);
   });
 
   it("schedules nothing from a stale base: says so and shows the stored survey", async () => {

@@ -5,6 +5,7 @@ import type { SurveyItem } from "@quiz/contracts";
 import { SCALE_POINTS, SCALE_PRESETS, SURVEY_LIMITS, scaleReading, type ScalePreset } from "@quiz/domain";
 
 import { useT } from "../i18n";
+import { MarkdownField } from "../markdown/MarkdownField";
 import { Button, Card, cx, Field, IconButton, Menu, Segmented, SettingRow, Switch, Textarea, type MenuItem } from "../ui";
 import { freshId, moved, presetLabelKey, withPreset } from "./model";
 import { ScalePicture } from "./ScalePicture";
@@ -242,15 +243,18 @@ export function TextEditor({ item, onChange }: EditorProps<"text">) {
   );
 }
 
+/**
+ * A text between questions, in the question editor's markdown field, without images (a survey has no asset).
+ * No `maxLength` (a rich surface has none): over the limit, its card says so (`itemGap`).
+ */
 export function IntroEditor({ item, onChange }: EditorProps<"intro">) {
   const t = useT();
   return (
-    <Textarea
+    <MarkdownField
       label={t("survey.intro.text")}
       value={item.markdown}
-      maxLength={SURVEY_LIMITS.intro}
       placeholder={t("survey.intro.placeholder")}
-      onChange={(e) => onChange({ ...item, markdown: e.target.value })}
+      onChange={(markdown) => onChange({ ...item, markdown })}
     />
   );
 }

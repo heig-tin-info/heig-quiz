@@ -9,7 +9,7 @@ import { useT, type TFunction } from "../i18n";
 import { Button, Card, EmptyState, Menu, Segmented, SectionHeading, SettingRow, SyncBadge, type IconType, type MenuItem } from "../ui";
 import type { SurveyDraft } from "./draft";
 import { ItemCard, ItemEditor } from "./ItemEditors";
-import { commentsNotice, duplicated, itemComplete, moved, newItem } from "./model";
+import { commentsNotice, duplicated, itemComplete, itemGap, moved, newItem } from "./model";
 
 /** The add menu's types, in its order, each with its icon. */
 const ADDABLE: readonly { type: SurveyItemType; icon: IconType }[] = [
@@ -130,7 +130,7 @@ export function SurveyEditor({ draft: control }: { draft: SurveyDraft }) {
               onMove={(by) => setItems(moved(draft.items, i, by))}
               onDuplicate={full ? undefined : () => setItems(duplicated(draft.items, i))}
               onRemove={() => void remove(i)}
-              incomplete={itemComplete(item) ? null : t(item.type === "intro" ? "survey.item.incomplete.intro" : "survey.item.incomplete")}
+              incomplete={itemGap(item, t)}
             >
               <ItemEditor item={item} onChange={(next) => setItems(draft.items.map((it, j) => (j === i ? next : it)))} />
             </ItemCard>

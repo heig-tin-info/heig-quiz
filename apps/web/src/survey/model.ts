@@ -5,7 +5,7 @@
  * stable ids of §6. No component, so every rule is tested on its own.
  */
 import { SurveyItem, type SurveyActivitySummary, type SurveyComments, type SurveyDetail, type SurveyErrorCode, type SurveyState } from "@quiz/contracts";
-import { SCALE_POINTS, surveyDraftOpensLater, type ScalePreset, type SurveyDatesRefusal, type SurveyItemType } from "@quiz/domain";
+import { SCALE_POINTS, SURVEY_LIMITS, surveyDraftOpensLater, type ScalePreset, type SurveyDatesRefusal, type SurveyItemType } from "@quiz/domain";
 
 import type { Dict, TFunction } from "../i18n";
 import type { BadgeStyle } from "../ui";
@@ -152,6 +152,18 @@ export function duplicated(items: readonly SurveyItem[], index: number, random?:
 
 /** Whether an item is ready to be stored: the contract takes it (its question written, every label named). */
 export const itemComplete = (item: SurveyItem): boolean => SurveyItem.safeParse(item).success;
+
+/**
+ * Why an item is not stored yet, said under its card, or null once complete.
+ * An intro over its limit says the limit and its length: a rich surface has
+ * no `maxLength` to stop it.
+ */
+export function itemGap(item: SurveyItem, t: TFunction): string | null {
+  if (itemComplete(item)) return null;
+  if (item.type !== "intro") return t("survey.item.incomplete");
+  const n = item.markdown.trim().length;
+  return n > SURVEY_LIMITS.intro ? t("eval.questions.intro.tooLong", { max: SURVEY_LIMITS.intro, n }) : t("survey.item.incomplete.intro");
+}
 
 /** "3 of 25", the share of §14 — what the staff read of the answers while open, and once closed. */
 export function participationRate(p: { sent: number; seats: number }): number | null {

@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -74,7 +74,25 @@ function renderPage(read: StudentSurvey, { put, post, hold = false, strict = fal
 const writes = (calls: RecordedCall[], method: "PUT" | "POST") => calls.filter((c) => c.method === method && c.url.startsWith(PATH));
 const sendButton = () => screen.findByRole("button", { name: "Send" });
 
+/** An intro as the markdown field's toolbar writes it: a heading 1, italic, a literal star the serializer escapes, inline math. */
+const RICH_INTRO = "# Le cours\n\nUn texte *en italique*, 5 \\* 3 et $x^2$.";
+
+/** That intro rendered, not shown raw: within `scope`. */
+function expectRichIntro(scope: HTMLElement) {
+  expect(within(scope).getByRole("heading", { level: 1, name: "Le cours" })).toBeInTheDocument();
+  expect(scope.querySelector("em")).toHaveTextContent("en italique");
+  expect(scope.querySelector(".katex")).not.toBeNull();
+  expect(scope.textContent).toContain("5 * 3");
+  for (const raw of ["# Le cours", "*en italique*", "\\*", "$x^2$"]) expect(scope.textContent).not.toContain(raw);
+}
+
 describe("the student's answering screen", () => {
+  it("renders an intro written with the markdown field's toolbar, never its source", async () => {
+    renderPage(survey({ items: [{ id: "welcome", type: "intro", markdown: RICH_INTRO }, ...ITEMS.slice(1)] }));
+    // Inside one `waitFor`: the view's HTML is set again once the labels load.
+    await waitFor(() => expectRichIntro(screen.getByRole("heading", { level: 1, name: "Le cours" }).closest<HTMLElement>(".md-body")!));
+  });
+
   it("shows the notice before the first item, with the survey's comments setting", async () => {
     renderPage(survey());
     expect(await screen.findByText(/Your answers are anonymous/)).toBeInTheDocument();
