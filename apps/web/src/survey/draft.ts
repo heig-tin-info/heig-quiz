@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import type { SurveyComments, SurveyDetail, SurveyItem, SurveyPatch } from "@quiz/contracts";
+import { SurveyPatch, type SurveyComments, type SurveyDetail, type SurveyItem } from "@quiz/contracts";
 
 import { useConfirm } from "../confirm";
 import { useT } from "../i18n";
@@ -32,6 +32,16 @@ export interface SurveyDraft {
    * stored yet: the opening froze the items without it, and the page says so.
    */
   lostOnOpen: boolean;
+}
+
+/**
+ * A value as the server stores it: parsed by the PATCH's own contract,
+ * which trims the texts (a word's trailing space, a paragraph's last new
+ * line). A value it refuses is compared as it is.
+ */
+function storedForm(value: SurveyDraftValue): unknown {
+  const parsed = SurveyPatch.safeParse(value);
+  return parsed.success ? parsed.data : value;
 }
 
 /** A value as JSON with its objects' keys sorted: the same content, whatever order the server stored its keys in. */
@@ -110,7 +120,8 @@ export function useSurveyDraft(
 
   // A survey from the server, not older than the page's version: adopted
   // when nothing is unsaved (an edit, an incomplete item), shown and never
-  // saved back. The same content changes nothing on screen. Looked at when
+  // saved back. What the draft's own content becomes once stored (trimmed)
+  // is the teacher's text, kept as typed: only another content is adopted. Looked at when
   // a survey arrives and when the draft becomes clean (its save landed, an
   // unsaved incomplete item removed), so that a version that arrived
   // meanwhile is shown then, and Schedule names it.
@@ -120,7 +131,7 @@ export function useSurveyDraft(
     if (!clean || Date.parse(survey.updatedAt) < Date.parse(version.current)) return;
     version.current = survey.updatedAt;
     const next = { items: survey.items, comments: survey.comments };
-    if (canonical(next) === canonical(saved)) return;
+    if (canonical(next) === canonical(storedForm(saved))) return;
     const key = JSON.stringify(next);
     const shown = JSON.parse(key) as SurveyDraftValue;
     adopt(shown);

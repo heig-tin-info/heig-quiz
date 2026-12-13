@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { SurveyDetail } from "@quiz/contracts";
+import { SurveyPatch, type SurveyDetail } from "@quiz/contracts";
 
 import { surveyKey } from "../queryKeys";
 import { at, DAY, makeClassroomDetail, makeCourseSummary } from "../test/fixtures";
@@ -410,6 +410,39 @@ describe("the editor shows the stored survey", () => {
     expect(await question()).toHaveValue("Changé ailleurs");
     expect(refusals.length).toBeLessThan(2);
     expect(patches(calls)).toEqual([]);
+  });
+
+  /** A PATCH stored as the server does: its body parsed by the contract, which trims the texts. */
+  const normalising = (state: { stored: SurveyDetail }) => (call: { body: unknown }) => {
+    state.stored = { ...state.stored, ...(SurveyPatch.parse(call.body) as Partial<SurveyDetail>), updatedAt: stamp() };
+    return ok(state.stored);
+  };
+
+  it("keeps the space typed at a word's end when the server stores the question trimmed", async () => {
+    const state = { stored: changed(PROMPT, at(-DAY)) };
+    const calls = renderLive(() => state.stored, { [`PATCH ${PATH}`]: normalising(state) });
+    await userEvent.type(await question(), " des ");
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    await settle();
+    expect(state.stored.items[0]).toMatchObject({ prompt: "Le rythme des" });
+    await userEvent.type(await question(), "séances");
+    expect(await question()).toHaveValue("Le rythme des séances");
+    await waitFor(() => expect(patches(calls)).toHaveLength(2));
+    expect(state.stored.items[0]).toMatchObject({ prompt: "Le rythme des séances" });
+  });
+
+  it("keeps the new line typed at an intro's end when the server stores it trimmed", async () => {
+    const intro = { id: "i", type: "intro" as const, markdown: "Merci." };
+    const state = { stored: { ...changed(PROMPT, at(-DAY)), items: [intro, ...changed(PROMPT, at(-DAY)).items] } };
+    const calls = renderLive(() => state.stored, { [`PATCH ${PATH}`]: normalising(state) });
+    const text = await screen.findByRole("textbox", { name: "Text" });
+    await userEvent.type(text, "{Enter}");
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    await settle();
+    await userEvent.type(screen.getByRole("textbox", { name: "Text" }), "Suite.");
+    expect(screen.getByRole("textbox", { name: "Text" })).toHaveValue("Merci.\nSuite.");
+    await waitFor(() => expect(patches(calls)).toHaveLength(2));
+    expect(state.stored.items[0]).toMatchObject({ markdown: "Merci.\nSuite." });
   });
 
   it("schedules nothing from a stale base: says so and shows the stored survey", async () => {
