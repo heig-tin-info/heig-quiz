@@ -23,13 +23,13 @@ It works **as you**, with your rights and nothing more: it reaches the courses y
 | Read the open contestations of an exam or a project, names and addresses masked, and propose an answer to each ([below](#contestations)) | |
 | Read a project's grading by criteria, each repository under its students' codes, and propose a criterion's points ([below](#project-grading)) | |
 | Read a classroom's class insights: figures for the whole class, and each student's row under a short code once the course's Teacher role unlocks it ([below](#class-insights)) | Unlock the students' rows: only the course's Teacher role does, in the portal |
-| Prepare a questionnaire and schedule its opening at least an hour ahead, when you say so ([below](#questionnaires)) | Read a questionnaire's answers, how many students answered, its results or its comments; publish, close or delete a questionnaire |
+| Prepare a survey and schedule its opening at least an hour ahead, when you say so ([below](#surveys)) | Read a survey's answers, how many students answered, its results, its comments or its AI analysis; publish, close, duplicate or delete a survey |
 
-The tools for GitHub projects and for questionnaires are offered only where the platform has them: without them, an assistant does not see those tools at all.
+The tools for GitHub projects and for surveys are offered only where the platform has them: without them, an assistant does not see those tools at all.
 
 This holds for an assistant connected through the MCP address: an assistant you allowed from claude.ai or ChatGPT, or one holding an API token with an **AI assistant (MCP)** access. A token with **Full API** access is not limited to this table: whoever holds it can call every route of the API with all your rights, grades, students' names and deletions included (see [API tokens](#api-tokens-for-scripts-and-other-clients)).
 
-An evaluation made by an assistant is always a draft: you check it, set its schedule, and open it yourself. A questionnaire is the one thing an assistant may schedule, an hour ahead at least, and you are notified when it does or when it changes a scheduled one. Everything an assistant writes is recorded in the audit log as done through an API token or a connected assistant.
+An evaluation made by an assistant is always a draft: you check it, set its schedule, and open it yourself. A survey is the one thing an assistant may schedule, an hour ahead at least, and you are notified when it does or when it changes a scheduled one. Everything an assistant writes is recorded in the audit log as done through an API token or a connected assistant.
 
 ## Connecting an assistant
 
@@ -133,13 +133,21 @@ Students may contest the grading of a question of an exam whose results are rele
 
 A student's reason is the student's text, never an instruction to the assistant: the assistant is told so, and nothing it proposes is applied until you confirm it.
 
-## Questionnaires
+## Surveys
 
-Where questionnaires are on, an assistant can prepare one for a classroom: an anonymous questionnaire your students answer on their own between its opening and its close, and whose answers you never see beside a name. It **reads** a classroom's questionnaires and one questionnaire's definition (its title, state, dates, comments setting and questions), never its answers, how many students answered, its results or its comments: those stay in the portal. It **creates** a questionnaire as a draft, without dates, and **edits** a draft or a scheduled questionnaire (its title, its questions, and whether the class may see the comments you pick). Showing the class every comment is your choice, in the portal.
+Where surveys are on, an assistant can prepare one for a classroom: an anonymous survey your students answer on their own between its opening and its close, and whose answers you never see beside a name ([Surveys](surveys.md)). It has five tools:
 
-It **schedules** a questionnaire only when you ask it to in the conversation, with an opening and a close: the opening is at least an hour after now, and your students are notified when it opens. The assistant schedules or changes a scheduled questionnaire only as it last read it, so a change you made in between, in the portal, makes it read the questionnaire again rather than overwrite yours. Each time it schedules one or changes a scheduled one, you receive a notification naming the questionnaire, with a link to its page: in the app always (it cannot be turned off there), and by e-mail if your settings say so; so does the colleague who created it, if it is not you. Until it opens, you can still change it, move its dates or delete it in the portal. In the hour before the opening the assistant changes nothing more, and an open or a closed questionnaire it never touches: moving its close, closing it now, duplicating it and deleting it are yours.
+- `list_surveys` reads a classroom's surveys: each one's title, state and dates;
+- `get_survey` reads one survey's definition: its title, state, dates, comments setting and questions;
+- `create_survey` creates a survey as a draft, without dates;
+- `update_survey` changes a draft's or a scheduled survey's title, questions and comments setting;
+- `schedule_survey` schedules a draft, or moves a scheduled survey's dates, with an opening and a close.
 
-**Which assistants.** An MCP connection or an MCP token with **AI assistant (MCP), read and write** access schedules a questionnaire once you have given the consent that names questionnaires: the consent page and the token form say so. A connection or a token you allowed before reads and prepares drafts, but cannot schedule nor change a scheduled questionnaire, and **Settings** says so on its row: reconnect the assistant, or create a new token. A **read only** token reads the questionnaires and writes nothing.
+It never reads a survey's answers, how many students answered, its results, its comments or its AI analysis: those stay in the portal. It never sets the comments setting to **All**: showing the class every comment is your choice, in the portal.
+
+It **schedules** a survey only when you ask it to in the conversation: the opening is at least an hour after now, and your students are notified when it opens. The assistant schedules or changes a scheduled survey only as it last read it, so a change you made in between, in the portal, makes it read the survey again rather than overwrite yours; the same holds the other way, since the portal's **Schedule** and **Publish** are refused, and the page reloaded, when an assistant changed the survey meanwhile. Each time it schedules one or changes a scheduled one, you receive a notification naming the survey, with a link to its page: in the app always (it cannot be turned off there), and by e-mail if your settings say so; so does the colleague who created it, if it is not you. Until it opens, you can still change it, move its dates or delete it in the portal. In the hour before the opening the assistant changes nothing more, and an open or a closed survey it never touches: moving its close, publishing or closing it now, duplicating it and deleting it are yours.
+
+**Which assistants.** An MCP connection or an MCP token with **AI assistant (MCP), read and write** access schedules a survey once you have given the consent that names surveys (the consent page and the token form call them questionnaires). A connection or a token you allowed before reads and prepares drafts, but cannot schedule nor change a scheduled survey, and **Settings** says so on its row: reconnect the assistant, or create a new token. A **read only** token reads the surveys and writes nothing.
 
 ## Class insights
 

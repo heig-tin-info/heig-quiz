@@ -37,6 +37,7 @@ Administrator
 | Attempt | One student's participation in one evaluation, with its start, its deadline and its state. |
 | Grading | The points given to an answer. Automatic gradings arrive already validated for deterministic types; you validate or adjust the rest. |
 | Release | The moment the grades, and whatever the feedback policy allows, become visible to the students. |
+| Survey | A questionnaire for a classroom's opinion, never graded: its students answer between an opening and a close; the teaching team never sees who answered what, and sees the results only from five responses. Not a poll, which is one question on the wall. |
 
 ## The life of an evaluation
 
@@ -60,9 +61,11 @@ flowchart LR
 
 An exercise skips the waiting room and closes by itself at its deadline. A poll starts running the moment you launch it and ends when you end it: it is never graded or released.
 
+Beside evaluations, a classroom holds two other kinds of activity: GitHub [projects](projects.md), graded in the students' own repositories, and [surveys](surveys.md), anonymous questionnaires that are never graded. A survey goes from draft to scheduled, open and closed; its results exist from its close only.
+
 ## Where to find things
 
-- **Activities**, the first entry of the sidebar, gathers every exam, exercise and poll of your classrooms in one place.
+- **Activities**, the first entry of the sidebar, gathers every exam, exercise, poll, project and survey of your classrooms in one place.
 - **Courses**, just below it, is the home page: your courses, their classrooms, their staff and their pools. [Courses and classrooms](classrooms.md).
 - **Question pools** lists your pools and opens their questions. [Question pools](pools.md).
 - **Poll** starts a one-question poll on the projector. [Live polls](polls.md).

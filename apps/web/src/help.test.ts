@@ -30,6 +30,7 @@ describe("helpTopics", () => {
       "live",
       "grading",
       "results",
+      "survey",
     ]) {
       expect(topics).toContain(expected);
     }

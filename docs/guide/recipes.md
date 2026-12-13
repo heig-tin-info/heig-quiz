@@ -48,6 +48,10 @@ The drill is spaced practice: each day, a few questions from a student's past ev
 - The students see the key after each review, and the drill serves the latest published version of each question. A question you plan to reuse in an exam will have been practised, key included: keep the exam's questions out of the drill.
 - The classroom's **Drill** tab shows, per student, the **Recall, 30 days** and the sessions, and **Mastery per concept** shows which concepts are fading.
 
+### A mid-semester check with a survey
+
+Halfway through the semester, ask the class how the course is going while there is still time to change it. A [survey](surveys.md) of four or five questions is enough: a **Pace** scale with a comment, an **Agreement** scale on the labs, a **Choice** of the topics to revisit before the exam with **Other**, and one **Free text**. Schedule it for a week, and set **Comments shown to the class** to **Picked** if you mean to discuss a few of them. Results need five responses, so give the class ten minutes at the start of a lesson. At the next lesson, **Present** the results and say what you will change. The same survey, duplicated at the end of the course, keeps its questions' identifiers, so the two exports can be compared question by question.
+
 ## Programming questions beyond "write a function"
 
 A code question that asks for a whole function tests many skills at once and takes long to grade fairly. The patterns below each test one skill, most of them graded automatically.

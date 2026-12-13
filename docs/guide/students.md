@@ -251,6 +251,40 @@ For a group project your teacher may let the students form the groups. Your clas
 
 If your teacher keeps a journal for the course, your classroom page has a **Journal** tab: the pages of the course to read, with a table of contents. See [The journal](student-projects.md#the-journal).
 
+## Surveys
+
+A teacher may ask your classroom for your opinion with a survey: how the course is going, the pace, what to revisit. A survey is not graded and has no correct answer. When one opens you are told, in the app and by e-mail if your settings say so, and it shows on your home and on your classroom's page with **Answer**; once you have started it the card says **in progress** and offers **Continue**, and once you have sent it, **sent** with **Change my answers** and the date until which you can. A survey to come shows under **Coming up**, without its questions; a closed one says whether you sent your answers.
+
+<figure markdown="span">
+  ![The student home with two survey cards among the activities: Retour sur le rythme, to answer, with Answer, and Bilan du laboratoire 3, sent, with Change my answers; Mi-semestre under Coming up](../assets/screenshots/mock-survey-student-home-light.png#only-light)
+  ![The student home with two survey cards among the activities: Retour sur le rythme, to answer, with Answer, and Bilan du laboratoire 3, sent, with Change my answers; Mi-semestre under Coming up](../assets/screenshots/mock-survey-student-home-dark.png#only-dark)
+  <figcaption>Surveys among your activities: one to answer, one sent, one coming up.</figcaption>
+</figure>
+
+The survey's page opens on **Before you answer**, which tells you what happens to your answers. Read it once: the teaching team sees the class's results, not who answered what; it reads what you write (comments, "Other" labels, text answers) as you wrote it, may have it analysed by an AI, and may show some of it to the class if the survey says so; your answers are kept together, so an unusual combination of answers, or the wording of a comment, can point to you; and once the survey closes nobody, not even you, can read back, correct or erase them.
+
+<figure markdown="span">
+  ![A survey's page: Before you answer, with its three paragraphs, then the first question, a scale of five boxes from Much too slow to Much too fast, and an optional comment](../assets/screenshots/mock-survey-student-notice-light.png#only-light)
+  ![A survey's page: Before you answer, with its three paragraphs, then the first question, a scale of five boxes from Much too slow to Much too fast, and an optional comment](../assets/screenshots/mock-survey-student-notice-dark.png#only-dark)
+  <figcaption>What the survey tells you before the first question.</figcaption>
+</figure>
+
+All the questions are on one page. A scale has five labelled points; on a narrow screen they stack, the lowest on top. **Not applicable**, when offered, sits apart: use it for a question that does not concern you. A comment box under a scale is always optional. A choice takes one option (round boxes) or several (square boxes), and **Other** lets you write your own. **Clear my answer** removes an answer you gave; nothing is ever chosen for you. Questions marked **required** must be answered before you can send.
+
+Every change is saved as you make it, so you can stop and come back later, from any device. Nothing reaches the teaching team until you press **Send**. If a required question has no answer, the page takes you to it and says how many remain. Once sent, the page says **Answers sent**, and every change you make is still saved into your sent answers until the close, as long as every required question keeps an answer.
+
+<figure markdown="span">
+  ![A sent survey: the sent badge, About right chosen on the first scale, Not applicable ticked on the second, and Answers sent, Each change is saved as you go](../assets/screenshots/mock-survey-student-sent-light.png#only-light)
+  ![A sent survey: the sent badge, About right chosen on the first scale, Not applicable ticked on the second, and Answers sent, Each change is saved as you go](../assets/screenshots/mock-survey-student-sent-dark.png#only-dark)
+  <figcaption>Sent, and still changeable until the close.</figcaption>
+</figure>
+
+**What the teaching team sees.** While the survey is open, only how many students sent their answers: never who, never an answer. At the close, the answers you sent are detached from your name and kept with no name and no time; the answers you saved but never sent are destroyed. The teaching team then reads the class's results, only once at least five students answered, and every text you wrote, as written. If the survey's notice says so, it may show the class some of these texts, on the projector and without names. No results page for the class exists in the app. If you have not sent your answers 24 hours before the close, you receive one reminder, unless the survey opened less than a day before its close; nobody in the teaching team knows who was reminded.
+
+An administrator who opens a session in your name to help you with a problem (you receive a notification once it is closed, and the **Data and privacy** page explains it) sees whether you sent a survey and the reminder among your notifications, never your answers.
+
+**Your copy of your data.** **Download my data**, in **Settings**, includes your surveys: for an open survey, its questions and the answers you saved or sent; for a closed one, only whether you sent, since your answers no longer belong to anyone; for one to come, its card.
+
 ## Settings
 
 **Settings**, in the menu under your name, holds your profile as the platform knows it and your preferences: **Language** (English, French, German or Italian, saved on your account so it follows you across devices), **Appearance** (**Light**, **Dark** or **System**) and the date format. Your linked GitHub account, if any, and the channels of your notifications are there too.
