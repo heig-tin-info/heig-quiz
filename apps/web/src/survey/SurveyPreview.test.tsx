@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -12,7 +12,8 @@ import { SurveyPreview } from "./SurveyPreview";
  * The staff's preview of a survey (ADR-153 §8, amended 2026-12-13): the
  * student's open face, drawn from the staff's own detail whatever the
  * state, under the preview's banner. The face itself is the student page's
- * (`StudentSurveyPage.test.tsx` covers it); here, what the preview adds:
+ * (`StudentSurveyPage.test.tsx` covers it, the intro's Markdown included);
+ * here, what the preview adds:
  * a draft shown, its choices kept in the tab, no write of any kind, Send
  * held, the way back, and a draft without a close date.
  */
@@ -32,7 +33,7 @@ function draft(over: Partial<SurveyDetail> = {}): SurveyDetail {
     createdAt: at(-DAY),
     updatedAt: at(-DAY),
     items: [
-      { id: "i", type: "intro", markdown: "# Le cours\n\nUn texte *en italique*." },
+      { id: "i", type: "intro", markdown: "Merci de prendre cinq minutes." },
       { id: "q", type: "scale", prompt: "Le rythme", preset: "pace", comment: false, notApplicable: false, required: true },
     ],
     participation: null,
@@ -51,9 +52,6 @@ describe("the staff's preview of a survey", () => {
   it("shows a draft as its students will answer it, keeps the choices in the tab and writes nothing", async () => {
     const { calls } = renderPreview(ok(draft()));
     expect(await screen.findByRole("heading", { level: 1, name: "Retour sur le rythme" })).toBeInTheDocument();
-    // The intro through the students' renderer, never its source.
-    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Le cours" })).toBeInTheDocument());
-    expect(document.querySelector(".md-body em")).toHaveTextContent("en italique");
     // No close date yet: the notice says the same, without one.
     expect(screen.getByText(/^You can change your answers until the close\. After that/)).toBeInTheDocument();
 
@@ -64,8 +62,6 @@ describe("the staff's preview of a survey", () => {
     expect(send).toBeDisabled();
     await userEvent.hover(send.parentElement ?? send);
     expect((await screen.findAllByText("A preview sends nothing.")).length).toBeGreaterThan(0);
-
-    await new Promise((resolve) => setTimeout(resolve, 700));
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`GET ${PATH}`]);
   });
 

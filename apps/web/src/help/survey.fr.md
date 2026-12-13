@@ -59,7 +59,8 @@ place, et la page compte les textes qu'elle ne couvre pas.
 **Aperçu**, dans tous les états, enregistre vos dernières modifications,
 puis montre le questionnaire tel que les étudiants y répondront. Vous
 pouvez répondre aux questions pour essayer ; l'aperçu n'enregistre et
-n'envoie rien.
+n'envoie rien. Une question dont un champ est vide y figure telle
+qu'enregistrée en dernier, ou n'y figure pas si elle ne l'a jamais été.
 
 ## Dupliquer et supprimer
 

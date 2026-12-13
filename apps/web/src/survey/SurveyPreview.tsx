@@ -30,7 +30,7 @@ import { isNotFound } from "../api";
 import { useT } from "../i18n";
 import type { Navigate } from "../router";
 import { ModeBanner } from "../Shell";
-import { PageError, PageHeader, pageColumnVars, PageSkeleton, QueryError } from "../ui";
+import { cx, PageError, PageHeader, pageColumnClass, pageColumnVars, PageSkeleton, QueryError } from "../ui";
 import { withAnswer } from "./answering";
 import { useSurvey } from "./api";
 import { SurveyAnswerFace } from "./SurveyAnswerFace";
@@ -45,7 +45,7 @@ export function SurveyPreview({ id, navigate }: { id: string; navigate: Navigate
       action={{ label: t("survey.present.back"), onClick: () => navigate({ view: "survey", id }) }}
     >
       {/* The shell's own column, so the items are as wide as the student's. */}
-      <main style={pageColumnVars} className="mx-auto w-full max-w-(--page-cap) px-4 py-6 sm:px-(--page-gutter) lg:py-8">
+      <main style={pageColumnVars} className={cx(pageColumnClass, "max-w-(--page-cap)")}>
         {detail.isLoading ? (
           <PageSkeleton body="summary-and-block" />
         ) : detail.isError ? (

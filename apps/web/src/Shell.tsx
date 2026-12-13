@@ -36,6 +36,7 @@ import {
   IconButton,
   LG_PX,
   modKey,
+  pageColumnClass,
   pageColumnVars,
   Tip,
   useLayer,
@@ -678,7 +679,7 @@ export function Shell({
         <main
           style={pageColumnVars}
           className={cx(
-            "mx-auto w-full px-4 py-6 sm:px-(--page-gutter) lg:py-8",
+            pageColumnClass,
             // What the page pins sits under the phone's top bar too (`--sticky-top`, style.css).
             "max-lg:[--sticky-top:calc(var(--banner-h)+var(--topbar-h))]",
             wide ? "max-w-none" : "max-w-(--page-cap)",

@@ -126,6 +126,14 @@ export const pageColumnVars = {
   "--page-gutter": PAGE_COLUMN.gutter,
 } as CSSProperties;
 
+/**
+ * The column's box, with `pageColumnVars` on the same element: centred, the
+ * phone's padding, the gutter from `sm`. The shell's `<main>` adds its cap
+ * (`max-w-(--page-cap)`, none on a `WIDE` route); a full-screen page that
+ * reads as one of the frame's (the survey's preview) wears the same.
+ */
+export const pageColumnClass = "mx-auto w-full px-4 py-6 sm:px-(--page-gutter) lg:py-8";
+
 export function Card({
   className,
   interactive,

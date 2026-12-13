@@ -13,7 +13,7 @@
 import { ClipboardList, ShieldCheck } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 
-import type { SurveyAnswerSet, SurveyComments, SurveyItem } from "@quiz/contracts";
+import type { SurveyAnswerSet, SurveyDetail } from "@quiz/contracts";
 import { answerableItems, type SurveyItemAnswer } from "@quiz/domain";
 
 import { useT } from "../i18n";
@@ -22,11 +22,7 @@ import { AnswerItem } from "./AnswerItems";
 import { answeredCount } from "./answering";
 
 /** What the face reads of a survey: its definition, never anything of its answers. */
-export interface SurveyFaceDefinition {
-  items: SurveyItem[];
-  comments: SurveyComments;
-  closesAt: string | null;
-}
+export type SurveyFaceDefinition = Pick<SurveyDetail, "items" | "comments" | "closesAt">;
 
 const NONE: readonly string[] = [];
 
