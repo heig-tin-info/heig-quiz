@@ -42,6 +42,7 @@ Kiosk station
 - A teacher reaches the students of a course only through a seat on that course's staff; a student sees only their own work.
 - Data is kept until a teacher deletes it (N-DATA-03). A few kinds of data have a shorter, automatic retention (the integrity journal, the drill, the help assistant, the hours of activity, GitHub's notifications, a project's evidence files). Nothing is deleted when a student finishes their studies. An account is never deleted. Decided on 2026-11-05 and not yet delivered: an unused one will be pseudonymized, its identity leaving and its work staying (ADR-117, [Accounts](#accounts)).
 - Content, including some student answers and student code with the names masked, is sent to an AI model (Anthropic) through one gateway that logs every call.
+- A survey's answers are stored with the student's account only while the survey is open; at its close they are detached from every identity, and the teaching team sees a count while it is open and results only from five responses ([Surveys](#surveys)).
 - The servers are rented from Hetzner: the application machine in Nuremberg (Germany), the code machine and the off-site encrypted copy of the backups in Helsinki (Finland). Nothing is hosted in Switzerland.
 - Reads of personal data are mostly not traced: only the opening of one student's paper by the staff, an administrator's reading of help-assistant conversations and an AI assistant's reading of a classroom's student rows in the class insights are.
 
@@ -95,6 +96,21 @@ The platform receives data from three sources: Switch edu-ID at sign-in, the cla
 | Online workspace: launches per student and project | `codespace_launches` (`db/codespace.ts`, ADR-078) | server | A teacher deletes the project |
 | Classroom journal: pages, files, revisions with their author | `journal_*` (`db/journal.ts`) | teacher, or a copy of a GitHub repository | The journal or classroom is deleted |
 
+### Surveys
+
+A survey (ADR-153, [Surveys](surveys.md)) keeps its answers in two forms: the student's own row while it is open, detached rows from its close. The tables are in `apps/api/src/db/survey.ts`; one test asserts that no table of the closed survey relates a response or a text to a person (`apps/api/src/modules/survey/survey.anonymity.db.test.ts`, invariant 16 of `CLAUDE.md`).
+
+| Data | Where | Source | Kept until |
+| --- | --- | --- | --- |
+| The survey: title, questions, comments setting, dates, its creator, whether its reminder went (a flag, no time, no person) | `surveys` | teacher | A teacher deletes |
+| While it is open, each student's answers, saved or sent, with the class list line and the account | `survey_answers` | the student | The close, which detaches the sent rows and deletes them all; sooner, the student's removal from the class list, a seat turned into a staff seat, or the account's pseudonymization |
+| From the close, one row per respondent: a random identifier and the closed answers (points, options, "Not applicable"), with no user, no class list line and no time, written in random order | `survey_responses` | the close | A teacher deletes the survey or its classroom |
+| From the close, each free text (a comment, an "Other" label, a text answer) beside its own question's answer only, in another random order, with no link to a response; whether the class sees it | `survey_texts` | the close, teacher | A teacher deletes the survey or its classroom |
+| Who sent: the survey, the class list line and the account, with no time | `survey_participations` | the close | A teacher deletes the survey or its classroom |
+| The AI analysis: its text, the model, the staff member who asked, when, whether it was edited, the identifiers of the texts it read | `survey_analyses` | AI model, teacher | Replaced when asked again; deleted with the survey |
+
+`survey_participations` serves the student's own card ("sent" or "not sent"), the response count and the student's copy of their data; no route serves it to the staff. The analysis relates a member of the staff to a text, never a respondent to anything.
+
 ### AI, logs and traces
 
 | Data | Where | Source | Kept until |
@@ -122,6 +138,7 @@ The data is used to:
 - grade, automatically, with an AI proposal the teacher validates, or by the teacher, and release the results;
 - run projects in GitHub repositories and the online workspace;
 - schedule the drill, the spaced practice of questions already met, and show its activity to the teacher;
+- ask a classroom's students for their opinion through anonymous surveys, and show the teaching team the class's results;
 - send notifications, when they are enabled;
 - produce statistics, per evaluation and per classroom for the teacher, and per question in a pool;
 - keep a trace of changes (the audit log) and diagnose failures (the technical log, the hours of activity).
@@ -142,6 +159,8 @@ Within a staff, every member reaches every classroom of the course, past years i
 
 When a classroom has the drill, its staff see each student's drill activity: the questions practised, the sessions, the recall rate and its progress, and, for each student, their rounds of targeted revision: how many, the date of the last one, the concepts revised, the cards answered and the cards answered right (`apps/api/src/modules/drill/teacher.ts`; never a card, a question or an answer of a round, ADR-115). Students are told so in their drill tab and on the **Data and privacy** page. A student may leave the drill of a classroom; what was recorded before stays visible, and the teacher sees that the student left (ADR-041 §8).
 
+A survey is the exception to the rule above (ADR-153 §11–§14): a seat on the course's staff gives no access to who answered what. While a survey is open, the staff read how many students sent their answers over the classroom's claimed student seats, nothing else: no name of who sent, no answer, no live event per sending. From its close they read the results, only from five responses (`SURVEY_MIN_ANSWERS`, `packages/domain/src/survey.ts`), each question's distribution only from five answers, and every free text as written, never beside its author's other answers. A teacher in the student view previews a survey and sends nothing. An administrator with Super Powers reads what the staff read.
+
 A teacher who can read a question pool, a pool shared with them or a public one included, sees the aggregated statistics of its questions over every exam that used them, other teachers' classes included, and apart from them the time students take on them in targeted revision (see [Statistics](#statistics)).
 
 Profile pictures are served only to someone who already sees that person: a colleague on a course staff, the staff of a course where the person sits a classroom, anyone who can read a pool the person owns (a public pool included), the person themselves and the administrator (`seesUser` in `apps/api/src/modules/guards.ts`). A student never receives another student's picture.
@@ -153,6 +172,8 @@ A teacher who connects an external AI assistant to the platform (see [AI assista
 One account, named in the server configuration, holds the administrator role (`SUPER_ADMIN_EMAIL`, `apps/api/src/roles.ts`). By default it reaches no more than a teacher: the courses whose staff it is on. It reaches every course and classroom only while it has switched on **Super Powers** in its own browser session: one hour, not extendable, never for an API token or a connected assistant, and the switching on, off and the end are written to the audit log (ADR-054). Without them, it sees the list of all accounts, with their pictures and each account's last activity, and, in the **Activity** tab, the number of people active per hour over the last seven days, as counts only (ADR-107).
 
 To help a student with a problem they report, the administrator, with Super Powers on, may open a view of that student's account (ADR-034): a one-time link, valid five minutes, opens at most one hour as the student. In production that view is read only: it cannot answer or submit anything (`apps/api/src/auth/plugin.ts`). Its start and end are written to the audit log under the administrator's name. Once the session has ended, however it ended, the student is told in the app (never by e-mail or Teams) that an administrator opened a session in their name, with when it was opened and closed: the role, never the person, and no exception for an exam incident. The notification is on by default and can be switched off in **Settings** (ADR-034 §6, amended 2026-10-15). The student help and the **Data and privacy** page say that this can happen and that the student is told afterwards (`apps/web/src/help/student-home.md`, `apps/web/src/privacy/privacy.md`).
+
+Such a session sees whether the student sent a survey, and the survey's reminder among the student's notifications; never whether they saved answers without sending, never an answer, and it sends nothing (ADR-153 §8 and §14, amended 2026-12-12 by the product owner, for support). It is the one place where the application relates a person to a survey for anyone but that person: an administrator who opened such a session for each student in turn would learn who answered, never what.
 
 ### The system administrators
 
@@ -166,6 +187,8 @@ The audit log (`apps/api/src/audit.ts`) records the actions that change somethin
 - an administrator reading a teacher's help-assistant conversations (`assist.read`);
 - an AI assistant reading a classroom's student rows in the class insights, once unlocked: one entry per read, naming the classroom and the assistant's connection, never what it read (`insights.unlocked_read`, ADR-151); the unlock and its revocation are recorded too;
 - a person downloading their own data (`privacy.export`, counts only, ADR-112).
+
+For a survey, the audit log records the staff's actions only (`survey.*`): created, scheduled, opened, its close moved, edited by an AI assistant's token, closed, duplicated, deleted, exported, a text shown or hidden, an analysis stored. A payload names the survey, and a text's identifier for a text shown or hidden; never a text nor an answer. A student's saving or sending writes no entry, and neither does the reminder: its kind is discreet (`DISCREET_KINDS`), so no audit entry, no count in the ticker's report and no log line names its recipient (F-SURV-20).
 
 The reads of a whole class are not traced, by decision (product owner, 2026-10-15, issue #875): one question's answers across the class, the grading table, the grade table, the per-question view and the CSV export. Nor are the grading history of one answer and the class lists. Who looked at those is recorded nowhere.
 
@@ -198,9 +221,10 @@ Every call goes through one gateway on the platform's one key, stored encrypted 
 | Proposing a grade for essays and diagrams (ADR-063) | Automatically, after an evaluation closes | Statement, rubric, model answer, the student's answer | Names and e-mail addresses of the classroom's students and of whoever sat are replaced by `[student]` (`packages/domain/src/maskNames.ts`); no identifier, evaluation or classroom is sent |
 | Moderating a brainstorm's ideas (ADR-072) | A teacher who turned the AI assistance on | The question and the ideas, under throwaway ids | Names of the roster and of the joined accounts masked; an anonymous guest's idea leaves as typed, which the page says beforehand |
 | Grading a project by criteria (ADR-106 §4) | A grading pass of the project: at a milestone, at the repository's freeze, or a regrade | The files the criteria name, test results, build outputs of the student's repository | The classroom roster's and the repository members' names, e-mail addresses and GitHub logins masked; a criterion that judges an identity is never sent (`apps/api/src/modules/project/reviewPass.ts`) |
+| Analysing a closed survey (ADR-153 §22) | A member of the course's staff, on a closed survey with at least five responses and five free texts; billed to that member's daily share | The questions' wording, the results as the staff's page shows them, and the free texts, each beside its own question's answer only where that page shows one; never a response row, the survey's title, the course's or the classroom's name | The names, e-mail addresses and GitHub logins of the classroom's class list replaced by `[student]`, the course's staff by `[staff]` (`maskNames`); a former student, an administrator outside the staff, another name and an address not on those lists leave as written. A text over 1,500 characters is cut; past 120,000 characters the analysis is refused |
 | The teacher's help assistant (ADR-080) | A teacher's question | The documentation, the kind and ids of the screen, the question as typed, and what its read tools return, **the names and final results of the teacher's own classrooms included** | None; the panel says so before anything is asked |
 
-The proposals of an AI grading are shown to the teacher, who validates the grade; for an essay or a diagram the student reads only the comment the teacher writes or accepts; for a project graded by criteria the student reads the rationales, marked provisional until the release. No model is called while an evaluation runs, except for a brainstorm. The help assistant is never offered to a student, nor during a sitting in Safe Exam Browser or on a kiosk station. Its questions and answers are stored 30 days (above); an answer may quote a student's name or grade, which then stays in that teacher's conversation until the 30 days pass, even if the student left the class list.
+The proposals of an AI grading are shown to the teacher, who validates the grade; for an essay or a diagram the student reads only the comment the teacher writes or accepts; for a project graded by criteria the student reads the rationales, marked provisional until the release. No model is called while an evaluation runs, except for a brainstorm. A survey's analysis is read by its course's staff only, never projected nor exported, and reaches no student. The help assistant is never offered to a student, nor during a sitting in Safe Exam Browser or on a kiosk station. Its questions and answers are stored 30 days (above); an answer may quote a student's name or grade, which then stays in that teacher's conversation until the 30 days pass, even if the student left the class list.
 
 Separately, a project's **final review** may run in the student repository's own CI, on the organisation's key (`ANTHROPIC_API_KEY`), and then sends the student's code to Anthropic from GitHub, outside the platform (N-DATA-05, F-PROJ-11). That key is the organisation's own: Quiz neither holds nor checks it. A project graded by criteria dispatches no review to its repository: its review goes through the platform (above). *Amended 2026-11-14 (product owner): that CI review is retired, and Quiz no longer needs or asks for the organisation's secret. A project in the `auto` mode whose organisation still holds the secret may still be reviewed from its repository's checks on GitHub, until the organisation deletes the secret; this exception closes then.*
 
@@ -239,6 +263,8 @@ Automatic deletions:
 | Content of GitHub's notifications | 30 days after processing | `apps/api/src/modules/github/deliveries.ts` |
 | Evidence files, commits and build and test output of a project graded by criteria (the test cases and statuses stay) | Six months after its release | `apps/api/src/modules/project/evidence.ts`, ADR-106 |
 | A poll's participants without an account, with their attempts, answers and gradings (the accounts' answers stay) | 30 days after the poll closed | `apps/api/src/modules/poll/service.ts` (`poll.purge_guests`), ADR-014 |
+| A survey's answers as their authors' rows: the sent ones become detached responses and texts, every row is deleted, the unsent ones included | At the survey's close | `apps/api/src/modules/survey/service.ts`, ADR-153 §13 |
+| The bells of a survey's reminder | Once the survey is closed or deleted, at the ticker's next pass | `apps/api/src/modules/survey/jobs.ts`, F-SURV-19 |
 
 Before a poll's participants without an account are deleted, the poll's results are copied, frozen, so that the teacher keeps the tally, the ideas of a brainstorm and the counts they saw (`poll_frozen_results`, `db/poll.ts`; product owner, 2026-10-15, issue [#873](https://github.com/heig-tin-info/heig-quiz/issues/873)). The copy links no answer to a person, but **what participants typed stays in it**: the short answers, the brainstorm ideas, and the teacher's marks and the AI's corrections keyed by those ideas (`poll_idea_marks`). A participant who typed their own name, or something that identifies them, is still identifiable there. The copy goes with its poll, and an anonymous poll belongs to no classroom: no screen deletes it. After the purge, a brainstorm can no longer be moderated.
 
@@ -249,7 +275,8 @@ Deletions by a teacher:
 | Deleting an evaluation | Its attempts, answers, attempt journals, gradings, notifications, and the drill cards it gave rise to are deleted, with the answers of revision rounds on those cards (the rounds and their counts stay) |
 | Deleting a classroom or a course | The same for all its evaluations and projects, plus the class list and the classroom's drill data, its revision rounds included |
 | Deleting a project | Its rows on the platform; nothing on GitHub |
-| Removing a student from the class list | Their seat, gradebook marks, group memberships and repository-access rows go (their GitHub access is revoked first); their attempts, answers, grades and drill data stay |
+| Deleting a survey (the course owner) | Its answers, open or detached, its participations and its analysis; the audit log keeps the survey's id |
+| Removing a student from the class list | Their seat, gradebook marks, group memberships and repository-access rows go (their GitHub access is revoked first), with their answers to every open survey of the classroom; their attempts, answers, grades and drill data stay, and so does the fact that they sent a closed survey |
 | Archiving a classroom | Nothing is deleted: the classroom is only hidden |
 
 What is never deleted automatically: the accounts' rows (their identity is pseudonymized, [Accounts](#accounts)), the AI call log, the kiosk pairings, and the online workspace's users (name, e-mail address) and working directories (no deletion of them is in the repository). The audit log, which keeps among others the name and address of a student removed from a class list, and the imported heig-classroom audit log keep each entry three years.
@@ -300,6 +327,8 @@ No statistic is stored: every one is computed, when displayed, from the nominati
 
 **Per classroom, the class insights** (ADR-150). For the course's staff only, assistants included: each released exam's and project's distribution, each exercise's take-up, the drill's reach, and whether a student's effort goes with their results. The effort is counted per student: the exercises handed in, the retakes, the practice attempts after the due date and, where the classroom has the drill, the days and reviews of drill; a student who left the drill is left out of the drill figures. The page is nominative, like the gradebook it is computed from, and carries a short code per student so that it can be shown with the names hidden; it ranks nobody. It shows no stated confidence, no time per question, no hours of activity, no integrity journal and no commit, and the page is served to the teacher's own browser session only, never to an API token or a connected assistant (`apps/api/src/modules/insights/`). A connected assistant reads the same figures through a route of its own: the class's figures, without names, and each student's row under its short code only once the course's owner has unlocked that classroom for that assistant (ADR-151). Nothing is stored. No minimum group size applies, as for the per-evaluation figures; in a small class, a figure shown with the names hidden can still point to a student.
 
+**A survey's results** (ADR-153 §16–§18). A closed survey's results are computed when displayed, by one pure rule (`surveyResults`, `packages/domain/src/survey.ts`) that the page, the presentation, the export and the AI analysis all read: nothing under five responses but their count, a question's distribution only from five answers, a free text beside its own question's answer only when five responses gave that answer and the texts without one still hide among five possible authors, an "Other" choice in an exported row only when five responses chose it, and no crossing of two questions. Unlike the evaluations' figures, they are anonymous to the staff too. The residual risk is the one every survey has: in a small class, an unusual combination of answers in a response row, or the wording of a comment, can point at its author.
+
 The drill's view for the teacher is per student, by the product owner's choice (ADR-041 §8). During an evaluation the teacher's dashboard may show a pseudonym (an adjective and an animal) instead of the name, for instance when projected (`packages/domain/src/pseudonym.ts`); it is a display choice, the data stays nominative.
 
 ## Security measures
@@ -338,7 +367,8 @@ What the platform lets a student do today:
 | See their attempt journal | No: only the teacher sees it; the student is told, by the evaluation's conditions and a message, that leaving the page and pasting are recorded (ADR-088) |
 | See their drill activity as the teacher sees it | No: the student sees their own sessions; their rounds of targeted revision, yes, each with its concept, dates and counts, from which the teacher's totals are made |
 | Stop the drill | Yes, per classroom: nothing more is counted; what was recorded stays visible to the teacher and is kept five years |
-| Export their data | Partly: **Download my data** (**Settings**) gives, in one JSON file, everything the platform shows them, plus their verified e-mail addresses, hours of activity and last activity (ADR-112). Not what only the teacher sees (the attempt journal, a note on the class list, the edu-ID claims, the audit log) |
+| Export their data | Partly: **Download my data** (**Settings**) gives, in one JSON file, everything the platform shows them, plus their verified e-mail addresses, hours of activity and last activity (ADR-112). For a survey: an open one's questions with their own answers, a closed one's "sent" or "not sent", never a detached answer. Not what only the teacher sees (the attempt journal, a note on the class list, the edu-ID claims, the audit log) |
+| Read, change or erase a survey answer | Yes while the survey is open, on its page; from its close, no one can, the student included, since the answer is no longer linked to them. The student reads this before answering |
 | Correct their name or address | Not in the platform: they come from edu-ID and are updated at every sign-in; a mistake in the class list is corrected by the teacher |
 | Delete their data | Their profile picture, their Teams link and their GitHub link. Decided on 2026-11-05, not yet delivered: pseudonymize their own account (**Settings**, typed confirmation, ADR-117), their identity leaving and their results staying without their name |
 
@@ -362,6 +392,13 @@ Retention and deletion:
 - the AI call log, the notifications, the kiosk pairings and the online workspace's working directories have no retention period;
 - the frozen results of a poll keep what its participants without an account typed, with no time limit: an anonymous poll belongs to no classroom, and no screen deletes it;
 - the off-site copy's four to five months hold only if it is pruned by hand; otherwise its archives keep everything.
+
+Surveys:
+
+- while a survey is open its answers are stored with the student's account, and a nightly dump taken then keeps them for the backups' horizon (about four months); whoever reads the database or the backups is outside the promise of anonymity, a residual risk the product owner accepted (ADR-153 §11);
+- after the close the answers are kept one row per respondent, so an unusual combination of answers, or a comment's wording, can point at its author in a small class;
+- an administrator's session in a student's name sees whether that student sent a survey (ADR-153 §14, amended 2026-12-12);
+- the rights of access, correction and erasure of a survey answer end at its close, by construction; the legal wording of the promise is owed to the data protection review (open question 43).
 
 Statistics:
 

@@ -182,6 +182,8 @@ const scenes = [
   // is read once, so a reload (Vite optimizing a dependency on a first visit) used to drop it and the survey.
   { name: "survey-activities", role: "teacher", ls: SURVEYS, path: "/activities" },
   { name: "survey-classroom", role: "teacher", ls: SURVEYS, path: "/classrooms/r1" },
+  // The guide's first step (docs/guide/surveys.md): the classroom's New menu, Survey among the kinds.
+  { name: "survey-new-menu", role: "teacher", ls: SURVEYS, path: "/classrooms/r1", fold: true, act: (p) => p.getByRole("button", { name: /^(new|nouveau)$/i }).first().click() },
   { name: "survey-editor-empty", role: "teacher", ls: SURVEYS, path: "/surveys/s1" },
   { name: "survey-editor", role: "teacher", ls: SURVEYS, path: "/surveys/s2" },
   { name: "survey-editor-incomplete", role: "teacher", ls: SURVEYS, path: "/surveys/s2", act: async (p) => {
@@ -214,6 +216,16 @@ const scenes = [
   { name: "survey-presentation", role: "teacher", ls: SURVEYS, path: "/surveys/s4/present", fold: true },
   { name: "survey-presentation-question", role: "teacher", ls: SURVEYS, path: "/surveys/s4/present", fold: true, act: async (p) => {
     for (const n of [1, 2, 3]) await p.keyboard.press("ArrowDown");
+    await p.waitForTimeout(600);
+  } },
+  // The guide's figure: the first question, its tally and the one comment the class sees (a taller
+  // window, so the comment's answer is not cut by the fold). The wall is dark unless the theme chosen
+  // is light: T gives the light run its light wall, as the guide's light figure needs.
+  { name: "survey-presentation-comment", role: "teacher", ls: SURVEYS, path: "/surveys/s4/present", fold: true, act: async (p) => {
+    await p.setViewportSize({ width: p.viewportSize()?.width ?? 1440, height: 1020 });
+    const [wanted, shown] = await p.evaluate(() => [matchMedia("(prefers-color-scheme: dark)").matches, document.documentElement.classList.contains("dark")]);
+    if (wanted !== shown) await p.keyboard.press("t");
+    await p.keyboard.press("ArrowDown");
     await p.waitForTimeout(600);
   } },
   // ADR-153, F-SURV-15/16: the student's side — the cards in each state, the notice, an answer under way,

@@ -1,0 +1,43 @@
+# Survey
+
+## What this screen is
+
+One survey: a questionnaire for the classroom's opinion, never graded. Its
+students answer between the opening and the close, and the teaching team
+never sees who answered what. The one primary action follows the state:
+**Publish** or **Schedule** for a draft, **Present** once a closed survey
+has at least five responses.
+
+## Draft and scheduled
+
+The editor is saved as you type. A scale has five labelled points from a
+preset, or your own labels and their reading. A choice offers one or
+several options, and **Other** if you wish. **Required** makes sending
+wait for an answer. A question with an empty field is not saved, and holds
+Publish and Schedule. **Comments shown to the class** sets what the class
+may later see of the free texts: **Never**, **Picked** or **All**. Leave
+**Opens** empty to open on publication. The opening freezes the questions
+and this setting.
+
+## Open
+
+You see how many students sent their answers, never who and never an
+answer. Any member of the staff moves the close date. Only the course
+owner closes it sooner: the close is final, detaches the answers from
+their authors and destroys those not sent. Students who have not sent get
+one reminder 24 hours before the close.
+
+## Closed
+
+Results start at five responses, and a question's distribution at five
+answers. Each free text stands under its question, never beside its
+author's other answers. Under **Picked** or **All**, mark each text
+**Shown to the class** or **Hidden**; **Present** shows the class only the
+texts shown. **Export** gives the responses and the free texts as CSV or
+JSON. **Analyse with AI** needs five free texts: names are masked, the
+text stays with the teaching team, and you can edit it.
+
+## Duplicate and delete
+
+**Duplicate** copies the questions into a new draft, here or in another
+classroom of yours. The course owner deletes a survey, with its answers.
