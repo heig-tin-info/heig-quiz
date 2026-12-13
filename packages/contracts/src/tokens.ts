@@ -7,7 +7,7 @@
  */
 import { z } from "zod";
 
-import { CONTESTATIONS_CONSENT, MCP_CONSENT_REVISION, TOKEN_SCOPES, type TokenScope as DomainTokenScope } from "@quiz/domain";
+import { CONTESTATIONS_CONSENT, MCP_CONSENT_REVISION, SURVEYS_CONSENT, TOKEN_SCOPES, type TokenScope as DomainTokenScope } from "@quiz/domain";
 
 import type { UserRole } from "./admin.js";
 
@@ -33,11 +33,12 @@ export type TokenScope = DomainTokenScope;
  * The revision of the consent a token or an OAuth grant was made under
  * (ADR-139 §14; `@quiz/domain`'s): the current one is
  * {@link MCP_CONSENT_REVISION}, and what a reach needs (students'
- * contestations: {@link CONTESTATIONS_CONSENT}) is refused below it, `403
- * consent_required`, until the teacher consents again — a new token, or the
- * assistant reconnected.
+ * contestations: {@link CONTESTATIONS_CONSENT}; a survey's schedule:
+ * {@link SURVEYS_CONSENT}) is refused below it, `403 consent_required`,
+ * until the teacher consents again — a new token, or the assistant
+ * reconnected.
  */
-export { CONTESTATIONS_CONSENT, MCP_CONSENT_REVISION };
+export { CONTESTATIONS_CONSENT, MCP_CONSENT_REVISION, SURVEYS_CONSENT };
 export const ConsentRevision = z.number().int().positive();
 
 /**
@@ -78,7 +79,7 @@ export const ApiToken = z.object({
   expiresAt: z.iso.datetime().nullable(),
   revokedAt: z.iso.datetime().nullable(),
   scope: TokenScope,
-  /** The consent it was made under: below {@link CONTESTATIONS_CONSENT}, it reads no contestation (a new token does). */
+  /** The consent it was made under: below {@link MCP_CONSENT_REVISION}, some tools refuse it (a new token reaches them). */
   consentRevision: ConsentRevision,
 });
 export type ApiToken = z.infer<typeof ApiToken>;

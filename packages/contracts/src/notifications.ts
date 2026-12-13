@@ -125,6 +125,22 @@ export const NotificationPayload = z.discriminatedUnion("kind", [
   }),
   z.object({
     /**
+     * An assistant scheduled a survey (`change: "scheduled"`, a draft
+     * scheduled or a scheduled one moved) or changed a scheduled one
+     * (`"changed"`) with a token (ADR-153 §25, amended 2026-12-12): to the
+     * token's owner, and to the survey's creator if another member of the
+     * course's staff, after each such write, with the opening in force, so
+     * that they check it and can still change or delete it in the web app
+     * before it opens. Never a count nor an answer.
+     */
+    kind: z.literal("survey_changed_by_assistant"),
+    surveyId: z.uuid(),
+    surveyTitle: z.string(),
+    change: z.enum(["scheduled", "changed"]),
+    opensAt: z.iso.datetime(),
+  }),
+  z.object({
+    /**
      * The final grade of a RELEASED evaluation the recipient took changed
      * (F-GRADE-09, ADR-030 addendum §c and §h.4): a correction moved it to
      * another grade on the evaluation's scale. Folded per evaluation (§e),
@@ -411,6 +427,7 @@ export const NOTIFICATION_KINDS = [
   "project_deadline_applied",
   "project_provision_failed",
   "github_org_lost",
+  "survey_changed_by_assistant",
   "pool_shared",
   "pool_ownership",
   "pool_question_added",
@@ -482,6 +499,8 @@ export const DEFAULT_CHANNEL_ENABLED: Readonly<
   project_deadline_applied: { bell: true, email: false, teams: false },
   project_provision_failed: { bell: true, email: true, teams: true },
   github_org_lost: { bell: true, email: true, teams: true },
+  // What an assistant scheduled in the teacher's name (ADR-153 §25, amended): worth an e-mail.
+  survey_changed_by_assistant: { bell: true, email: true, teams: false },
   pool_shared: { bell: true, email: true, teams: true },
   pool_ownership: { bell: true, email: true, teams: true },
   pool_question_added: { bell: true, email: false, teams: false },
@@ -509,13 +528,15 @@ export const DEFAULT_CHANNEL_ENABLED: Readonly<
  * `account_dormant` is an e-mail: the person it is for no longer opens the
  * app (ADR-117 §4). `survey_reminder` stays out of Teams (ADR-153 §23): one
  * third party fewer holding who has not answered, and no Teams app for
- * every user to upload again for one kind.
+ * every user to upload again for one kind; nor does
+ * `survey_changed_by_assistant`, for that second reason.
  */
 export const KIND_CHANNELS = {
   system_alert: ["bell", "email"],
   impersonation_ended: ["bell"],
   account_dormant: ["email"],
   survey_reminder: ["bell", "email"],
+  survey_changed_by_assistant: ["bell", "email"],
 } as const satisfies Partial<Record<NotificationKind, readonly NotificationChannel[]>>;
 
 /** The channels `kind` may use (`KIND_CHANNELS`, every channel otherwise). */
@@ -579,6 +600,7 @@ export const NOTIFICATION_AUDIENCE: Readonly<
   project_deadline_applied: "course",
   project_provision_failed: "course",
   github_org_lost: "course",
+  survey_changed_by_assistant: "course",
   pool_shared: "pool",
   pool_ownership: "pool",
   pool_question_added: "pool",
@@ -598,6 +620,26 @@ export const NOTIFICATION_AUDIENCE: Readonly<
 export const ACCOUNT_KINDS: readonly NotificationKind[] = NOTIFICATION_KINDS.filter(
   (kind) => NOTIFICATION_AUDIENCE[kind] === "account",
 );
+
+/**
+ * The channels of a kind that nobody may switch off: their default holds
+ * whatever a stored toggle says (where channels are computed, and in the
+ * matrix the settings read), `PUT /notifications/preferences` refuses them,
+ * and the settings grid shows no toggle there. Every channel of an account
+ * kind ({@link ACCOUNT_KINDS}, ADR-117 §4); the bell of
+ * `survey_changed_by_assistant` (ADR-153 §25: the teacher is told what an
+ * assistant scheduled or changed, as the consent says; its e-mail stays
+ * theirs to choose).
+ */
+export const LOCKED_CHANNELS: Readonly<Partial<Record<NotificationKind, readonly NotificationChannel[]>>> = {
+  ...Object.fromEntries(ACCOUNT_KINDS.map((kind) => [kind, NOTIFICATION_CHANNELS])),
+  survey_changed_by_assistant: ["bell"],
+};
+
+/** Whether `channel` of `kind` is one of {@link LOCKED_CHANNELS}. */
+export function channelLocked(kind: NotificationKind, channel: NotificationChannel): boolean {
+  return LOCKED_CHANNELS[kind]?.includes(channel) ?? false;
+}
 
 /**
  * The kinds only a platform with Quiz's GitHub App ever sends (projects,
@@ -624,7 +666,7 @@ export const GITHUB_KINDS = [
  * survey's opening is an `activity_available`, which the exercises send
  * whatever the switch.
  */
-export const SURVEY_KINDS = ["survey_reminder"] as const satisfies readonly NotificationKind[];
+export const SURVEY_KINDS = ["survey_reminder", "survey_changed_by_assistant"] as const satisfies readonly NotificationKind[];
 
 /** The platform features some kinds need, as the settings say whether each is on. */
 export interface NotificationPlatform {
@@ -766,12 +808,14 @@ export const NotificationSettings = z.object({
 export type NotificationSettings = z.infer<typeof NotificationSettings>;
 
 /** `PUT /app/api/notifications/preferences`: one toggle of the grid. */
-export const NotificationPreferencePut = z.object({
-  /** An account kind (`ACCOUNT_KINDS`) has no toggle: refused. */
-  kind: NotificationKind.refine((kind) => !ACCOUNT_KINDS.includes(kind), "This notification cannot be turned off"),
-  channel: NotificationChannel,
-  enabled: z.boolean(),
-});
+export const NotificationPreferencePut = z
+  .object({
+    kind: NotificationKind,
+    channel: NotificationChannel,
+    enabled: z.boolean(),
+  })
+  /** A locked channel (`LOCKED_CHANNELS`: an account kind's, an assistant's survey write's bell) has no toggle: refused. */
+  .refine(({ kind, channel }) => !channelLocked(kind, channel), { message: "This notification cannot be turned off", path: ["channel"] });
 export type NotificationPreferencePut = z.infer<typeof NotificationPreferencePut>;
 
 /**

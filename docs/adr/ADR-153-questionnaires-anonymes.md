@@ -53,6 +53,33 @@ sent under the product owner's decision on §8 and §14 (F-SURV-20).
 The personal file lists a scheduled survey's card too, and no survey
 while `SURVEYS` is off.
 
+Amended 2026-12-12 (§8, §25), by the product owner, who answered the
+specification challenge's four questions: an MCP client writes and
+schedules a survey. (1) A token reads the definition only: a survey's
+title, state, dates, items and comments setting, and a classroom's list;
+never the count, the rate, the results, the comments nor an analysis.
+(2) It creates a draft, edits a draft or a scheduled survey, and
+schedules one, never publishing it at once: the opening lies an hour
+after the server's now at least, the teacher is notified with the link
+and can still change or delete it in the web app before the opening.
+(3) Scheduling needs a new consent revision (ADR-139 §14's mechanism):
+a token granted before it creates and edits a draft only. (4) Never an
+open survey: moving the close, closing, duplicating, deleting and
+unscheduling stay in the web app. The rules are F-SURV-30 to F-SURV-34
+and ADR-022's addendum of 2026-12-12. Readings the decisions left open,
+reported to the product owner and not decided by them: two assumptions
+taken during the implementation, that a token never sets the comments
+setting `all` and never changes a scheduled survey within the hour before
+its opening (its edit of a scheduled survey needs the new consent too);
+and the coordinator's readings of decision 2, each for the product owner
+to confirm: the teacher's safeguard covers every token write on a
+scheduled survey, not the schedule alone (each is made on the `updatedAt`
+the token read, is audited as the token's, and is notified to the token's
+owner); the survey's creator is notified too, when another member of the
+course's staff still; and the bell of that notification cannot be
+switched off (its e-mail stays the recipient's choice), so that the
+consent's "you are notified" holds whatever the settings say.
+
 ## Context
 
 A teacher wants to ask a classroom how the course is going: satisfaction,
@@ -152,7 +179,8 @@ read beside results that move, gives each answer back its author.
    the caller's own portal session on a claimed seat that is not a staff
    seat, the group sets' write rule (`selfFormingSeat`), in development
    too. A read creates no row. Every route of the module refuses a token
-   (the 404, §25). The student's reads admit a portal or an impersonation
+   (the 404, §25), but the five staff routes the MCP tools reach (amended
+   2026-12-12, §25), which answer a token the definition only. The student's reads admit a portal or an impersonation
    session, through `readableClassroom` once the token is refused; every
    other route, the staff's included, admits the caller's own portal
    session only.
@@ -310,7 +338,27 @@ read beside results that move, gives each answer back its author.
     The personal file (ADR-112) holds the open surveys' own row and, for a
     closed one, that the student sent; never a detached answer.
 25. **No MCP tool and no assistant access** in this version: either would
-    carry comments to a model outside §22's rules.
+    carry comments to a model outside §22's rules. *Amended 2026-12-12 by
+    the product owner (see Status): no ANSWER reaches a model still, so
+    §22 holds, but an MCP client writes the survey itself. Five tools
+    (`list_surveys`, `get_survey`, `create_survey`, `update_survey`,
+    `schedule_survey`) reach the staff's own routes for a classroom's
+    list, the creation, the detail, the edit and the schedule, opened to
+    a personal or OAuth token, never the help assistant's (ADR-080 §9):
+    the definition only, a draft or a scheduled survey only, dates by the
+    schedule only, an opening an hour ahead at least, every write on a
+    scheduled survey made on what the token read, audited as the token's
+    and notified to the token's owner (`survey_changed_by_assistant`,
+    its bell not switchable) and to the survey's creator (the
+    coordinator's readings, for the owner to confirm: see Status), the
+    new consent revision for the schedule. Every other route refuses a
+    token. A token's edit of a draft is seen by the teacher who schedules
+    or publishes it (a coordinator's reading too): the page's editor shows
+    the stored survey, adopting a newer version read again while it holds
+    nothing unsaved, and the web's Schedule and Publish send the
+    `updatedAt` the page's copy is based on, refused `409 survey_stale`
+    when the stored survey is newer (`surveyReadStale`, the token's one
+    rule of staleness).*
 
 ## Consequences
 

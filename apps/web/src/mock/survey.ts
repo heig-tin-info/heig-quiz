@@ -30,14 +30,14 @@
  * is told whether the student sent, never whether they saved.
  * The required and shape rules are the domain's, as on the server.
  */
-import type {
-  StudentSurvey,
-  StudentSurveyActivityCard,
-  SurveyActivitySummary,
-  SurveyAnswerSet,
-  SurveyDetail,
-  SurveyItem,
+import {
   SurveyPatch,
+  type StudentSurvey,
+  type StudentSurveyActivityCard,
+  type SurveyActivitySummary,
+  type SurveyAnswerSet,
+  type SurveyDetail,
+  type SurveyItem,
 } from "@quiz/contracts";
 import {
   hasAnswerableItem,
@@ -52,7 +52,7 @@ import {
 } from "@quiz/domain";
 
 import { courses, rooms, studentRooms } from "./org";
-import { D, flags, H, iso, MockError, nextId, on, refuse, role } from "./runtime";
+import { D, flags, H, iso, MockError, MockPayload, nextId, on, refuse, role } from "./runtime";
 
 /** One item of each type (§3), the scale on the pace preset, the choice with "Other". */
 const ITEMS: SurveyItem[] = [
@@ -263,9 +263,12 @@ on("POST", "/app/api/classrooms/:id/surveys", (m, body) => {
 
 on("GET", "/app/api/surveys/:id", (m) => detailOf(surveyOr404(m.groups!.id!)));
 
-on("PATCH", "/app/api/surveys/:id", (m, body) => {
+on("PATCH", "/app/api/surveys/:id", (m, raw) => {
   const s = surveyOr404(m.groups!.id!);
-  const patch = body as SurveyPatch;
+  // Parsed as the server does: the contract trims the texts.
+  const parsed = SurveyPatch.safeParse(raw);
+  if (!parsed.success) throw new MockPayload(400, { error: "validation", message: parsed.error.message });
+  const patch = parsed.data;
   if (s.detail.state === "closed") throw refuse(409, "survey_frozen", "frozen");
   if (s.detail.state === "open" && Object.keys(patch).some((k) => k !== "closesAt")) throw refuse(409, "survey_frozen", "frozen");
   const over: Partial<SurveyDetail> = {};

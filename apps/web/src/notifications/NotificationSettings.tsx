@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellRing } from "lucide-react";
+import { BellRing, Check } from "lucide-react";
 
 import {
+  channelLocked,
   kindChannels,
   NOTIFICATION_CHANNELS,
   type NotificationChannel,
@@ -103,6 +104,15 @@ function ChannelGrid({
                 <div key={channel} role="cell" className="flex justify-center text-fg-faint">
                   <span aria-hidden="true">—</span>
                   <span className="sr-only">{t("settings.channel.none")}</span>
+                </div>
+              );
+            }
+            // A channel nobody may switch off (`LOCKED_CHANNELS`): always sent, no toggle.
+            if (channelLocked(kind, channel)) {
+              return (
+                <div key={channel} role="cell" className="flex justify-center text-fg-muted" data-testid={`locked-${kind}-${channel}`}>
+                  <Check className="size-4" aria-hidden="true" />
+                  <span className="sr-only">{t("settings.channel.always")}</span>
                 </div>
               );
             }

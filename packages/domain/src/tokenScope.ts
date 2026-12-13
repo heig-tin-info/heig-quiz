@@ -71,11 +71,20 @@ export function scopeOfGrant(grantScope: string): TokenScope {
  *   1  the catalogue until 2026-11-20 (every grant and token made before)
  *   2  students' contestations: their answers and words sent to the
  *      assistant, names masked, and resolutions it may propose
+ *   3  surveys: the assistant schedules a questionnaire's opening, an
+ *      hour ahead at least, the teacher told (ADR-153 §25, amended)
  */
-export const MCP_CONSENT_REVISION = 2;
+export const MCP_CONSENT_REVISION = 3;
 
 /** The consent revision that lets a token read and propose on students' contestations (ADR-139 §14). */
 export const CONTESTATIONS_CONSENT = 2;
+
+/**
+ * The consent revision that lets a token schedule a survey, or change one
+ * already scheduled (ADR-153 §25, amended 2026-12-12); an older token
+ * creates and edits a draft only.
+ */
+export const SURVEYS_CONSENT = 3;
 
 /**
  * The revision a new consent records: the one the screen or the form says

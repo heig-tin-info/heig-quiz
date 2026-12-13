@@ -9,6 +9,7 @@
  * Pure (invariant 8): the instant and the randomness are the caller's.
  */
 import { shuffle, type RandomInt } from "./shuffle.js";
+import { SURVEYS_CONSENT } from "./tokenScope.js";
 
 /** The life cycle of ADR-127's vocabulary (§7): a closed survey never reopens. */
 export const SURVEY_STATES = ["draft", "scheduled", "open", "closed"] as const;
@@ -288,25 +289,78 @@ export function surveyDraftOpensLater(opensAt: Date | null, now: Date): boolean 
   return opensAt !== null && opensAt.getTime() > now.getTime();
 }
 
-export type SurveyDatesRefusal = "dates_required" | "opens_past" | "closes_before_opens" | "closes_past";
+export type SurveyDatesRefusal = "dates_required" | "opens_past" | "opens_too_soon" | "closes_before_opens" | "closes_past";
 
 /**
  * Why a survey with these dates cannot be in `state` at `now`, or null. A
  * close date is mandatory once scheduled or open (§7); a scheduled survey
- * opens ahead and closes after it opens; an open one closes ahead. A
- * draft holds any dates.
+ * opens ahead, by `leadMs` at least (`opens_too_soon`: an assistant's
+ * {@link SURVEY_ASSISTANT_LEAD_MS}, the web's 0), and closes after it
+ * opens; an open one closes ahead. A draft holds any dates.
  */
 export function surveyDatesRefusal(
   state: Exclude<SurveyStateName, "closed">,
   dates: { opensAt: Date | null; closesAt: Date | null },
   now: Date,
+  leadMs = 0,
 ): SurveyDatesRefusal | null {
   if (state === "draft") return null;
   const { opensAt, closesAt } = dates;
   if (closesAt === null || (state === "scheduled" && opensAt === null)) return "dates_required";
   if (state === "open") return closesAt > now ? null : "closes_past";
+  if (leadMs > 0 && opensAt!.getTime() < now.getTime() + leadMs) return "opens_too_soon";
   if (opensAt! <= now) return "opens_past";
   return closesAt > opensAt! ? null : "closes_before_opens";
+}
+
+// ---------------------------------------------------------------------------
+// What an assistant may do (§25, amended 2026-12-12 by the product owner)
+// ---------------------------------------------------------------------------
+
+/**
+ * How far ahead of the server's now an assistant schedules a survey's
+ * opening: an hour at least, so that the teacher it tells can still change
+ * or delete the survey in the web app before anyone answers.
+ */
+export const SURVEY_ASSISTANT_LEAD_MS = 60 * 60 * 1000;
+
+/**
+ * Whether a write made on the survey as it was read at `read` (its
+ * `updatedAt`, as the caller last saw it) would act on a newer one: the
+ * one rule of staleness, a token's (below) and the web's Schedule and
+ * Publish alike (§25, amended 2026-12-12) — what is scheduled, published
+ * or changed is what its caller read. No `read`, nothing to compare.
+ */
+export function surveyReadStale(read: string | undefined, stored: Date): boolean {
+  return read !== undefined && Date.parse(read) !== stored.getTime();
+}
+
+export type SurveyAssistantRefusal = "wrong_state" | "consent_required" | "opening_near" | "survey_stale";
+
+/**
+ * Why a token may not change this survey at `now`, or null — the survey as
+ * it is under its lock, before the write:
+ *
+ * - only a draft or a scheduled survey changes through an assistant, never
+ *   an open or a closed one (`wrong_state`);
+ * - a scheduled one only under the surveys' consent (`consent_required`,
+ *   below {@link SURVEYS_CONSENT}), and only while its opening lies an hour
+ *   ahead or more: the last hour is the teacher's (`opening_near`);
+ * - and only as the assistant last read it (`survey_stale`): `read`, the
+ *   `updatedAt` it passes, is checked whenever given, and required on a
+ *   scheduled survey, which the teacher may have changed since.
+ */
+export function surveyAssistantEditRefusal(
+  survey: { state: SurveyStateName; opensAt: Date | null; updatedAt: Date },
+  now: Date,
+  { consent, read }: { consent: number; read?: string | undefined },
+): SurveyAssistantRefusal | null {
+  if (survey.state !== "draft" && survey.state !== "scheduled") return "wrong_state";
+  const scheduled = survey.state === "scheduled";
+  if (scheduled && consent < SURVEYS_CONSENT) return "consent_required";
+  if (scheduled && (survey.opensAt === null || survey.opensAt.getTime() < now.getTime() + SURVEY_ASSISTANT_LEAD_MS)) return "opening_near";
+  if ((scheduled && read === undefined) || surveyReadStale(read, survey.updatedAt)) return "survey_stale";
+  return null;
 }
 
 // ---------------------------------------------------------------------------

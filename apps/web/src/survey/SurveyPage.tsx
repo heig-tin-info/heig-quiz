@@ -103,7 +103,9 @@ function SurveyScreen({ survey, navigate }: { survey: SurveyDetail; navigate: Na
 
   const worded = (error: unknown) => wordedRefusal(error, SURVEY_REFUSAL, t);
   const failed = (error: unknown) => toast(worded(error), "error");
-  const patch = useSurveyPatch(id, classroomId);
+  /** The version this page last wrote or showed (`useSurveyPatch`, `useSurveyDraft`): what Schedule and Publish name. */
+  const version = useRef(survey.updatedAt);
+  const patch = useSurveyPatch(id, classroomId, version);
   /** The title's and the dates' writes still in flight, each true once stored. */
   const inFlight = useRef(new Set<Promise<boolean>>());
   const write = (body: SurveyPatch, onError: (error: unknown) => void = failed) => {
@@ -126,6 +128,7 @@ function SurveyScreen({ survey, navigate }: { survey: SurveyDetail; navigate: Na
         throw error;
       }),
     editable,
+    version,
   );
   /** A move of the life cycle: a date refused also focuses that date; anything refused is said above the editor. */
   const moveOptions = (done: "survey.published" | "survey.scheduledToast" | "survey.closedToast") => ({
@@ -154,9 +157,13 @@ function SurveyScreen({ survey, navigate }: { survey: SurveyDetail; navigate: Na
     const writes = await Promise.all([...inFlight.current]);
     return writes.every(Boolean) && (await draft.flush());
   };
-  /** Publish or Schedule: the last edits reach the server first, as the opening freezes them. */
+  /**
+   * Publish or Schedule: the last edits reach the server first, as the
+   * opening freezes them, and the move names the version the page shows
+   * (refused when the survey changed elsewhere, then shown again).
+   */
   const open = async (move: typeof publish, done: "survey.published" | "survey.scheduledToast") => {
-    if (await settled()) move.mutate(undefined, moveOptions(done));
+    if (await settled()) move.mutate({ updatedAt: version.current }, moveOptions(done));
   };
   const opening = publish.isPending || schedule.isPending;
   const heldReason = draft.incomplete ? t("survey.publish.incomplete") : null;

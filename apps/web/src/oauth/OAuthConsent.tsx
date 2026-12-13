@@ -100,7 +100,7 @@ function Consent({ id, me }: { id: string; me: Me }) {
         <div className="mt-6 space-y-2 text-sm">
           <p className="font-semibold">{t("oauth.consent.can")}</p>
           <ul className="space-y-1.5">
-            {(["read", "write", "draft", "items", "criteria", "insights", "contestations", "propose"] as const).map((k) => (
+            {(["read", "write", "draft", "items", "criteria", "insights", "contestations", "propose", "surveys"] as const).map((k) => (
               <li key={k} className="flex gap-2">
                 <Check className="mt-0.5 size-4 shrink-0 text-success" />
                 <span>{t(`oauth.consent.can.${k}`)}</span>
@@ -109,7 +109,7 @@ function Consent({ id, me }: { id: string; me: Me }) {
           </ul>
           <p className="pt-2 font-semibold">{t("oauth.consent.cannot")}</p>
           <ul className="space-y-1.5">
-            {(["delete", "run", "grades", "answer"] as const).map((k) => (
+            {(["delete", "run", "grades", "answer", "surveyAnswers"] as const).map((k) => (
               <li key={k} className="flex gap-2 text-fg-muted">
                 <X className="mt-0.5 size-4 shrink-0" />
                 <span>{t(`oauth.consent.cannot.${k}`)}</span>

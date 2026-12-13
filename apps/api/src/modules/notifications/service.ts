@@ -22,7 +22,7 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import {
-  ACCOUNT_KINDS,
+  channelLocked,
   DEFAULT_CHANNEL_ENABLED,
   kindChannels,
   NOTIFICATION_AUDIENCE,
@@ -73,8 +73,9 @@ type NotificationRow = typeof notifications.$inferSelect;
 
 /**
  * The channels each of `userIds` wants for each of `kinds`, defaults filled
- * in: one query. An account kind (`ACCOUNT_KINDS`, ADR-117 §4) has no toggle:
- * its defaults, whatever a row says.
+ * in: one query. A locked channel (`LOCKED_CHANNELS`: an account kind's,
+ * ADR-117 §4; an assistant's survey write's bell, ADR-153 §25) has no
+ * toggle: its default, whatever a row says.
  */
 async function channelsFor(
   db: Db,
@@ -97,13 +98,11 @@ async function channelsFor(
     );
   const moved = new Map<string, Partial<Record<NotificationChannel, boolean>>>();
   for (const row of rows) {
+    if (channelLocked(row.kind, row.channel)) continue;
     const key = `${row.userId}:${row.kind}`;
     moved.set(key, { ...moved.get(key), [row.channel]: row.enabled });
   }
-  return (userId, kind) => ({
-    ...DEFAULT_CHANNEL_ENABLED[kind],
-    ...(ACCOUNT_KINDS.includes(kind) ? {} : moved.get(`${userId}:${kind}`)),
-  });
+  return (userId, kind) => ({ ...DEFAULT_CHANNEL_ENABLED[kind], ...moved.get(`${userId}:${kind}`) });
 }
 
 /**
@@ -466,9 +465,9 @@ export async function preferenceMatrix(db: Db, userId: string): Promise<Notifica
   ) as NotificationMatrix;
   for (const row of rows) {
     // A row of a kind or channel that was withdrawn is ignored, and so is
-    // one of a kind nobody may turn off.
+    // one of a channel nobody may turn off.
     if (!NOTIFICATION_KINDS.includes(row.kind) || !NOTIFICATION_CHANNELS.includes(row.channel)) continue;
-    if (ACCOUNT_KINDS.includes(row.kind)) continue;
+    if (channelLocked(row.kind, row.channel)) continue;
     matrix[row.kind][row.channel] = row.enabled;
   }
   return matrix;

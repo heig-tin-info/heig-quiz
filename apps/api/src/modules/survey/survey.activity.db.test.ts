@@ -98,7 +98,7 @@ describe("the survey member of the Activities (§1, §14)", () => {
     expect(await statsOf(w.owner.headers)).toMatchObject({ studentsInProgress: 3 });
   });
 
-  it("lists and counts no survey to a personal token, which no survey route serves either (§8)", async () => {
+  it("lists and counts no survey in the Activities section to a personal token (§8; its tools read a classroom's list, §25)", async () => {
     await openSurvey(server, w, { title: "Not through a token" });
     const minted = await call(server, "POST", "/app/api/me/tokens", w.owner.headers, {
       name: "activities",

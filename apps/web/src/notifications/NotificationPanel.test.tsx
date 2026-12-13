@@ -346,6 +346,27 @@ describe("the inbox in the account menu", () => {
     expect(navigate).toHaveBeenLastCalledWith({ view: "survey", id: "sv1" });
   });
 
+  it("words an AI assistant's schedule or edit of a survey with its opening, and opens the survey's page (ADR-153 §25)", async () => {
+    const at = new Date(Date.now() - 60_000).toISOString();
+    const opensAt = "2099-03-04T09:30:00.000Z";
+    const write = (id: string, change: "scheduled" | "changed"): Notification => ({
+      id,
+      payload: { kind: "survey_changed_by_assistant", surveyId: "sv2", surveyTitle: "Week 5", change, opensAt },
+      createdAt: at,
+      readAt: null,
+    });
+    mockFetch({
+      [`GET ${LIST}`]: ok({ items: [write("s3", "scheduled"), write("s4", "changed")], unread: 2 }),
+      "POST /app/api/notifications/s3/read": { status: 204 },
+    });
+    const navigate = vi.fn();
+    renderMenu(navigate);
+    await openInbox();
+    expect(screen.getByText(`An AI assistant changed the questionnaire “Week 5”, which opens on ${isoDateTime(opensAt)}.`)).toBeVisible();
+    await userEvent.click(screen.getByText(`An AI assistant scheduled the questionnaire “Week 5”. It opens on ${isoDateTime(opensAt)}.`));
+    expect(navigate).toHaveBeenCalledWith({ view: "survey", id: "sv2" });
+  });
+
   it("words a project's notifications and opens the project, or the classroom's settings for a lost organization (F-NOTIF-13)", async () => {
     const at = new Date(Date.now() - 60_000).toISOString();
     const invited: Notification = {

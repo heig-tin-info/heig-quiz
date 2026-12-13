@@ -18,6 +18,7 @@ import type {
   SurveyDetail,
   SurveyParticipation,
   SurveyPatch,
+  SurveySchedule,
   SurveySummary,
 } from "@quiz/contracts";
 import {
@@ -26,6 +27,7 @@ import {
   surveyDatesRefusal,
   surveyEditState,
   surveyFieldFrozen,
+  surveyReadStale,
   type RandomInt,
   type SurveyStateName,
 } from "@quiz/domain";
@@ -242,21 +244,50 @@ async function requireLiveClassroom(tx: Tx, classroomId: string): Promise<void> 
   if (room?.archivedAt != null) throw new SurveyError("classroom_archived");
 }
 
-function requireDates(state: Exclude<SurveyStateName, "closed">, dates: Pick<SurveyRow, "opensAt" | "closesAt">, now: Date) {
-  const refusal = surveyDatesRefusal(state, dates, now);
+function requireDates(state: Exclude<SurveyStateName, "closed">, dates: Pick<SurveyRow, "opensAt" | "closesAt">, now: Date, leadMs = 0) {
+  const refusal = surveyDatesRefusal(state, dates, now, leadMs);
   if (refusal !== null) throw new SurveyError(refusal);
 }
+
+/**
+ * A check of the survey as it stands under its lock, before a write, which
+ * it refuses by throwing: a token's rules (`assistant.ts`, ADR-153 §25), or
+ * a session's {@link admitRead}.
+ */
+export type SurveyAdmit = (row: SurveyRow) => void;
+
+/**
+ * The web's Schedule and Publish (§25, amended 2026-12-12): `409
+ * survey_stale` when the survey stored is newer than the page's copy
+ * (`read`, its `updatedAt`), so that a teacher never moves a version the
+ * page did not show — a token's edit of a draft, for one. No `read` (a page
+ * loaded before it was sent), no check.
+ */
+export const admitRead =
+  (read: string | undefined): SurveyAdmit =>
+  (row) => {
+    if (surveyReadStale(read, row.updatedAt)) throw new SurveyError("survey_stale");
+  };
 
 /**
  * `PATCH`: a field its state freezes is `409 survey_frozen` (§9) — an
  * open survey past its close date reads as closed (`surveyEditState`) —;
  * the dates of a scheduled or open survey stay valid. The fields are the
  * body's own keys, so a field added to `SurveyPatch` meets the freeze. Moving an open survey's
- * close date is audited (§15); a draft's edits are not.
+ * close date is audited (§15); a draft's or a scheduled survey's edits are
+ * not here (a token's edit of a scheduled survey is, by its route, §25).
  */
-export async function patchSurvey(db: Db, surveyId: string, body: SurveyPatch, actor: AuditActor, now: Date): Promise<SurveyRow> {
+export async function patchSurvey(
+  db: Db,
+  surveyId: string,
+  body: SurveyPatch,
+  actor: AuditActor,
+  now: Date,
+  admit?: SurveyAdmit,
+): Promise<SurveyRow> {
   return db.transaction(async (tx) => {
     const row = await lockedSurvey(tx, surveyId);
+    admit?.(row);
     const state = surveyEditState(row.state, row.closesAt, now);
     const fields = Object.keys(body);
     if (fields.some((field) => surveyFieldFrozen(state, field))) throw new SurveyError("survey_frozen");
@@ -283,21 +314,40 @@ export async function patchSurvey(db: Db, surveyId: string, body: SurveyPatch, a
   });
 }
 
-/** A draft announced, opened by the ticker at its date (§7); `409 wrong_state` otherwise. */
-export async function scheduleSurvey(db: Db, surveyId: string, actor: AuditActor, now: Date): Promise<SurveyRow> {
+/**
+ * A draft announced, opened by the ticker at its date (§7); `409
+ * wrong_state` otherwise. With `at`, its dates set in the same step, on a
+ * draft or a survey already scheduled (moved): a token's schedule (§25,
+ * amended 2026-12-12), whose `admit` checks it is the survey its caller
+ * read and whose opening lies `leadMs` ahead at least. One path, whoever
+ * schedules: the items, the classroom and the dates are checked alike.
+ */
+export async function scheduleSurvey(
+  db: Db,
+  surveyId: string,
+  actor: AuditActor,
+  now: Date,
+  { at, admit, leadMs = 0 }: { at?: Pick<SurveySchedule, "opensAt" | "closesAt">; admit?: SurveyAdmit; leadMs?: number } = {},
+): Promise<SurveyRow> {
   return db.transaction(async (tx) => {
     const row = await lockedSurvey(tx, surveyId);
-    if (row.state !== "draft") throw new SurveyError("wrong_state");
+    admit?.(row);
+    if (row.state !== "draft" && !(at && row.state === "scheduled")) throw new SurveyError("wrong_state");
     if (!hasAnswerableItem(row.items)) throw new SurveyError("no_items");
     await requireLiveClassroom(tx, row.classroomId);
-    requireDates("scheduled", row, now);
-    const [next] = await tx.update(surveys).set({ state: "scheduled", updatedAt: now }).where(eq(surveys.id, row.id)).returning();
+    const dates = at ? { opensAt: new Date(at.opensAt), closesAt: new Date(at.closesAt) } : { opensAt: row.opensAt, closesAt: row.closesAt };
+    requireDates("scheduled", dates, now, leadMs);
+    const [next] = await tx
+      .update(surveys)
+      .set({ state: "scheduled", ...dates, updatedAt: now })
+      .where(eq(surveys.id, row.id))
+      .returning();
     await audit(tx, {
       ...actor,
       action: "survey.schedule",
       subjectType: "survey",
       subjectId: row.id,
-      payload: { opensAt: iso(row.opensAt!), closesAt: iso(row.closesAt!) },
+      payload: { opensAt: iso(dates.opensAt!), closesAt: iso(dates.closesAt!) },
     });
     return next!;
   });
@@ -315,9 +365,16 @@ async function markOpen(tx: Tx, row: SurveyRow, actor: AuditActor, now: Date): P
  * wrong_state` otherwise. Its classroom's students are told after the
  * commit (§23): a route that reaches this exists only with surveys on.
  */
-export async function publishSurvey(db: Db, surveyId: string, actor: AuditActor, now: Date): Promise<SurveyRow> {
+export async function publishSurvey(
+  db: Db,
+  surveyId: string,
+  actor: AuditActor,
+  now: Date,
+  { admit }: { admit?: SurveyAdmit } = {},
+): Promise<SurveyRow> {
   const opened = await db.transaction(async (tx) => {
     const row = await lockedSurvey(tx, surveyId);
+    admit?.(row);
     if (row.state !== "draft" && row.state !== "scheduled") throw new SurveyError("wrong_state");
     if (!hasAnswerableItem(row.items)) throw new SurveyError("no_items");
     await requireLiveClassroom(tx, row.classroomId);

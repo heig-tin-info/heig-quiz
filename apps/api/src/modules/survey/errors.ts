@@ -23,6 +23,13 @@ const REFUSALS = {
   preview_only: [403, "a staff member previews a survey and never answers it"],
   classroom_archived: [409, "the classroom is archived: none of its surveys opens or takes answers"],
   comments_never: [409, "the survey shows the class no comment: there is none to show or hide (ADR-153 §20)"],
+  // ADR-153 §25, amended: `survey_stale` also the web's Schedule and Publish from an older copy; the first two worded for a token by `assistant.ts`, the third here, for the model to repeat.
+  survey_stale: [409, "the survey changed since it was read: read it again"],
+  opening_near: [409, "the survey opens within the hour"],
+  opens_too_soon: [
+    422,
+    "An assistant schedules an opening at least one hour after now (the server's clock), so that the teacher can still check it. Nothing was changed.",
+  ],
 } satisfies Record<SurveyErrorCode, Refusal>;
 
 export class SurveyError extends refusalClass("SurveyError", REFUSALS) {}

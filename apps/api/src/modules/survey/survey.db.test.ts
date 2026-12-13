@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import { desc, eq, gt, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { StudentSurvey, StudentSurveyCard, SurveyActivitySummary, SurveyDetail } from "@quiz/contracts";
+import { MCP_CONSENT_REVISION, StudentSurvey, StudentSurveyCard, SurveyActivitySummary, SurveyDetail } from "@quiz/contracts";
 
 import { createApiToken } from "../../auth/tokens.js";
 import type { AppConfig } from "../../config.js";
@@ -20,7 +20,19 @@ import { SYSTEM_ACTOR } from "../../audit.js";
 import { auditLog, classrooms, enrollments, surveyAnswers, surveyParticipations, surveyResponses, surveys } from "../../db/schema.js";
 import { kioskStation } from "../../test/kiosk.js";
 import { sessionOf, testServer, type Actor, type TestServer } from "../../test/http.js";
-import { answer, answersOf, call, everyoneSends, inAnHour, ITEMS, openSurvey, surveyWorld, type Respondent, type SurveyWorld } from "../../test/survey.js";
+import {
+  answer,
+  answersOf,
+  call,
+  closedSurvey,
+  everyoneSends,
+  inAnHour,
+  ITEMS,
+  openSurvey,
+  surveyWorld,
+  type Respondent,
+  type SurveyWorld,
+} from "../../test/survey.js";
 import * as evaluationService from "../evaluation/service.js";
 import { saveAnswers } from "./answers.js";
 import { pseudonymizeUser } from "../account/service.js";
@@ -136,6 +148,25 @@ describe("the staff's life cycle (§7, §9)", () => {
     expect(refusal(await publish())).toEqual([409, "wrong_state"]);
   });
 
+  it("refuses a Schedule or a Publish from a copy older than the stored survey; a fresh base or none passes (§25)", async () => {
+    const dates = { opensAt: later(60_000), closesAt: later(3_600_000) };
+    for (const move of ["schedule", "publish"] as const) {
+      const survey = await create({ title: "Base", items: ITEMS, ...dates });
+      server.clock.advance(1000);
+      const { updatedAt } = SurveyDetail.parse((await staff("PATCH", `/app/api/surveys/${survey.id}`, w.owner, { title: "Moved" })).json());
+      const post = (body?: object) => staff("POST", `/app/api/surveys/${survey.id}/${move}`, w.owner, body);
+      expect(refusal(await post({ updatedAt: survey.updatedAt }))).toEqual([409, "survey_stale"]);
+      expect(await stateOf(survey.id)).toBe("draft");
+      expect(refusal(await post({ updatedAt: survey.updatedAt, opensAt: dates.opensAt }))).toEqual([400, "validation"]);
+      expect((await post({ updatedAt })).statusCode).toBe(200);
+    }
+    const bare = await create({ title: "No base", items: ITEMS, ...dates });
+    server.clock.advance(1000);
+    await staff("PATCH", `/app/api/surveys/${bare.id}`, w.owner, { title: "Moved" });
+    // A page loaded before the base was sent keeps working.
+    expect((await staff("POST", `/app/api/surveys/${bare.id}/schedule`)).statusCode).toBe(200);
+  });
+
   it("changes an open survey's close date only, audited; closes it on the owner's word, then freezes it", async () => {
     const id = await openSurvey(server, w);
     expect(refusal(await staff("PATCH", `/app/api/surveys/${id}`, w.owner, { title: "New" }))).toEqual([409, "survey_frozen"]);
@@ -238,21 +269,29 @@ describe("who reaches what (invariant 6, §8, §25)", () => {
     expect(refusal(await staff("GET", `/app/api/surveys/${id}`, await server.signIn("admin")))).toEqual([404, "not_found"]);
   });
 
-  it("refuses a token on every route of the module, the staff's and the student's (§25)", async () => {
+  it("refuses a token on every route but the five an assistant writes a survey through, route by route (§25, amended)", async () => {
     const id = await openSurvey(server, w);
-    const bearer = async (userId: string) => ({ authorization: `Bearer ${(await createApiToken(db(), userId, { name: "t", expiresInDays: 30, scope: "api" })).token}` });
+    const closed = await closedSurvey(server, w, { comments: "picked" });
+    const bearer = async (userId: string) => {
+      const made = await createApiToken(db(), userId, { name: "t", expiresInDays: 30, scope: "api", consentRevision: MCP_CONSENT_REVISION });
+      return { authorization: `Bearer ${made.token}` };
+    };
     const owner = await bearer(w.owner.id);
     const student = await bearer(w.students[0]!.id);
+    // The loader refuses before the text is looked for.
+    const textId = randomUUID();
     const routes: [string, string, Record<string, string>, object?][] = [
-      ["GET", `/app/api/classrooms/${w.classroomId}/surveys`, owner],
-      ["POST", `/app/api/classrooms/${w.classroomId}/surveys`, owner, { title: "x" }],
-      ["GET", `/app/api/surveys/${id}`, owner],
-      ["PATCH", `/app/api/surveys/${id}`, owner, { closesAt: later(10_000_000) }],
-      ["POST", `/app/api/surveys/${id}/schedule`, owner],
       ["POST", `/app/api/surveys/${id}/publish`, owner],
       ["POST", `/app/api/surveys/${id}/close`, owner],
       ["POST", `/app/api/surveys/${id}/duplicate`, owner, {}],
       ["DELETE", `/app/api/surveys/${id}`, owner],
+      ["GET", `/app/api/surveys/${closed}/results`, owner],
+      ["GET", `/app/api/surveys/${closed}/presentation`, owner],
+      ["PUT", `/app/api/surveys/${closed}/texts/${textId}`, owner, { shown: true }],
+      ["GET", `/app/api/surveys/${closed}/responses.csv`, owner],
+      ["GET", `/app/api/surveys/${closed}/responses.json`, owner],
+      ["GET", `/app/api/surveys/${closed}/texts.csv`, owner],
+      ["GET", `/app/api/surveys/${closed}/texts.json`, owner],
       ["GET", `/app/api/student/classrooms/${w.classroomId}/surveys`, student],
       ["GET", `/app/api/student/surveys/${id}`, student],
       ["PUT", `/app/api/student/surveys/${id}/answers`, student, { answers: answersOf("token") }],
@@ -264,6 +303,22 @@ describe("who reaches what (invariant 6, §8, §25)", () => {
     }
     expect((await detailOf(id)).state).toBe("open");
     expect(await db().select().from(surveyAnswers).where(eq(surveyAnswers.surveyId, id))).toEqual([]);
+    // The five answer a token, its writes held to the assistant's rules (`mcp/surveys.db.test.ts`).
+    const reached: [string, string, object?][] = [
+      ["GET", `/app/api/classrooms/${w.classroomId}/surveys`],
+      ["GET", `/app/api/surveys/${id}`],
+      ["PATCH", `/app/api/surveys/${id}`, { title: "x" }],
+      ["POST", `/app/api/surveys/${id}/schedule`],
+    ];
+    expect(
+      await Promise.all(reached.map(async ([method, url, payload]) => refusal(await call(server, method as "GET", url, owner, payload)))),
+    ).toEqual([
+      [200, undefined],
+      [200, undefined],
+      [409, "wrong_state"],
+      // A token schedules with its dates and the `updatedAt` it read: its schema, at the route's edge.
+      [400, "validation"],
+    ]);
   });
 
   it("is nobody to a seb or a kiosk session, on the student's routes and the staff's (ADR-027, ADR-051)", async () => {

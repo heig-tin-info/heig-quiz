@@ -72,6 +72,26 @@ beforeEach(() => {
   server.clock.set(NOW);
 });
 
+describe("the project tools, offered with Quiz's GitHub App (`ToolFeature`)", () => {
+  it("are listed, the reads annotated read-only", async () => {
+    const res = await server.app.inject({
+      method: "POST",
+      url: "/app/api/mcp",
+      headers: { authorization: `Bearer ${teacher.token}` },
+      payload: { jsonrpc: "2.0", id: ++rpcId, method: "tools/list" },
+    });
+    const tools = (res.json() as { result: { tools: { name: string; annotations: { readOnlyHint: boolean } }[] } }).result.tools;
+    const offered = Object.fromEntries(tools.map((t) => [t.name, t.annotations.readOnlyHint]));
+    expect(offered).toMatchObject({
+      list_projects: true,
+      list_project_sources: true,
+      get_project_grading: true,
+      create_project: false,
+      grade_criterion: false,
+    });
+  });
+});
+
 describe("create_project", () => {
   it("lists the sources, creates a draft the teacher publishes, audited as the token, and lists it", async () => {
     const classroomId = await connectedClassroom(teacher.id);

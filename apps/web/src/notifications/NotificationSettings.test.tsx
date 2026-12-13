@@ -54,6 +54,7 @@ function settings(
       activity_available: ALL_ON,
       deadline_approaching: ALL_ON,
       survey_reminder: { bell: true, email: true, teams: false },
+      survey_changed_by_assistant: { bell: true, email: true, teams: false },
       results_updated: { bell: true, email: false, teams: false },
       contestation_resolved: ALL_ON,
       contestation_filed: { bell: true, email: false, teams: false },
@@ -196,6 +197,18 @@ describe("the notification settings", () => {
     expect(within(reminder).getByText("A questionnaire you have not sent closes within 24 hours.")).toBeVisible();
     // Never by Teams (`KIND_CHANNELS`): a dash, no switch.
     expect(within(reminder).getAllByRole("switch")).toHaveLength(2);
+  });
+
+  it("shows no bell switch for what an AI assistant scheduled or changed: always sent, the e-mail still a choice (ADR-153 §25)", async () => {
+    const withSurveys = notificationKindsFor({ role: "teacher", studentSeat: false, staffSeat: false, courseSeat: true, platform: { github: true, surveys: true } });
+    mockFetch({ [GET]: ok(settings(UNLINKED, withSurveys)) });
+    renderWithProviders(<SettingsPage me={makeMe({ role: "teacher" })} />);
+    const grid = await screen.findByRole("table", { name: "Notifications" });
+    const row = within(grid).getByText("Questionnaire changed by an AI assistant").closest('[role="row"]') as HTMLElement;
+    expect(within(row).getByTestId("locked-survey_changed_by_assistant-bell")).toHaveTextContent("Always sent, cannot be turned off");
+    // The e-mail's switch alone; Teams is a dash.
+    expect(within(row).getAllByRole("switch")).toHaveLength(1);
+    expect(within(row).getByRole("switch", { name: "Questionnaire changed by an AI assistant: Email" })).toBeVisible();
   });
 
   it("shows a teacher the student kinds only while they hold a student seat", async () => {

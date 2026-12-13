@@ -289,6 +289,26 @@ describe("a survey's opening and reminder (ADR-153 §23)", () => {
   });
 });
 
+describe("an AI assistant's write on a survey (ADR-153 §25, amended)", () => {
+  const write = (change: "scheduled" | "changed") =>
+    ({ kind: "survey_changed_by_assistant", surveyId: EVAL, surveyTitle: "Mi-semestre", change, opensAt: "2026-12-15T07:00:00.000Z" }) as const;
+
+  it("says which write it was and when it opens, that it can still change, and opens the survey's page", () => {
+    expect(notificationPath(write("scheduled"))).toBe(`/surveys/${EVAL}`);
+    const scheduled = renderNotification(write("scheduled"), "fr", "https://quiz.test");
+    expect(scheduled.subject).toBe("Planifié par un assistant IA : Mi-semestre");
+    expect(scheduled.text).toContain("Il s'ouvre le 15.12.2026");
+    expect(scheduled.text).toContain("modifier ou le supprimer");
+    expect(scheduled.text).toContain(`https://quiz.test/surveys/${EVAL}`);
+    const changed = renderNotification(write("changed"), "fr", "https://quiz.test");
+    expect(changed.subject).toBe("Modifié par un assistant IA : Mi-semestre");
+    expect(changed.text).toContain("a modifié le questionnaire");
+    for (const mail of [scheduled, changed]) expect(mail.text).not.toMatch(/sondage/i);
+    expect(renderNotification(write("changed"), "en", "https://quiz.test").subject).toBe("Changed by an AI assistant: Mi-semestre");
+    expect(renderNotification(write("scheduled"), "en", "https://quiz.test").html).toContain(`href="https://quiz.test/surveys/${EVAL}"`);
+  });
+});
+
 describe("deadline_approaching (#198 step 7)", () => {
   it("sends the reminder to the attempt, with no date to render", () => {
     const reminder = { kind: "deadline_approaching", evaluationId: EVAL, evaluationTitle: "Série 4" } as const;

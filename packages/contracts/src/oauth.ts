@@ -103,7 +103,7 @@ export const OAuthConnection = z.object({
   redirectHost: z.string(),
   createdAt: z.iso.datetime(),
   lastUsedAt: z.iso.datetime().nullable(),
-  /** The consent it was granted under: below `CONTESTATIONS_CONSENT`, reconnecting the assistant asks again. */
+  /** The consent it was granted under: below `MCP_CONSENT_REVISION`, some tools refuse it until the assistant is reconnected. */
   consentRevision: ConsentRevision,
 });
 export type OAuthConnection = z.infer<typeof OAuthConnection>;

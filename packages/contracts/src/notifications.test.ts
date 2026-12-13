@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   ACCOUNT_KINDS,
+  channelLocked,
   DEFAULT_CHANNEL_ENABLED,
   GITHUB_KINDS,
   isDiscreetKind,
   kindChannels,
+  LOCKED_CHANNELS,
   NOTIFICATION_CHANNELS,
   NOTIFICATION_KINDS,
   notificationKindsFor,
@@ -42,6 +44,7 @@ describe("DEFAULT_CHANNEL_ENABLED — the defaults per kind (ADR-030, #198)", ()
       project_deadline_applied: appOnly,
       project_provision_failed: on,
       github_org_lost: on,
+      survey_changed_by_assistant: { bell: true, email: true, teams: false },
       pool_shared: on,
       pool_ownership: on,
       pool_question_added: appOnly,
@@ -148,6 +151,7 @@ describe("notificationKindsFor — the rows of the settings grid (#277)", () => 
     "project_deadline_applied",
     "project_provision_failed",
     "github_org_lost",
+    "survey_changed_by_assistant",
   ];
   const POOL_KINDS = ["pool_shared", "pool_ownership", "pool_question_added", "question_reported", "question_report_resolved", "pool_unpublished"];
   const STAFF_KINDS = [...COURSE_KINDS, ...POOL_KINDS];
@@ -266,5 +270,31 @@ describe("the survey kinds (ADR-153 §23)", () => {
     expect(off).toContain("activity_available");
     // A teacher's staff seat never answers a survey (§8): never reminded, never listed.
     expect(notificationKindsFor({ role: "teacher", studentSeat: false, staffSeat: true, courseSeat: true, platform: { github: true, surveys: true } })).not.toContain("survey_reminder");
+  });
+
+  it("tell what an AI assistant scheduled or changed, by bell and e-mail, never Teams (ADR-153 §25)", () => {
+    const scheduled = { kind: "survey_changed_by_assistant", ...survey, change: "scheduled", opensAt: "2026-12-15T07:00:00.000Z" };
+    expect(NotificationPayload.parse({ ...scheduled, participation: 3 })).toEqual(scheduled);
+    expect(NotificationPayload.parse({ ...scheduled, change: "changed" })).toEqual({ ...scheduled, change: "changed" });
+    for (const wrong of [{ opensAt: "soon" }, { change: "opened" }]) expect(NotificationPayload.safeParse({ ...scheduled, ...wrong }).success).toBe(false);
+    expect(kindChannels("survey_changed_by_assistant")).toEqual(["bell", "email"]);
+    // Its bell is locked, as the consent promises; its e-mail stays the recipient's choice.
+    expect(channelLocked("survey_changed_by_assistant", "bell")).toBe(true);
+    expect(channelLocked("survey_changed_by_assistant", "email")).toBe(false);
+    for (const enabled of [true, false]) {
+      expect(NotificationPreferencePut.safeParse({ kind: "survey_changed_by_assistant", channel: "bell", enabled }).success).toBe(false);
+    }
+    expect(NotificationPreferencePut.safeParse({ kind: "survey_changed_by_assistant", channel: "email", enabled: false }).success).toBe(true);
+    // The account kinds keep every channel locked, exactly as before.
+    for (const kind of ACCOUNT_KINDS) for (const channel of NOTIFICATION_CHANNELS) expect(channelLocked(kind, channel), `${kind} ${channel}`).toBe(true);
+    expect(Object.keys(LOCKED_CHANNELS).sort()).toEqual([...ACCOUNT_KINDS, "survey_changed_by_assistant"].sort());
+    expect(isDiscreetKind("survey_changed_by_assistant")).toBe(false);
+    const teacher = (surveys: boolean) =>
+      notificationKindsFor({ role: "teacher", studentSeat: false, staffSeat: false, courseSeat: true, platform: { github: true, surveys } });
+    expect(teacher(true)).toContain("survey_changed_by_assistant");
+    expect(teacher(false)).not.toContain("survey_changed_by_assistant");
+    expect(notificationKindsFor({ role: "student", studentSeat: true, staffSeat: false, courseSeat: false, platform: { github: true, surveys: true } })).not.toContain(
+      "survey_changed_by_assistant",
+    );
   });
 });

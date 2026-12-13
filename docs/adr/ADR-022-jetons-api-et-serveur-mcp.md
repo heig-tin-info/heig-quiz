@@ -104,6 +104,14 @@ aggregates for any assistant token, and its student rows, under a handle,
 only once the course owner unlocked them in the web app for that one
 connection; no consent revision.
 
+**Amended 2026-12-12 by [ADR-153](ADR-153-questionnaires-anonymes.md)
+§25 (product owner's decisions of 2026-12-12), scope: §C, its "no
+transition", and the consent.** The reading tools `list_surveys` and
+`get_survey` and the writing tools `create_survey`, `update_survey` and
+`schedule_survey` join the closed list where surveys are on; scheduling a
+survey is the one transition a token makes, bounded as the addendum at
+the end of §C says, under consent revision 3.
+
 ## Context
 
 A teacher wants to ask an assistant — Claude Desktop, Claude Code, ChatGPT,
@@ -179,7 +187,8 @@ Reading: `list_courses`, `get_course`, `list_pools`, `get_pool`,
 `describe_question_types`, `list_templates`, `get_template`, `get_journal`,
 `get_journal_page`, `list_projects`, `list_project_sources`,
 `get_project_grading`, `list_contestations` (of scope `quiz`, ADR-139 §14),
-`get_classroom_insights` (ADR-151).
+`get_classroom_insights` (ADR-151), `list_surveys`, `get_survey`
+(ADR-153 §25, with surveys on).
 
 Writing: `create_course`, `create_classroom`, `create_pool`,
 `link_pool_to_course`, `create_category`, `create_question`,
@@ -190,7 +199,8 @@ Writing: `create_course`, `create_classroom`, `create_pool`,
 `update_evaluation_item_versions`, `update_template_item_versions`,
 `update_evaluation_item`, `update_template_item`, `grade_criterion`,
 `upload_asset` (ADR-134), `propose_contestation_resolution`,
-`propose_accepted_answer` (ADR-139 §14).
+`propose_accepted_answer` (ADR-139 §14), `create_survey`,
+`update_survey`, `schedule_survey` (ADR-153 §25, with surveys on).
 
 - `describe_question_types` hands the model the JSON Schema of the type's
   `configSchema` — generated, so it cannot drift from the publication gate —
@@ -207,7 +217,9 @@ Writing: `create_course`, `create_classroom`, `create_pool`,
   what creating a poll is (F-LIVE-13); its description tells the model to
   call it only when the teacher wants to poll now. *Amended 2026-10-29: a
   deletion removes an entity or a student's work; removing an item from a
-  quiz's list is an edit (see the last addendum).*
+  quiz's list is an edit (see the last addendum).* *Amended 2026-12-12:
+  scheduling a survey is the one transition a token makes; see the
+  addendum of 2026-12-12.*
 - Every write returns the web app's `url` of what it made, so the assistant
   can hand the teacher a link.
 - `get_pool_question_stats` (amendment of 2026-09-29) is one call to the
@@ -522,6 +534,30 @@ grade, sent to any MCP client's model.
   Quiz knows as a project's, but may list a repository of the
   organization Quiz does not know (an older import, another tool's) whose
   name carries a student's login: an identifier alone, beside no grade.
+
+**Addendum of 2026-12-12 — an assistant writes and schedules a survey**
+([ADR-153](ADR-153-questionnaires-anonymes.md) §25, product owner's
+decisions of 2026-12-12; the rules are F-SURV-30 to F-SURV-34).
+
+- **The staff's routes, opened, rather than parallel ones.** The five
+  survey tools reach the routes the web app uses, admitting a token, so
+  that access, course role and validity stay one code path; what a token
+  may read and write there is shaped in one place, which answers it the
+  definition only, never an answer nor a count (§22 of ADR-153 holds: no
+  student's word reaches a model).
+- **One transition, bounded.** Scheduling a survey is the one state
+  transition a token performs. It is bounded so that the teacher stays the
+  one who runs it: the opening lies an hour after the server's now at
+  least, the write is made on what the assistant read, the teacher is
+  notified of it and of every later change while it is scheduled, and
+  until the opening they change or delete it in the web app; no token
+  ever touches an open or a closed survey.
+- **Consent revision 3.** Scheduling sends a questionnaire to students, a
+  reach a grant made before did not name, so it needs the consent that
+  names it, as ADR-139 §14 did for contestations.
+- **One gate for a platform's features.** A tool whose routes a feature
+  registers (surveys, GitHub projects) is neither listed nor known while
+  that feature is off (`ToolFeature`).
 
 ## Consequences
 

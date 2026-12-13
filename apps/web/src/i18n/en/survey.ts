@@ -51,6 +51,7 @@ export const survey = {
   "survey.refusal.closesPast": "The close date must be in the future.",
   "survey.refusal.classroomArchived": "This classroom is archived: a survey can no longer open in it.",
   "survey.refusal.wrongState": "The survey has moved on meanwhile. Reload the page.",
+  "survey.refusal.stale": "This survey changed elsewhere: read it again before you schedule or publish it.",
   "survey.dates": "Dates",
   "survey.dates.desc": "Students answer between the opening and the close. The survey closes on its own at that date.",
   "survey.opensAt": "Opens",

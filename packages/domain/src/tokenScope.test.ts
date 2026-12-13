@@ -4,6 +4,7 @@ import {
   consentRecorded,
   CONTESTATIONS_CONSENT,
   MCP_CONSENT_REVISION,
+  SURVEYS_CONSENT,
   scopeAdmits,
   scopeCovers,
   scopeOfGrant,
@@ -67,6 +68,9 @@ describe("a route that names its own scope (ADR-139 §14)", () => {
 describe("the consent revision (ADR-139 §14)", () => {
   it("records what the consent showed, never above the current revision, and 1 when it says nothing", () => {
     expect(MCP_CONSENT_REVISION).toBeGreaterThanOrEqual(CONTESTATIONS_CONSENT);
+    // The surveys' consent (ADR-153 §25, amended) is the newest: every token before it is asked again.
+    expect(SURVEYS_CONSENT).toBe(MCP_CONSENT_REVISION);
+    expect(SURVEYS_CONSENT).toBeGreaterThan(CONTESTATIONS_CONSENT);
     expect(consentRecorded(MCP_CONSENT_REVISION)).toBe(MCP_CONSENT_REVISION);
     expect(consentRecorded(MCP_CONSENT_REVISION + 5)).toBe(MCP_CONSENT_REVISION);
     expect(consentRecorded(1)).toBe(1);

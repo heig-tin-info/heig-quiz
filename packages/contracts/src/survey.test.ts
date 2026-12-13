@@ -2,7 +2,19 @@ import { describe, expect, it } from "vitest";
 
 import { SURVEY_LIMITS } from "@quiz/domain";
 
-import { StudentSurveyCard, SurveyAnswersWrite, SurveyCreate, SurveyItems, SurveyPatch, SurveyResults, SurveyTextMark } from "./survey.js";
+import {
+  AssistantSurveyCreate,
+  AssistantSurveyPatch,
+  StudentSurveyCard,
+  SurveyAnswersWrite,
+  SurveyCreate,
+  SurveyItems,
+  SurveyPatch,
+  SurveyResults,
+  SurveySchedule,
+  SurveyMoveBody,
+  SurveyTextMark,
+} from "./survey.js";
 
 const scale = { id: "pace", type: "scale", prompt: "The pace", preset: "pace", comment: true, notApplicable: false, required: true };
 const choice = {
@@ -102,5 +114,28 @@ describe("a closed survey's results (ADR-153 §16–§20)", () => {
     expect(SurveyResults.safeParse({ ...results, items: [{ ...results.items[0], tally: fourPoints }] }).success).toBe(false);
     expect(SurveyResults.safeParse({ ...results, texts: [{ ...results.texts[0], answer: { point: 1, comment: "x" } }] }).success).toBe(false);
     expect(SurveyTextMark.safeParse({}).success).toBe(false);
+  });
+});
+
+describe("what a token writes (ADR-153 §25, amended 2026-12-12)", () => {
+  const at = "2026-12-20T08:00:00.000Z";
+
+  it("creates and edits without a date and without the comments setting all", () => {
+    expect(AssistantSurveyCreate.safeParse({ title: "Week 5", items: [scale], comments: "picked" }).success).toBe(true);
+    expect(AssistantSurveyCreate.safeParse({ title: "Week 5", comments: "all" }).success).toBe(false);
+    expect(AssistantSurveyCreate.safeParse({ title: "Week 5", opensAt: at }).success).toBe(false);
+    expect(AssistantSurveyPatch.safeParse({ title: "Week 6", updatedAt: at }).success).toBe(true);
+    expect(AssistantSurveyPatch.safeParse({}).success).toBe(true);
+    for (const extra of [{ closesAt: at }, { comments: "all" }, { updatedAt: "yesterday" }]) {
+      expect(AssistantSurveyPatch.safeParse(extra).success, JSON.stringify(extra)).toBe(false);
+    }
+  });
+
+  it("schedules with both dates and the updatedAt it read; the web's moves send their base only", () => {
+    expect(SurveySchedule.safeParse({ opensAt: at, closesAt: at, updatedAt: at }).success).toBe(true);
+    expect(SurveySchedule.safeParse({ opensAt: at, closesAt: at }).success).toBe(false);
+    expect(SurveyMoveBody.safeParse({}).success).toBe(true);
+    expect(SurveyMoveBody.safeParse({ updatedAt: at }).success).toBe(true);
+    expect(SurveyMoveBody.safeParse({ opensAt: at, closesAt: at, updatedAt: at }).success).toBe(false);
   });
 });

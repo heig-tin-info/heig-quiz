@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import type { SurveyComments, SurveyDetail, SurveyItem, SurveyPatch } from "@quiz/contracts";
+import { SurveyPatch, type SurveyComments, type SurveyDetail, type SurveyItem } from "@quiz/contracts";
 
 import { useConfirm } from "../confirm";
 import { useT } from "../i18n";
@@ -35,6 +35,22 @@ export interface SurveyDraft {
 }
 
 /**
+ * A value as the server stores it: parsed by the PATCH's own contract,
+ * which trims the texts (a word's trailing space, a paragraph's last new
+ * line). A value it refuses is compared as it is.
+ */
+function storedForm(value: SurveyDraftValue): unknown {
+  const parsed = SurveyPatch.safeParse(value);
+  return parsed.success ? parsed.data : value;
+}
+
+/** A value as JSON with its objects' keys sorted: the same content, whatever order the server stored its keys in. */
+const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_key, v: unknown) =>
+    v !== null && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v,
+  );
+
+/**
  * The draft of a draft or a scheduled survey (ADR-153 §3–§5, §20), held by
  * its page so that a move of the life cycle can flush it first: the
  * opening freezes the items, so Publish and Schedule never leave an edit
@@ -50,12 +66,27 @@ export interface SurveyDraft {
  * The rest is saved meanwhile; the badge says "not saved" and leaving the
  * page asks. A removed item leaves the draft, so the next save removes it.
  *
- * The draft is the editor's own copy from the moment the page opens: what
- * it saves is what the teacher typed, never overwritten by a save's answer.
+ * The editor shows the stored survey (§25, amended 2026-12-12: an
+ * assistant's token may change a draft behind the page). `version` is the
+ * page's one record of the version it last wrote or showed: every reply of
+ * the page's PATCH moves it (`useSurveyPatch`), and so does what the draft
+ * adopts. While nothing is typed, unsaved or on the wire, a survey read
+ * from the server at that version or a later one (the page's mount, the
+ * window's focus, a refused move, a write's reply) is adopted when its
+ * items or comments differ, never saved back; an older one never is (the
+ * cache refuses it too, `useSurvey`), compared as instants. A draft with
+ * something unsaved keeps the teacher's copy, and the teacher's save then
+ * wins: what the teacher sees is what is stored.
+ *
  * `enabled` is false once the survey is open: nothing is watched then, and
  * what was not stored is dropped — said, never silent (`lostOnOpen`).
  */
-export function useSurveyDraft(survey: SurveyDetail, write: (body: SurveyPatch) => Promise<unknown>, enabled: boolean): SurveyDraft {
+export function useSurveyDraft(
+  survey: SurveyDetail,
+  write: (body: SurveyPatch) => Promise<unknown>,
+  enabled: boolean,
+  version: { current: string },
+): SurveyDraft {
   const t = useT();
   const confirm = useConfirm();
   const [value, setValue] = useState<SurveyDraftValue>({ items: survey.items, comments: survey.comments });
@@ -67,9 +98,48 @@ export function useSurveyDraft(survey: SurveyDetail, write: (body: SurveyPatch) 
     return before === undefined ? [] : [before];
   });
   const savedKey = JSON.stringify({ items: kept, comments: value.comments });
-  const saved = useMemo(() => JSON.parse(savedKey) as SurveyDraftValue, [savedKey]);
-  const autosave = useAutosave<SurveyDraftValue>({ value: saved, save: write, enabled });
+  // What the draft last adopted from the server, by key: the very reference handed to the autosave as not an edit.
+  const adopted = useRef<{ key: string; value: SurveyDraftValue } | null>(null);
+  const saved = useMemo(
+    () => (adopted.current?.key === savedKey ? adopted.current.value : (JSON.parse(savedKey) as SurveyDraftValue)),
+    [savedKey],
+  );
+  // The value last stored or adopted, by reference: the initial one, each save's body once
+  // acknowledged, what an adoption shows. Any other `saved` is an edit, in the very render
+  // that shows it — before the autosave's `dirty`, set by its effect, says so.
+  const settled = useRef(saved);
+  const autosave = useAutosave<SurveyDraftValue>({
+    value: saved,
+    save: async (body) => {
+      await write(body);
+      settled.current = body;
+    },
+    enabled,
+  });
   const incomplete = enabled && value.items.some((item) => !itemComplete(item));
+
+  // A survey from the server, not older than the page's version: adopted
+  // when nothing is unsaved (an edit, an incomplete item), shown and never
+  // saved back. What the draft's own content becomes once stored (trimmed)
+  // is the teacher's text, kept as typed: only another content is adopted. Looked at when
+  // a survey arrives and when the draft becomes clean (its save landed, an
+  // unsaved incomplete item removed), so that a version that arrived
+  // meanwhile is shown then, and Schedule names it.
+  const { dirty, adopt } = autosave;
+  const clean = enabled && !dirty && saved === settled.current && value.items.every(itemComplete);
+  useEffect(() => {
+    if (!clean || Date.parse(survey.updatedAt) < Date.parse(version.current)) return;
+    version.current = survey.updatedAt;
+    const next = { items: survey.items, comments: survey.comments };
+    if (canonical(next) === canonical(storedForm(saved))) return;
+    const key = JSON.stringify(next);
+    const shown = JSON.parse(key) as SurveyDraftValue;
+    adopt(shown);
+    adopted.current = { key, value: shown };
+    settled.current = shown;
+    setValue(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a stored version arriving, or the draft becoming clean, is what moves it
+  }, [survey.updatedAt, clean]);
 
   // The render where `enabled` turns false still sees the edit not stored
   // (the autosave drops it in its effect, after this render): remember it.

@@ -3,7 +3,7 @@
  * one place for their keys and URLs. A write's answer is the survey's page; every write refreshes
  * its classroom's list and the Activities.
  */
-import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { replaceEqualDeep, useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 
 import type {
@@ -15,12 +15,13 @@ import type {
   SurveyDetail,
   SurveyDuplicate,
   SurveyExportPart,
+  SurveyMoveBody,
   SurveyPatch,
   SurveyResults,
   SurveyTextMark,
 } from "@quiz/contracts";
 
-import { api, usePublicConfig } from "../api";
+import { api, refusalCodeOf, usePublicConfig } from "../api";
 import {
   activitiesKey,
   classroomSurveysKey,
@@ -48,9 +49,26 @@ export function useClassroomSurveys(classroomId: string, enabled: boolean) {
   });
 }
 
+/** The later of two stored versions (`updatedAt`), compared as instants. */
+export const newerVersion = (a: string, b: string): string => (Date.parse(b) > Date.parse(a) ? b : a);
+
+/**
+ * A survey's cached detail never goes back to an older stored version: a
+ * read sent before a write and answered after it, or a write's reply
+ * settling after a later one's, is dropped, so that the page and its
+ * editor read the same, newest, truth. A write's reply passes through it
+ * too (`setQueryData` applies the query's own sharing).
+ */
+function newestSurvey(cached: unknown, next: unknown): unknown {
+  const before = cached as SurveyDetail | undefined;
+  const after = next as SurveyDetail;
+  if (before !== undefined && Date.parse(before.updatedAt) > Date.parse(after.updatedAt)) return before;
+  return replaceEqualDeep(before, after);
+}
+
 /** One survey, the staff's page. */
 export function useSurvey(id: string) {
-  return useQuery<SurveyDetail>({ queryKey: surveyKey(id), queryFn: () => api(`/app/api/surveys/${id}`) });
+  return useQuery<SurveyDetail>({ queryKey: surveyKey(id), queryFn: () => api(`/app/api/surveys/${id}`), structuralSharing: newestSurvey });
 }
 
 /** A survey's lists: its classroom's and the Activities. */
@@ -62,29 +80,41 @@ function invalidateSurveyLists(qc: QueryClient, classroomId: string | null) {
 }
 
 /**
- * The one writer of a survey (`PATCH /surveys/:id`): the page is set from
- * the answer — the editor reads back what it wrote, without a second read —
- * and the lists are refreshed.
+ * The one writer of a survey (`PATCH /surveys/:id`), the title's and dates'
+ * as the editor's: the page is set from the answer — the editor reads back
+ * what it wrote, without a second read — and the lists are refreshed.
+ * `version` is the version the page last wrote or showed, which Schedule
+ * and Publish send: each answer moves it to the later of the two.
  */
-export function useSurveyPatch(id: string, classroomId: string | null) {
+export function useSurveyPatch(id: string, classroomId: string | null, version: { current: string }) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: SurveyPatch) => api<SurveyDetail>(`/app/api/surveys/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
     onSuccess: async (detail) => {
+      version.current = newerVersion(version.current, detail.updatedAt);
       qc.setQueryData(surveyKey(id), detail);
       await invalidateSurveyLists(qc, classroomId);
     },
   });
 }
 
-/** A move of the life cycle (`POST /surveys/:id/<move>`): the answer is the survey after it. */
+/**
+ * A move of the life cycle (`POST /surveys/:id/<move>`): the answer is the
+ * survey after it. Schedule and Publish send the `updatedAt` the page's
+ * copy is based on; refused `409 survey_stale` (the survey changed
+ * elsewhere), the survey is read again, for the editor to show it.
+ */
 export function useSurveyMove(id: string, classroomId: string | null, move: "schedule" | "publish" | "close") {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api<SurveyDetail>(`/app/api/surveys/${id}/${move}`, { method: "POST" }),
+    mutationFn: (body?: SurveyMoveBody) =>
+      api<SurveyDetail>(`/app/api/surveys/${id}/${move}`, { method: "POST", ...(body ? { body: JSON.stringify(body) } : {}) }),
     onSuccess: async (detail) => {
       qc.setQueryData(surveyKey(id), detail);
       await invalidateSurveyLists(qc, classroomId);
+    },
+    onError: (error) => {
+      if (refusalCodeOf(error) === "survey_stale") void qc.invalidateQueries({ queryKey: surveyKey(id) });
     },
   });
 }
