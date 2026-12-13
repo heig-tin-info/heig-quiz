@@ -122,9 +122,15 @@ describe("the free text and the text between questions", () => {
     expect(last).toEqual({ id: "t", type: "text", prompt: "Une remarque ?", maxLength: 1000, required: true });
   });
 
-  it("edits the text between questions", async () => {
+  it("writes the text between questions in the question editor's markdown field, without images", async () => {
     edit({ id: "i", type: "intro", markdown: "" });
+    // The rich surface first, its source one toolbar button away.
+    expect(screen.getByRole("textbox", { name: "Text" })).toHaveAttribute("contenteditable", "true");
+    expect(screen.queryByRole("button", { name: /image/i })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Markdown source" }));
     await userEvent.type(screen.getByRole("textbox", { name: "Text" }), "## Partie 2");
     expect(last).toEqual({ id: "i", type: "intro", markdown: "## Partie 2" });
+    await userEvent.click(screen.getByRole("button", { name: "Markdown source" }));
+    expect(await screen.findByRole("heading", { name: "Partie 2" })).toBeInTheDocument();
   });
 });

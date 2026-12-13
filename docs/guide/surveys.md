@@ -39,7 +39,7 @@ The page of a draft is its editor, saved as you type: the title (click it to ren
 
 **Free text** asks for a few lines in the students' words.
 
-**Text between questions** is a heading or a sentence of context in Markdown, with nothing to answer.
+**Text between questions** is a heading or a sentence of context, with nothing to answer, written in the same field as a question's statement: formatted as you type, its Markdown source one button away.
 
 Every question is optional unless you switch **Required** on: sending then waits for an answer to it. Nothing is ever preselected, and a student can clear an answer.
 

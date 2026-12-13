@@ -28,6 +28,17 @@ export function itemHeadings(items: readonly SurveyItem[], t: TFunction): string
 }
 
 /** "Add ▾": the four types of item. */
+/**
+ * Why an item is not saved yet, under its card: an intro over its limit says
+ * the limit and its length (the evaluation intro's words: a rich surface has
+ * no `maxLength`), any other gap that it is not written yet.
+ */
+function incompleteReason(item: SurveyItem, t: TFunction): string {
+  if (item.type !== "intro") return t("survey.item.incomplete");
+  const n = item.markdown.trim().length;
+  return n > SURVEY_LIMITS.intro ? t("eval.questions.intro.tooLong", { max: SURVEY_LIMITS.intro, n }) : t("survey.item.incomplete.intro");
+}
+
 function AddItem({ onAdd, variant }: { onAdd: (type: SurveyItemType) => void; variant: "primary" | "secondary" }) {
   const t = useT();
   const items: MenuItem[] = ADDABLE.map(({ type, icon }) => ({
@@ -130,7 +141,7 @@ export function SurveyEditor({ draft: control }: { draft: SurveyDraft }) {
               onMove={(by) => setItems(moved(draft.items, i, by))}
               onDuplicate={full ? undefined : () => setItems(duplicated(draft.items, i))}
               onRemove={() => void remove(i)}
-              incomplete={itemComplete(item) ? null : t(item.type === "intro" ? "survey.item.incomplete.intro" : "survey.item.incomplete")}
+              incomplete={itemComplete(item) ? null : incompleteReason(item, t)}
             >
               <ItemEditor item={item} onChange={(next) => setItems(draft.items.map((it, j) => (j === i ? next : it)))} />
             </ItemCard>
