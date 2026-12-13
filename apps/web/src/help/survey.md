@@ -51,6 +51,13 @@ not bring it back, only **Write again** does, and a new one starts off the
 presentation. A text shown since leaves it standing, and the page counts
 the texts it does not cover.
 
+## Preview
+
+**Preview**, in every state, saves your last edits, then shows the survey
+as its students will answer it. You can click through the questions; the
+preview saves and sends nothing. A question with an empty field shows as
+last saved, or not at all if it was never saved.
+
 ## Duplicate and delete
 
 **Duplicate** copies the questions into a new draft, here or in another

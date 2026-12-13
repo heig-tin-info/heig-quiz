@@ -71,7 +71,13 @@ When a survey opens, each student of the classroom is told (*The survey “Title
 
 Once per survey, 24 hours before its close, the students who have not sent their answers receive a reminder (*“Title” closes in less than 24 hours. You have not sent your answers.*) in the app and by e-mail (the **Survey closing** row of their settings, on by default). A student who saved without sending is reminded; one who sent is not. A survey that opens less than 24 hours before its close is never reminded. The server picks the recipients: you never see who was reminded, and the reminder records nothing in the audit log.
 
-What a student sees and does is described in [For students](students.md#surveys). To see the page as they do, switch to the student view: you click through the questions, and nothing is saved or sent.
+What a student sees and does is described in [For students](students.md#surveys). To see the page as they will, click **Preview** at the top of the survey's page, in any state, a draft included: it first saves your last edits, then shows the notice and every question as the students answer them, with a banner above saying it is a preview and **Back to the survey** to leave. You can click through the questions; nothing is saved or sent, and **Send** stays held. A question with an empty field is not saved: **Preview** asks before leaving, and the preview shows its last saved version, or leaves it out if it was never saved. Once a survey is open, the student view shows the same page among the student's own screens.
+
+<figure markdown="span">
+  ![The preview of a scheduled survey: the banner Preview: answers are not saved with Back to the survey, the notice Before you answer, the text between questions, and the pace scale with one point chosen](../assets/screenshots/mock-survey-preview-light.png#only-light)
+  ![The preview of a scheduled survey: the banner Preview: answers are not saved with Back to the survey, the notice Before you answer, the text between questions, and the pace scale with one point chosen](../assets/screenshots/mock-survey-preview-dark.png#only-dark)
+  <figcaption>Preview shows the survey as its students will answer it, and writes nothing.</figcaption>
+</figure>
 
 ## While it is open
 
