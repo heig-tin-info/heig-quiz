@@ -94,18 +94,28 @@ export function useSurveyDraft(
     () => (adopted.current?.key === savedKey ? adopted.current.value : (JSON.parse(savedKey) as SurveyDraftValue)),
     [savedKey],
   );
-  const autosave = useAutosave<SurveyDraftValue>({ value: saved, save: write, enabled });
+  // The value last stored or adopted, by reference: the initial one, each save's body once
+  // acknowledged, what an adoption shows. Any other `saved` is an edit, in the very render
+  // that shows it — before the autosave's `dirty`, set by its effect, says so.
+  const settled = useRef(saved);
+  const autosave = useAutosave<SurveyDraftValue>({
+    value: saved,
+    save: async (body) => {
+      await write(body);
+      settled.current = body;
+    },
+    enabled,
+  });
   const incomplete = enabled && value.items.some((item) => !itemComplete(item));
 
-  // A survey arriving from the server, not older than the page's version:
-  // adopted when nothing is unsaved (an incomplete item is), shown and
-  // never saved back. The same content changes nothing on screen. Run on
-  // its arrival only: a draft that becomes clean by an edit (an incomplete
-  // item removed) is an edit the autosave has yet to see, never a reason
-  // to take the stored items back — and a dirty draft's own save is newer
-  // than anything that arrived meanwhile.
+  // A survey from the server, not older than the page's version: adopted
+  // when nothing is unsaved (an edit, an incomplete item), shown and never
+  // saved back. The same content changes nothing on screen. Looked at when
+  // a survey arrives and when the draft becomes clean (its save landed, an
+  // unsaved incomplete item removed), so that a version that arrived
+  // meanwhile is shown then, and Schedule names it.
   const { dirty, adopt } = autosave;
-  const clean = enabled && !dirty && value.items.every(itemComplete);
+  const clean = enabled && !dirty && saved === settled.current && value.items.every(itemComplete);
   useEffect(() => {
     if (!clean || Date.parse(survey.updatedAt) < Date.parse(version.current)) return;
     version.current = survey.updatedAt;
@@ -115,9 +125,10 @@ export function useSurveyDraft(
     const shown = JSON.parse(key) as SurveyDraftValue;
     adopt(shown);
     adopted.current = { key, value: shown };
+    settled.current = shown;
     setValue(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a stored version arriving is what moves it
-  }, [survey.updatedAt]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a stored version arriving, or the draft becoming clean, is what moves it
+  }, [survey.updatedAt, clean]);
 
   // The render where `enabled` turns false still sees the edit not stored
   // (the autosave drops it in its effect, after this render): remember it.

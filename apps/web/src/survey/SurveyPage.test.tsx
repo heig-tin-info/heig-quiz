@@ -1,11 +1,12 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
-import { focusManager, QueryClient } from "@tanstack/react-query";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { focusManager, notifyManager, QueryClient } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SurveyDetail } from "@quiz/contracts";
 
+import { surveyKey } from "../queryKeys";
 import { at, DAY, makeClassroomDetail, makeCourseSummary } from "../test/fixtures";
 import { fail, mockFetch, ok, renderWithProviders, type RouteHandler } from "../test/render";
 import { SurveyPage } from "./SurveyPage";
@@ -169,9 +170,14 @@ describe("the survey page's primary action", () => {
  * version is refused, the survey shown again.
  */
 describe("the editor shows the stored survey", () => {
-  afterEach(() => focusManager.setFocused(undefined));
+  afterEach(() => {
+    focusManager.setFocused(undefined);
+    notifyManager.setScheduler((callback) => setTimeout(callback, 0));
+  });
 
   const PROMPT = "Le rythme";
+  /** The page's query client, for a detail delivered by hand. */
+  let live: QueryClient;
   const changed = (prompt: string, updatedAt: string) =>
     survey({ opensAt: at(DAY), updatedAt, items: [{ id: "q", type: "scale", prompt, preset: "pace", comment: false, notApplicable: false, required: true }] });
 
@@ -199,6 +205,7 @@ describe("the editor shows the stored survey", () => {
       return reply;
     });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    live = queryClient;
     renderWithProviders(
       <StrictMode>
         <SurveyPage id={ID} navigate={vi.fn()} />
@@ -350,6 +357,59 @@ describe("the editor shows the stored survey", () => {
     await userEvent.type(await question(), "!");
     await waitFor(() => expect(patches(calls)).toHaveLength(3));
     expect(patches(calls)[2]!.items![0]!.prompt).toBe(`${PROMPT} ici!`);
+  });
+
+  it("keeps a keystroke typed in the frame where another version lands, and saves it", async () => {
+    let stored = changed(PROMPT, at(-DAY));
+    const calls = renderLive(() => stored, {
+      [`PATCH ${PATH}`]: (call) => {
+        stored = { ...stored, ...(call.body as Partial<SurveyDetail>), updatedAt: stamp() };
+        return ok(stored);
+      },
+    });
+    const field = await question();
+    // A token's version, its render queued (the cache's observers told at once), then one
+    // character: both land in the same render, before the autosave's effect has seen the edit.
+    notifyManager.setScheduler((callback) => callback());
+    act(() => {
+      live.setQueryData(surveyKey(ID), changed("Changé ailleurs", at(-1000)));
+      fireEvent.change(field, { target: { value: `${PROMPT}x` } });
+    });
+    expect(await question()).toHaveValue(`${PROMPT}x`);
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    expect(patches(calls)[0]!.items![0]!.prompt).toBe(`${PROMPT}x`);
+    await settle();
+    expect(await question()).toHaveValue(`${PROMPT}x`);
+  });
+
+  it("shows another version once an unsaved incomplete question is removed, and schedules without a second refusal", async () => {
+    let stored = changed(PROMPT, at(-DAY));
+    const refusals: string[] = [];
+    const calls = renderLive(() => stored, {
+      [`POST ${PATH}/schedule`]: (call) => {
+        if ((call.body as { updatedAt?: string }).updatedAt === stored.updatedAt) return ok({ ...stored, state: "scheduled" });
+        refusals.push("survey_stale");
+        return fail(409, { error: "survey_stale", message: "stale" });
+      },
+    });
+    await question();
+    // A question added, never complete, so never stored.
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    await userEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: /Free text/ }));
+    // An assistant's version arrives meanwhile: the editor, not clean, keeps its copy.
+    stored = changed("Changé ailleurs", at(-1000));
+    await refocus();
+    await settle();
+    await userEvent.click(screen.getAllByRole("button", { name: /^Actions for/ }).at(-1)!);
+    await userEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Remove" }));
+    await settle();
+    for (let attempt = 0; attempt < 2 && screen.queryByRole("button", { name: "Schedule" }); attempt += 1) {
+      await userEvent.click(screen.getByRole("button", { name: "Schedule" }));
+      await settle();
+    }
+    expect(await question()).toHaveValue("Changé ailleurs");
+    expect(refusals.length).toBeLessThan(2);
+    expect(patches(calls)).toEqual([]);
   });
 
   it("schedules nothing from a stale base: says so and shows the stored survey", async () => {
