@@ -348,7 +348,8 @@ describe("the model's tools", () => {
     ]);
     expect(read.unreleasedColumns).toBe(1);
     expect(lastToolResult!.content).not.toContain("Examen en cours");
-    expect(lastToolResult!.content).not.toContain("2.75");
+    // As a number of its own: a column's date may read "…52.757Z".
+    expect(lastToolResult!.content).not.toMatch(/(?<!\d)2\.75(?!\d)/);
     expect(lastToolResult!.content).not.toContain(runningId);
     // The evaluation's structure stays readable while it runs.
     script = callsTool("get_evaluation", { evaluationId: runningId });
