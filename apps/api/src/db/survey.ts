@@ -15,9 +15,9 @@
  * column added later fails there.
  */
 import { sql } from "drizzle-orm";
-import { boolean, check, index, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
-import { LLM_FAILURES, SURVEY_ANALYSIS_KINDS, SURVEY_SYNTHESIS_DISPLAYS, SURVEY_COMMENTS, SURVEY_STATES, type SurveyAnswerSet, type SurveyClosedAnswer, type SurveyItem, type SurveyResponse } from "@quiz/domain";
+import { LLM_FAILURES, SURVEY_ANALYSIS_KINDS, SURVEY_SYNTHESIS_DISPLAYS, SURVEY_COMMENTS, SURVEY_STATES, type SurveyAnswerSet, type SurveyStateName, type SurveyClosedAnswer, type SurveyItem, type SurveyResponse } from "@quiz/domain";
 
 import { users } from "./auth.js";
 import { oneOf } from "./columns.js";
@@ -45,6 +45,13 @@ export const surveys = pgTable(
      * nothing needs it, and a moment is one more thing to relate.
      */
     reminded: boolean("reminded").notNull().default(false),
+    /**
+     * The classroom's claimed student seats counted by the close, in its
+     * transaction (§14, amended 2026-12-13): a closed survey's rate is over
+     * it, frozen, whatever the roster does afterwards. A count on the
+     * survey, never a person's; null until the close (a check).
+     */
+    seatsAtClose: integer("seats_at_close"),
     /** NO ACTION, like `evaluations.created_by`: an account is pseudonymized, never deleted (ADR-117). */
     createdBy: uuid("created_by")
       .notNull()
@@ -56,6 +63,10 @@ export const surveys = pgTable(
     index("surveys_classroom_idx").on(t.classroomId),
     check("surveys_state_ck", oneOf(t.state, SURVEY_STATES)),
     check("surveys_comments_ck", oneOf(t.comments, SURVEY_COMMENTS)),
+    check(
+      "surveys_seats_at_close_ck",
+      sql`not (${oneOf(t.state, ["closed"] satisfies SurveyStateName[])}) or ${t.seatsAtClose} is not null`,
+    ),
   ],
 );
 

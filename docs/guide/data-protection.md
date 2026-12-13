@@ -102,14 +102,14 @@ A survey (ADR-153, [Surveys](surveys.md)) keeps its answers in two forms: the st
 
 | Data | Where | Source | Kept until |
 | --- | --- | --- | --- |
-| The survey: title, questions, comments setting, dates, its creator, whether its reminder went (a flag, no time, no person) | `surveys` | teacher | A teacher deletes |
+| The survey: title, questions, comments setting, dates, its creator, whether its reminder went (a flag, no time, no person), from its close the number of claimed student seats it counted (a number, no person) | `surveys` | teacher | A teacher deletes |
 | While it is open, each student's answers, saved or sent, with the class list line and the account | `survey_answers` | the student | The close, which detaches the sent rows and deletes them all; sooner, the student's removal from the class list, a seat turned into a staff seat, or the account's pseudonymization |
 | From the close, one row per respondent: a random identifier and the closed answers (points, options, "Not applicable"), with no user, no class list line and no time, written in random order | `survey_responses` | the close | A teacher deletes the survey or its classroom |
 | From the close, each free text (a comment, an "Other" label, a text answer) beside its own question's answer only, in another random order, with no link to a response; whether the class sees it | `survey_texts` | the close, teacher | A teacher deletes the survey or its classroom |
 | Who sent: the survey, the class list line and the account, with no time | `survey_participations` | the close | A teacher deletes the survey or its classroom, or the student's line is removed from the class list |
 | The AI analysis and the class synthesis (one row each, by `kind`): the text, the model, the staff member who asked, when, the identifiers of the texts it read; for the analysis whether it was edited, for the synthesis whether it is shown on the presentation or withdrawn | `survey_analyses` | AI model, teacher | Replaced when asked again; deleted with the survey |
 
-`survey_participations` serves the student's own card ("sent" or "not sent"), the student's copy of their data, and an administrator's support session in the student's name; no route serves it to the staff. A closed survey's response count is read from `survey_responses`. The analysis and the synthesis relate a member of the staff to a text, never a respondent to anything.
+`survey_participations` serves the student's own card ("sent" or "not sent"), the student's copy of their data, and an administrator's support session in the student's name; no route serves it to the staff. A closed survey's response count is read from `survey_responses`, over the seats its close counted. The analysis and the synthesis relate a member of the staff to a text, never a respondent to anything.
 
 ### AI, logs and traces
 

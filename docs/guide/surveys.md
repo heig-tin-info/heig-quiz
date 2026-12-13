@@ -83,7 +83,7 @@ An open survey shows its **Answers**: how many students sent, over the claimed s
   <figcaption>While a survey is open, a count and a rate, nothing else.</figcaption>
 </figure>
 
-The classroom's **Activities** tab lists each survey with its state badge, its dates and, from the opening, its answers over the seats. For a closed survey the count is the responses kept, and the seats are counted when the page loads.
+The classroom's **Activities** tab lists each survey with its state badge, its dates and, from the opening, its answers over the seats. For a closed survey the count is the responses kept, over the seats counted at its close: a student who leaves or joins the class list afterwards changes neither.
 
 Any member of the staff can **Move the close date**, earlier or later, as long as it lies ahead. A student added to the class list while the survey is open can answer it too. A student removed from the class list, or whose seat becomes a staff seat, loses their answers to every open survey of the classroom at once.
 

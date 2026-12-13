@@ -164,10 +164,11 @@ export const SurveySummary = z.object({
 export type SurveySummary = z.infer<typeof SurveySummary>;
 
 /**
- * Who answered, as a count (§14): the answer sets sent — while open, those
- * of the seats still enrolled; once closed, the responses kept — over the
- * classroom's claimed student seats now (the rate is `sent / seats`).
- * Never an answer, a name nor an id.
+ * Who answered, as a count (§14): while open, the answer sets sent by the
+ * seats still enrolled over the classroom's claimed student seats now; once
+ * closed, the responses kept over the claimed student seats its close
+ * counted, both frozen (the rate is `sent / seats`). Never an answer, a
+ * name nor an id.
  */
 export const SurveyParticipation = z.object({
   sent: z.number().int().min(0),

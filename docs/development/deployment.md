@@ -989,7 +989,13 @@ image reads):
 - `0169_drop_evaluation_paper_seed.sql`: drops `evaluations.paper_seed`,
   after copying any seed still without its variant 1 into
   `paper_variants` (ADR-148); every older image's schema names the column,
-  so any of them fails on its first read of an evaluation (2026-12-07).
+  so any of them fails on its first read of an evaluation (2026-12-07);
+- `0176_survey_seats_at_close.sql`: a closed survey must hold
+  `surveys.seats_at_close` (ADR-153 §14); an older image closes a survey
+  without writing it, so every close, the ticker's and Close now, breaks
+  the check and rolls back until the roll-forward. Nothing is lost: the
+  surveys stay open past their date and close at the next pass of a newer
+  image (2026-12-13).
 
 A rollback to an image older than any of them, or than any other migration
 that is not additive, needs that migration's pre-migration dump restored
