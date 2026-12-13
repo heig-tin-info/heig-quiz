@@ -14,14 +14,10 @@
  */
 import { z } from "zod";
 
-import { SURVEY_ANALYSIS_THEMES_MAX } from "@quiz/domain";
+import { SURVEY_ANALYSIS_HEADING_MAX, SURVEY_ANALYSIS_PARAGRAPH_MAX, SURVEY_ANALYSIS_THEMES_MAX } from "@quiz/domain";
 
 import type { LlmGateway } from "./gateway.js";
 
-/** A theme's heading: a few words. */
-const HEADING_MAX = 120;
-/** A theme's paragraph. */
-const PARAGRAPH_MAX = 1_500;
 /** The reply is small; thinking takes the rest. */
 const MAX_TOKENS = 8_000;
 
@@ -79,7 +75,7 @@ export function surveyPrompt(req: SurveyAnalysisRequest): string {
 /** The reply's strict schema: one to six themes (a reply past it is asked once more, as every gateway call). */
 export const SurveyAnalysisReply = z.object({
   themes: z
-    .array(z.object({ heading: z.string().min(1).max(HEADING_MAX), paragraph: z.string().min(1).max(PARAGRAPH_MAX) }))
+    .array(z.object({ heading: z.string().min(1).max(SURVEY_ANALYSIS_HEADING_MAX), paragraph: z.string().min(1).max(SURVEY_ANALYSIS_PARAGRAPH_MAX) }))
     .min(1)
     .max(SURVEY_ANALYSIS_THEMES_MAX),
 });

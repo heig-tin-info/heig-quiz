@@ -356,13 +356,16 @@ const ANALYSES = new Map<string, NonNullable<SurveyAnalysisView["analysis"]>>([
     {
       text: [
         "Le rythme",
-        "La question 1 montre un rythme jugé plutôt adapté, mais plusieurs commentaires trouvent les dernières séances denses, en particulier au passage aux pointeurs.",
+        "À la question 1, 59 % jugent le rythme adapté et 23 % un peu trop rapide. Un commentaire trouve les deux dernières séances denses, un autre demande plus de temps pour les exercices en classe, un troisième trouve le passage aux pointeurs trop rapide.",
         "",
         "Les sujets à revoir",
-        "Les pointeurs dominent la question 3, suivis de l'allocation dynamique. Les libellés « Autre » demandent surtout des exemples de mémoire partagée.",
+        "À la question 3, les pointeurs viennent en tête (56 %), devant l'allocation dynamique (38 %) et la récursivité (31 %). Les libellés « Autre » citent les fichiers, le débogage avec gdb et les structures.",
         "",
-        "Les exercices en classe",
-        "Les remarques libres demandent plus de temps pour les exercices et des corrigés commentés. Les laboratoires sont décrits comme utiles quand l'énoncé est court.",
+        "Les laboratoires",
+        "À la question 2, la plupart trouvent que les laboratoires aident à comprendre la matière : 53 % plutôt d'accord et 20 % tout à fait d'accord.",
+        "",
+        "Les remarques",
+        "Les corrigés publiés le soir même et les exemples au tableau sont appréciés. Une remarque demande un exercice de révision par semaine, une autre signale une salle froide le matin.",
       ].join("\n"),
       model: "claude-sonnet-5-5",
       generatedAt: iso(-2 * H),
@@ -381,7 +384,7 @@ function analysisOf(s: MockSurvey): SurveyAnalysisView {
   if (started !== undefined && Date.now() - started >= ANALYSIS_RUNS_MS) {
     RUNNING.delete(s.detail.id);
     ANALYSES.set(s.detail.id, {
-      text: "Le mock\nUne analyse du mock, pas d'un modèle : elle ne lit aucun texte.",
+      text: "Le mock\nUne analyse du mock, pas d'un modèle : elle ne lit aucun texte.",
       model: "development-stub",
       generatedAt: new Date().toISOString(),
       edited: false,
@@ -401,7 +404,6 @@ on("GET", "/app/api/surveys/:id/analysis", (m) => analysisOf(surveyOr404(m.group
 on("POST", "/app/api/surveys/:id/analysis", (m) => {
   const s = surveyOr404(m.groups!.id!);
   const view = analysisOf(s);
-  if (view.offer === "too_large") throw refuse(422, "analysis_too_large", "too large");
   if (view.offer !== "available") throw refuse(409, "analysis_unavailable", "unavailable");
   if (view.runningSince !== null) throw refuse(409, "analysis_running", "running");
   RUNNING.set(s.detail.id, Date.now());
@@ -411,7 +413,7 @@ on("POST", "/app/api/surveys/:id/analysis", (m) => {
 on("PUT", "/app/api/surveys/:id/analysis", (m, body) => {
   const s = surveyOr404(m.groups!.id!);
   const view = analysisOf(s);
-  if (view.analysis === null) throw refuse(409, "no_analysis", "no analysis");
+  if (view.analysis === null) throw new MockError(404, "Not found");
   if (view.runningSince !== null) throw refuse(409, "analysis_running", "running");
   ANALYSES.set(s.detail.id, { ...view.analysis, text: String(body.text).trim(), edited: true });
   return analysisOf(s);

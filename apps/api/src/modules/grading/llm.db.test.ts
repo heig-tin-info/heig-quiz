@@ -29,6 +29,7 @@ import * as results from "../results/service.js";
 import { GRADING_LLM_QUEUE, type JobQueue } from "../../jobs.js";
 import { registerGradingJobs, runEvaluationGrading } from "./jobs.js";
 import * as service from "./service.js";
+import { fakeLlm } from "../../test/llm.js";
 
 /** A term only the rubric holds: no answer, no statement, no key carries it. */
 const RUBRIC_TERM = "zebracriterion";
@@ -116,15 +117,14 @@ function recordingStub(
   return {
     requests,
     billed,
-    ready: () => Promise.resolve(options.ready ?? true),
-    grade: (req, billedTo) => {
-      requests.push(req);
-      billed.push(billedTo);
-      return options.fail ? Promise.reject(options.fail) : stub.grade(req);
-    },
-    reviewProject: () => Promise.reject(new Error("no project here")),
-    analyseContestation: () => Promise.reject(new Error("no project here")),
-    analyseSurvey: () => Promise.reject(new Error("no project here")),
+    ...fakeLlm({
+      ready: () => Promise.resolve(options.ready ?? true),
+      grade: (req, billedTo) => {
+        requests.push(req);
+        billed.push(billedTo);
+        return options.fail ? Promise.reject(options.fail) : stub.grade(req);
+      },
+    }),
   };
 }
 

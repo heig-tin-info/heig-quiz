@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { SurveyItem } from "@quiz/contracts";
+import { SCALE_PRESET_LABELS } from "@quiz/domain";
 
 import type { TFunction } from "../i18n";
+import { survey as en } from "../i18n/en/survey";
 import { duplicated, freshId, itemComplete, moved, newItem, surveyPrimary, withPreset } from "./model";
 
 /** A `t` that names its key, so a test reads which words were chosen. */
@@ -91,5 +93,14 @@ describe("a scale's preset (§4)", () => {
   it("keeps neither labels nor reading on a preset", () => {
     const custom = { ...scale, preset: "custom" as const, labels: ["a", "b", "c", "d", "e"], reading: "centered" as const };
     expect(withPreset(custom, "pace", t)).toEqual({ ...scale, preset: "pace" });
+  });
+});
+
+describe("the presets' English labels", () => {
+  it("are the domain's, the words the AI analysis reads (ADR-153 §22)", () => {
+    for (const [preset, labels] of Object.entries(SCALE_PRESET_LABELS)) {
+      const shown = labels.map((_, n) => en[`survey.preset.${preset}.${n + 1}` as keyof typeof en]);
+      expect(shown).toEqual([...labels]);
+    }
   });
 });

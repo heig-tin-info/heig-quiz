@@ -1,8 +1,8 @@
 import { Sparkles, WandSparkles } from "lucide-react";
 import { useState } from "react";
 
-import { SURVEY_ANALYSIS_TEXT_LIMIT, type SurveyAnalysisFailure, type SurveyAnalysisView } from "@quiz/contracts";
-import { SURVEY_ANALYSIS_MIN_TEXTS } from "@quiz/domain";
+import type { SurveyAnalysisFailure, SurveyAnalysisView } from "@quiz/contracts";
+import { SURVEY_ANALYSIS_MIN_TEXTS, SURVEY_ANALYSIS_TEXT_LIMIT } from "@quiz/domain";
 
 import { wordedRefusal } from "../api";
 import { useConfirm } from "../confirm";
@@ -25,12 +25,13 @@ const FAILURE: Record<SurveyAnalysisFailure, keyof Dict> = {
  * staff asks; a model reads the results and the free texts, names masked,
  * and writes their main themes for the staff — never projected, exported
  * nor shown to the class. Absent without a model and under the minimum of
- * responses (the results say so); under five free texts, or past what the
- * model may read, a sentence says why. While it runs the button waits and
- * a line says so; a failure is said with its reason, the analysis before
- * it kept. The text is plain, labelled as written by an AI, edited in
- * place by an explicit Save; asking again replaces it, edits included,
- * after a confirmation.
+ * responses (the results say so); under five free texts a sentence says
+ * why; past what the model may read, the launch's refusal says so. While it
+ * runs the button waits and a line says so; a failure is said with its
+ * reason, the analysis before it kept. The text is shown as stored (line
+ * breaks kept, never Markdown), labelled as the AI's (the grading's own
+ * label), edited in place by an explicit Save; asking again replaces it,
+ * edits included, after a confirmation.
  */
 export function SurveyAnalysisSection({ surveyId }: { surveyId: string }) {
   const t = useT();
@@ -76,8 +77,7 @@ function AnalysisBody({ surveyId, view }: { surveyId: string; view: SurveyAnalys
     });
   };
 
-  const reason =
-    view.offer === "too_few_texts" ? t("survey.analysis.tooFewTexts", { min: SURVEY_ANALYSIS_MIN_TEXTS }) : view.offer === "too_large" ? t("survey.analysis.tooLarge") : null;
+  const reason = view.offer === "too_few_texts" ? t("survey.analysis.tooFewTexts", { min: SURVEY_ANALYSIS_MIN_TEXTS }) : null;
   const status = running
     ? t("survey.analysis.running")
     : view.failure !== null
@@ -107,7 +107,7 @@ function AnalysisBody({ surveyId, view }: { surveyId: string; view: SurveyAnalys
       {analysis ? (
         <Card className="space-y-3 p-4">
           <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-            <Badge tone="blue">{t("survey.analysis.byAi")}</Badge>
+            <Badge tone="blue">{t("grading.source.llm")}</Badge>
             {analysis.edited ? <Badge tone="zinc">{t("survey.analysis.edited")}</Badge> : null}
             <span>{t("survey.analysis.generatedAt", { date: isoDateTime(analysis.generatedAt) })}</span>
             {draft === null && !running ? (
@@ -117,7 +117,8 @@ function AnalysisBody({ surveyId, view }: { surveyId: string; view: SurveyAnalys
             ) : null}
           </div>
           {draft === null ? (
-            <AnalysisText text={analysis.text} />
+            // As stored: its line breaks kept, never Markdown, a link nor HTML.
+            <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{analysis.text}</p>
           ) : (
             <form
               className="space-y-2"
@@ -151,23 +152,3 @@ function AnalysisBody({ surveyId, view }: { surveyId: string; view: SurveyAnalys
   );
 }
 
-/**
- * The analysis as plain text — the model's words and the staff's, never
- * Markdown, a link nor HTML —, read as the themes it was stored as: a
- * block per blank-line-separated part, its first line set as the heading.
- */
-function AnalysisText({ text }: { text: string }) {
-  return (
-    <div className="space-y-3 break-words text-sm leading-relaxed">
-      {text.split(/\n\s*\n/).map((block, i) => {
-        const [heading = "", ...rest] = block.split("\n");
-        return (
-          <div key={i}>
-            <p className="font-semibold">{heading}</p>
-            {rest.length > 0 ? <p className="whitespace-pre-wrap">{rest.join("\n")}</p> : null}
-          </div>
-        );
-      })}
-    </div>
-  );
-}

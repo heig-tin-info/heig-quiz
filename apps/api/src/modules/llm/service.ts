@@ -19,7 +19,7 @@ import type { FastifyBaseLogger } from "fastify";
 
 import { AI_KEY, JUSTIFICATION_KEY, type LlmErrorCode, type LlmSettings, type LlmSettingsPatch } from "@quiz/contracts";
 import type { LlmConfidence, LlmCriterion, LlmGradeOutcome, LlmGradeRequest } from "@quiz/core/server";
-import { DEFAULT_LLM_MODEL, LLM_MODEL_IDS, round2, scaleCriteria, type LlmModelId, type LlmPurpose } from "@quiz/domain";
+import { DEFAULT_LLM_MODEL, LLM_MODEL_IDS, round2, scaleCriteria, type LlmFailure, type LlmModelId, type LlmPurpose } from "@quiz/domain";
 
 import type { AppConfig } from "../../config.js";
 import type { Db } from "../../db/client.js";
@@ -49,7 +49,7 @@ export { monthUsage, settingsRow, spentToday, startOfDay, todayBudget } from "./
  * §2): the day's budget, no usable key, anything else. One rule for the
  * grading pass and a project's (ADR-106 §4).
  */
-export function llmFailure(err: unknown): "llm_budget" | "llm_not_configured" | "grader_error" {
+export function llmFailure(err: unknown): LlmFailure {
   if (!(err instanceof LlmError)) return "grader_error";
   if (err.code === "budget_exhausted") return "llm_budget";
   if (err.code === "not_configured" || err.code === "key_unreadable") return "llm_not_configured";

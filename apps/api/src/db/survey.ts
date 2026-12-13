@@ -16,8 +16,7 @@
  */
 import { boolean, check, index, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
-import { SURVEY_ANALYSIS_FAILURES } from "@quiz/contracts";
-import { SURVEY_COMMENTS, SURVEY_STATES, type SurveyAnswerSet, type SurveyClosedAnswer, type SurveyItem, type SurveyResponse } from "@quiz/domain";
+import { LLM_FAILURES, SURVEY_COMMENTS, SURVEY_STATES, type SurveyAnswerSet, type SurveyClosedAnswer, type SurveyItem, type SurveyResponse } from "@quiz/domain";
 
 import { users } from "./auth.js";
 import { oneOf } from "./columns.js";
@@ -172,10 +171,10 @@ export const surveyAnalyses = pgTable(
     requestedBy: uuid("requested_by").references(() => users.id),
     /** When the analysis stored was generated. */
     generatedAt: timestamp("generated_at", { withTimezone: true }),
-    /** The running job's lease (null: none runs); past `SURVEY_ANALYSIS_LEASE_MS` the job is taken for dead. */
+    /** The running job's lease (null: none runs); past `LLM_JOB_LEASE_MS` the job is taken for dead. */
     runningSince: timestamp("running_since", { withTimezone: true }),
     /** Why the last job stored nothing; null when none failed since. */
-    failure: text("failure", { enum: SURVEY_ANALYSIS_FAILURES }),
+    failure: text("failure", { enum: LLM_FAILURES }),
   },
-  (t) => [check("survey_analyses_failure_ck", oneOf(t.failure, SURVEY_ANALYSIS_FAILURES))],
+  (t) => [check("survey_analyses_failure_ck", oneOf(t.failure, LLM_FAILURES))],
 );

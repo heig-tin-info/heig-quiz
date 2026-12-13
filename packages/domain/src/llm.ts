@@ -37,6 +37,15 @@ export const LLM_PURPOSES = [
 ] as const;
 export type LlmPurpose = (typeof LLM_PURPOSES)[number];
 
+/**
+ * Why a model's call gave nothing, as a job records it: the day's budget
+ * or the person's share spent, no model configured, or anything else (the
+ * provider's error, a reply refused). The API maps a call's error to one
+ * (`llmFailure`); a table that records one checks against this list.
+ */
+export const LLM_FAILURES = ["llm_budget", "llm_not_configured", "grader_error"] as const;
+export type LlmFailure = (typeof LLM_FAILURES)[number];
+
 export interface LlmModel {
   /** The provider's model id, sent as is. */
   id: string;

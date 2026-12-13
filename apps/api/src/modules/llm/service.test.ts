@@ -9,6 +9,7 @@ import { AI_KEY } from "@quiz/contracts";
 import type { LlmGradeOutcome, LlmGradeRequest } from "@quiz/core/server";
 
 import { askGrader, onItemScale, type GradingLlm } from "./service.js";
+import { fakeLlm } from "../../test/llm.js";
 
 const base: LlmGradeRequest = { statement: "Why?", form: "free text", rubric: "", answer: "Because.", maxPoints: 1 };
 const outcome = (over: Partial<LlmGradeOutcome>): LlmGradeOutcome => ({
@@ -64,13 +65,9 @@ describe("onItemScale", () => {
 
 describe("askGrader", () => {
   it("stores the scaled breakdown under details.ai and its total as the points", async () => {
-    const llm: GradingLlm = {
-      ready: () => Promise.resolve(true),
+    const llm: GradingLlm = fakeLlm({
       grade: () => Promise.resolve(outcome({ criteria: [{ id: "a", criterion: "A", points: 1, maxPoints: 2, comment: "c" }] })),
-      reviewProject: () => Promise.reject(new Error("not under test")),
-      analyseContestation: () => Promise.reject(new Error("not under test")),
-      analyseSurvey: () => Promise.reject(new Error("not under test")),
-    };
+    });
     const log = { error: () => {} } as never;
     const proposal = await askGrader(llm, { ...twoCriteria, maxPoints: 2 }, { billedTo: null, purpose: "try", own: { reason: "llm" }, log, context: {} });
     expect(proposal.points).toBe(0.5);

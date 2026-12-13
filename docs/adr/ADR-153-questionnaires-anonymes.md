@@ -356,17 +356,31 @@ read beside results that move, gives each answer back its author.
     minimum with its count only, its texts sent; a text beside its item's
     answer only where §18 shows it) plus the answerable items' wording,
     all masked, never the survey's title nor the course's or classroom's
-    names; the reply is structured and validated (at most six themes, a
-    heading and a paragraph each, one resend of a refused reply), written
-    in the requester's UI language, rendered as plain text with an
-    "AI-generated" label; the system prompt adds to the data rule never to
+    names. The masks cover exactly the classroom's current class list,
+    each line as written on it and as its account says (names, e-mail
+    address) and its GitHub login, as `[student]`, and the course's staff
+    and the classroom's staff seats as `[staff]`. They do not cover a
+    former student whose line was removed, an administrator outside the
+    staff, anybody else a text names, nor an address that is not on the
+    list: those are sent as written, which the privacy page says. Only
+    this analysis masks `[staff]`; the grading pass (ADR-063) and the
+    project and contestation passes (ADR-106, ADR-139) do not. The reply
+    is structured and validated (at most six themes, a heading and a
+    paragraph each, one resend of a refused reply), written in the
+    requester's UI language, stored as one plain text (a heading on its
+    line, its paragraph under it, a blank line between themes) and shown
+    as stored, never Markdown, with the grading's "AI" label; the system prompt adds to the data rule never to
     suggest that two texts share an author, never to count authors, never
     to relate one question's answers to another's, and to compute no
     figure. Any member of the staff may ask; the call is billed to them
-    within their daily share (purpose `survey`, ADR-058 §1), in one job on
-    the contestation analysis's pattern (a lease, no retry, the result
-    stored by compare-and-set, a failure recorded and never shown as a
-    result). The analysis lives in `survey_analyses` (its text, model,
+    within their daily share (purpose `survey`, ADR-058 §1), in one job
+    in the shell the contestation analysis shares (`llm/leasedJob.ts`: a
+    lease, no retry, the result stored by compare-and-set, a failure
+    recorded and never shown as a result, a failed store logged without
+    the model's text). A survey gone or no longer offerable when the job
+    runs gives the lease back with no failure. The offer reads the
+    results' counts only; the cap is measured by the launch and the job,
+    and its refusal carries the worded reason. The analysis lives in `survey_analyses` (its text, model,
     requester and time, whether it was edited, the texts read), deleted
     with its survey; it relates a member of the staff to an analysis,
     never a respondent to anything, and adds no column to the responses

@@ -54,6 +54,7 @@ import {
   type ContestRefusal,
   type CriteriaLeaf,
   type CriterionGradeLike,
+  type CriterionReason,
 } from "@quiz/domain";
 
 import { iso, isoOrNull } from "../../clock.js";
@@ -69,11 +70,13 @@ import {
 import { proposalBase, studentContestationOf } from "../grading/service.js";
 import { classroomStaffIds } from "../guards.js";
 import { notFoundError } from "../http.js";
+import { LLM_JOB_LEASE_MS, llmLease } from "../llm/leasedJob.js";
 import { notifyUsers } from "../notifications/service.js";
 import { ciGradedBy } from "./criteria.js";
 import { gradeCriterion } from "./criteriaGrading.js";
 import type { GradeWriter } from "./grades.js";
 import { criteriaStandings } from "./criterionGrades.js";
+import { DOWNLOAD_TIMEOUT_MS } from "./evidence.js";
 import { isLive, LIVE } from "./deadline.js";
 import { ProjectError } from "./errors.js";
 import { projectsChanged, repoChanged } from "./events.js";
@@ -161,22 +164,28 @@ export const staffProjectContestationOf = (
  * How long an analysis's lease holds (ADR-139 §14, amendment of
  * 2026-12-11): past it, the job that took it is taken for dead, and
  * another analysis may start. It must outlast the slowest job, or a second
- * launch overtakes a slow one and the model is billed twice: the tarball's
- * download is bounded at 2 min (`DOWNLOAD_TIMEOUT_MS`), the model's call at
- * 4 min (`LLM_COMPLETE_MAX_MS`: 60 s, the SDK's one retry, and the
- * gateway's one resend of a reply its schema refused); the rest is margin
- * for GitHub's API and the database. `contestationAnalysis.db.test.ts`
- * asserts the bound.
+ * launch overtakes a slow one and the model is billed twice: a job with one
+ * model call (`LLM_JOB_LEASE_MS`) plus the tarball's download, bounded at
+ * 2 min (`DOWNLOAD_TIMEOUT_MS`). `contestationAnalysis.db.test.ts` asserts
+ * the bound.
  */
-export const ANALYSIS_LEASE_MS = 10 * 60_000;
+export const ANALYSIS_LEASE_MS = LLM_JOB_LEASE_MS + DOWNLOAD_TIMEOUT_MS;
+
+/** A contestation's analysis lease (`analysis_started_at`, `analysis_failure`): the shell of `llm/leasedJob.ts`. */
+export const contestationLease = llmLease<{ contestationId: string; lease: string }, CriterionReason>({
+  table: projectContestations,
+  id: projectContestations.id,
+  since: projectContestations.analysisStartedAt,
+  failure: projectContestations.analysisFailure,
+  ms: ANALYSIS_LEASE_MS,
+  key: (job) => job.contestationId,
+});
 
 /** Whether an analysis taken at `startedAt` still holds its lease at `now`; {@link analysisFree} is its negation in SQL. */
-export const analysisLive = (startedAt: Date | null, now: Date): startedAt is Date =>
-  startedAt !== null && now.getTime() - startedAt.getTime() < ANALYSIS_LEASE_MS;
+export const analysisLive = contestationLease.live;
 
 /** No analysis holds the contestation's lease at `now`: {@link analysisLive}'s negation, in SQL, for the launch's conditional UPDATE. */
-export const analysisFree = (now: Date): SQL =>
-  or(isNull(projectContestations.analysisStartedAt), lt(projectContestations.analysisStartedAt, new Date(now.getTime() - ANALYSIS_LEASE_MS)))!;
+export const analysisFree = contestationLease.free;
 
 /** The analysis of a contestation as its staff read it: running while its lease holds, its last failure. */
 export const analysisViewOf = (row: ProjectContestationRecord, now: Date): ProjectContestationAnalysis => ({

@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { SURVEY_LIMITS } from "@quiz/domain";
+import { SURVEY_ANALYSIS_TEXT_LIMIT, SURVEY_LIMITS } from "@quiz/domain";
 
 import {
   AssistantSurveyCreate,
   AssistantSurveyPatch,
   StudentSurveyCard,
-  SURVEY_ANALYSIS_TEXT_LIMIT,
   SurveyAnalysisEdit,
   SurveyAnalysisView,
   SurveyAnswersWrite,
@@ -151,6 +150,9 @@ describe("a survey's AI analysis (ADR-153 §22)", () => {
     const done = { offer: "available", runningSince: null, failure: null, analysis: { text: "Pace\nMost found it right.", model: "m", generatedAt: AT, edited: true } };
     expect(SurveyAnalysisView.safeParse(done).success).toBe(true);
     expect(SurveyAnalysisView.safeParse({ ...done, offer: "maybe" }).success).toBe(false);
+    // No model: the action is absent; the cap is the launch's refusal, never an offer.
+    expect(SurveyAnalysisView.safeParse({ ...done, offer: "llm_off" }).success).toBe(true);
+    expect(SurveyAnalysisView.safeParse({ ...done, offer: "too_large" }).success).toBe(false);
     expect(SurveyAnalysisView.safeParse({ ...done, failure: "tired" }).success).toBe(false);
   });
 

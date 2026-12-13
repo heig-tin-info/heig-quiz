@@ -9,36 +9,39 @@
  * - What is sent ({@link analysisMaterial}) is exactly what `surveyResults`
  *   gives the staff (§16, §18) — an item under its minimum with its count
  *   only, a text beside its own item's answer only where the results show
- *   it —, plus the items' wording, every word masked: the classroom's
- *   students as `[student]`, the course's staff (a staff seat of the roster
- *   included) as `[staff]`. Never the survey's title, the course's nor the
- *   classroom's name. A long text is cut with a visible mark; past
- *   {@link SURVEY_ANALYSIS_MATERIAL_MAX} characters the analysis is
- *   refused (`analysis_too_large`), never sampled.
+ *   it —, plus the items' wording, every word masked ({@link surveyMask}).
+ *   Never the survey's title, the course's nor the classroom's name. A long
+ *   text is cut with a visible mark; past `SURVEY_ANALYSIS_MATERIAL_MAX`
+ *   characters the analysis is refused (`422 analysis_too_large`), never
+ *   sampled.
  * - The launch ({@link launchSurveyAnalysis}) takes the survey's lease by one
  *   conditional upsert (`409 analysis_running` while one holds it), from the
  *   minimum of responses and five free texts (`409 analysis_unavailable`).
- * - The job ({@link runSurveyAnalysis}, `survey.analysis`, no retry) asks the
- *   model once, billed to the requester (purpose `survey`, within their
- *   daily share, ADR-058), and stores its themes by compare-and-set on the
- *   lease, over the analysis before (the teacher's edits included: the web
- *   asks first). Audited `survey.analysis` with the model, the requester
- *   the actor. A failure is recorded (`failure`), never shown as an
- *   analysis, and audits nothing.
+ * - The job ({@link runSurveyAnalysis}, `survey.analysis`, no retry) runs in
+ *   the shell of `llm/leasedJob.ts`: one model call billed to the requester
+ *   (purpose `survey`, within their daily share, ADR-058), its themes stored
+ *   by compare-and-set on the lease over the analysis before (the teacher's
+ *   edits included: the web asks first), audited `survey.analysis` with the
+ *   model, the requester the actor. A failure is recorded (`failure`),
+ *   never shown as an analysis, and audits nothing; a survey gone, or no
+ *   longer offerable, gives the lease back with none.
  */
 import type { FastifyInstance } from "fastify";
-import { and, eq, isNull, lt, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
-import type { SurveyAnalysisFailure, SurveyAnalysisView } from "@quiz/contracts";
+import type { SurveyAnalysisView } from "@quiz/contracts";
 import {
   answerableItems,
   cutSurveyText,
   LOCALE_INFO,
   maskNames,
+  SCALE_PRESET_LABELS,
   scaleReading,
+  SURVEY_ANALYSIS_MATERIAL_MAX,
   SURVEY_MIN_ANSWERS,
   surveyAnalysisOffer,
   wholePercents,
+  type LlmFailure,
   type Locale,
   type MaskedPerson,
   type SurveyAnswerableItem,
@@ -49,26 +52,13 @@ import {
 import { audit } from "../../audit.js";
 import { iso } from "../../clock.js";
 import type { Db } from "../../db/client.js";
-import { classrooms, courseStaff, enrollments, surveyAnalyses, surveys, users } from "../../db/schema.js";
+import { classrooms, courseStaff, enrollments, githubAccounts, surveyAnalyses, surveys, users } from "../../db/schema.js";
 import { SURVEY_ANALYSIS_QUEUE } from "../../jobs.js";
-import { llmFailure, type SurveyAnalysisTheme } from "../llm/service.js";
+import { notFoundError } from "../http.js";
+import { LLM_JOB_LEASE_MS, llmLease, runLlmJob, sendLlmJob, type LlmJobRead, type LlmJobStore } from "../llm/leasedJob.js";
+import type { SurveyAnalysisOutcome as ModelOutcome, SurveyAnalysisTheme } from "../llm/service.js";
 import { SurveyError, type SurveyRow } from "./errors.js";
 import { readSurveyResults } from "./results.js";
-
-/**
- * How long an analysis's lease holds: past it, the job that took it is taken
- * for dead and another may start. It outlasts the model's call (4 min,
- * `LLM_COMPLETE_MAX_MS`: 60 s, the SDK's one retry and the gateway's one
- * resend of a reply its schema refused), with a margin for the database.
- */
-export const SURVEY_ANALYSIS_LEASE_MS = 6 * 60_000;
-
-/**
- * The most characters the model reads of one survey: the results, the
- * items' wording and the texts, as rendered. A large class's long texts
- * pass it; the analysis is then refused with its reason, never sampled.
- */
-export const SURVEY_ANALYSIS_MATERIAL_MAX = 120_000;
 
 /** The `survey.analysis` job's data: the survey, the lease it holds, who asked, in which language. */
 export interface SurveyAnalysisJob {
@@ -81,16 +71,29 @@ export interface SurveyAnalysisJob {
   locale: Locale;
 }
 
-/** What a job came to: stored, dropped (its lease lost), or why it failed. */
-export type SurveyAnalysisOutcome = "stored" | "dropped" | SurveyAnalysisFailure;
+/** What a job came to: stored, dropped (its lease lost, or nothing to analyse any more), or why it failed. */
+export type SurveyAnalysisOutcome = "stored" | "dropped" | LlmFailure;
+
+/** A survey's analysis lease (`running_since`, `failure`): one model call's (`LLM_JOB_LEASE_MS`). */
+const lease = llmLease<SurveyAnalysisJob, LlmFailure>({
+  table: surveyAnalyses,
+  id: surveyAnalyses.surveyId,
+  since: surveyAnalyses.runningSince,
+  failure: surveyAnalyses.failure,
+  ms: LLM_JOB_LEASE_MS,
+  key: (job) => job.surveyId,
+});
 
 /** A text with the classroom's and the course's people masked. */
 type Mask = (text: string) => string;
 
 /**
- * The mask of a survey's texts (N-DATA-05): the classroom's roster — as
- * written on it and as its accounts say — as `[student]`, a staff seat's
- * line and every member of the course's staff as `[staff]`.
+ * The mask of a survey's texts (N-DATA-05, §22): the classroom's current
+ * class list — each line as written on it and as its account says, and
+ * its GitHub login — as `[student]`; a staff seat's line and every member
+ * of the course's staff as `[staff]`. Not masked: a former student whose
+ * line was removed, an administrator outside the staff, anybody else a
+ * text names, an address that is not on the list.
  */
 async function surveyMask(db: Db, row: SurveyRow): Promise<Mask> {
   const [roster, staff] = await Promise.all([
@@ -101,9 +104,11 @@ async function surveyMask(db: Db, row: SurveyRow): Promise<Mask> {
         email: enrollments.email,
         staff: enrollments.staff,
         account: { givenName: users.givenName, familyName: users.familyName, email: users.email },
+        login: githubAccounts.login,
       })
       .from(enrollments)
       .leftJoin(users, eq(users.id, enrollments.userId))
+      .leftJoin(githubAccounts, eq(githubAccounts.userId, enrollments.userId))
       .where(eq(enrollments.classroomId, row.classroomId)),
     db
       .select({ givenName: users.givenName, familyName: users.familyName, email: users.email })
@@ -116,17 +121,11 @@ async function surveyMask(db: Db, row: SurveyRow): Promise<Mask> {
     roster
       .filter((r) => r.staff === staffSeats)
       .flatMap((r) => [{ givenName: r.prenom, familyName: r.nom, email: r.email }, ...(r.account ? [r.account] : [])]);
-  const [students, team] = [lines(false), [...lines(true), ...staff]];
-  return (text) => maskNames(text, students, [], team);
+  const handles = roster.flatMap((r) => (r.login ? [r.login] : []));
+  const options = { handles, staff: [...lines(true), ...staff] };
+  const students = lines(false);
+  return (text) => maskNames(text, students, options);
 }
-
-/** A preset's five labels, as the model reads them (the English of `survey.preset.*`). */
-const PRESET_WORDS: Record<string, readonly string[]> = {
-  faces: ["Very bad", "Rather bad", "Neither good nor bad", "Rather good", "Very good"],
-  satisfaction: ["Very unsatisfactory", "Rather unsatisfactory", "Neither one nor the other", "Rather satisfactory", "Very satisfactory"],
-  agreement: ["Strongly disagree", "Rather disagree", "Neither agree nor disagree", "Rather agree", "Strongly agree"],
-  pace: ["Much too slow", "A little too slow", "About right", "A little too fast", "Much too fast"],
-};
 
 /** A text quoted as data: one JSON string, so no line of it reads as the prompt's. */
 const quote = (text: string): string => JSON.stringify(text);
@@ -150,7 +149,7 @@ export function analysisMaterial(items: SurveyRow["items"], results: SurveyResul
   const byId = new Map(results.items.map((r) => [r.itemId, r]));
   const blocks = answerable.map((item, n) => {
     const result = byId.get(item.id);
-    const labels = item.type === "scale" ? (item.preset === "custom" ? (item.labels ?? null) : (PRESET_WORDS[item.preset] ?? null)) : null;
+    const labels = item.type === "scale" ? (item.preset === "custom" ? (item.labels ?? null) : SCALE_PRESET_LABELS[item.preset]) : null;
     const lines = [`Question ${n + 1} (${item.type}): ${quote(mask(item.prompt))}`];
     lines.push(`Answered by ${result?.answered ?? 0} of the ${results.responses} responses.`);
     const tally = result?.tally ?? null;
@@ -195,28 +194,29 @@ export function analysisMaterial(items: SurveyRow["items"], results: SurveyResul
   };
 }
 
-/** The request of a survey, or why there is none: its offer when it is not available. */
-async function readRequest(
-  db: Db,
-  row: SurveyRow,
-): Promise<{ offer: "available"; material: string; questions: number; textIds: string[] } | { offer: Exclude<SurveyAnalysisView["offer"], "available" | "llm_off"> }> {
+/** What the model reads of a survey, measured: the material, the questions it numbers, the texts it holds; or why there is nothing to send. */
+type Request = { material: string; questions: number; textIds: string[] };
+
+/** The request of a closed survey, or why there is none: the offer when it is not available, `too_large` past the cap. */
+async function readRequest(db: Db, row: SurveyRow): Promise<Request | "unavailable" | "too_large"> {
   const { results } = await readSurveyResults(db, row);
-  const offer = surveyAnalysisOffer(results);
-  if (offer !== "available") return { offer };
+  if (surveyAnalysisOffer(results) !== "available") return "unavailable";
   const read = analysisMaterial(row.items, results, await surveyMask(db, row));
-  return read.material.length > SURVEY_ANALYSIS_MATERIAL_MAX ? { offer: "too_large" } : { offer, ...read };
+  return read.material.length > SURVEY_ANALYSIS_MATERIAL_MAX ? "too_large" : read;
 }
 
-/** Whether an analysis taken at `since` still holds its lease at `now`. */
-const live = (since: Date | null, now: Date): since is Date => since !== null && now.getTime() - since.getTime() < SURVEY_ANALYSIS_LEASE_MS;
-
-/** A closed survey's analysis as its staff read it: the offer, the run, the last failure and the text. `409 wrong_state` before the close. */
+/**
+ * A closed survey's analysis as its staff read it: the offer (by the
+ * results' counts alone), the run, the last failure and the text. `409
+ * wrong_state` before the close. Read every 5 s while one runs: it reads
+ * no roster and renders nothing.
+ */
 export async function surveyAnalysisView(app: FastifyInstance, row: SurveyRow, now: Date): Promise<SurveyAnalysisView> {
-  const request = await readRequest(app.db, row);
+  const { results } = await readSurveyResults(app.db, row);
   const [stored] = await app.db.select().from(surveyAnalyses).where(eq(surveyAnalyses.surveyId, row.id));
   return {
-    offer: app.llm === null ? "llm_off" : request.offer,
-    runningSince: stored && live(stored.runningSince, now) ? iso(stored.runningSince) : null,
+    offer: app.llm === null ? "llm_off" : surveyAnalysisOffer(results),
+    runningSince: stored && lease.live(stored.runningSince, now) ? iso(stored.runningSince) : null,
     failure: stored?.failure ?? null,
     analysis:
       stored?.text != null && stored.generatedAt !== null
@@ -234,82 +234,53 @@ export async function surveyAnalysisView(app: FastifyInstance, row: SurveyRow, n
 export async function launchSurveyAnalysis(db: Db, input: { row: SurveyRow; userId: string; locale: Locale; now: Date }): Promise<SurveyAnalysisJob> {
   const { row, userId, locale, now } = input;
   const request = await readRequest(db, row);
-  if (request.offer === "too_large") throw new SurveyError("analysis_too_large");
-  if (request.offer !== "available") throw new SurveyError("analysis_unavailable");
+  if (request === "too_large") throw new SurveyError("analysis_too_large");
+  if (request === "unavailable") throw new SurveyError("analysis_unavailable");
   const a = surveyAnalyses;
-  const stale = new Date(now.getTime() - SURVEY_ANALYSIS_LEASE_MS);
   const [taken] = await db
     .insert(a)
     .values({ surveyId: row.id, runningSince: now })
-    .onConflictDoUpdate({
-      target: a.surveyId,
-      set: { runningSince: now, failure: null },
-      setWhere: or(isNull(a.runningSince), lt(a.runningSince, stale))!,
-    })
+    .onConflictDoUpdate({ target: a.surveyId, set: { runningSince: now, failure: null }, setWhere: lease.free(now) })
     .returning({ runningSince: a.runningSince });
   if (!taken) throw new SurveyError("analysis_running");
   return { surveyId: row.id, lease: now.toISOString(), userId, locale };
-}
-
-/** The lease is still `job`'s. */
-const leased = (job: SurveyAnalysisJob) => and(eq(surveyAnalyses.surveyId, job.surveyId), eq(surveyAnalyses.runningSince, new Date(job.lease)));
-
-/** Gives the lease back, with why it failed; nothing when it is no longer the job's. */
-async function release(db: Db, job: SurveyAnalysisJob, failure: SurveyAnalysisFailure | null): Promise<void> {
-  await db.update(surveyAnalyses).set({ runningSince: null, failure }).where(leased(job));
 }
 
 /** The themes as the one plain text the staff read and edit: a heading on its line, its paragraph under it, a blank line between. */
 export const analysisText = (themes: readonly SurveyAnalysisTheme[]): string => themes.map((t) => `${t.heading}\n${t.paragraph}`).join("\n\n");
 
 /**
- * The `survey.analysis` job: one model call, its themes stored over the
- * analysis before by compare-and-set on the lease, or its failure
- * recorded. Nothing when the lease is no longer the job's.
+ * The `survey.analysis` job (`runLlmJob`): one model call, its themes
+ * stored over the analysis before by compare-and-set on the lease, or its
+ * failure recorded. Nothing when the lease is no longer the job's; a
+ * survey gone, or no longer offerable, gives the lease back with no
+ * failure: there is nothing the staff could act on.
  */
-export async function runSurveyAnalysis(app: FastifyInstance, job: SurveyAnalysisJob): Promise<SurveyAnalysisOutcome> {
-  const db = app.db;
-  const [held] = await db.select({ surveyId: surveyAnalyses.surveyId }).from(surveyAnalyses).where(leased(job));
-  if (!held) return "dropped";
-  const [row] = await db.select().from(surveys).where(eq(surveys.id, job.surveyId));
-  const llm = app.llm;
-  if (!llm) {
-    await release(db, job, "llm_not_configured");
-    return "llm_not_configured";
-  }
-  let stored: { text: string; model: string; textIds: string[] };
-  try {
-    const request = row?.state === "closed" ? await readRequest(db, row) : null;
-    if (request?.offer !== "available") {
-      // The survey gone, or its texts no longer enough, since the launch.
-      await release(db, job, "grader_error");
-      return "grader_error";
-    }
-    const outcome = await llm.analyseSurvey(
-      { language: LOCALE_INFO[job.locale].endonym, questions: request.questions, material: request.material },
-      job.userId,
-    );
-    stored = { text: analysisText(outcome.themes), model: outcome.model, textIds: request.textIds };
-  } catch (err) {
-    const reason = llmFailure(err);
-    if (reason === "grader_error") app.log.error({ err, survey: job.surveyId }, "survey analysis: llm call failed");
-    await release(db, job, reason);
-    return reason;
-  }
-  const written = await db.transaction(async (tx) => {
+export function runSurveyAnalysis(app: FastifyInstance, job: SurveyAnalysisJob): Promise<SurveyAnalysisOutcome> {
+  return runLlmJob<SurveyAnalysisJob, LlmFailure, Request, ModelOutcome, "stored">(app, lease, job, {
+    what: "survey analysis",
+    subject: { survey: job.surveyId },
+    read: async (): Promise<LlmJobRead<Request, LlmFailure>> => {
+      const [row] = await app.db.select().from(surveys).where(eq(surveys.id, job.surveyId));
+      if (row?.state !== "closed") return "dropped";
+      const request = await readRequest(app.db, row);
+      return typeof request === "string" ? "dropped" : { request };
+    },
+    call: (llm, request) =>
+      llm.analyseSurvey({ language: LOCALE_INFO[job.locale].endonym, questions: request.questions, material: request.material }, job.userId),
+    store: (outcome, request) => store(app, job, { text: analysisText(outcome.themes), model: outcome.model, textIds: request.textIds }),
+  });
+}
+
+/** The analysis written over the one before, the lease still the job's and given back with it, and audited; dropped otherwise. */
+async function store(app: FastifyInstance, job: SurveyAnalysisJob, stored: { text: string; model: string; textIds: string[] }): Promise<LlmJobStore<"stored", LlmFailure>> {
+  return app.db.transaction(async (tx) => {
     const [done] = await tx
       .update(surveyAnalyses)
-      .set({
-        ...stored,
-        edited: false,
-        requestedBy: job.userId,
-        generatedAt: app.clock.now(),
-        runningSince: null,
-        failure: null,
-      })
-      .where(leased(job))
+      .set({ ...stored, edited: false, requestedBy: job.userId, generatedAt: app.clock.now(), runningSince: null, failure: null })
+      .where(lease.held(job))
       .returning({ surveyId: surveyAnalyses.surveyId });
-    if (!done) return false;
+    if (!done) return "dropped";
     await audit(tx, {
       actorUserId: job.userId,
       actorType: "user",
@@ -318,36 +289,23 @@ export async function runSurveyAnalysis(app: FastifyInstance, job: SurveyAnalysi
       subjectId: job.surveyId,
       payload: { model: stored.model },
     });
-    return true;
+    return { kept: "stored" };
   });
-  return written ? "stored" : "dropped";
 }
 
-/**
- * Sends the job, or (no queue: `JOBS_DISABLED=1`, the tests) runs it here.
- * A send that fails gives the lease back: no job would ever end it.
- */
+/** Sends the job, or (no queue) runs it here; a send that fails gives the lease back (`sendLlmJob`). */
 export async function sendSurveyAnalysis(app: FastifyInstance, job: SurveyAnalysisJob): Promise<void> {
-  if (!app.boss) {
-    await runSurveyAnalysis(app, job);
-    return;
-  }
-  try {
-    await app.boss.send(SURVEY_ANALYSIS_QUEUE, job);
-  } catch (err) {
-    await release(app.db, job, null);
-    throw err;
-  }
+  await sendLlmJob(app, SURVEY_ANALYSIS_QUEUE, job, lease, () => runSurveyAnalysis(app, job));
 }
 
 /**
  * The teacher's edit of the analysis (§22): its whole text, marked edited.
- * `409 no_analysis` before one is stored, `409 analysis_running` while one
- * runs (its result would replace the edit).
+ * The 404 of a missing analysis before one is stored, `409
+ * analysis_running` while one runs (its result would replace the edit).
  */
 export async function editSurveyAnalysis(db: Db, row: SurveyRow, text: string, now: Date): Promise<void> {
   const [stored] = await db.select().from(surveyAnalyses).where(eq(surveyAnalyses.surveyId, row.id));
-  if (!stored || stored.text === null) throw new SurveyError("no_analysis");
-  if (live(stored.runningSince, now)) throw new SurveyError("analysis_running");
+  if (!stored || stored.text === null) throw notFoundError("survey analysis");
+  if (lease.live(stored.runningSince, now)) throw new SurveyError("analysis_running");
   await db.update(surveyAnalyses).set({ text, edited: true }).where(eq(surveyAnalyses.surveyId, row.id));
 }

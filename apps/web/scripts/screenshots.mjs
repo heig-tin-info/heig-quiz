@@ -204,11 +204,11 @@ const scenes = [
     await p.getByRole("region", { name: /^(ai analysis|analyse par ia)$/i }).getByRole("button", { name: /^(edit|modifier)$/i }).click();
   } },
   { name: "survey-analysis-replace", role: "teacher", ls: SURVEYS, path: "/surveys/s4", fold: true, act: async (p) => {
-    await p.getByRole("button", { name: /^(analyze again|relancer l'analyse)$/i }).click();
+    await p.getByRole("button", { name: /^(analyse again|relancer l'analyse)$/i }).click();
   } },
   { name: "survey-analysis-running", role: "teacher", ls: SURVEYS, path: "/surveys/s4", act: async (p) => {
-    await p.getByRole("button", { name: /^(analyze again|relancer l'analyse)$/i }).click();
-    await p.getByRole("dialog").getByRole("button", { name: /^(analyze again|relancer l'analyse)$/i }).click();
+    await p.getByRole("button", { name: /^(analyse again|relancer l'analyse)$/i }).click();
+    await p.getByRole("dialog").getByRole("button", { name: /^(analyse again|relancer l'analyse)$/i }).click();
     await p.getByText(/^(analysis in progress|analyse en cours)/i).waitFor();
   } },
   { name: "survey-presentation", role: "teacher", ls: SURVEYS, path: "/surveys/s4/present", fold: true },

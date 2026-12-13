@@ -52,29 +52,29 @@ describe("maskNames with the course's staff (ADR-153 §22)", () => {
   const teacher = { givenName: "Hélène", familyName: "Favre", email: "helene.favre@heig-vd.ch" };
 
   it("masks the staff with a token of their own, beside the students'", () => {
-    expect(maskNames("Mme Favre a aidé Alice; écrire à helene.favre@heig-vd.ch", [alice], [], [teacher])).toBe(
+    expect(maskNames("Mme Favre a aidé Alice; écrire à helene.favre@heig-vd.ch", [alice], { staff: [teacher] })).toBe(
       `Mme ${STAFF_MASK} a aidé ${MASK}; écrire à ${STAFF_MASK}`,
     );
-    expect(maskNames("Hélène FAVRE et Alice Müller", [alice], [], [teacher])).toBe(`${STAFF_MASK} ${STAFF_MASK} et ${MASK} ${MASK}`);
+    expect(maskNames("Hélène FAVRE et Alice Müller", [alice], { staff: [teacher] })).toBe(`${STAFF_MASK} ${STAFF_MASK} et ${MASK} ${MASK}`);
   });
 
   it("masks a word that names both a student and a member of the staff as a student's", () => {
     const namesake = { givenName: "Alice", familyName: "Favre", email: "" };
-    expect(maskNames("Favre", [namesake], [], [teacher])).toBe(MASK);
-    expect(maskNames("Alice Favre", [namesake], [], [teacher])).toBe(`${MASK} ${MASK}`);
+    expect(maskNames("Favre", [namesake], { staff: [teacher] })).toBe(MASK);
+    expect(maskNames("Alice Favre", [namesake], { staff: [teacher] })).toBe(`${MASK} ${MASK}`);
   });
 
   it("never masks a mask again: a person named Staff or Student leaves an address's mask whole", () => {
     const seat = { givenName: "Staff", familyName: "Owner", email: "owner@heig-vd.ch" };
     const pupil = { givenName: "Student", familyName: "Zed", email: "zed@heig-vd.ch" };
-    expect(maskNames("écrire à owner@heig-vd.ch ou zed@heig-vd.ch, Staff Owner", [pupil], [], [seat])).toBe(
+    expect(maskNames("écrire à owner@heig-vd.ch ou zed@heig-vd.ch, Staff Owner", [pupil], { staff: [seat] })).toBe(
       `écrire à ${STAFF_MASK} ou ${MASK}, ${STAFF_MASK} ${STAFF_MASK}`,
     );
   });
 
   it("changes nothing for a caller that gives no staff", () => {
     expect(maskNames("Favre et Alice", [alice])).toBe(`Favre et ${MASK}`);
-    expect(maskNames("Favre et Alice", [alice], [], [])).toBe(`Favre et ${MASK}`);
+    expect(maskNames("Favre et Alice", [alice], {})).toBe(`Favre et ${MASK}`);
   });
 });
 
@@ -85,12 +85,12 @@ describe("projectMaskTerms (ADR-106 §4)", () => {
   it("masks the roster's and the members' names, e-mails and logins, and the repository's name", () => {
     const { people, handles } = projectMaskTerms([bob, alice], ["heigvd-prog", "labo-00-amartin42"]);
     const text = "Author: Alice Martin <alice.martin@heig-vd.ch>, github.com/heigvd-prog/labo-00-amartin42, @AMARTIN42; Bob";
-    const masked = maskNames(text, people, handles);
+    const masked = maskNames(text, people, { handles });
     for (const leak of ["Alice", "Martin", "alice.martin", "amartin42", "AMARTIN42", "labo-00", "heigvd", "Bob"]) expect(masked).not.toContain(leak);
   });
 
   it("masks a login whole, where no letter or digit touches it, and never a one-letter one", () => {
     const { people, handles } = projectMaskTerms([{ ...bob, login: "jd" }, { ...bob, login: "x" }], []);
-    expect(maskNames("jd-labo jdx xjd x = 1", people, handles)).toBe(`${MASK}-labo jdx xjd x = 1`);
+    expect(maskNames("jd-labo jdx xjd x = 1", people, { handles })).toBe(`${MASK}-labo jdx xjd x = 1`);
   });
 });

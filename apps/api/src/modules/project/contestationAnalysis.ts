@@ -57,9 +57,10 @@ import type { AppConfig } from "../../config.js";
 import type { Db } from "../../db/client.js";
 import { gradeDispatches, projectContestations, projectCriteria, projectRepos, projects } from "../../db/schema.js";
 import { CONTESTATION_ANALYSIS_QUEUE } from "../../jobs.js";
-import { llmFailure, type ContestationAnalysisOutcome, type ContestationAnalysisRequest } from "../llm/service.js";
+import { runLlmJob, sendLlmJob, type LlmJobRead, type LlmJobStore } from "../llm/leasedJob.js";
+import type { ContestationAnalysisOutcome, ContestationAnalysisRequest } from "../llm/service.js";
 import { attributedReceipts } from "./commits.js";
-import { analysisFree, answered, type ProjectContestationRecord } from "./contestations.js";
+import { analysisFree, answered, contestationLease, type ProjectContestationRecord } from "./contestations.js";
 import { ciGraded, ciGradedBy } from "./criteria.js";
 import { criteriaStandings } from "./criterionGrades.js";
 import { ProjectError } from "./errors.js";
@@ -118,18 +119,6 @@ export async function launchContestationAnalysis(
     throw new ProjectError("analysis_running", "An analysis of this contestation is running");
   }
   return { contestationId: row.id, lease: now.toISOString(), userId, proposedAt: row.proposedAt?.toISOString() ?? null };
-}
-
-/** The lease is still `job`'s: the contestation's `analysis_started_at` is the one it took. */
-const leased = (job: AnalysisJob) =>
-  and(eq(projectContestations.id, job.contestationId), eq(projectContestations.analysisStartedAt, new Date(job.lease)));
-
-/** Gives the lease back, with why when it failed; nothing when it is no longer the job's. */
-async function release(db: Db, job: AnalysisJob, failure: CriterionReason | null): Promise<void> {
-  await db
-    .update(projectContestations)
-    .set({ analysisStartedAt: null, analysisFailure: failure })
-    .where(leased(job));
 }
 
 /**
@@ -241,99 +230,73 @@ async function readRequest(
   };
 }
 
-/** The model's proposal, or why there is none. */
-async function analyse(
-  app: FastifyInstance,
-  config: AppConfig,
-  loaded: { repo: RepoRow; project: ProjectRow; snapshot: ParsedCriteria; contestation: ProjectContestationRecord },
-  job: AnalysisJob,
-): Promise<{ body: ProjectContestationResolveBody; gradeRead: string | null; model: string } | { reason: CriterionReason }> {
-  if (!ciGradedBy(loaded.project, loaded.snapshot.schemaVersion)) return { reason: "grader_error" };
-  const llm = app.llm;
-  if (!llm) return { reason: "llm_not_configured" };
-  const read = await readRequest(app, config, loaded);
-  if ("reason" in read) return read;
-  let outcome: ContestationAnalysisOutcome;
-  try {
-    outcome = await llm.analyseContestation(read.request, job.userId);
-  } catch (err) {
-    const reason = llmFailure(err);
-    if (reason === "grader_error") app.log.error({ err, contestation: job.contestationId }, "contestation analysis: llm call failed");
-    return { reason };
-  }
-  const body = proposalOf(outcome, read.leaf);
-  if (body === null) {
-    app.log.warn({ contestation: job.contestationId }, "contestation analysis: the reply is no answer the owner could confirm");
-    return { reason: "grader_error" };
-  }
-  return { body, gradeRead: read.gradeRead, model: outcome.model };
+/** What the job read: the request, the criterion it contests, the row the model reads, the rows the proposal is written on. */
+interface Read_ {
+  request: ContestationAnalysisRequest;
+  leaf: CriteriaLeaf | undefined;
+  gradeRead: string | null;
+  loaded: { repo: RepoRow; project: ProjectRow; contestation: ProjectContestationRecord };
 }
 
 /**
- * The `project.contestation-analysis` job: one model call, its proposal
- * stored by compare-and-set, or its failure recorded; the lease given back
- * either way, the staff's screens told. Nothing when the lease is no longer
- * the job's (expired and retaken).
+ * The `project.contestation-analysis` job (`runLlmJob`): one model call,
+ * its proposal stored by compare-and-set, or its failure recorded; the
+ * lease given back either way, the staff's screens told. Nothing when the
+ * lease is no longer the job's (expired and retaken).
  */
 export async function runContestationAnalysis(app: FastifyInstance, config: AppConfig, job: AnalysisJob): Promise<AnalysisOutcome> {
   const db = app.db;
+  const outcome = await runLlmJob<AnalysisJob, CriterionReason, Read_, ContestationAnalysisOutcome, "proposed">(app, contestationLease, job, {
+    what: "contestation analysis",
+    subject: { contestation: job.contestationId },
+    read: async (): Promise<LlmJobRead<Read_, CriterionReason>> => {
+      const [contestation] = await db.select().from(projectContestations).where(eq(projectContestations.id, job.contestationId));
+      if (contestation?.state !== "open") return "dropped";
+      const [row] = await repoWithProject(db, { snapshot: projectCriteria.criteria })
+        .innerJoin(projectCriteria, eq(projectCriteria.projectId, projects.id))
+        .where(eq(projectRepos.id, contestation.repoId));
+      // The project or its snapshot gone since the launch, or no longer graded by its CI.
+      if (!row || !ciGradedBy(row.project, row.snapshot.schemaVersion)) return { failure: "grader_error" };
+      const loaded = { ...row, contestation };
+      const read = await readRequest(app, config, loaded);
+      return "reason" in read ? { failure: read.reason } : { request: { ...read, loaded } };
+    },
+    call: (llm, read) => llm.analyseContestation(read.request, job.userId),
+    store: (outcome, read) => store(app, job, read, outcome),
+  });
   const [held] = await db
-    .select({ contestation: projectContestations, projectId: projectRepos.projectId })
+    .select({ projectId: projectRepos.projectId })
     .from(projectContestations)
     .innerJoin(projectRepos, eq(projectRepos.id, projectContestations.repoId))
-    .where(leased(job));
-  if (!held) return "dropped";
-  const { contestation, projectId } = held;
-  const [row] = await repoWithProject(db, { snapshot: projectCriteria.criteria })
-    .innerJoin(projectCriteria, eq(projectCriteria.projectId, projects.id))
-    .where(eq(projectRepos.id, contestation.repoId));
-  let outcome: AnalysisOutcome;
-  if (contestation.state !== "open") {
-    await release(db, job, null);
-    outcome = "dropped";
-  } else if (!row) {
-    // The project or its snapshot gone since the launch.
-    await release(db, job, "grader_error");
-    outcome = "grader_error";
-  } else {
-    const loaded = { ...row, contestation };
-    let result: Awaited<ReturnType<typeof analyse>>;
-    try {
-      result = await analyse(app, config, loaded, job);
-    } catch (err) {
-      app.log.error({ err, contestation: job.contestationId }, "contestation analysis failed");
-      result = { reason: "grader_error" };
-    }
-    outcome = "reason" in result ? result.reason : await store(app, job, loaded, result);
-    if (outcome !== "proposed") await release(db, job, outcome === "dropped" ? null : outcome);
-  }
-  await hintProjectStaff(db, [projectId]);
+    .where(eq(projectContestations.id, job.contestationId));
+  if (held) await hintProjectStaff(db, [held.projectId]);
   return outcome;
 }
 
 /**
- * The proposal written as an assistant's is (`proposeProjectResolution`),
- * over the one standing at the launch if it still stands, the contestation
- * still open and the lease still the job's; the lease given back with it.
- * Dropped otherwise: what arrived meanwhile wins. A proposal the owner
- * could not confirm (`assertAcceptable`) is `grader_error`.
+ * The model's reply written as an assistant's proposal is
+ * (`proposeProjectResolution`), over the one standing at the launch if it
+ * still stands, the contestation still open and the lease still the job's;
+ * the lease given back with it. Dropped otherwise: what arrived meanwhile
+ * wins. A reply the owner could not confirm (`proposalOf`,
+ * `assertAcceptable`) is `grader_error`.
  */
-async function store(
-  app: FastifyInstance,
-  job: AnalysisJob,
-  loaded: { repo: RepoRow; project: ProjectRow; contestation: ProjectContestationRecord },
-  result: { body: ProjectContestationResolveBody; gradeRead: string | null; model: string },
-): Promise<AnalysisOutcome> {
+async function store(app: FastifyInstance, job: AnalysisJob, read: Read_, outcome: ContestationAnalysisOutcome): Promise<LlmJobStore<"proposed", CriterionReason>> {
+  const body = proposalOf(outcome, read.leaf);
+  if (body === null) {
+    app.log.warn({ contestation: job.contestationId }, "contestation analysis: the reply is no answer the owner could confirm");
+    return "grader_error";
+  }
   const c = projectContestations;
-  const proposal = { ...loaded, body: result.body, now: app.clock.now() };
+  const proposal = { ...read.loaded, body, now: app.clock.now() };
   let written: ProjectContestationRecord | null;
   try {
     written = await proposeProjectResolution(app.db, {
       ...proposal,
       userId: job.userId,
       guard: {
-        still: and(leased(job), job.proposedAt === null ? isNull(c.proposedAt) : eq(c.proposedAt, new Date(job.proposedAt)))!,
-        grade: result.gradeRead,
+        still: and(contestationLease.held(job), job.proposedAt === null ? isNull(c.proposedAt) : eq(c.proposedAt, new Date(job.proposedAt)))!,
+        grade: read.gradeRead,
       },
     });
   } catch (err) {
@@ -343,23 +306,11 @@ async function store(
     return "grader_error";
   }
   if (!written) return "dropped";
-  await audit(app.db, { actorUserId: job.userId, actorType: "user", ...proposalAudit(proposal, { model: result.model }) });
-  return "proposed";
+  await audit(app.db, { actorUserId: job.userId, actorType: "user", ...proposalAudit(proposal, { model: outcome.model }) });
+  return { kept: "proposed" };
 }
 
-/**
- * Sends the job, or (no queue: `JOBS_DISABLED=1`, the tests) runs it here.
- * A send that fails gives the lease back: no job would ever end it.
- */
+/** Sends the job, or (no queue) runs it here; a send that fails gives the lease back (`sendLlmJob`). */
 export async function sendContestationAnalysis(app: FastifyInstance, config: AppConfig, job: AnalysisJob): Promise<void> {
-  if (!app.boss) {
-    await runContestationAnalysis(app, config, job);
-    return;
-  }
-  try {
-    await app.boss.send(CONTESTATION_ANALYSIS_QUEUE, job);
-  } catch (err) {
-    await release(app.db, job, null);
-    throw err;
-  }
+  await sendLlmJob(app, CONTESTATION_ANALYSIS_QUEUE, job, contestationLease, () => runContestationAnalysis(app, config, job));
 }

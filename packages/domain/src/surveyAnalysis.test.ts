@@ -4,8 +4,12 @@ import { SURVEY_MIN_ANSWERS } from "./survey.js";
 import {
   cutSurveyText,
   SURVEY_ANALYSIS_CUT,
+  SURVEY_ANALYSIS_HEADING_MAX,
   SURVEY_ANALYSIS_MIN_TEXTS,
+  SURVEY_ANALYSIS_PARAGRAPH_MAX,
+  SURVEY_ANALYSIS_TEXT_LIMIT,
   SURVEY_ANALYSIS_TEXT_MAX,
+  SURVEY_ANALYSIS_THEMES_MAX,
   surveyAnalysisOffer,
 } from "./surveyAnalysis.js";
 
@@ -29,5 +33,13 @@ describe("cutSurveyText", () => {
     const cut = cutSurveyText("b".repeat(SURVEY_ANALYSIS_TEXT_MAX + 10));
     expect(cut.endsWith(SURVEY_ANALYSIS_CUT)).toBe(true);
     expect(cut.length).toBe(SURVEY_ANALYSIS_TEXT_MAX + SURVEY_ANALYSIS_CUT.length);
+  });
+});
+
+describe("SURVEY_ANALYSIS_TEXT_LIMIT", () => {
+  it("leaves an edit the room of the longest analysis the model may write", () => {
+    const theme = `${"h".repeat(SURVEY_ANALYSIS_HEADING_MAX)}\n${"p".repeat(SURVEY_ANALYSIS_PARAGRAPH_MAX)}`;
+    const longest = Array.from({ length: SURVEY_ANALYSIS_THEMES_MAX }, () => theme).join("\n\n");
+    expect(longest.length).toBeLessThanOrEqual(SURVEY_ANALYSIS_TEXT_LIMIT);
   });
 });

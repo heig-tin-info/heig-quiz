@@ -13,18 +13,19 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { SurveyAnalysisView } from "@quiz/contracts";
-import { SURVEY_ANALYSIS_CUT, type SurveyAnswerSet, type SurveyItem } from "@quiz/domain";
+import { SurveyAnalysisView, SurveyResults } from "@quiz/contracts";
+import { SURVEY_ANALYSIS_CUT, SURVEY_ANALYSIS_MATERIAL_MAX, type SurveyAnswerSet, type SurveyItem } from "@quiz/domain";
 
 import { loadConfig } from "../../config.js";
-import { auditLog, enrollments, llmCalls, surveyAnalyses, surveyTexts, users } from "../../db/schema.js";
+import { auditLog, enrollments, githubAccounts, llmCalls, surveyAnalyses, surveys, surveyTexts, users } from "../../db/schema.js";
 import { sessionOf, testServer, type TestServer } from "../../test/http.js";
 import { answer, answersOf, call, closedSurvey, openSurvey, surveyWorld, type Respondent, type SurveyWorld } from "../../test/survey.js";
 import { gatewayGrader } from "../llm/grader.js";
 import { LlmError, type LlmProvider, type ProviderRequest } from "../llm/provider.js";
 import { createLlm, LlmGateway, writeSettings } from "../llm/service.js";
 import { SURVEY_IS_DATA } from "../llm/surveyAnalyst.js";
-import { SURVEY_ANALYSIS_LEASE_MS, SURVEY_ANALYSIS_MATERIAL_MAX } from "./analysis.js";
+import { LLM_JOB_LEASE_MS } from "../llm/leasedJob.js";
+import { launchSurveyAnalysis, runSurveyAnalysis } from "./analysis.js";
 
 const SECRET = "test-llm-master-key-0123456789abcdef";
 let server: TestServer;
@@ -116,7 +117,8 @@ describe("the offer (§22)", () => {
     }
     expect((await call(server, "POST", `/app/api/surveys/${id}/close`, w.owner.headers)).statusCode).toBe(200);
     expect(14 * 6 * 1500).toBeGreaterThan(SURVEY_ANALYSIS_MATERIAL_MAX);
-    expect((await view(id, w.owner.headers)).offer).toBe("too_large");
+    // The offer reads the counts only; the launch measures the material and refuses it.
+    expect((await view(id, w.owner.headers)).offer).toBe("available");
     const res = await ask(id, w.owner.headers);
     expect(res.statusCode).toBe(422);
     expect(res.json()).toMatchObject({ error: "analysis_too_large" });
@@ -149,13 +151,14 @@ describe("what the model reads (§22, N-DATA-05)", () => {
     // Names as people have them: the world's carry digits, which split a word.
     await db().update(users).set({ givenName: "Philomène", familyName: "Brodard" }).where(eq(users.id, second.id));
     await db().update(enrollments).set({ prenom: "Philo", nom: "Brodard-Rey" }).where(eq(enrollments.id, second.enrollmentId));
+    await db().insert(githubAccounts).values({ userId: second.id, githubUserId: 7_100_000 + Math.floor(Math.random() * 1_000_000), login: "pbrodard-dev" });
     await db().update(users).set({ givenName: "Hortense", familyName: "Vuilleumier" }).where(eq(users.id, w.owner.id));
     await db().update(users).set({ givenName: "Ottavio", familyName: "Zanetti", locale: "fr" }).where(eq(users.id, w.assistant.id));
     const [owner] = await db().select().from(users).where(eq(users.id, w.owner.id));
     const id = await openSurvey(server, w, { title: "Bilan Programmation Vuilleumier" });
     for (const [n, s] of w.students.entries()) {
       const set = answersOf(s.tag, (n % 5) + 1);
-      if (s === first) set.pace = { point: 1, comment: `Merci Philomène Brodard-Rey et Mme Vuilleumier (${owner!.email}); Ottavio aussi.` };
+      if (s === first) set.pace = { point: 1, comment: `Merci Philomène Brodard-Rey (pbrodard-dev) et Mme Vuilleumier (${owner!.email}); Ottavio aussi.` };
       expect((await answer(server, id, s, set)).statusCode).toBe(200);
     }
     expect((await call(server, "POST", `/app/api/surveys/${id}/close`, w.owner.headers)).statusCode).toBe(200);
@@ -165,9 +168,9 @@ describe("what the model reads (§22, N-DATA-05)", () => {
     expect(seen).toHaveLength(1);
     const { system, prompt } = seen[0]!;
     const serialized = JSON.stringify({ system, prompt });
-    const leaks = [...w.students.flatMap((s) => s.names), "Philomène", "Philo", "Brodard", "Hortense", "Vuilleumier", "Ottavio", "Zanetti", owner!.email, "Programming", "Bilan"];
+    const leaks = [...w.students.flatMap((s) => s.names), "Philomène", "Philo", "Brodard", "pbrodard", "Hortense", "Vuilleumier", "Ottavio", "Zanetti", owner!.email, "Programming", "Bilan"];
     for (const leak of leaks) expect(serialized, leak).not.toContain(leak);
-    expect(prompt).toContain('"Merci [student] [student]-[student] et Mme [staff] ([staff]); [staff] aussi."');
+    expect(prompt).toContain('"Merci [student] [student]-[student] ([student]) et Mme [staff] ([staff]); [staff] aussi."');
     // The wording and what the results show: the shares as given, a text beside its own answer only where they show it.
     expect(prompt).toContain('Question 1 (scale): "The pace"');
     expect(prompt).toContain("A scale of 5 points whose middle (3) is the ideal.");
@@ -211,11 +214,53 @@ describe("what the model reads (§22, N-DATA-05)", () => {
   });
 });
 
+describe("§18 against the prompt", () => {
+  it("sends a text beside its answer only where the staff's results show it, and no tally under an item's minimum", async () => {
+    server.app.llm = gateway();
+    reply = () => Promise.resolve(THEMES);
+    const w = await surveyWorld(server, 7);
+    const items: SurveyItem[] = [
+      { id: "pace", type: "scale", prompt: "The pace", preset: "pace", comment: true, notApplicable: false, required: true },
+      { id: "labs", type: "scale", prompt: "The labs", preset: "agreement", comment: false, notApplicable: false, required: false },
+      { id: "load", type: "scale", prompt: "The load", preset: "pace", comment: true, notApplicable: false, required: true },
+    ];
+    const id = await openSurvey(server, w, { items });
+    for (const [n, s] of w.students.entries()) {
+      // One rare answer (point 1) among six common ones (point 3), each with a comment; the labs answered twice only.
+      const set: SurveyAnswerSet = {
+        pace: n === 0 ? { point: 1, comment: "rare-pace-comment" } : { point: 3, comment: `common-pace-comment-${n}` },
+        ...(n < 2 ? { labs: { point: 5 } } : {}),
+        // Seven alike: the results show each comment beside its answer.
+        load: { point: 3, comment: `load-comment-${n}` },
+      };
+      expect((await answer(server, id, s, set)).statusCode).toBe(200);
+    }
+    expect((await call(server, "POST", `/app/api/surveys/${id}/close`, w.owner.headers)).statusCode).toBe(200);
+    expect((await ask(id, w.owner.headers)).statusCode).toBe(202);
+    const prompt = seen[0]!.prompt;
+
+    // The rare answer's text arrives alone; nothing on the prompt says "point 1" beside a text.
+    expect(prompt).toContain('- "rare-pace-comment"\n');
+    expect(prompt).not.toMatch(/rare-pace-comment" \[with/);
+    // The labs under their minimum: the count, no tally.
+    const labs = prompt.slice(prompt.indexOf('Question 2 (scale): "The labs"'), prompt.indexOf('Question 3 (scale): "The load"'));
+    expect(labs).toContain("Answered by 2 of the 7 responses.");
+    expect(labs).toContain("Too few answers to show their distribution");
+    expect(labs).not.toMatch(/Shares|point 5/);
+    // The prompt's `[with …]` lines are exactly the texts the staff's results serve with their answer.
+    const results = SurveyResults.parse((await call(server, "GET", `/app/api/surveys/${id}/results`, w.owner.headers)).json());
+    const withAnswer = results.texts.filter((t) => t.answer !== null).map((t) => t.text).sort();
+    const withLines = [...prompt.matchAll(/^- "([^"]*)" \[with /gm)].map((m) => m[1]!).sort();
+    expect(withLines).toEqual(withAnswer);
+    expect(withLines.length).toBeGreaterThan(0);
+  });
+});
+
 describe("the analysis's life (§22)", () => {
   it("is edited by the staff, regenerated over the edit, and its failures recorded without losing it", async () => {
     server.app.llm = createLlm({ LLM_PROVIDER: "stub" }, null);
     const { w, id } = await analysable();
-    expect((await call(server, "PUT", path(id), w.owner.headers, { text: "Mine" })).json()).toMatchObject({ error: "no_analysis" });
+    expect((await call(server, "PUT", path(id), w.owner.headers, { text: "Mine" })).statusCode).toBe(404);
     expect((await ask(id, w.owner.headers)).statusCode).toBe(202);
     const generated = (await view(id, w.owner.headers)).analysis!;
     expect(generated).toMatchObject({ model: "development-stub", edited: false });
@@ -251,11 +296,22 @@ describe("the analysis's life (§22)", () => {
     expect((await call(server, "PUT", path(id), w.owner.headers, { text: "x" })).json()).toMatchObject({ error: "analysis_running" });
     await db()
       .update(surveyAnalyses)
-      .set({ runningSince: new Date(now.getTime() - SURVEY_ANALYSIS_LEASE_MS - 1) })
+      .set({ runningSince: new Date(now.getTime() - LLM_JOB_LEASE_MS - 1) })
       .where(eq(surveyAnalyses.surveyId, id));
     expect((await view(id, w.owner.headers)).runningSince).toBeNull();
     expect((await ask(id, w.owner.headers)).statusCode).toBe(202);
     expect((await view(id, w.owner.headers)).analysis!.text).toContain("Development stub");
+  });
+
+  it("gives the lease back with no failure when its survey is gone before the job runs", async () => {
+    server.app.llm = createLlm({ LLM_PROVIDER: "stub" }, null);
+    const { w, id } = await analysable();
+    const [row] = await db().select().from(surveys).where(eq(surveys.id, id));
+    const job = await launchSurveyAnalysis(db(), { row: row!, userId: w.owner.id, locale: "en", now: server.clock.now() });
+    // Reopened by hand: no longer a closed survey to analyse.
+    await db().update(surveys).set({ state: "open" }).where(eq(surveys.id, id));
+    expect(await runSurveyAnalysis(server.app, job)).toBe("dropped");
+    expect(await db().select().from(surveyAnalyses).where(eq(surveyAnalyses.surveyId, id))).toMatchObject([{ runningSince: null, failure: null, text: null }]);
   });
 
   it("goes with its survey", async () => {

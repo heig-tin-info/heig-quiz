@@ -69,7 +69,7 @@ export async function repoMasks(db: Db, project: Pick<ProjectRow, "classroomId">
       ...granted.filter((g) => g.repoId === repo.id).map((g) => ({ givenName: "", familyName: "", email: "", login: g.login })),
     ];
     const terms = projectMaskTerms(people, repo.fullName?.split("/") ?? []);
-    return (text) => maskNames(text, terms.people, terms.handles);
+    return (text) => maskNames(text, terms.people, { handles: terms.handles });
   };
 }
 
@@ -97,7 +97,7 @@ async function authorMasks(db: Db, repos: readonly RepoRow[]): Promise<(repo: Re
   }
   return (repo) => {
     const terms = [...(authors.get(repo.id) ?? [])];
-    return terms.length === 0 ? NOTHING : (text) => maskNames(text, [], terms);
+    return terms.length === 0 ? NOTHING : (text) => maskNames(text, [], { handles: terms });
   };
 }
 

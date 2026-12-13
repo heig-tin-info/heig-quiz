@@ -82,6 +82,13 @@ function termsOf(people: readonly MaskedPerson[], handles: readonly string[]): T
 }
 
 /**
+/** What else a text is masked of, beside its people: their handles, and a course's staff. */
+export interface MaskOptions {
+  handles?: readonly string[];
+  staff?: readonly MaskedPerson[];
+}
+
+/**
  * The text with every person's full name (given then family, or family then
  * given, any length), every part of a name of {@link MIN_PART} letters or
  * more, and every e-mail address replaced by {@link MASK}: whole words only,
@@ -96,12 +103,8 @@ function termsOf(people: readonly MaskedPerson[], handles: readonly string[]): T
  * a student without reading either's name; a word that names both is
  * masked as a student's.
  */
-export function maskNames(
-  text: string,
-  people: readonly MaskedPerson[],
-  handles: readonly string[] = [],
-  staff: readonly MaskedPerson[] = [],
-): string {
+export function maskNames(text: string, people: readonly MaskedPerson[], options: MaskOptions = {}): string {
+  const { handles = [], staff = [] } = options;
   const groups: [Terms, string][] = [
     [termsOf(people, handles), MASK],
     [termsOf(staff, []), STAFF_MASK],

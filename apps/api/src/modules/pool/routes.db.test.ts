@@ -21,6 +21,7 @@ import { LlmError } from "../llm/provider.js";
 import type { GradingLlm } from "../llm/service.js";
 import { STUB_MODEL, StubLlm } from "../llm/stub.js";
 import * as poolService from "./service.js";
+import { fakeLlm } from "../../test/llm.js";
 
 /** A real 1×1 PNG: the upload path reads the bytes, not the header we claim. */
 const PNG = Buffer.from(
@@ -375,16 +376,13 @@ describe("POST /questions/:id/try (F-QST-09)", () => {
     /** The grading service of the tests: the stub's reply, and what it was called with. */
     function llmOf(reply: GradingLlm["grade"] = (req) => new StubLlm().grade(req), ready = true) {
       const calls: { billedTo: string | null; purpose: string | undefined }[] = [];
-      const llm: GradingLlm = {
+      const llm: GradingLlm = fakeLlm({
         ready: () => Promise.resolve(ready),
         grade: (req, billedTo, purpose) => {
           calls.push({ billedTo, purpose });
           return reply(req, billedTo, purpose);
         },
-        reviewProject: () => Promise.reject(new Error("not under test")),
-        analyseContestation: () => Promise.reject(new Error("not under test")),
-        analyseSurvey: () => Promise.reject(new Error("not under test")),
-      };
+      });
       return { llm, calls };
     }
     const ESSAY = { configVersion: 1, prompt: "Explain the stack.", rubric: "Mentions the stack and the heap", format: "plain" };
