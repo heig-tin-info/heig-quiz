@@ -195,7 +195,7 @@ export const surveyAnalyses = pgTable(
     // The display is the class synthesis's, and it always has one; the edit is the teacher's analysis's (§22).
     check(
       "survey_analyses_display_ck",
-      sql`(${t.kind} = 'staff' and ${t.display} is null) or (${t.kind} = 'class' and ${t.display} in ('off', 'shown', 'withdrawn'))`,
+      sql`(${t.kind} = 'staff' and ${t.display} is null) or (${t.kind} = 'class' and ${oneOf(t.display, SURVEY_SYNTHESIS_DISPLAYS)})`,
     ),
     check("survey_analyses_staff_only_ck", sql`${t.kind} = 'staff' or not ${t.edited}`),
   ],

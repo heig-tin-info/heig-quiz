@@ -2,14 +2,14 @@ import type { LucideIcon } from "lucide-react";
 import { WandSparkles } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { SurveyAnalysisFailure, SurveyAnalysisView, SurveySynthesisView } from "@quiz/contracts";
+import type { SurveyAnalysisFailure } from "@quiz/contracts";
 import { SURVEY_ANALYSIS_MIN_TEXTS, type SurveyAnalysisKind } from "@quiz/domain";
 
 import { wordedRefusal } from "../api";
 import { useConfirm } from "../confirm";
 import { useT, type Dict } from "../i18n";
 import { Badge, Button, Card, FormError, isoDateTime, QueryError, SectionHeading, Skeleton } from "../ui";
-import { useSurveyAiLaunch, useSurveyAiText, type SurveyAiView } from "./api";
+import { surveyAiTextOf, useSurveyAiLaunch, useSurveyAiText, type SurveyAiTextOf, type SurveyAiView } from "./api";
 import { SURVEY_REFUSAL } from "./model";
 
 /** Why the last analysis or synthesis failed, in the words of the page. */
@@ -44,14 +44,6 @@ const WORDS = {
     replaceTitle: "survey.synthesis.replace.title",
   },
 } as const satisfies Record<SurveyAnalysisKind, Record<string, keyof Dict>>;
-
-/** A kind's stored text, as its view carries it. */
-export type SurveyAiTextOf = {
-  staff: NonNullable<SurveyAnalysisView["analysis"]>;
-  class: NonNullable<SurveySynthesisView["synthesis"]>;
-};
-const textOf = <K extends SurveyAnalysisKind>(view: SurveyAiView[K]): SurveyAiTextOf[K] | null =>
-  ("analysis" in view ? view.analysis : view.synthesis) as SurveyAiTextOf[K] | null;
 
 /** What a kind puts in the shell's card: labels before the date, actions after it, a notice above the text, and a body in its place. */
 export interface SurveyAiTextCard {
@@ -92,7 +84,7 @@ export function SurveyAiTextSection<K extends SurveyAnalysisKind>(props: {
   if (query.isError) return <QueryError title={t(WORDS[props.kind].loadFailed)} query={query} />;
   const view = query.data;
   // Nothing to offer and nothing stored: the section is not there (the results say why under the minimum).
-  if (textOf<K>(view) === null && (view.offer === "llm_off" || view.offer === "under_minimum")) return null;
+  if (surveyAiTextOf(props.kind, view) === null && (view.offer === "llm_off" || view.offer === "under_minimum")) return null;
   return <AiTextBody {...props} view={view} />;
 }
 
@@ -111,7 +103,7 @@ function AiTextBody<K extends SurveyAnalysisKind>({
   const launch = useSurveyAiLaunch(surveyId, kind);
   const words = WORDS[kind];
   const running = view.runningSince !== null || launch.isPending;
-  const text = textOf<K>(view);
+  const text = surveyAiTextOf(kind, view);
   const parts = text ? card(text, running) : {};
 
   const start = async () => {

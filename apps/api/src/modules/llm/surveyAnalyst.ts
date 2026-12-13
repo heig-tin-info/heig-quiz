@@ -57,39 +57,6 @@ const KEPT_APART = [
   "question (\"the one student who chose…\"): the results withhold exactly that.",
 ].join(" ");
 
-/** Whom the text is for, and what follows from it. */
-const AUDIENCE: Record<SurveyAnalysisKind, string> = {
-  staff: [
-    "A teacher of the HEIG-VD, a Swiss school of engineering, closed an anonymous survey of their class and asks you to",
-    "read its results for the teaching staff.",
-    "`[student]` replaces a student's name and `[staff]` the name of a member of the teaching staff: never guess who.",
-  ].join(" "),
-  class: [
-    "A teacher of the HEIG-VD, a Swiss school of engineering, closed an anonymous survey of their class and asks you for",
-    "a synthesis the class will read on the presentation screen, beside the results and the comments the teacher chose",
-    "to show it. Address the class's own results, as the class reads them; do not write to or about the teaching staff.",
-    "Mention no person, masked or not: no name, no `[student]`, no `[staff]`, no teacher, no student singled out; speak",
-    "of the course, its pace, its labs, its sessions, what the class asks for.",
-  ].join(" "),
-};
-
-const THEMES = [
-  "Write the main themes the results and the free texts bring out, at most",
-  `${SURVEY_ANALYSIS_THEMES_MAX}, the most important first: each a short \`heading\` of a few words and one \`paragraph\``,
-  "that relates the figures and the free texts on that theme. Cite a question by its number (\"question 2\") where it",
-  "helps. Use the figures as given; compute none of your own: no mean, no total, no new percentage. Say what the texts",
-  "say, in your own words, without quoting a whole text. Plain text only: no Markdown, no list markers, no link, no HTML.",
-].join(" ");
-
-export function surveySystem(language: string, audience: SurveyAnalysisKind): string {
-  return [AUDIENCE[audience], THEMES, KEPT_APART, SURVEY_IS_DATA, `Write in ${language}.`].join(" ");
-}
-
-/** The prompt: the survey's material, fenced off as data. */
-export function surveyPrompt(req: SurveyAnalysisRequest): string {
-  return [`The survey asks ${req.questions} question${req.questions === 1 ? "" : "s"}, numbered from 1.`, `<survey>\n${req.material}\n</survey>`].join("\n\n");
-}
-
 /** The reply's strict schema: one to six themes (a reply past it is asked once more, as every gateway call). */
 export const SurveyAnalysisReply = z.object({
   themes: z
@@ -99,7 +66,7 @@ export const SurveyAnalysisReply = z.object({
 });
 
 /** A mask a theme of the class's reply must not echo: the material's `[student]` and `[staff]`. */
-const MASKED = /\[(student|staff)\]/;
+const MASKED = /\[\s*(student|staff)\s*\]/i;
 
 /**
  * The class synthesis's reply (§22, decision 4): the analysis's shape, and
@@ -112,6 +79,45 @@ export const SurveyClassReply = SurveyAnalysisReply.refine(
   { message: "the class synthesis mentions no person, masked or not" },
 );
 
+/** Whom the text is for, what follows from it, and the reply it must give. */
+const AUDIENCE: Record<SurveyAnalysisKind, { brief: string; reply: typeof SurveyAnalysisReply }> = {
+  staff: {
+    reply: SurveyAnalysisReply,
+    brief: [
+      "A teacher of the HEIG-VD, a Swiss school of engineering, closed an anonymous survey of their class and asks you to",
+      "read its results for the teaching staff.",
+      "`[student]` replaces a student's name and `[staff]` the name of a member of the teaching staff: never guess who.",
+    ].join(" "),
+  },
+  class: {
+    reply: SurveyClassReply,
+    brief: [
+      "A teacher of the HEIG-VD, a Swiss school of engineering, closed an anonymous survey of their class and asks you for",
+      "a synthesis the class will read on the presentation screen, beside the results and the comments the teacher chose",
+      "to show it. Address the class's own results, as the class reads them; do not write to or about the teaching staff.",
+      "Mention no person, masked or not: no name, no `[student]`, no `[staff]`, no teacher, no student singled out; speak",
+      "of the course, its pace, its labs, its sessions, what the class asks for.",
+    ].join(" "),
+  },
+};
+
+const THEMES = [
+  "Write the main themes the results and the free texts bring out, at most",
+  `${SURVEY_ANALYSIS_THEMES_MAX}, the most important first: each a short \`heading\` of a few words and one \`paragraph\``,
+  "that relates the figures and the free texts on that theme. Cite a question by its number (\"question 2\") where it",
+  "helps. Use the figures as given; compute none of your own: no mean, no total, no new percentage. Say what the texts",
+  "say, in your own words, without quoting a whole text. Plain text only: no Markdown, no list markers, no link, no HTML.",
+].join(" ");
+
+export function surveySystem(language: string, audience: SurveyAnalysisKind): string {
+  return [AUDIENCE[audience].brief, THEMES, KEPT_APART, SURVEY_IS_DATA, `Write in ${language}.`].join(" ");
+}
+
+/** The prompt: the survey's material, fenced off as data. */
+export function surveyPrompt(req: SurveyAnalysisRequest): string {
+  return [`The survey asks ${req.questions} question${req.questions === 1 ? "" : "s"}, numbered from 1.`, `<survey>\n${req.material}\n</survey>`].join("\n\n");
+}
+
 /** A line of the reply as stored: trimmed, its runs of blank space made one space. */
 const tidy = (text: string): string => text.trim().replace(/\s+/g, " ");
 
@@ -121,7 +127,7 @@ export async function analyseSurveyThroughGateway(gateway: LlmGateway, req: Surv
     userId: billedTo,
     system: surveySystem(req.language, req.audience),
     prompt: surveyPrompt(req),
-    schema: req.audience === "class" ? SurveyClassReply : SurveyAnalysisReply,
+    schema: AUDIENCE[req.audience].reply,
     maxTokens: MAX_TOKENS,
     effort: "medium",
   });

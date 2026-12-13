@@ -235,12 +235,21 @@ export function useSurveyTextMark(id: string) {
  */
 const AI_TEXT_POLL_MS = 5_000;
 
-/** A closed survey's two AI texts (§22), by kind: the teacher's analysis and the class synthesis, each its key, path and view. */
-const AI_TEXT = {
-  staff: { key: surveyAnalysisKey, path: "analysis" },
-  class: { key: surveySynthesisKey, path: "synthesis" },
-} as const;
+/** A closed survey's two AI texts (§22), by kind: the teacher's analysis and the class synthesis. */
 export type SurveyAiView = { staff: SurveyAnalysisView; class: SurveySynthesisView };
+/** A kind's stored text, as its view carries it. */
+export type SurveyAiTextOf = { staff: NonNullable<SurveyAnalysisView["analysis"]>; class: NonNullable<SurveySynthesisView["synthesis"]> };
+
+/** Each kind's key, path, and where its view holds its text (a mapped type, so that a kind's entry is read by a generic kind). */
+const AI_TEXT: {
+  [K in SurveyAnalysisKind]: { key: (id: string) => readonly unknown[]; path: string; text: (view: SurveyAiView[K]) => SurveyAiTextOf[K] | null };
+} = {
+  staff: { key: surveyAnalysisKey, path: "analysis", text: (view) => view.analysis },
+  class: { key: surveySynthesisKey, path: "synthesis", text: (view) => view.synthesis },
+};
+
+/** A kind's stored text in its view, or null before one. */
+export const surveyAiTextOf = <K extends SurveyAnalysisKind>(kind: K, view: SurveyAiView[K]): SurveyAiTextOf[K] | null => AI_TEXT[kind].text(view);
 
 /** A closed survey's AI text of a kind, for its staff: whether it may be asked for, the one running, the last failure, the text. */
 export function useSurveyAiText<K extends SurveyAnalysisKind>(id: string, kind: K) {
