@@ -70,7 +70,7 @@ import {
 import { proposalBase, studentContestationOf } from "../grading/service.js";
 import { classroomStaffIds } from "../guards.js";
 import { notFoundError } from "../http.js";
-import { LLM_JOB_LEASE_MS, llmLease } from "../llm/leasedJob.js";
+import { LLM_JOB_LEASE_MS, llmLease, type LlmLease } from "../llm/leasedJob.js";
 import { notifyUsers } from "../notifications/service.js";
 import { ciGradedBy } from "./criteria.js";
 import { gradeCriterion } from "./criteriaGrading.js";
@@ -165,18 +165,19 @@ export const staffProjectContestationOf = (
  * 2026-12-11): past it, the job that took it is taken for dead, and
  * another analysis may start. It must outlast the slowest job, or a second
  * launch overtakes a slow one and the model is billed twice: a job with one
- * model call (`LLM_JOB_LEASE_MS`) plus the tarball's download, bounded at
- * 2 min (`DOWNLOAD_TIMEOUT_MS`). `contestationAnalysis.db.test.ts` asserts
- * the bound.
+ * model call (`LLM_JOB_LEASE_MS`), plus the tarball's download, bounded at
+ * 2 min (`DOWNLOAD_TIMEOUT_MS`), plus 2 min for the GitHub API reads of its
+ * `read` (the push history, the pass, Octokit's pacing): 10 min.
+ * `contestationAnalysis.db.test.ts` asserts the bound.
  */
-export const ANALYSIS_LEASE_MS = LLM_JOB_LEASE_MS + DOWNLOAD_TIMEOUT_MS;
+export const ANALYSIS_LEASE_MS = LLM_JOB_LEASE_MS + DOWNLOAD_TIMEOUT_MS + 2 * 60_000;
 
 /** A contestation's analysis lease (`analysis_started_at`, `analysis_failure`): the shell of `llm/leasedJob.ts`. */
-export const contestationLease = llmLease<{ contestationId: string; lease: string }, CriterionReason>({
+export const contestationLease: LlmLease<{ contestationId: string; lease: string }, CriterionReason> = llmLease({
   table: projectContestations,
   id: projectContestations.id,
-  since: projectContestations.analysisStartedAt,
-  failure: projectContestations.analysisFailure,
+  since: "analysisStartedAt",
+  failure: "analysisFailure",
   ms: ANALYSIS_LEASE_MS,
   key: (job) => job.contestationId,
 });

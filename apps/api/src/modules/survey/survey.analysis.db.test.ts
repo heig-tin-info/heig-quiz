@@ -153,12 +153,14 @@ describe("what the model reads (§22, N-DATA-05)", () => {
     await db().update(enrollments).set({ prenom: "Philo", nom: "Brodard-Rey" }).where(eq(enrollments.id, second.enrollmentId));
     await db().insert(githubAccounts).values({ userId: second.id, githubUserId: 7_100_000 + Math.floor(Math.random() * 1_000_000), login: "pbrodard-dev" });
     await db().update(users).set({ givenName: "Hortense", familyName: "Vuilleumier" }).where(eq(users.id, w.owner.id));
+    // The owner holds the classroom's staff seat: a staff seat's login is [staff], never [student].
+    await db().insert(githubAccounts).values({ userId: w.owner.id, githubUserId: 8_100_000 + Math.floor(Math.random() * 1_000_000), login: "hvuilleu-gh" });
     await db().update(users).set({ givenName: "Ottavio", familyName: "Zanetti", locale: "fr" }).where(eq(users.id, w.assistant.id));
     const [owner] = await db().select().from(users).where(eq(users.id, w.owner.id));
     const id = await openSurvey(server, w, { title: "Bilan Programmation Vuilleumier" });
     for (const [n, s] of w.students.entries()) {
       const set = answersOf(s.tag, (n % 5) + 1);
-      if (s === first) set.pace = { point: 1, comment: `Merci Philomène Brodard-Rey (pbrodard-dev) et Mme Vuilleumier (${owner!.email}); Ottavio aussi.` };
+      if (s === first) set.pace = { point: 1, comment: `Merci Philomène Brodard-Rey (pbrodard-dev) et Mme Vuilleumier (${owner!.email}, hvuilleu-gh); Ottavio aussi.` };
       expect((await answer(server, id, s, set)).statusCode).toBe(200);
     }
     expect((await call(server, "POST", `/app/api/surveys/${id}/close`, w.owner.headers)).statusCode).toBe(200);
@@ -168,9 +170,9 @@ describe("what the model reads (§22, N-DATA-05)", () => {
     expect(seen).toHaveLength(1);
     const { system, prompt } = seen[0]!;
     const serialized = JSON.stringify({ system, prompt });
-    const leaks = [...w.students.flatMap((s) => s.names), "Philomène", "Philo", "Brodard", "pbrodard", "Hortense", "Vuilleumier", "Ottavio", "Zanetti", owner!.email, "Programming", "Bilan"];
+    const leaks = [...w.students.flatMap((s) => s.names), "Philomène", "Philo", "Brodard", "pbrodard", "Hortense", "Vuilleumier", "hvuilleu", "Ottavio", "Zanetti", owner!.email, "Programming", "Bilan"];
     for (const leak of leaks) expect(serialized, leak).not.toContain(leak);
-    expect(prompt).toContain('"Merci [student] [student]-[student] ([student]) et Mme [staff] ([staff]); [staff] aussi."');
+    expect(prompt).toContain('"Merci [student] [student]-[student] ([student]) et Mme [staff] ([staff], [staff]); [staff] aussi."');
     // The wording and what the results show: the shares as given, a text beside its own answer only where they show it.
     expect(prompt).toContain('Question 1 (scale): "The pace"');
     expect(prompt).toContain("A scale of 5 points whose middle (3) is the ideal.");

@@ -55,7 +55,7 @@ import type { Db } from "../../db/client.js";
 import { classrooms, courseStaff, enrollments, githubAccounts, surveyAnalyses, surveys, users } from "../../db/schema.js";
 import { SURVEY_ANALYSIS_QUEUE } from "../../jobs.js";
 import { notFoundError } from "../http.js";
-import { LLM_JOB_LEASE_MS, llmLease, runLlmJob, sendLlmJob, type LlmJobRead, type LlmJobStore } from "../llm/leasedJob.js";
+import { LLM_JOB_LEASE_MS, llmLease, runLlmJob, sendLlmJob, type LlmJobRead, type LlmJobStore, type LlmLease } from "../llm/leasedJob.js";
 import type { SurveyAnalysisOutcome as ModelOutcome, SurveyAnalysisTheme } from "../llm/service.js";
 import { SurveyError, type SurveyRow } from "./errors.js";
 import { readSurveyResults } from "./results.js";
@@ -75,11 +75,11 @@ export interface SurveyAnalysisJob {
 export type SurveyAnalysisOutcome = "stored" | "dropped" | LlmFailure;
 
 /** A survey's analysis lease (`running_since`, `failure`): one model call's (`LLM_JOB_LEASE_MS`). */
-const lease = llmLease<SurveyAnalysisJob, LlmFailure>({
+const lease: LlmLease<SurveyAnalysisJob, LlmFailure> = llmLease({
   table: surveyAnalyses,
   id: surveyAnalyses.surveyId,
-  since: surveyAnalyses.runningSince,
-  failure: surveyAnalyses.failure,
+  since: "runningSince",
+  failure: "failure",
   ms: LLM_JOB_LEASE_MS,
   key: (job) => job.surveyId,
 });
@@ -91,9 +91,10 @@ type Mask = (text: string) => string;
  * The mask of a survey's texts (N-DATA-05, §22): the classroom's current
  * class list — each line as written on it and as its account says, and
  * its GitHub login — as `[student]`; a staff seat's line and every member
- * of the course's staff as `[staff]`. Not masked: a former student whose
- * line was removed, an administrator outside the staff, anybody else a
- * text names, an address that is not on the list.
+ * of the course's staff, with their GitHub logins, as `[staff]`. Not
+ * masked: a former student whose line was removed, an administrator
+ * outside the staff, anybody else a text names, an address that is not on
+ * the list.
  */
 async function surveyMask(db: Db, row: SurveyRow): Promise<Mask> {
   const [roster, staff] = await Promise.all([
@@ -111,18 +112,23 @@ async function surveyMask(db: Db, row: SurveyRow): Promise<Mask> {
       .leftJoin(githubAccounts, eq(githubAccounts.userId, enrollments.userId))
       .where(eq(enrollments.classroomId, row.classroomId)),
     db
-      .select({ givenName: users.givenName, familyName: users.familyName, email: users.email })
+      .select({ givenName: users.givenName, familyName: users.familyName, email: users.email, login: githubAccounts.login })
       .from(classrooms)
       .innerJoin(courseStaff, eq(courseStaff.courseId, classrooms.courseId))
       .innerJoin(users, eq(users.id, courseStaff.userId))
+      .leftJoin(githubAccounts, eq(githubAccounts.userId, users.id))
       .where(eq(classrooms.id, row.classroomId)),
   ]);
   const lines = (staffSeats: boolean): MaskedPerson[] =>
     roster
       .filter((r) => r.staff === staffSeats)
       .flatMap((r) => [{ givenName: r.prenom, familyName: r.nom, email: r.email }, ...(r.account ? [r.account] : [])]);
-  const handles = roster.flatMap((r) => (r.login ? [r.login] : []));
-  const options = { handles, staff: [...lines(true), ...staff] };
+  const logins = (rows: readonly { login: string | null }[]) => rows.flatMap((r) => (r.login ? [r.login] : []));
+  const options = {
+    handles: logins(roster.filter((r) => !r.staff)),
+    staff: [...lines(true), ...staff],
+    staffHandles: logins([...roster.filter((r) => r.staff), ...staff]),
+  };
   const students = lines(false);
   return (text) => maskNames(text, students, options);
 }
@@ -195,10 +201,10 @@ export function analysisMaterial(items: SurveyRow["items"], results: SurveyResul
 }
 
 /** What the model reads of a survey, measured: the material, the questions it numbers, the texts it holds; or why there is nothing to send. */
-type Request = { material: string; questions: number; textIds: string[] };
+type AnalysisRequest = { material: string; questions: number; textIds: string[] };
 
 /** The request of a closed survey, or why there is none: the offer when it is not available, `too_large` past the cap. */
-async function readRequest(db: Db, row: SurveyRow): Promise<Request | "unavailable" | "too_large"> {
+async function readRequest(db: Db, row: SurveyRow): Promise<AnalysisRequest | "unavailable" | "too_large"> {
   const { results } = await readSurveyResults(db, row);
   if (surveyAnalysisOffer(results) !== "available") return "unavailable";
   const read = analysisMaterial(row.items, results, await surveyMask(db, row));
@@ -257,10 +263,9 @@ export const analysisText = (themes: readonly SurveyAnalysisTheme[]): string => 
  * failure: there is nothing the staff could act on.
  */
 export function runSurveyAnalysis(app: FastifyInstance, job: SurveyAnalysisJob): Promise<SurveyAnalysisOutcome> {
-  return runLlmJob<SurveyAnalysisJob, LlmFailure, Request, ModelOutcome, "stored">(app, lease, job, {
-    what: "survey analysis",
-    subject: { survey: job.surveyId },
-    read: async (): Promise<LlmJobRead<Request, LlmFailure>> => {
+  return runLlmJob<SurveyAnalysisJob, LlmFailure, AnalysisRequest, ModelOutcome>(app, lease, job, {
+    subject: { job: SURVEY_ANALYSIS_QUEUE, survey: job.surveyId },
+    read: async (): Promise<LlmJobRead<AnalysisRequest, LlmFailure>> => {
       const [row] = await app.db.select().from(surveys).where(eq(surveys.id, job.surveyId));
       if (row?.state !== "closed") return "dropped";
       const request = await readRequest(app.db, row);
@@ -273,7 +278,7 @@ export function runSurveyAnalysis(app: FastifyInstance, job: SurveyAnalysisJob):
 }
 
 /** The analysis written over the one before, the lease still the job's and given back with it, and audited; dropped otherwise. */
-async function store(app: FastifyInstance, job: SurveyAnalysisJob, stored: { text: string; model: string; textIds: string[] }): Promise<LlmJobStore<"stored", LlmFailure>> {
+async function store(app: FastifyInstance, job: SurveyAnalysisJob, stored: { text: string; model: string; textIds: string[] }): Promise<LlmJobStore<LlmFailure>> {
   return app.db.transaction(async (tx) => {
     const [done] = await tx
       .update(surveyAnalyses)
@@ -289,7 +294,7 @@ async function store(app: FastifyInstance, job: SurveyAnalysisJob, stored: { tex
       subjectId: job.surveyId,
       payload: { model: stored.model },
     });
-    return { kept: "stored" };
+    return "kept";
   });
 }
 

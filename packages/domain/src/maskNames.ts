@@ -81,11 +81,11 @@ function termsOf(people: readonly MaskedPerson[], handles: readonly string[]): T
   return { parts, names, whole };
 }
 
-/**
-/** What else a text is masked of, beside its people: their handles, and a course's staff. */
+/** What else a text is masked of, beside its people: their handles, and a course's staff with theirs. */
 export interface MaskOptions {
   handles?: readonly string[];
   staff?: readonly MaskedPerson[];
+  staffHandles?: readonly string[];
 }
 
 /**
@@ -98,16 +98,16 @@ export interface MaskOptions {
  * repository's name (ADR-106 §4) — go whole like an e-mail address,
  * wherever no letter or digit touches them (`labo-00-jdoe` loses `jdoe`),
  * ignoring case; one of fewer than {@link MIN_HANDLE} characters is kept.
- * `staff`, the members of a course's staff, are masked the same way by
- * {@link STAFF_MASK} (ADR-153 §22), so that the model tells a teacher from
- * a student without reading either's name; a word that names both is
- * masked as a student's.
+ * `staff`, the members of a course's staff, and `staffHandles`, their
+ * handles, are masked the same way by {@link STAFF_MASK} (ADR-153 §22), so
+ * that the model tells a teacher from a student without reading either's
+ * name; a word that names both is masked as a student's.
  */
 export function maskNames(text: string, people: readonly MaskedPerson[], options: MaskOptions = {}): string {
-  const { handles = [], staff = [] } = options;
+  const { handles = [], staff = [], staffHandles = [] } = options;
   const groups: [Terms, string][] = [
     [termsOf(people, handles), MASK],
-    [termsOf(staff, []), STAFF_MASK],
+    [termsOf(staff, staffHandles), STAFF_MASK],
   ];
   // Matched whole, a term keeps its group's mask; the people's first.
   const wholeMask = new Map<string, string>();

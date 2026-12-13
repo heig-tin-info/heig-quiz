@@ -93,4 +93,8 @@ describe("projectMaskTerms (ADR-106 §4)", () => {
     const { people, handles } = projectMaskTerms([{ ...bob, login: "jd" }, { ...bob, login: "x" }], []);
     expect(maskNames("jd-labo jdx xjd x = 1", people, { handles })).toBe(`${MASK}-labo jdx xjd x = 1`);
   });
+  it("masks a staff member's handle as [staff], a student's as [student]", () => {
+    const text = "Pushed by tvuilleu-dev, reviewed with jdoe42.";
+    expect(maskNames(text, [], { handles: ["jdoe42"], staffHandles: ["tvuilleu-dev"] })).toBe("Pushed by [staff], reviewed with [student].");
+  });
 });

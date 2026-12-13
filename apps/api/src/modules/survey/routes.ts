@@ -266,7 +266,7 @@ export async function surveyPlugin(app: FastifyInstance) {
     }),
   );
 
-  /** The teacher's edit of the analysis, its whole text: `409 no_analysis` before one, `409 analysis_running` during one. */
+  /** The teacher's edit of the analysis, its whole text: the 404 of a missing analysis before one, `409 analysis_running` during one. */
   app.put(
     "/app/api/surveys/:id/analysis",
     session,

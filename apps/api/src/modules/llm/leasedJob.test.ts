@@ -28,12 +28,11 @@ function world(options: { held?: boolean; llm?: boolean; boss?: { send: () => Pr
   return { app, lease, released, logged };
 }
 
-const steps = (over: Partial<LlmJobSteps<"no_result", string, string, "stored">> = {}): LlmJobSteps<"no_result", string, string, "stored"> => ({
-  what: "test job",
-  subject: { row: "r1" },
+const steps = (over: Partial<LlmJobSteps<"no_result", string, string>> = {}): LlmJobSteps<"no_result", string, string> => ({
+  subject: { job: "test.job", row: "r1" },
   read: () => Promise.resolve({ request: "material" }),
   call: () => Promise.resolve("the model's text"),
-  store: () => Promise.resolve({ kept: "stored" }),
+  store: () => Promise.resolve("kept"),
   ...over,
 });
 
@@ -86,7 +85,7 @@ describe("runLlmJob", () => {
     const store = () => Promise.reject(Object.assign(new Error(`Failed query: update … params: the model's text`), { cause }));
     expect(await runLlmJob(w.app, w.lease, job, steps({ store }))).toBe("grader_error");
     expect(w.released).toEqual(["grader_error"]);
-    expect(w.logged).toEqual([[{ row: "r1", code: "23514" }, "test job: the result could not be stored"]]);
+    expect(w.logged).toEqual([[{ job: "test.job", row: "r1", code: "23514" }, "llm job: the result could not be stored"]]);
     expect(JSON.stringify(w.logged)).not.toContain("model's text");
   });
 

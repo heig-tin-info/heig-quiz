@@ -23,7 +23,7 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { ProjectContestations, ProjectSummary } from "@quiz/contracts";
@@ -368,6 +368,27 @@ describe("the job", () => {
     expect(prompt).not.toContain("what to check");
     expect(prompt).toContain("points: from 0 to 2");
     expect(await contestationRow(c.id)).toMatchObject({ proposedVerdict: "accepted", proposedPoints: 2, proposedRationale: "Trois commits." });
+  });
+
+  it("stores no proposal when its audit fails: one transaction, recorded as grader_error", async () => {
+    server.app.llm = stub();
+    const c = await contested(l);
+    // The audit's insert refused for this contestation alone, as a failing database would.
+    await server.app.db.execute(sql.raw(`
+      CREATE FUNCTION refuse_propose_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NEW.action = 'contestation.propose' AND NEW.subject_id = '${c.id}' THEN RAISE EXCEPTION 'audit refused'; END IF;
+        RETURN NEW;
+      END $$
+    `));
+    await server.app.db.execute(sql.raw("CREATE TRIGGER refuse_propose_audit BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTION refuse_propose_audit()"));
+    try {
+      expect((await analyse(l, c.id)).statusCode).toBe(202);
+    } finally {
+      await server.app.db.execute(sql.raw("DROP TRIGGER refuse_propose_audit ON audit_log"));
+      await server.app.db.execute(sql.raw("DROP FUNCTION refuse_propose_audit()"));
+    }
+    expect(await contestationRow(c.id)).toMatchObject({ proposedAt: null, proposedVerdict: null, analysisStartedAt: null, analysisFailure: "grader_error" });
   });
 
   it("records grader_error for a reply the owner could not confirm, and stores nothing", async () => {

@@ -20,8 +20,8 @@
  * reads, the call, and how a result is stored.
  */
 import type { FastifyInstance } from "fastify";
-import { and, eq, getTableColumns, isNull, lt, or, type SQL } from "drizzle-orm";
-import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
+import { and, eq, isNull, lt, or, type SQL } from "drizzle-orm";
+import type { PgColumn, PgTable, PgUpdateSetSource } from "drizzle-orm/pg-core";
 
 import type { LlmFailure } from "@quiz/domain";
 
@@ -58,36 +58,30 @@ export interface LlmLease<J extends LeasedJob, F extends string> {
   release: (db: Db, job: J, failure: F | null) => Promise<void>;
 }
 
-/** The property of `table` that holds `column`: an update's `set` names it. */
-function keyOf(table: PgTable, column: PgColumn): string {
-  const found = Object.entries(getTableColumns(table)).find(([, c]) => c === column);
-  if (!found) throw new Error(`no column ${column.name} in its table`);
-  return found[0];
-}
+/** A property of `T` that is one of its columns: the lease's two are named by it, as an update's `set` names them. */
+type ColumnKey<T extends PgTable> = { [K in keyof T]: T[K] extends PgColumn ? K : never }[keyof T] & keyof T["$inferInsert"] & string;
 
-/** The lease of `table`'s rows: `since` the launch's time, `failure` the last job's reason, `key` the job's row. */
-export function llmLease<J extends LeasedJob, F extends string>(spec: {
-  table: PgTable;
+/** The lease of `table`'s rows: `since` the launch's time and `failure` the last job's reason (their properties), `key` the job's row. */
+export function llmLease<J extends LeasedJob, F extends string, T extends PgTable = PgTable>(spec: {
+  table: T;
   id: PgColumn;
-  since: PgColumn;
-  failure: PgColumn;
+  since: ColumnKey<T>;
+  failure: ColumnKey<T>;
   ms: number;
   key: (job: J) => string;
 }): LlmLease<J, F> {
-  const { table, id, since, failure, ms, key } = spec;
-  const sinceKey = keyOf(table, since);
-  const failureKey = keyOf(table, failure);
+  const { table, id, ms, key } = spec;
+  const since = table[spec.since] as PgColumn;
   const held = (job: J) => and(eq(id, key(job)), eq(since, new Date(job.lease)))!;
   return {
     live: (at, now): at is Date => at !== null && now.getTime() - at.getTime() < ms,
     free: (now) => or(isNull(since), lt(since, new Date(now.getTime() - ms)))!,
     held,
-    holds: async (db, job) => (await db.select({ id }).from(table).where(held(job))).length > 0,
+    holds: async (db, job) => (await db.select({ id }).from(table as PgTable).where(held(job))).length > 0,
     release: async (db, job, reason) => {
-      await db
-        .update(table)
-        .set({ [sinceKey]: null, [failureKey]: reason } as never)
-        .where(held(job));
+      // TypeScript widens a computed key of a generic type to `string`: the one assertion, over two names typed against the table.
+      const set = { [spec.since]: null, [spec.failure]: reason } as PgUpdateSetSource<T>;
+      await db.update(table).set(set).where(held(job));
     },
   };
 }
@@ -96,15 +90,14 @@ export function llmLease<J extends LeasedJob, F extends string>(spec: {
 export type LlmJobRead<R, F extends string> = { request: R } | { failure: F } | "dropped";
 
 /** What a module's `store` gives: the result kept (`kept`, the lease given back with it), or why not. */
-export type LlmJobStore<S extends string, F extends string> = { kept: S } | "dropped" | F;
+export type LlmJobStore<F extends string> = "kept" | "dropped" | F;
 
-/** The steps of one job: its name and row for the logs, then what it reads, asks and stores. */
-export interface LlmJobSteps<F extends string, R, O, S extends string> {
-  what: string;
-  subject: Record<string, string>;
+/** The steps of one job: what its log lines carry (the job's name, its row), then what it reads, asks and stores. */
+export interface LlmJobSteps<F extends string, R, O> {
+  subject: { job: string } & Record<string, string>;
   read: () => Promise<LlmJobRead<R, F>>;
   call: (llm: GradingLlm, request: R) => Promise<O>;
-  store: (outcome: O, request: R) => Promise<LlmJobStore<S, F>>;
+  store: (outcome: O, request: R) => Promise<LlmJobStore<F>>;
 }
 
 /**
@@ -113,31 +106,27 @@ export interface LlmJobSteps<F extends string, R, O, S extends string> {
  * `call` (its error mapped by `llmFailure`) and `store`. Anything but a
  * kept result gives the lease back, with the failure when there is one.
  */
-export async function runLlmJob<J extends LeasedJob, F extends string, R, O, S extends string>(
+export async function runLlmJob<J extends LeasedJob, F extends string, R, O>(
   app: FastifyInstance,
   lease: LlmLease<J, F | LlmFailure>,
   job: J,
-  steps: LlmJobSteps<F, R, O, S>,
-): Promise<S | "dropped" | F | LlmFailure> {
+  steps: LlmJobSteps<F, R, O>,
+): Promise<"stored" | "dropped" | F | LlmFailure> {
   if (!(await lease.holds(app.db, job))) return "dropped";
   const llm = app.llm;
   const result = llm ? await settle(app, steps, llm) : "llm_not_configured";
-  if (typeof result === "object") return result.kept;
+  if (result === "kept") return "stored";
   await lease.release(app.db, job, result === "dropped" ? null : result);
   return result;
 }
 
 /** The read, the call and the store, every error made a failure. */
-async function settle<F extends string, R, O, S extends string>(
-  app: FastifyInstance,
-  steps: LlmJobSteps<F, R, O, S>,
-  llm: GradingLlm,
-): Promise<LlmJobStore<S, F | LlmFailure>> {
+async function settle<F extends string, R, O>(app: FastifyInstance, steps: LlmJobSteps<F, R, O>, llm: GradingLlm): Promise<LlmJobStore<F | LlmFailure>> {
   let read: LlmJobRead<R, F>;
   try {
     read = await steps.read();
   } catch (err) {
-    app.log.error({ err, ...steps.subject }, `${steps.what} failed`);
+    app.log.error({ err, ...steps.subject }, "llm job: the read failed");
     return "grader_error";
   }
   if (read === "dropped") return "dropped";
@@ -147,14 +136,14 @@ async function settle<F extends string, R, O, S extends string>(
     outcome = await steps.call(llm, read.request);
   } catch (err) {
     const reason = llmFailure(err);
-    if (reason === "grader_error") app.log.error({ err, ...steps.subject }, `${steps.what}: llm call failed`);
+    if (reason === "grader_error") app.log.error({ err, ...steps.subject }, "llm job: the model call failed");
     return reason;
   }
   try {
     return await steps.store(outcome, read.request);
   } catch (err) {
     // Never `err` itself: a database error's message carries the statement's parameters, the model's text among them.
-    app.log.error({ ...steps.subject, code: errorCode(err) }, `${steps.what}: the result could not be stored`);
+    app.log.error({ ...steps.subject, code: errorCode(err) }, "llm job: the result could not be stored");
     return "grader_error";
   }
 }

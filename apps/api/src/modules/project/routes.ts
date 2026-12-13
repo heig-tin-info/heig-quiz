@@ -464,8 +464,7 @@ export async function projectPlugin(app: FastifyInstance, opts: { config: AppCon
       async ({ req, now, params, body, scope }) => {
         const { contestation, repo } = await service.contestationOfProject(app.db, scope.project, params.cid);
         const proposal = { project: scope.project, contestation, repo, body, now };
-        const row = await service.proposeProjectResolution(app.db, { ...proposal, userId: callerOf(req).id });
-        await audit(app.db, { ...actorOf(req), ...service.proposalAudit(proposal) });
+        const row = await service.proposeProjectResolution(app.db, { ...proposal, userId: callerOf(req).id, actor: actorOf(req) });
         service.projectsChanged([scope.course.id]);
         return ContestationProposed.parse({ id: row.id, proposal: service.projectProposalViewOf(row, row.gradeAtProposalId) });
       },

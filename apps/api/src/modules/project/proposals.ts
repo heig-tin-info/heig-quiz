@@ -22,6 +22,7 @@ import type {
 } from "@quiz/contracts";
 import { clipText, CONTESTATION_EXPORT_PAGE, assistantPage, currentCriterionRows, proposalStale } from "@quiz/domain";
 
+import { audit, type AuditActor } from "../../audit.js";
 import { iso } from "../../clock.js";
 import type { Db } from "../../db/client.js";
 import { projectContestations, projectRepos, projects } from "../../db/schema.js";
@@ -52,6 +53,10 @@ interface ProposalInput {
   body: ProjectContestationResolveBody;
   userId: string;
   now: Date;
+  /** The audit's actor: the request's (`actorOf`: a token, the assistant); the proposer as a user by default. */
+  actor?: AuditActor;
+  /** The platform's analysis that wrote it: its model, in the audit. */
+  analysis?: { model: string };
 }
 
 /**
@@ -71,8 +76,10 @@ interface ProposalGuard {
  * acceptance only while the criterion is in the snapshot (`409
  * criterion_removed`), new points within its awarded range (`422
  * points_out_of_range`). It overwrites the one standing, and records the
- * criterion's row in force — the one its confirmation compares. Under a
- * `guard` that no longer holds, nothing is written: null.
+ * criterion's row in force — the one its confirmation compares; audited
+ * `contestation.propose` in the same transaction, so no proposal stands
+ * without its audit. Under a `guard` that no longer holds, nothing is
+ * written: null.
  */
 export async function proposeProjectResolution(db: Db, input: ProposalInput & { guard: ProposalGuard }): Promise<ProjectContestationRecord | null>;
 export async function proposeProjectResolution(db: Db, input: ProposalInput): Promise<ProjectContestationRecord>;
@@ -84,20 +91,25 @@ export async function proposeProjectResolution(
   if (contestation.state !== "open") throw answered();
   assertAcceptable((await snapshotLeaves(db, project.id)).get(contestation.criterionId), body.verdict, body.points);
   const c = projectContestations;
-  const [row] = await db
-    .update(c)
-    .set({
-      proposedVerdict: body.verdict,
-      proposedReply: body.reply,
-      proposedPoints: body.points ?? null,
-      proposedRationale: body.rationale ?? null,
-      proposedBy: input.userId,
-      proposedAt: input.now,
-      gradeAtProposalId: guard ? guard.grade : await currentGradeId(db, repo, contestation.criterionId),
-      ...(guard ? { analysisStartedAt: null, analysisFailure: null } : {}),
-    })
-    .where(and(eq(c.id, contestation.id), eq(c.state, "open"), guard?.still))
-    .returning();
+  const gradeAtProposalId = guard ? guard.grade : await currentGradeId(db, repo, contestation.criterionId);
+  const row = await db.transaction(async (tx) => {
+    const [written] = await tx
+      .update(c)
+      .set({
+        proposedVerdict: body.verdict,
+        proposedReply: body.reply,
+        proposedPoints: body.points ?? null,
+        proposedRationale: body.rationale ?? null,
+        proposedBy: input.userId,
+        proposedAt: input.now,
+        gradeAtProposalId,
+        ...(guard ? { analysisStartedAt: null, analysisFailure: null } : {}),
+      })
+      .where(and(eq(c.id, contestation.id), eq(c.state, "open"), guard?.still))
+      .returning();
+    if (written) await audit(tx, { ...(input.actor ?? { actorUserId: input.userId, actorType: "user" }), ...proposalAudit(input, input.analysis) });
+    return written;
+  });
   if (row) return row;
   if (guard) return null;
   throw answered();
@@ -108,7 +120,7 @@ export async function proposeProjectResolution(
  * platform's analysis (`analysis`: its model); never a text. The actor is
  * the caller's.
  */
-export const proposalAudit = (
+const proposalAudit = (
   input: Pick<ProposalInput, "project" | "contestation" | "repo" | "body" | "now">,
   analysis?: { model: string },
 ) => ({

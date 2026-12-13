@@ -52,7 +52,6 @@ import {
   type ParsedCriteria,
 } from "@quiz/domain";
 
-import { audit } from "../../audit.js";
 import type { AppConfig } from "../../config.js";
 import type { Db } from "../../db/client.js";
 import { gradeDispatches, projectContestations, projectCriteria, projectRepos, projects } from "../../db/schema.js";
@@ -66,7 +65,7 @@ import { criteriaStandings } from "./criterionGrades.js";
 import { ProjectError } from "./errors.js";
 import { assistantMasks, type Mask } from "./mask.js";
 import { finalScope } from "./milestone.js";
-import { proposalAudit, proposeProjectResolution } from "./proposals.js";
+import { proposeProjectResolution } from "./proposals.js";
 import { hintProjectStaff, repoWithProject, type RepoRow } from "./repos.js";
 import { ciMaterial } from "./reviewPass.js";
 import type { ProjectRow } from "./views.js";
@@ -241,14 +240,14 @@ interface Read_ {
 /**
  * The `project.contestation-analysis` job (`runLlmJob`): one model call,
  * its proposal stored by compare-and-set, or its failure recorded; the
- * lease given back either way, the staff's screens told. Nothing when the
- * lease is no longer the job's (expired and retaken).
+ * lease given back either way, the staff's screens told when something
+ * was written. Nothing when the lease is no longer the job's (expired and
+ * retaken).
  */
 export async function runContestationAnalysis(app: FastifyInstance, config: AppConfig, job: AnalysisJob): Promise<AnalysisOutcome> {
   const db = app.db;
-  const outcome = await runLlmJob<AnalysisJob, CriterionReason, Read_, ContestationAnalysisOutcome, "proposed">(app, contestationLease, job, {
-    what: "contestation analysis",
-    subject: { contestation: job.contestationId },
+  const outcome = await runLlmJob<AnalysisJob, CriterionReason, Read_, ContestationAnalysisOutcome>(app, contestationLease, job, {
+    subject: { job: CONTESTATION_ANALYSIS_QUEUE, contestation: job.contestationId },
     read: async (): Promise<LlmJobRead<Read_, CriterionReason>> => {
       const [contestation] = await db.select().from(projectContestations).where(eq(projectContestations.id, job.contestationId));
       if (contestation?.state !== "open") return "dropped";
@@ -264,24 +263,25 @@ export async function runContestationAnalysis(app: FastifyInstance, config: AppC
     call: (llm, read) => llm.analyseContestation(read.request, job.userId),
     store: (outcome, read) => store(app, job, read, outcome),
   });
-  const [held] = await db
+  if (outcome === "dropped") return outcome;
+  const [row] = await db
     .select({ projectId: projectRepos.projectId })
     .from(projectContestations)
     .innerJoin(projectRepos, eq(projectRepos.id, projectContestations.repoId))
     .where(eq(projectContestations.id, job.contestationId));
-  if (held) await hintProjectStaff(db, [held.projectId]);
-  return outcome;
+  if (row) await hintProjectStaff(db, [row.projectId]);
+  return outcome === "stored" ? "proposed" : outcome;
 }
 
 /**
  * The model's reply written as an assistant's proposal is
- * (`proposeProjectResolution`), over the one standing at the launch if it
- * still stands, the contestation still open and the lease still the job's;
- * the lease given back with it. Dropped otherwise: what arrived meanwhile
+ * (`proposeProjectResolution`, audited in the same transaction), over the
+ * one standing at the launch if it still stands, the contestation still
+ * open and the lease still the job's; the lease given back with it. Dropped otherwise: what arrived meanwhile
  * wins. A reply the owner could not confirm (`proposalOf`,
  * `assertAcceptable`) is `grader_error`.
  */
-async function store(app: FastifyInstance, job: AnalysisJob, read: Read_, outcome: ContestationAnalysisOutcome): Promise<LlmJobStore<"proposed", CriterionReason>> {
+async function store(app: FastifyInstance, job: AnalysisJob, read: Read_, outcome: ContestationAnalysisOutcome): Promise<LlmJobStore<CriterionReason>> {
   const body = proposalOf(outcome, read.leaf);
   if (body === null) {
     app.log.warn({ contestation: job.contestationId }, "contestation analysis: the reply is no answer the owner could confirm");
@@ -294,6 +294,7 @@ async function store(app: FastifyInstance, job: AnalysisJob, read: Read_, outcom
     written = await proposeProjectResolution(app.db, {
       ...proposal,
       userId: job.userId,
+      analysis: { model: outcome.model },
       guard: {
         still: and(contestationLease.held(job), job.proposedAt === null ? isNull(c.proposedAt) : eq(c.proposedAt, new Date(job.proposedAt)))!,
         grade: read.gradeRead,
@@ -305,9 +306,7 @@ async function store(app: FastifyInstance, job: AnalysisJob, read: Read_, outcom
     app.log.warn({ contestation: job.contestationId, code: err.code }, "contestation analysis: the reply is no answer the owner could confirm");
     return "grader_error";
   }
-  if (!written) return "dropped";
-  await audit(app.db, { actorUserId: job.userId, actorType: "user", ...proposalAudit(proposal, { model: outcome.model }) });
-  return { kept: "proposed" };
+  return written ? "kept" : "dropped";
 }
 
 /** Sends the job, or (no queue) runs it here; a send that fails gives the lease back (`sendLlmJob`). */

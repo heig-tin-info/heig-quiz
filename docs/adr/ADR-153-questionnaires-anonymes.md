@@ -359,7 +359,8 @@ read beside results that move, gives each answer back its author.
     names. The masks cover exactly the classroom's current class list,
     each line as written on it and as its account says (names, e-mail
     address) and its GitHub login, as `[student]`, and the course's staff
-    and the classroom's staff seats as `[staff]`. They do not cover a
+    and the classroom's staff seats, their GitHub logins included, as
+    `[staff]`. They do not cover a
     former student whose line was removed, an administrator outside the
     staff, anybody else a text names, nor an address that is not on the
     list: those are sent as written, which the privacy page says. Only
