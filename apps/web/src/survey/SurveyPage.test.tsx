@@ -175,13 +175,28 @@ describe("the editor shows the stored survey", () => {
   const changed = (prompt: string, updatedAt: string) =>
     survey({ opensAt: at(DAY), updatedAt, items: [{ id: "q", type: "scale", prompt, preset: "pace", comment: false, notApplicable: false, required: true }] });
 
-  /** The page under StrictMode, its survey read again whenever the window regains focus, as in the app. */
-  function renderLive(read: () => SurveyDetail, routes: Record<string, RouteHandler> = {}) {
-    const { calls } = mockFetch({
+  /**
+   * The page under StrictMode, its survey read again whenever the window
+   * regains focus, as in the app. `hold` may keep a call's answer, already
+   * computed (a write already stored), until the test releases it.
+   */
+  function renderLive(
+    read: () => SurveyDetail,
+    routes: Record<string, RouteHandler> = {},
+    hold: (method: string, body: Record<string, unknown>) => Promise<void> | null = () => null,
+  ) {
+    const { calls, fetchMock } = mockFetch({
       [`GET ${PATH}`]: () => ok(read()),
       "GET /app/api/classrooms/r1": ok(makeClassroomDetail()),
       "GET /app/api/courses": ok([makeCourseSummary({ myRole: "owner" })]),
       ...routes,
+    });
+    const answer = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init = {}) => {
+      const reply = await answer(input, init);
+      const body = typeof init.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+      await hold(init.method ?? "GET", body);
+      return reply;
     });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     renderWithProviders(
@@ -226,6 +241,115 @@ describe("the editor shows the stored survey", () => {
     expect(await question()).toHaveValue(`${PROMPT} ici`);
     const [sent] = calls.filter((c) => c.method === "PATCH");
     expect(sent!.body).toMatchObject({ items: [{ prompt: `${PROMPT} ici` }] });
+  });
+
+  /** A reply held until the test releases it. */
+  function gate() {
+    let release = () => {};
+    const opened = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return { opened, release: () => act(async () => release()) };
+  }
+  /** The server's stamps: each write stored after the one before. */
+  let stamps = 0;
+  const stamp = () => at(++stamps * 1000);
+  const patches = (calls: { method: string; body: unknown }[]) =>
+    calls.filter((c) => c.method === "PATCH").map((c) => c.body as { title?: string; items?: { prompt: string }[] });
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  const rename = async (title: string) => {
+    await userEvent.click(screen.getByRole("button", { name: /^Rename / }));
+    const input = await screen.findByRole("textbox", { name: "Title" });
+    await userEvent.clear(input);
+    await userEvent.type(input, title);
+    await userEvent.tab();
+  };
+  /** A PATCH stored as it arrives. */
+  const storing = (state: { stored: SurveyDetail }) => (call: { body: unknown }) => {
+    state.stored = { ...state.stored, ...(call.body as Partial<SurveyDetail>), updatedAt: stamp() };
+    return ok(state.stored);
+  };
+
+  it("keeps the typed text when a read sent before its save lands after it", async () => {
+    let stored = changed(PROMPT, at(-DAY));
+    const held = gate();
+    let holdReads = false;
+    const calls = renderLive(
+      () => stored,
+      {
+        [`PATCH ${PATH}`]: (call) => {
+          stored = { ...stored, ...(call.body as Partial<SurveyDetail>), updatedAt: stamp() };
+          return ok(stored);
+        },
+      },
+      (method) => (method === "GET" && holdReads ? held.opened : null),
+    );
+    await question();
+    // The focus sends a read of the version before the save; it lands after the save's reply.
+    holdReads = true;
+    await refocus();
+    await userEvent.type(await question(), " ici");
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    await settle();
+    await held.release();
+    await settle();
+    expect(await question()).toHaveValue(`${PROMPT} ici`);
+    await userEvent.type(await question(), "!");
+    await waitFor(() => expect(patches(calls)).toHaveLength(2));
+    for (const body of patches(calls)) expect(body.items![0]!.prompt).toMatch(/^Le rythme ici/);
+  });
+
+  it("schedules from the newest version the page wrote, a title written while the editor's save was on the wire", async () => {
+    const state = { stored: changed(PROMPT, at(-DAY)) };
+    const held = gate();
+    const calls = renderLive(
+      () => state.stored,
+      {
+        [`PATCH ${PATH}`]: storing(state),
+        [`POST ${PATH}/schedule`]: (call) =>
+          (call.body as { updatedAt?: string }).updatedAt === state.stored.updatedAt
+            ? ok({ ...state.stored, state: "scheduled" })
+            : fail(409, { error: "survey_stale", message: "stale" }),
+      },
+      // The editor's save is stored first, its reply held; the title's, stored after it, answers at once.
+      (method, body) => (method === "PATCH" && body.items ? held.opened : null),
+    );
+    await userEvent.type(await question(), " ici");
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    await rename("Nouveau titre");
+    await waitFor(() => expect(patches(calls)).toHaveLength(2));
+    await settle();
+    await held.release();
+    await settle();
+    await userEvent.click(screen.getByRole("button", { name: "Schedule" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    expect(calls.filter((c) => c.method === "POST")).toEqual([expect.objectContaining({ body: { updatedAt: state.stored.updatedAt } })]);
+    await settle();
+    expect(screen.queryByText(/changed elsewhere/)).toBeNull();
+  });
+
+  it("keeps the typed text and the new title when the older write's reply settles last", async () => {
+    const state = { stored: changed(PROMPT, at(-DAY)) };
+    const held = gate();
+    const calls = renderLive(
+      () => state.stored,
+      { [`PATCH ${PATH}`]: storing(state) },
+      // The title is stored first, its reply held; the editor's save, stored after it, answers at once.
+      (method, body) => (method === "PATCH" && body.title ? held.opened : null),
+    );
+    await question();
+    await rename("Nouveau titre");
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    await userEvent.type(await question(), " ici");
+    await waitFor(() => expect(patches(calls)).toHaveLength(2));
+    await settle();
+    await held.release();
+    await settle();
+    expect(await question()).toHaveValue(`${PROMPT} ici`);
+    expect(screen.getByRole("button", { name: "Rename Nouveau titre" })).toBeInTheDocument();
+    await userEvent.type(await question(), "!");
+    await waitFor(() => expect(patches(calls)).toHaveLength(3));
+    expect(patches(calls)[2]!.items![0]!.prompt).toBe(`${PROMPT} ici!`);
   });
 
   it("schedules nothing from a stale base: says so and shows the stored survey", async () => {

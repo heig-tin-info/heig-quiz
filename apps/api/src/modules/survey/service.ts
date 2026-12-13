@@ -365,7 +365,13 @@ async function markOpen(tx: Tx, row: SurveyRow, actor: AuditActor, now: Date): P
  * wrong_state` otherwise. Its classroom's students are told after the
  * commit (§23): a route that reaches this exists only with surveys on.
  */
-export async function publishSurvey(db: Db, surveyId: string, actor: AuditActor, now: Date, admit?: SurveyAdmit): Promise<SurveyRow> {
+export async function publishSurvey(
+  db: Db,
+  surveyId: string,
+  actor: AuditActor,
+  now: Date,
+  { admit }: { admit?: SurveyAdmit } = {},
+): Promise<SurveyRow> {
   const opened = await db.transaction(async (tx) => {
     const row = await lockedSurvey(tx, surveyId);
     admit?.(row);

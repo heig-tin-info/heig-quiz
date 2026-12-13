@@ -32,14 +32,13 @@ export interface SurveyDraft {
    * stored yet: the opening froze the items without it, and the page says so.
    */
   lostOnOpen: boolean;
-  /**
-   * The `updatedAt` of the stored survey the draft is based on: the one it
-   * was seeded from, then its own last save's, then the one it last
-   * adopted. Schedule and Publish send it, and the server refuses a move
-   * from an older version (`409 survey_stale`).
-   */
-  basedOn: () => string;
 }
+
+/** A value as JSON with its objects' keys sorted: the same content, whatever order the server stored its keys in. */
+const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_key, v: unknown) =>
+    v !== null && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v,
+  );
 
 /**
  * The draft of a draft or a scheduled survey (ADR-153 §3–§5, §20), held by
@@ -58,19 +57,26 @@ export interface SurveyDraft {
  * page asks. A removed item leaves the draft, so the next save removes it.
  *
  * The editor shows the stored survey (§25, amended 2026-12-12: an
- * assistant's token may change a draft behind the page). The draft
- * remembers the `updatedAt` its copy is based on; when the survey read
- * again (the page's mount, the window's focus, a refused move) carries
- * another one while nothing is typed, unsaved or on the wire, the draft
- * adopts its items and comments, which are never saved back. A draft with
+ * assistant's token may change a draft behind the page). `version` is the
+ * page's one record of the version it last wrote or showed: every reply of
+ * the page's PATCH moves it (`useSurveyPatch`), and so does what the draft
+ * adopts. While nothing is typed, unsaved or on the wire, a survey read
+ * from the server at that version or a later one (the page's mount, the
+ * window's focus, a refused move, a write's reply) is adopted when its
+ * items or comments differ, never saved back; an older one never is (the
+ * cache refuses it too, `useSurvey`), compared as instants. A draft with
  * something unsaved keeps the teacher's copy, and the teacher's save then
- * wins: what the teacher sees is what is stored. Its own save's answer is
- * its new base, never taken for a change made elsewhere.
+ * wins: what the teacher sees is what is stored.
  *
  * `enabled` is false once the survey is open: nothing is watched then, and
  * what was not stored is dropped — said, never silent (`lostOnOpen`).
  */
-export function useSurveyDraft(survey: SurveyDetail, write: (body: SurveyPatch) => Promise<SurveyDetail>, enabled: boolean): SurveyDraft {
+export function useSurveyDraft(
+  survey: SurveyDetail,
+  write: (body: SurveyPatch) => Promise<unknown>,
+  enabled: boolean,
+  version: { current: string },
+): SurveyDraft {
   const t = useT();
   const confirm = useConfirm();
   const [value, setValue] = useState<SurveyDraftValue>({ items: survey.items, comments: survey.comments });
@@ -83,40 +89,35 @@ export function useSurveyDraft(survey: SurveyDetail, write: (body: SurveyPatch) 
   });
   const savedKey = JSON.stringify({ items: kept, comments: value.comments });
   // What the draft last adopted from the server, by key: the very reference handed to the autosave as not an edit.
-  const [adopted, setAdopted] = useState<{ key: string; value: SurveyDraftValue } | null>(null);
+  const adopted = useRef<{ key: string; value: SurveyDraftValue } | null>(null);
   const saved = useMemo(
-    () => (adopted?.key === savedKey ? adopted.value : (JSON.parse(savedKey) as SurveyDraftValue)),
-    [savedKey, adopted],
+    () => (adopted.current?.key === savedKey ? adopted.current.value : (JSON.parse(savedKey) as SurveyDraftValue)),
+    [savedKey],
   );
-  const base = useRef(survey.updatedAt);
-  const autosave = useAutosave<SurveyDraftValue>({
-    value: saved,
-    save: async (body) => {
-      const reply = await write(body);
-      base.current = reply.updatedAt;
-      return reply;
-    },
-    enabled,
-  });
+  const autosave = useAutosave<SurveyDraftValue>({ value: saved, save: write, enabled });
   const incomplete = enabled && value.items.some((item) => !itemComplete(item));
 
-  // The survey read again from the server, another version than the
-  // draft's base: adopted when nothing is unsaved (an incomplete item is),
-  // shown and never saved back. Unchanged content changes nothing on screen.
+  // A survey arriving from the server, not older than the page's version:
+  // adopted when nothing is unsaved (an incomplete item is), shown and
+  // never saved back. The same content changes nothing on screen. Run on
+  // its arrival only: a draft that becomes clean by an edit (an incomplete
+  // item removed) is an edit the autosave has yet to see, never a reason
+  // to take the stored items back — and a dirty draft's own save is newer
+  // than anything that arrived meanwhile.
   const { dirty, adopt } = autosave;
   const clean = enabled && !dirty && value.items.every(itemComplete);
   useEffect(() => {
-    if (!clean || survey.updatedAt === base.current) return;
-    base.current = survey.updatedAt;
+    if (!clean || Date.parse(survey.updatedAt) < Date.parse(version.current)) return;
+    version.current = survey.updatedAt;
     const next = { items: survey.items, comments: survey.comments };
+    if (canonical(next) === canonical(saved)) return;
     const key = JSON.stringify(next);
-    if (key === savedKey) return;
     const shown = JSON.parse(key) as SurveyDraftValue;
     adopt(shown);
-    setAdopted({ key, value: shown });
+    adopted.current = { key, value: shown };
     setValue(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a stored version, read while the draft is clean, is what moves it
-  }, [survey.updatedAt, clean]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a stored version arriving is what moves it
+  }, [survey.updatedAt]);
 
   // The render where `enabled` turns false still sees the edit not stored
   // (the autosave drops it in its effect, after this render): remember it.
@@ -153,6 +154,5 @@ export function useSurveyDraft(survey: SurveyDetail, write: (body: SurveyPatch) 
       released.current = true;
     },
     lostOnOpen,
-    basedOn: () => base.current,
   };
 }

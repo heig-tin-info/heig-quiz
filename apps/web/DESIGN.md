@@ -2627,9 +2627,9 @@ face per state, each with at most one primary (ADR-127 §2):
   title's and dates' writes and flushes the editor first, the editor
   disabled while the move runs, and is a `HeldButton` while an item is
   incomplete. The editor shows the stored survey (an assistant's token
-  may change a draft, ADR-153 §25): a version read again (mount, focus)
-  replaces an editor with nothing unsaved, without saving it back, and a
-  dirty one keeps the teacher's copy. A move names the version the page
+  may change a draft, ADR-153 §25): a version read again (mount, focus),
+  never an older one, replaces an editor with nothing unsaved, without
+  saving it back, and a dirty one keeps the teacher's copy. A move names the version the page
   shows; refused as stale, the survey is read again and the refusal says
   to read it before scheduling or publishing.
 - **The scale editor** follows `mockups/survey-scale.html`: the presets as

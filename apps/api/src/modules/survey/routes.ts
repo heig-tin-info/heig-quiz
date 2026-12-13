@@ -178,7 +178,7 @@ export async function surveyPlugin(app: FastifyInstance) {
     "/app/api/surveys/:id/publish",
     session,
     teacher({ ...onSurvey, body: SurveyMoveBody, optionalBody: true }, async ({ req, now, body, scope }) =>
-      detail(await service.publishSurvey(app.db, scope.survey.id, actorOf(req), now, service.admitRead(body.updatedAt))),
+      detail(await service.publishSurvey(app.db, scope.survey.id, actorOf(req), now, { admit: service.admitRead(body.updatedAt) })),
     ),
   );
 
