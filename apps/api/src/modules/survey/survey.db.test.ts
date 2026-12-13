@@ -292,6 +292,10 @@ describe("who reaches what (invariant 6, §8, §25)", () => {
       ["GET", `/app/api/surveys/${closed}/responses.json`, owner],
       ["GET", `/app/api/surveys/${closed}/texts.csv`, owner],
       ["GET", `/app/api/surveys/${closed}/texts.json`, owner],
+      // The AI analysis (§22): the staff's in the web app only.
+      ["GET", `/app/api/surveys/${closed}/analysis`, owner],
+      ["POST", `/app/api/surveys/${closed}/analysis`, owner],
+      ["PUT", `/app/api/surveys/${closed}/analysis`, owner, { text: "x" }],
       ["GET", `/app/api/student/classrooms/${w.classroomId}/surveys`, student],
       ["GET", `/app/api/student/surveys/${id}`, student],
       ["PUT", `/app/api/student/surveys/${id}/answers`, student, { answers: answersOf("token") }],

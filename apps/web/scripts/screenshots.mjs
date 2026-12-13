@@ -198,6 +198,19 @@ const scenes = [
   // minimum, and the projection: its first screen, then a question with the texts the class sees.
   { name: "survey-results-export", role: "teacher", ls: SURVEYS, path: "/surveys/s4", fold: true, act: (p) => p.getByRole("button", { name: /^(export|exporter)$/i }).click() },
   { name: "survey-results-under", role: "teacher", ls: SURVEYS, path: "/surveys/s6" },
+  // ADR-153 §22: the AI analysis of the closed survey — stored (in `survey-closed` too), its edit in place,
+  // the confirmation before it is replaced, and a new one running.
+  { name: "survey-analysis-edit", role: "teacher", ls: SURVEYS, path: "/surveys/s4", act: async (p) => {
+    await p.getByRole("region", { name: /^(ai analysis|analyse par ia)$/i }).getByRole("button", { name: /^(edit|modifier)$/i }).click();
+  } },
+  { name: "survey-analysis-replace", role: "teacher", ls: SURVEYS, path: "/surveys/s4", fold: true, act: async (p) => {
+    await p.getByRole("button", { name: /^(analyse again|relancer l'analyse)$/i }).click();
+  } },
+  { name: "survey-analysis-running", role: "teacher", ls: SURVEYS, path: "/surveys/s4", act: async (p) => {
+    await p.getByRole("button", { name: /^(analyse again|relancer l'analyse)$/i }).click();
+    await p.getByRole("dialog").getByRole("button", { name: /^(analyse again|relancer l'analyse)$/i }).click();
+    await p.getByText(/^(analysis in progress|analyse en cours)/i).waitFor();
+  } },
   { name: "survey-presentation", role: "teacher", ls: SURVEYS, path: "/surveys/s4/present", fold: true },
   { name: "survey-presentation-question", role: "teacher", ls: SURVEYS, path: "/surveys/s4/present", fold: true, act: async (p) => {
     for (const n of [1, 2, 3]) await p.keyboard.press("ArrowDown");

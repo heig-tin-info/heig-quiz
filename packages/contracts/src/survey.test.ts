@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { SURVEY_LIMITS } from "@quiz/domain";
+import { SURVEY_ANALYSIS_TEXT_LIMIT, SURVEY_LIMITS } from "@quiz/domain";
 
 import {
   AssistantSurveyCreate,
   AssistantSurveyPatch,
   StudentSurveyCard,
+  SurveyAnalysisEdit,
+  SurveyAnalysisView,
   SurveyAnswersWrite,
   SurveyCreate,
   SurveyItems,
@@ -137,5 +139,27 @@ describe("what a token writes (ADR-153 §25, amended 2026-12-12)", () => {
     expect(SurveyMoveBody.safeParse({}).success).toBe(true);
     expect(SurveyMoveBody.safeParse({ updatedAt: at }).success).toBe(true);
     expect(SurveyMoveBody.safeParse({ opensAt: at, closesAt: at, updatedAt: at }).success).toBe(false);
+  });
+});
+
+describe("a survey's AI analysis (ADR-153 §22)", () => {
+  const AT = "2026-12-12T10:00:00.000Z";
+
+  it("reads the offer, the run, the failure and the text", () => {
+    expect(SurveyAnalysisView.parse({ offer: "available", runningSince: null, failure: null, analysis: null })).toMatchObject({ offer: "available" });
+    const done = { offer: "available", runningSince: null, failure: null, analysis: { text: "Pace\nMost found it right.", model: "m", generatedAt: AT, edited: true } };
+    expect(SurveyAnalysisView.safeParse(done).success).toBe(true);
+    expect(SurveyAnalysisView.safeParse({ ...done, offer: "maybe" }).success).toBe(false);
+    // No model: the action is absent; the cap is the launch's refusal, never an offer.
+    expect(SurveyAnalysisView.safeParse({ ...done, offer: "llm_off" }).success).toBe(true);
+    expect(SurveyAnalysisView.safeParse({ ...done, offer: "too_large" }).success).toBe(false);
+    expect(SurveyAnalysisView.safeParse({ ...done, failure: "tired" }).success).toBe(false);
+  });
+
+  it("takes an edit of plain text, trimmed, not empty, within its limit", () => {
+    expect(SurveyAnalysisEdit.parse({ text: "  Pace  " })).toEqual({ text: "Pace" });
+    expect(SurveyAnalysisEdit.safeParse({ text: "   " }).success).toBe(false);
+    expect(SurveyAnalysisEdit.safeParse({ text: "x".repeat(SURVEY_ANALYSIS_TEXT_LIMIT + 1) }).success).toBe(false);
+    expect(SurveyAnalysisEdit.safeParse({ text: "Pace", edited: true }).success).toBe(false);
   });
 });

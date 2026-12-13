@@ -74,6 +74,8 @@ ADR-106 §4's.
 
 Amended 2026-12-11 by [ADR-139](ADR-139-contestation-d-une-correction.md) §14 (product owner), scope: §1's purposes: a purpose `contestation`, billed to the member of the staff who asks, within their daily share.
 
+Amended 2026-12-12 by [ADR-153](ADR-153-questionnaires-anonymes.md) §22, scope: §1's purposes: a purpose `survey`, billed to the member of the staff who asks, within their daily share.
+
 ## Context
 
 ADR-045 gave the grading pass a call path and a deterministic stub, and
@@ -124,6 +126,11 @@ sober answer comes from the structured output, its zod validation and a low
 project criterion's contestation a member of the staff asks for; billed to
 that person (`userId`) and NOT exempt from their daily share, like `try`
 (`USER_SHARE_EXEMPT` of `@quiz/domain`).*
+
+*Amended 2026-12-12 ([ADR-153](ADR-153-questionnaires-anonymes.md) §22):
+a new purpose, `survey`, the analysis of a closed survey a member of the
+course's staff asks for; billed to that person and NOT exempt from their
+daily share, like `contestation`.*
 
 ### 2. One settings row, a model per purpose, one model in the screen
 

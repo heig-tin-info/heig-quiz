@@ -11,8 +11,12 @@
  * write past the close date is refused by the database's clock whatever
  * the ticker's delay (`takesAnswers`).
  */
+import type { FastifyInstance } from "fastify";
+
 import { surveysOn } from "../../config.js";
+import { SURVEY_ANALYSIS_QUEUE, type JobQueue } from "../../jobs.js";
 import type { TickTask } from "../../ticker.js";
+import { runSurveyAnalysis, type SurveyAnalysisJob } from "./analysis.js";
 import { surveyTick } from "./service.js";
 
 export const SURVEY_TASKS: readonly TickTask[] = [
@@ -24,3 +28,11 @@ export const SURVEY_TASKS: readonly TickTask[] = [
     },
   },
 ];
+
+/** The worker of `survey.analysis` (ADR-153 §22), registered with the other queues (`app.ts`): no retry, a failure is recorded on the analysis. */
+export async function registerSurveyJobs(app: FastifyInstance, queue: JobQueue): Promise<void> {
+  await queue.createQueue(SURVEY_ANALYSIS_QUEUE, { retryLimit: 0 });
+  await queue.work<SurveyAnalysisJob>(SURVEY_ANALYSIS_QUEUE, async (job) => {
+    await runSurveyAnalysis(app, job);
+  });
+}

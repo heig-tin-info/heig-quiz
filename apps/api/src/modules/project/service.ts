@@ -95,7 +95,6 @@ export {
   assistantProjectContestations,
   confirmationBody,
   discardProjectProposal,
-  proposalAudit,
   proposeProjectResolution,
 } from "./proposals.js";
 export { launchContestationAnalysis, sendContestationAnalysis } from "./contestationAnalysis.js";

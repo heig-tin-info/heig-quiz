@@ -45,6 +45,11 @@ teacher's; the validated breakdown is the student-readable one (ADR-118).
 essay without criteria, a diagram), a breakdown whose maxima miss the item's
 points is rescaled to them instead of clamping the total alone.
 
+Amended 2026-12-12 by [ADR-153](ADR-153-questionnaires-anonymes.md) §22
+(product owner; scope: §4's masking): `maskNames` takes the course's
+staff as a second group, masked as `[staff]`; a caller that gives none
+keeps the behaviour below.
+
 Amended 2026-10-15 (§8 only, issue #868): the page of §8 is the "Data and
 privacy" page of N-DATA-07 (`/privacy`); it says what §8 asks.
 
@@ -139,6 +144,12 @@ a French word; "Wu Li" goes whole). A name that is also a word of the
 subject (a student called Pascal in a programming course) is masked too: a
 lost word costs less than a leaked name. The statement, the rubric and the reference are the
 teacher's text and are sent as written.
+
+*Amended 2026-12-12 ([ADR-153](ADR-153-questionnaires-anonymes.md) §22):
+`maskNames` takes an optional second group, the course's staff, masked as
+`[staff]` by the same rules; a word that names both a student and a member
+of the staff is masked as `[student]`, and a mask already written is never
+masked again. The grading pass gives no staff and keeps `[student]` alone.*
 
 The reply (`LlmGradeOutcome`) gains a breakdown PER CRITERION: the
 criterion, its points, its maximum and one sentence. The criteria are the

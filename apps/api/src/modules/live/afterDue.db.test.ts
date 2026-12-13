@@ -32,6 +32,7 @@ import { StubLlm } from "../llm/stub.js";
 import * as results from "../results/service.js";
 import { FORBIDDEN_STUDENT_KEYS } from "./studentView.js";
 import * as live from "./service.js";
+import { fakeLlm } from "../../test/llm.js";
 
 let server: TestServer;
 let db: Db;
@@ -515,12 +516,7 @@ describe("a practice essay graded by the model (ADR-122 §6)", () => {
 
   const stub = (): GradingLlm => {
     const llm = new StubLlm();
-    return {
-      ready: () => Promise.resolve(true),
-      grade: (req) => llm.grade(req),
-      reviewProject: () => Promise.reject(new Error("no project here")),
-      analyseContestation: () => Promise.reject(new Error("no project here")),
-    };
+    return fakeLlm({ grade: (req) => llm.grade(req) });
   };
 
   it("validates the model's reply as the practice result, never in the teacher's queue", async () => {

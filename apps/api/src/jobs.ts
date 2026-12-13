@@ -173,6 +173,14 @@ export const PROJECT_REVIEW_QUEUE = "project.review";
 export const CONTESTATION_ANALYSIS_QUEUE = "project.contestation-analysis";
 
 /**
+ * The AI analysis of a closed survey a member of the staff asked for
+ * (ADR-153 §22): `{ surveyId, lease, userId, locale }`. `standard`, no
+ * dedupe, no retry: the analysis's lease (`running_since`) keeps two apart,
+ * a failure is recorded on it, and the staff ask again.
+ */
+export const SURVEY_ANALYSIS_QUEUE = "survey.analysis";
+
+/**
  * The push of one project to the online workspace portal (ADR-047 §6,
  * merge task M6-06): `{ projectId }`, sent after anything the portal reads
  * of an `online` project changed (its mode, name, dates, publication) and

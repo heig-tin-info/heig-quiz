@@ -42,7 +42,7 @@ export function surveyPrimary(s: Pick<SurveyDetail, "state" | "opensAt">, now: n
 }
 
 /** The words of each refusal the staff's routes give, by code (`SURVEY_REFUSALS` and the guards'). */
-export const SURVEY_REFUSAL: Partial<Record<SurveyErrorCode | "owner_required", keyof Dict>> = {
+export const SURVEY_REFUSAL: Partial<Record<SurveyErrorCode | "owner_required" | "llm_not_configured", keyof Dict>> = {
   survey_frozen: "survey.refusal.frozen",
   no_items: "survey.refusal.noItems",
   dates_required: "survey.refusal.datesRequired",
@@ -53,6 +53,10 @@ export const SURVEY_REFUSAL: Partial<Record<SurveyErrorCode | "owner_required", 
   wrong_state: "survey.refusal.wrongState",
   survey_stale: "survey.refusal.stale",
   comments_never: "survey.refusal.commentsNever",
+  analysis_unavailable: "survey.refusal.analysisUnavailable",
+  analysis_too_large: "survey.analysis.tooLarge",
+  analysis_running: "survey.refusal.analysisRunning",
+  llm_not_configured: "survey.analysis.failure.llm_not_configured",
   owner_required: "error.ownerRequired",
 };
 

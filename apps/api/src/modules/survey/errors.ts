@@ -30,6 +30,9 @@ const REFUSALS = {
     422,
     "An assistant schedules an opening at least one hour after now (the server's clock), so that the teacher can still check it. Nothing was changed.",
   ],
+  analysis_unavailable: [409, "the survey is under the minimum of responses or has fewer than five free texts (ADR-153 §22)"],
+  analysis_too_large: [422, "the survey's results and free texts are past what the model may read (ADR-153 §22)"],
+  analysis_running: [409, "an analysis of this survey is running"],
 } satisfies Record<SurveyErrorCode, Refusal>;
 
 export class SurveyError extends refusalClass("SurveyError", REFUSALS) {}

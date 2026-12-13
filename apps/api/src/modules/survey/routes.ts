@@ -27,7 +27,8 @@
  * course owner's (`403 owner_required`, as a project's close); the rest is
  * every member's. What they read of the answers is a count (§14) until the
  * close; then the results, the presentation, the export and a text's mark
- * (`results.ts`, `export.ts`), each `409 wrong_state` before it (§16).
+ * (`results.ts`, `export.ts`), each `409 wrong_state` before it (§16), and
+ * the AI analysis (`analysis.ts`, §22), which no other route serves.
  *
  * The student's: their classroom's surveys and one survey, through the
  * student branch (`surveyClassroom`, `studentSurvey`: a portal or an
@@ -45,6 +46,8 @@ import {
   StudentSurvey,
   SURVEYS_CONSENT,
   SURVEY_EXPORT_PARTS,
+  SurveyAnalysisEdit,
+  SurveyAnalysisView,
   SurveyAnswersWrite,
   SurveyCreate,
   SurveyDetail,
@@ -76,6 +79,7 @@ import {
   type StudentSurveyScope,
 } from "../guards.js";
 import { notFound, readerLocale, sendAttachment, sendCsv, studentRoute, teacherRoute } from "../http.js";
+import { editSurveyAnalysis, launchSurveyAnalysis, sendSurveyAnalysis, surveyAnalysisView } from "./analysis.js";
 import { saveAnswers } from "./answers.js";
 import { admitWrite, assistantSummaries, assistantSurvey as tokenView, byToken } from "./assistant.js";
 import { exportSurvey, SURVEY_EXPORT_FORMATS } from "./export.js";
@@ -234,6 +238,41 @@ export async function surveyPlugin(app: FastifyInstance) {
     teacher({ params: SurveyTextParam, body: SurveyTextMark, load: onSurvey.load }, async ({ req, params, body, scope }) => {
       await markSurveyText(app.db, scope.survey, { textId: params.textId, shown: body.shown, actor: actorOf(req) });
       return results(scope.survey);
+    }),
+  );
+
+  // ------------------------------------------------------------ the AI analysis (§22)
+
+  const analysis = (row: service.SurveyRow, now: Date) => surveyAnalysisView(app, row, now).then((v) => SurveyAnalysisView.parse(v));
+
+  /** Whether an analysis may be asked for, the one running, the last failure, the text: the staff's only. */
+  app.get("/app/api/surveys/:id/analysis", session, teacher(onSurvey, ({ now, scope }) => analysis(scope.survey, now)));
+
+  /**
+   * A member of the course's staff asks for the analysis, written in their
+   * language: `503 llm_not_configured` without a model, `409
+   * analysis_unavailable`, `422 analysis_too_large`, `409
+   * analysis_running`. Answered 202 once the lease is taken; billed to the
+   * caller; audited when an analysis is stored.
+   */
+  app.post(
+    "/app/api/surveys/:id/analysis",
+    session,
+    teacher(onSurvey, async ({ req, reply, now, scope }) => {
+      if (!app.llm) return reply.code(503).send({ error: "llm_not_configured" });
+      const job = await launchSurveyAnalysis(app.db, { row: scope.survey, userId: callerOf(req).id, locale: readerLocale(req), now });
+      await sendSurveyAnalysis(app, job);
+      return reply.code(202).send(await analysis(scope.survey, app.clock.now()));
+    }),
+  );
+
+  /** The teacher's edit of the analysis, its whole text: the 404 of a missing analysis before one, `409 analysis_running` during one. */
+  app.put(
+    "/app/api/surveys/:id/analysis",
+    session,
+    teacher({ ...onSurvey, body: SurveyAnalysisEdit }, async ({ now, body, scope }) => {
+      await editSurveyAnalysis(app.db, scope.survey, body.text, now);
+      return analysis(scope.survey, now);
     }),
   );
 

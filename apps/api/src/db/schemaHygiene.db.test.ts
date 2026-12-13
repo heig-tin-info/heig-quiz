@@ -86,6 +86,7 @@ const UNINDEXED_FOREIGN_KEYS: readonly { reason: string; keys: readonly ForeignK
       "review_pools(enabled_by) -> users",
       "sessions(actor_user_id) -> users",
       "sessions(user_id) -> users",
+      "survey_analyses(requested_by) -> users",
       "survey_answers(user_id) -> users",
       "survey_participations(user_id) -> users",
       "surveys(created_by) -> users",

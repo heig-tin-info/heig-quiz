@@ -29,7 +29,7 @@ const evidence = (over: Partial<MaterialEvidence> = {}): MaterialEvidence => ({
   },
   ...over,
 });
-const mask = (text: string) => maskNames(text, [], ["jdoe42"]);
+const mask = (text: string) => maskNames(text, [], { handles: ["jdoe42"] });
 
 describe("llmLeaves", () => {
   it("keeps the criteria the model proposes: a prompt, neither the tests criterion, the identity criterion nor a test", () => {

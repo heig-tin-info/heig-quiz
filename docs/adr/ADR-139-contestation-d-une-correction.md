@@ -414,6 +414,13 @@ colleague reporting a pool question to its writers.
       `analysis: true` and the model, when the proposal is stored; neither
       the launch nor a failure is audited. The analysis's state is the
       staff's payload only. Exam contestations are out of scope.
+      *Amended 2026-12-13 (ADR-153 §22, the shell the survey analysis
+      shares, `llm/leasedJob.ts`): an error while the job reads or stores
+      is caught, logged by its code alone (never the model's text), and
+      recorded at once as `grader_error`, where it used to leave the
+      analysis "running" until its lease expired; the proposal and its
+      audit are one transaction. Without a model when the job runs,
+      `llm_not_configured` is recorded before the `ciGradedBy` check.*
 
 ### Lot 3 — agreement figures (PR D)
 

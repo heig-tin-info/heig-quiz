@@ -13,6 +13,14 @@
  * to search. The reminder (§23), the one act of the server on who has not
  * sent, names them to nobody but themselves: no staff or admin response,
  * no inbox of theirs and no audit entry relates a student to it.
+ *
+ * The AI analysis (§22) has a table of its own, `survey_analyses`: it
+ * relates a member of the STAFF to an analysis — who asked, when, the
+ * job's lease — and names the free texts it read by their ids, rows that
+ * name nobody; it refers to no enrollment and no response, and no user but
+ * the requester. Its text reaches the staff's analysis route only: never a
+ * student, a staff seat's preview, an impersonation, the presentation, an
+ * export nor the personal file (05 §5.7).
  */
 import { randomUUID } from "node:crypto";
 
@@ -20,13 +28,14 @@ import { asc, eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { SurveyResponsesExport, SurveyResults, SurveyTextsExport } from "@quiz/contracts";
+import { MCP_CONSENT_REVISION, PERSONAL_DATA_EXPORT_PATH, SurveyResponsesExport, SurveyResults, SurveyTextsExport } from "@quiz/contracts";
 import { rng } from "@quiz/core/rng";
 import { detachSurveyAnswers, SCALE_POINTS, SURVEY_MIN_ANSWERS, type SurveyAnswerSet, type SurveyClosedAnswer } from "@quiz/domain";
 
 import { SYSTEM_ACTOR } from "../../audit.js";
+import { createApiToken } from "../../auth/tokens.js";
 import type { AppConfig } from "../../config.js";
-import { auditLog, notifications, surveyAnswers, surveyResponses, surveyTexts, users } from "../../db/schema.js";
+import { auditLog, notifications, surveyAnalyses, surveyAnswers, surveyResponses, surveyTexts, users } from "../../db/schema.js";
 import { InProcessQueue } from "../../jobs.js";
 import { routesOf, sessionOf, testServer, type Actor, type TestServer } from "../../test/http.js";
 import {
@@ -41,6 +50,7 @@ import {
   type Respondent,
   type SurveyWorld,
 } from "../../test/survey.js";
+import { createLlm } from "../llm/service.js";
 import { saveAnswers } from "./answers.js";
 import { SURVEY_EXPORT_FORMATS } from "./export.js";
 import { registerNotificationJobs } from "../notifications/jobs.js";
@@ -54,6 +64,8 @@ let w: SurveyWorld;
 beforeAll(async () => {
   server = await testServer();
   server.clock.set(new Date());
+  // The analysis's routes answer as they do with a model: the stub's (§22).
+  server.app.llm = createLlm({ LLM_PROVIDER: "stub" }, null);
   w = await surveyWorld(server);
 });
 afterAll(async () => {
@@ -103,6 +115,10 @@ async function everyStaffRoute(classroomId: string, id: string, who: Actor): Pro
   const textId = results.statusCode === 200 ? (results.json() as SurveyResults).texts[0]?.id : undefined;
   await hit("PUT", `/app/api/surveys/${id}/texts/${textId ?? randomUUID()}`, { shown: false });
   for (const part of ["responses", "texts"]) for (const format of SURVEY_EXPORT_FORMATS) await hit("GET", `/app/api/surveys/${id}/${part}.${format}`);
+  // The AI analysis (§22): asked for, read, edited — the stub's text holds no answer, and nothing beside it names anyone.
+  await hit("POST", `/app/api/surveys/${id}/analysis`);
+  await hit("GET", `/app/api/surveys/${id}/analysis`);
+  await hit("PUT", `/app/api/surveys/${id}/analysis`, { text: "The staff's reading." });
   return bodies.join("\n");
 }
 
@@ -183,6 +199,33 @@ describe("the detached tables (§11, §13)", () => {
       WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_name IN ('survey_responses', 'survey_texts')`);
     const rows = (fks as unknown as { rows: { table_name: string; foreign_table: string }[] }).rows;
     expect(rows.map((r) => r.foreign_table)).toEqual(["surveys", "surveys"]);
+  });
+});
+
+describe("the analysis's table (§22)", () => {
+  it("relates the staff to an analysis, never a respondent: no enrollment, no response, no user but the requester", async () => {
+    const columns = await db().execute<{ column_name: string }>(sql`
+      SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'survey_analyses'`);
+    const names = (columns as unknown as { rows: { column_name: string }[] }).rows.map((r) => r.column_name).sort();
+    expect(names).toEqual(["edited", "failure", "generated_at", "model", "requested_by", "running_since", "survey_id", "text", "text_ids"]);
+    for (const name of names) expect(name).not.toMatch(/enrollment|seat|response|author|participation/);
+    const fks = await db().execute<{ column_name: string; foreign_table: string }>(sql`
+      SELECT kcu.column_name, ccu.table_name AS foreign_table
+      FROM information_schema.table_constraints tc
+      JOIN information_schema.key_column_usage kcu ON kcu.constraint_name = tc.constraint_name
+      JOIN information_schema.constraint_column_usage ccu ON ccu.constraint_name = tc.constraint_name
+      WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_name = 'survey_analyses'`);
+    const refs = (fks as unknown as { rows: { column_name: string; foreign_table: string }[] }).rows.map((r) => `${r.column_name} → ${r.foreign_table}`);
+    expect(refs.sort()).toEqual(["requested_by → users", "survey_id → surveys"]);
+  });
+
+  it("names the staff member who asked, never a respondent, and the texts it read by id only", async () => {
+    const room = await surveyWorld(server, 6);
+    const id = await closedSurvey(server, room);
+    expect((await call(server, "POST", `/app/api/surveys/${id}/analysis`, room.assistant.headers)).statusCode).toBe(202);
+    const [row] = await db().select().from(surveyAnalyses).where(eq(surveyAnalyses.surveyId, id));
+    expect(row!.requestedBy).toBe(room.assistant.id);
+    expectNone(JSON.stringify(row), [...identities(room.students), ...answerValues(room.students)], "the analysis's row");
   });
 });
 
@@ -350,6 +393,46 @@ describe("no answer beside an identity (§12, §14; 05 §5.7)", () => {
       if (who === "another student") bodies.push((await answer(server, id, first, setOf(first, 0), false)).body);
       expectNone(bodies.join("\n"), theirs, who);
     }
+  });
+
+  it("serves the AI analysis to the course's staff on its own route only (§22; 05 §5.7)", async () => {
+    const room = await surveyWorld(server, 6);
+    const id = await closedSurvey(server, room, { comments: "all" });
+    expect((await call(server, "POST", `/app/api/surveys/${id}/analysis`, room.owner.headers)).statusCode).toBe(202);
+    const marker = `analysis-marker-${randomUUID()}`;
+    expect((await call(server, "PUT", `/app/api/surveys/${id}/analysis`, room.owner.headers, { text: marker })).statusCode).toBe(200);
+    expect((await call(server, "GET", `/app/api/surveys/${id}/analysis`, room.assistant.headers)).body).toContain(marker);
+
+    const admin = await server.signInWithSuperPowers();
+    const [student] = room.students as [Respondent];
+    const impersonation = await sessionOf(db(), student.id, { kind: "impersonation", actorUserId: admin.id });
+    const bodies: string[] = [];
+    const studentUrls = [
+      `/app/api/student/classrooms/${room.classroomId}/surveys`,
+      `/app/api/student/surveys/${id}`,
+      "/app/api/student/home",
+      `/app/api/student/classrooms/${room.classroomId}`,
+      PERSONAL_DATA_EXPORT_PATH,
+    ];
+    // A student, an impersonation of one, a staff seat's preview: every student route, and each one's personal file.
+    for (const headers of [student.headers, impersonation, room.owner.headers]) {
+      for (const url of studentUrls) bodies.push((await call(server, "GET", url, headers)).body);
+    }
+    // The analysis's own route, asked by a student, an impersonation and the owner's token: refused.
+    const made = await createApiToken(db(), room.owner.id, { name: "t", expiresInDays: 30, scope: "quiz", consentRevision: MCP_CONSENT_REVISION });
+    const token = { authorization: `Bearer ${made.token}` };
+    for (const headers of [student.headers, impersonation, token]) bodies.push((await call(server, "GET", `/app/api/surveys/${id}/analysis`, headers)).body);
+    // What a token reads of the survey (§25, amended): the definition, never the analysis.
+    for (const url of [`/app/api/surveys/${id}`, `/app/api/classrooms/${room.classroomId}/surveys`]) bodies.push((await call(server, "GET", url, token)).body);
+    // The staff's other routes: the results, the presentation, the exports, the detail and the list.
+    for (const url of [`/app/api/surveys/${id}`, `/app/api/classrooms/${room.classroomId}/surveys`, `/app/api/surveys/${id}/results`, `/app/api/surveys/${id}/presentation`]) {
+      bodies.push((await call(server, "GET", url, room.owner.headers)).body);
+    }
+    for (const part of ["responses", "texts"]) for (const format of SURVEY_EXPORT_FORMATS) bodies.push((await call(server, "GET", `/app/api/surveys/${id}/${part}.${format}`, room.owner.headers)).body);
+    // Nor the requester's own personal file, nor the audit.
+    bodies.push((await call(server, "GET", PERSONAL_DATA_EXPORT_PATH, room.owner.headers)).body);
+    bodies.push(JSON.stringify(await db().select().from(auditLog).where(eq(auditLog.subjectId, id))));
+    expectNone(bodies.join("\n"), [marker], "a response other than the staff's analysis");
   });
 
   it("shows an impersonation whether the student sent, and nothing else of where their answers stand (§8, §14)", async () => {

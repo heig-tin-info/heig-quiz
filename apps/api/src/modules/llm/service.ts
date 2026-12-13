@@ -19,7 +19,7 @@ import type { FastifyBaseLogger } from "fastify";
 
 import { AI_KEY, JUSTIFICATION_KEY, type LlmErrorCode, type LlmSettings, type LlmSettingsPatch } from "@quiz/contracts";
 import type { LlmConfidence, LlmCriterion, LlmGradeOutcome, LlmGradeRequest } from "@quiz/core/server";
-import { DEFAULT_LLM_MODEL, LLM_MODEL_IDS, round2, scaleCriteria, type LlmModelId, type LlmPurpose } from "@quiz/domain";
+import { DEFAULT_LLM_MODEL, LLM_MODEL_IDS, round2, scaleCriteria, type LlmFailure, type LlmModelId, type LlmPurpose } from "@quiz/domain";
 
 import type { AppConfig } from "../../config.js";
 import type { Db } from "../../db/client.js";
@@ -32,12 +32,14 @@ import { gatewayGrader } from "./grader.js";
 import { settingsRow, todayBudget, type SettingsRow } from "./ledger.js";
 import { stubContestationAnalysis, type ContestationAnalysisOutcome, type ContestationAnalysisRequest } from "./contestationAnalyst.js";
 import { stubProjectReview, type ProjectReviewOutcome, type ProjectReviewRequest } from "./projectReviewer.js";
+import { stubSurveyAnalysis, type SurveyAnalysisOutcome, type SurveyAnalysisRequest } from "./surveyAnalyst.js";
 import { LlmError } from "./provider.js";
 import { STUB_MODEL, StubLlm } from "./stub.js";
 
 export { LlmError, type ConverseTurn, type ReadOnlyTool } from "./provider.js";
 export { type ProjectReviewCriterion, type ProjectReviewOutcome, type ProjectReviewRequest } from "./projectReviewer.js";
 export { type ContestationAnalysisOutcome, type ContestationAnalysisRequest, type ContestedCriterion } from "./contestationAnalyst.js";
+export { type SurveyAnalysisOutcome, type SurveyAnalysisRequest, type SurveyAnalysisTheme } from "./surveyAnalyst.js";
 export { LlmGateway, type CompleteRequest, type Completion } from "./gateway.js";
 export { STUB_MODEL } from "./stub.js";
 export { monthUsage, settingsRow, spentToday, startOfDay, todayBudget } from "./ledger.js";
@@ -47,7 +49,7 @@ export { monthUsage, settingsRow, spentToday, startOfDay, todayBudget } from "./
  * §2): the day's budget, no usable key, anything else. One rule for the
  * grading pass and a project's (ADR-106 §4).
  */
-export function llmFailure(err: unknown): "llm_budget" | "llm_not_configured" | "grader_error" {
+export function llmFailure(err: unknown): LlmFailure {
   if (!(err instanceof LlmError)) return "grader_error";
   if (err.code === "budget_exhausted") return "llm_budget";
   if (err.code === "not_configured" || err.code === "key_unreadable") return "llm_not_configured";
@@ -75,6 +77,12 @@ export interface GradingLlm {
    * member of the staff who asked, within their daily share.
    */
   analyseContestation(req: ContestationAnalysisRequest, billedTo: string): Promise<ContestationAnalysisOutcome>;
+  /**
+   * The analysis of a closed survey (ADR-153 §22): `req` built and masked
+   * by the caller, `billedTo` the member of the staff who asked, within
+   * their daily share.
+   */
+  analyseSurvey(req: SurveyAnalysisRequest, billedTo: string): Promise<SurveyAnalysisOutcome>;
 }
 
 /**
@@ -90,6 +98,7 @@ export function createLlm(config: Pick<AppConfig, "LLM_PROVIDER">, gateway: LlmG
       grade: (req) => tracked("llm", () => stub.grade(req)),
       reviewProject: (req) => tracked("llm", () => Promise.resolve(stubProjectReview(req, STUB_MODEL))),
       analyseContestation: (req) => tracked("llm", () => Promise.resolve(stubContestationAnalysis(req, STUB_MODEL))),
+      analyseSurvey: (req) => tracked("llm", () => Promise.resolve(stubSurveyAnalysis(req, STUB_MODEL))),
     };
   }
   return gateway?.enabled ? gatewayGrader(gateway) : null;

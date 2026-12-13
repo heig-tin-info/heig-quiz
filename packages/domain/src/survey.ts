@@ -26,6 +26,18 @@ export type SurveyItemType = (typeof SURVEY_ITEM_TYPES)[number];
 export const SCALE_PRESETS = ["faces", "satisfaction", "agreement", "pace", "custom"] as const;
 export type ScalePreset = (typeof SCALE_PRESETS)[number];
 
+/**
+ * A preset's five labels in English, point 1 first: the words the AI
+ * analysis gives the model (ADR-153 §22), and the English of the web's
+ * `survey.preset.<preset>.<point>` keys, which a web test holds equal.
+ */
+export const SCALE_PRESET_LABELS: Record<Exclude<ScalePreset, "custom">, readonly [string, string, string, string, string]> = {
+  faces: ["Very bad", "Rather bad", "Neither good nor bad", "Rather good", "Very good"],
+  satisfaction: ["Very unsatisfactory", "Rather unsatisfactory", "Neither one nor the other", "Rather satisfactory", "Very satisfactory"],
+  agreement: ["Strongly disagree", "Rather disagree", "Neither agree nor disagree", "Rather agree", "Strongly agree"],
+  pace: ["Much too slow", "A little too slow", "About right", "A little too fast", "Much too fast"],
+};
+
 /** How a scale's results are drawn (§16): two poles, or the optimum in the middle; a custom scale's choice. */
 export const SCALE_READINGS = ["diverging", "centered"] as const;
 export type ScaleReading = (typeof SCALE_READINGS)[number];
