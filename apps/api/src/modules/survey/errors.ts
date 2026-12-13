@@ -33,6 +33,7 @@ const REFUSALS = {
   analysis_unavailable: [409, "the survey is under the minimum of responses or has fewer than five free texts (ADR-153 §22)"],
   analysis_too_large: [422, "the survey's results and free texts are past what the model may read (ADR-153 §22)"],
   analysis_running: [409, "an analysis of this survey is running"],
+  synthesis_withdrawn: [409, "a text the class synthesis read was hidden since: only a new synthesis may be shown (ADR-153 §22)"],
 } satisfies Record<SurveyErrorCode, Refusal>;
 
 export class SurveyError extends refusalClass("SurveyError", REFUSALS) {}

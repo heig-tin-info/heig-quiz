@@ -1,35 +1,43 @@
 /**
- * The teacher's AI analysis of a closed survey (ADR-153 §22, decisions of
- * 2026-12-12): a member of the course's staff asks, a model reads the
- * staff's results and every free text, and its few themes are stored as
- * plain text for the staff, who may edit it or ask again. Nothing of it is
- * projected, exported, nor shown to a student: the class synthesis of §22
- * waits, and `text_ids` keeps which texts an analysis read for it.
+ * A closed survey's two AI texts (ADR-153 §22), one mechanism with a
+ * kind: the teacher's analysis (`staff`, decisions of 2026-12-12), read by
+ * the staff, editable, never projected; and the class synthesis (`class`,
+ * decisions of 2026-12-13), written from what the presentation shows,
+ * never edited, shown on the presentation only once a member of the staff
+ * switches it on, and withdrawn for good when a text it read is hidden
+ * (`markSurveyText`) — only a regeneration brings it back. A member of the
+ * course's staff asks; a model reads; the few themes are stored as plain
+ * text. Nothing of either is exported nor shown to a student but the
+ * standing synthesis on the presentation ({@link presentedSynthesis}).
  *
- * - What is sent ({@link analysisMaterial}) is exactly what `surveyResults`
- *   gives the staff (§16, §18) — an item under its minimum with its count
- *   only, a text beside its own item's answer only where the results show
- *   it —, plus the items' wording, every word masked ({@link surveyMask}).
- *   Never the survey's title, the course's nor the classroom's name. A long
- *   text is cut with a visible mark; past `SURVEY_ANALYSIS_MATERIAL_MAX`
- *   characters the analysis is refused (`422 analysis_too_large`), never
- *   sampled.
- * - The launch ({@link launchSurveyAnalysis}) takes the survey's lease by one
- *   conditional upsert (`409 analysis_running` while one holds it), from the
- *   minimum of responses and five free texts (`409 analysis_unavailable`).
+ * - What is sent ({@link analysisMaterial}) is exactly what the kind reads
+ *   (`surveyAnalysisReads`): `surveyResults` for the staff (§16, §18), the
+ *   presentation's payload for the class — the figures under §16 and the
+ *   texts shown, each beside its answer only where §18 shows it —, plus the
+ *   items' wording, every word masked ({@link surveyMask}). Never the
+ *   survey's title, the course's nor the classroom's name. A long text is
+ *   cut with a visible mark; past `SURVEY_ANALYSIS_MATERIAL_MAX` characters
+ *   it is refused (`422 analysis_too_large`), never sampled.
+ * - The launch ({@link launchSurveyAnalysis}) takes the kind's lease by one
+ *   conditional upsert (`409 analysis_running` while one holds it; the two
+ *   kinds' leases are apart), from the minimum of responses and five free
+ *   texts — for the class, five texts shown and a setting other than
+ *   `never` — (`409 analysis_unavailable`).
  * - The job ({@link runSurveyAnalysis}, `survey.analysis`, no retry) runs in
  *   the shell of `llm/leasedJob.ts`: one model call billed to the requester
  *   (purpose `survey`, within their daily share, ADR-058), its themes stored
- *   by compare-and-set on the lease over the analysis before (the teacher's
- *   edits included: the web asks first), audited `survey.analysis` with the
- *   model, the requester the actor. A failure is recorded (`failure`),
- *   never shown as an analysis, and audits nothing; a survey gone, or no
- *   longer offerable, gives the lease back with none.
+ *   by compare-and-set on the lease over the text before (the teacher's
+ *   edits included: the web asks first; a synthesis's approval cleared),
+ *   audited `survey.analysis` with the kind and the model, the requester
+ *   the actor. A synthesis is stored withdrawn when a text it read was
+ *   hidden while it ran. A failure is recorded (`failure`), never shown as
+ *   a text, and audits nothing; a survey gone, or no longer offerable,
+ *   gives the lease back with none.
  */
 import type { FastifyInstance } from "fastify";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
-import type { SurveyAnalysisView } from "@quiz/contracts";
+import type { SurveyAnalysisView, SurveySynthesisView } from "@quiz/contracts";
 import {
   answerableItems,
   cutSurveyText,
@@ -39,8 +47,12 @@ import {
   scaleReading,
   SURVEY_ANALYSIS_MATERIAL_MAX,
   SURVEY_MIN_ANSWERS,
-  surveyAnalysisOffer,
+  surveyAnalysisOfferOf,
+  surveyAnalysisReads,
+  synthesisStands,
   wholePercents,
+  type SurveyAnalysisKind,
+  type SurveySynthesisDisplay,
   type LlmFailure,
   type Locale,
   type MaskedPerson,
@@ -49,10 +61,10 @@ import {
   type SurveyResults,
 } from "@quiz/domain";
 
-import { audit } from "../../audit.js";
+import { audit, type AuditActor } from "../../audit.js";
 import { iso } from "../../clock.js";
 import type { Db } from "../../db/client.js";
-import { classrooms, courseStaff, enrollments, githubAccounts, surveyAnalyses, surveys, users } from "../../db/schema.js";
+import { classrooms, courseStaff, enrollments, githubAccounts, surveyAnalyses, surveys, surveyTexts, users } from "../../db/schema.js";
 import { SURVEY_ANALYSIS_QUEUE } from "../../jobs.js";
 import { notFoundError } from "../http.js";
 import { LLM_JOB_LEASE_MS, llmLease, runLlmJob, sendLlmJob, type LlmJobRead, type LlmJobStore, type LlmLease } from "../llm/leasedJob.js";
@@ -60,9 +72,10 @@ import type { SurveyAnalysisOutcome as ModelOutcome, SurveyAnalysisTheme } from 
 import { SurveyError, type SurveyRow } from "./errors.js";
 import { readSurveyResults } from "./results.js";
 
-/** The `survey.analysis` job's data: the survey, the lease it holds, who asked, in which language. */
+/** The `survey.analysis` job's data: the survey and the kind, the lease it holds, who asked, in which language. */
 export interface SurveyAnalysisJob {
   surveyId: string;
+  kind: SurveyAnalysisKind;
   /** `running_since` as the launch wrote it: the job's identity. */
   lease: string;
   /** The member of the staff who asked: billed, and the actor of the audit. */
@@ -74,14 +87,16 @@ export interface SurveyAnalysisJob {
 /** What a job came to: stored, dropped (its lease lost, or nothing to analyse any more), or why it failed. */
 export type SurveyAnalysisOutcome = "stored" | "dropped" | LlmFailure;
 
-/** A survey's analysis lease (`running_since`, `failure`): one model call's (`LLM_JOB_LEASE_MS`). */
+/** One kind's row of a survey. */
+const kindRow = (surveyId: string, kind: SurveyAnalysisKind) => and(eq(surveyAnalyses.surveyId, surveyId), eq(surveyAnalyses.kind, kind))!;
+
+/** A survey's lease for one kind (`running_since`, `failure`): one model call's (`LLM_JOB_LEASE_MS`). */
 const lease: LlmLease<SurveyAnalysisJob, LlmFailure> = llmLease({
   table: surveyAnalyses,
-  id: surveyAnalyses.surveyId,
   since: "runningSince",
   failure: "failure",
   ms: LLM_JOB_LEASE_MS,
-  key: (job) => job.surveyId,
+  row: (job) => kindRow(job.surveyId, job.kind),
 });
 
 /** A text with the classroom's and the course's people masked. */
@@ -200,89 +215,133 @@ export function analysisMaterial(items: SurveyRow["items"], results: SurveyResul
   };
 }
 
-/** What the model reads of a survey, measured: the material, the questions it numbers, the texts it holds; or why there is nothing to send. */
+/** What the model reads of a survey, measured: the material, the questions it numbers, the texts it holds. */
 type AnalysisRequest = { material: string; questions: number; textIds: string[] };
 
-/** The request of a closed survey, or why there is none: the offer when it is not available, `too_large` past the cap. */
-async function readRequest(db: Db, row: SurveyRow): Promise<AnalysisRequest | "unavailable" | "too_large"> {
+/** The request of a closed survey for a kind, or why there is none: not offered, or `too_large` past the cap. */
+async function readRequest(db: Db, row: SurveyRow, kind: SurveyAnalysisKind): Promise<AnalysisRequest | "unavailable" | "too_large"> {
   const { results } = await readSurveyResults(db, row);
-  if (surveyAnalysisOffer(results) !== "available") return "unavailable";
-  const read = analysisMaterial(row.items, results, await surveyMask(db, row));
+  if (surveyAnalysisOfferOf(kind, results, row.comments) !== "available") return "unavailable";
+  const read = analysisMaterial(row.items, surveyAnalysisReads(results, kind), await surveyMask(db, row));
   return read.material.length > SURVEY_ANALYSIS_MATERIAL_MAX ? "too_large" : read;
 }
 
 /**
- * A closed survey's analysis as its staff read it: the offer (by the
- * results' counts alone), the run, the last failure and the text. `409
- * wrong_state` before the close. Read every 5 s while one runs: it reads
- * no roster and renders nothing.
+ * What a kind's staff view shares (§22): the offer (by the results'
+ * counts alone, and the setting for the class), the run, the last failure
+ * and the stored text; with the stored row and the results, for the
+ * caller's extras. `409 wrong_state` before the close. Read every 5 s
+ * while one runs: it reads no roster and renders nothing.
  */
-export async function surveyAnalysisView(app: FastifyInstance, row: SurveyRow, now: Date): Promise<SurveyAnalysisView> {
+async function aiTextView(app: FastifyInstance, row: SurveyRow, kind: SurveyAnalysisKind, now: Date) {
   const { results } = await readSurveyResults(app.db, row);
-  const [stored] = await app.db.select().from(surveyAnalyses).where(eq(surveyAnalyses.surveyId, row.id));
+  const [stored] = await app.db.select().from(surveyAnalyses).where(kindRow(row.id, kind));
   return {
-    offer: app.llm === null ? "llm_off" : surveyAnalysisOffer(results),
-    runningSince: stored && lease.live(stored.runningSince, now) ? iso(stored.runningSince) : null,
-    failure: stored?.failure ?? null,
-    analysis:
-      stored?.text != null && stored.generatedAt !== null
-        ? { text: stored.text, model: stored.model ?? "", generatedAt: iso(stored.generatedAt), edited: stored.edited }
-        : null,
+    results,
+    stored,
+    view: {
+      offer: app.llm === null ? ("llm_off" as const) : surveyAnalysisOfferOf(kind, results, row.comments),
+      runningSince: stored && lease.live(stored.runningSince, now) ? iso(stored.runningSince) : null,
+      failure: stored?.failure ?? null,
+    },
+    text: stored?.text != null && stored.generatedAt !== null ? { text: stored.text, model: stored.model ?? "", generatedAt: iso(stored.generatedAt) } : null,
   };
 }
 
+/** A closed survey's analysis as its staff read it, whether it was edited included. */
+export async function surveyAnalysisView(app: FastifyInstance, row: SurveyRow, now: Date): Promise<SurveyAnalysisView> {
+  const { view, stored, text } = await aiTextView(app, row, "staff", now);
+  // The staff's offer is never `comments_never` (`surveyAnalysisOfferOf`); the route's parse holds it too.
+  return { ...view, offer: view.offer as SurveyAnalysisView["offer"], analysis: text && { ...text, edited: stored!.edited } };
+}
+
 /**
- * Takes the survey's lease for an analysis (`409 analysis_running` while
- * one holds it), its last failure cleared: from the minimum of responses
- * and five free texts (`409 analysis_unavailable`), within the model's cap
- * (`422 analysis_too_large`). The job's data.
+ * A closed survey's class synthesis as its staff read it: where it stands
+ * with the presentation, and how many texts shown to the class it does
+ * not cover (shown since it was written).
  */
-export async function launchSurveyAnalysis(db: Db, input: { row: SurveyRow; userId: string; locale: Locale; now: Date }): Promise<SurveyAnalysisJob> {
-  const { row, userId, locale, now } = input;
-  const request = await readRequest(db, row);
+export async function surveySynthesisView(app: FastifyInstance, row: SurveyRow, now: Date): Promise<SurveySynthesisView> {
+  const { view, stored, text, results } = await aiTextView(app, row, "class", now);
+  const read = new Set(stored?.textIds ?? []);
+  const uncovered = surveyAnalysisReads(results, "class").texts.filter((t) => !read.has(t.id)).length;
+  return { ...view, synthesis: text && { ...text, display: stored!.display ?? "off", uncovered } };
+}
+
+/**
+ * Takes the survey's lease for a kind (`409 analysis_running` while one
+ * holds it), its last failure cleared: when the kind is offered (`409
+ * analysis_unavailable`), within the model's cap (`422
+ * analysis_too_large`). The job's data.
+ */
+export async function launchSurveyAnalysis(
+  db: Db,
+  input: { row: SurveyRow; kind: SurveyAnalysisKind; userId: string; locale: Locale; now: Date },
+): Promise<SurveyAnalysisJob> {
+  const { row, kind, userId, locale, now } = input;
+  const request = await readRequest(db, row, kind);
   if (request === "too_large") throw new SurveyError("analysis_too_large");
   if (request === "unavailable") throw new SurveyError("analysis_unavailable");
   const a = surveyAnalyses;
   const [taken] = await db
     .insert(a)
-    .values({ surveyId: row.id, runningSince: now })
-    .onConflictDoUpdate({ target: a.surveyId, set: { runningSince: now, failure: null }, setWhere: lease.free(now) })
+    .values({ surveyId: row.id, kind, runningSince: now, display: kind === "class" ? "off" : null })
+    .onConflictDoUpdate({ target: [a.surveyId, a.kind], set: { runningSince: now, failure: null }, setWhere: lease.free(now) })
     .returning({ runningSince: a.runningSince });
   if (!taken) throw new SurveyError("analysis_running");
-  return { surveyId: row.id, lease: now.toISOString(), userId, locale };
+  return { surveyId: row.id, kind, lease: now.toISOString(), userId, locale };
 }
 
 /** The themes as the one plain text the staff read and edit: a heading on its line, its paragraph under it, a blank line between. */
 export const analysisText = (themes: readonly SurveyAnalysisTheme[]): string => themes.map((t) => `${t.heading}\n${t.paragraph}`).join("\n\n");
 
 /**
- * The `survey.analysis` job (`runLlmJob`): one model call, its themes
- * stored over the analysis before by compare-and-set on the lease, or its
- * failure recorded. Nothing when the lease is no longer the job's; a
- * survey gone, or no longer offerable, gives the lease back with no
- * failure: there is nothing the staff could act on.
+ * The `survey.analysis` job (`runLlmJob`), of either kind: one model call,
+ * its themes stored over the text before by compare-and-set on the lease,
+ * or its failure recorded. Nothing when the lease is no longer the job's;
+ * a survey gone, or the kind no longer offered, gives the lease back with
+ * no failure: there is nothing the staff could act on. The class
+ * synthesis reads the texts shown when the job runs.
  */
 export function runSurveyAnalysis(app: FastifyInstance, job: SurveyAnalysisJob): Promise<SurveyAnalysisOutcome> {
   return runLlmJob<SurveyAnalysisJob, LlmFailure, AnalysisRequest, ModelOutcome>(app, lease, job, {
-    subject: { job: SURVEY_ANALYSIS_QUEUE, survey: job.surveyId },
+    subject: { job: SURVEY_ANALYSIS_QUEUE, survey: job.surveyId, kind: job.kind },
     read: async (): Promise<LlmJobRead<AnalysisRequest, LlmFailure>> => {
       const [row] = await app.db.select().from(surveys).where(eq(surveys.id, job.surveyId));
       if (row?.state !== "closed") return "dropped";
-      const request = await readRequest(app.db, row);
+      const request = await readRequest(app.db, row, job.kind);
       return typeof request === "string" ? "dropped" : { request };
     },
     call: (llm, request) =>
-      llm.analyseSurvey({ language: LOCALE_INFO[job.locale].endonym, questions: request.questions, material: request.material }, job.userId),
+      llm.analyseSurvey(
+        { audience: job.kind, language: LOCALE_INFO[job.locale].endonym, questions: request.questions, material: request.material },
+        job.userId,
+      ),
     store: (outcome, request) => store(app, job, { text: analysisText(outcome.themes), model: outcome.model, textIds: request.textIds }),
   });
 }
 
-/** The analysis written over the one before, the lease still the job's and given back with it, and audited; dropped otherwise. */
+/**
+ * The text written over the one before, the lease still the job's and
+ * given back with it, and audited; dropped otherwise. A class synthesis
+ * is stored `off`, or `withdrawn` when a text it read is no longer shown:
+ * the texts it read are locked first (`for share`), so a text hidden
+ * meanwhile either is seen hidden here, or waits for this write and
+ * withdraws it (`markSurveyText` locks the text, then the synthesis).
+ */
 async function store(app: FastifyInstance, job: SurveyAnalysisJob, stored: { text: string; model: string; textIds: string[] }): Promise<LlmJobStore<LlmFailure>> {
   return app.db.transaction(async (tx) => {
+    let display: SurveySynthesisDisplay | null = null;
+    if (job.kind === "class") {
+      const read = stored.textIds.length === 0 ? [] : await tx
+        .select({ shown: surveyTexts.shown })
+        .from(surveyTexts)
+        .where(and(eq(surveyTexts.surveyId, job.surveyId), inArray(surveyTexts.id, stored.textIds)))
+        .for("share");
+      display = read.length < stored.textIds.length || read.some((t) => !t.shown) ? "withdrawn" : "off";
+    }
     const [done] = await tx
       .update(surveyAnalyses)
-      .set({ ...stored, edited: false, requestedBy: job.userId, generatedAt: app.clock.now(), runningSince: null, failure: null })
+      .set({ ...stored, edited: false, display, requestedBy: job.userId, generatedAt: app.clock.now(), runningSince: null, failure: null })
       .where(lease.held(job))
       .returning({ surveyId: surveyAnalyses.surveyId });
     if (!done) return "dropped";
@@ -292,7 +351,7 @@ async function store(app: FastifyInstance, job: SurveyAnalysisJob, stored: { tex
       action: "survey.analysis",
       subjectType: "survey",
       subjectId: job.surveyId,
-      payload: { model: stored.model },
+      payload: { kind: job.kind, model: stored.model },
     });
     return "kept";
   });
@@ -307,10 +366,49 @@ export async function sendSurveyAnalysis(app: FastifyInstance, job: SurveyAnalys
  * The teacher's edit of the analysis (§22): its whole text, marked edited.
  * The 404 of a missing analysis before one is stored, `409
  * analysis_running` while one runs (its result would replace the edit).
+ * The class synthesis has no edit (decision 2 of 2026-12-13).
  */
 export async function editSurveyAnalysis(db: Db, row: SurveyRow, text: string, now: Date): Promise<void> {
-  const [stored] = await db.select().from(surveyAnalyses).where(eq(surveyAnalyses.surveyId, row.id));
+  const [stored] = await db.select().from(surveyAnalyses).where(kindRow(row.id, "staff"));
   if (!stored || stored.text === null) throw notFoundError("survey analysis");
   if (lease.live(stored.runningSince, now)) throw new SurveyError("analysis_running");
-  await db.update(surveyAnalyses).set({ text, edited: true }).where(eq(surveyAnalyses.surveyId, row.id));
+  await db.update(surveyAnalyses).set({ text, edited: true }).where(kindRow(row.id, "staff"));
+}
+
+/**
+ * A member of the staff shows the class synthesis on the presentation, or
+ * takes it off (§22, 2026-12-13): the 404 of a missing one before one is
+ * stored; to show it, `409 analysis_running` while a new one is written
+ * (it would replace the one approved) and `409 synthesis_withdrawn` once a
+ * hidden text withdrew it. Taking it off always holds (a withdrawn one is
+ * off already). Audited `survey.synthesis_show` when it changes: `shown`,
+ * nothing else.
+ */
+export async function showSurveySynthesis(db: Db, row: SurveyRow, input: { shown: boolean; actor: AuditActor; now: Date }): Promise<void> {
+  const { shown, actor, now } = input;
+  await db.transaction(async (tx) => {
+    const [stored] = await tx.select().from(surveyAnalyses).where(kindRow(row.id, "class")).for("update");
+    if (!stored || stored.text === null) throw notFoundError("survey analysis");
+    if (shown && lease.live(stored.runningSince, now)) throw new SurveyError("analysis_running");
+    if (stored.display === "withdrawn") {
+      if (shown) throw new SurveyError("synthesis_withdrawn");
+      return;
+    }
+    const display = shown ? "shown" : "off";
+    if (stored.display === display) return;
+    await tx.update(surveyAnalyses).set({ display }).where(kindRow(row.id, "class"));
+    await audit(tx, { ...actor, action: "survey.synthesis_show", subjectType: "survey", subjectId: row.id, payload: { shown } });
+  });
+}
+
+/**
+ * The class synthesis as the presentation shows it, or null (§22): only
+ * when it stands — `shown`, and every text it read still among
+ * `shownTextIds`, the texts this very presentation shows. Checked here at
+ * every read, never left to a stored value alone nor to the browser.
+ */
+export async function presentedSynthesis(db: Db, row: SurveyRow, shownTextIds: ReadonlySet<string>): Promise<{ text: string } | null> {
+  const [stored] = await db.select().from(surveyAnalyses).where(kindRow(row.id, "class"));
+  if (!stored || stored.text === null) return null;
+  return synthesisStands(stored, shownTextIds) ? { text: stored.text } : null;
 }

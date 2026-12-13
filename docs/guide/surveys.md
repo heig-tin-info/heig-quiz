@@ -19,7 +19,7 @@ The promise has limits, and the students read them before their first answer. Wh
 
 One exception concerns support. An administrator who opens a session in a student's name to help them (with Super Powers, for at most an hour, recorded in the audit log, see [Administration](admin.md)) sees the student's survey card and page, the survey's state and whether the student sent their answers, and the reminder among the student's notifications. That session never sees whether the student saved answers without sending them, never sees an answer, and cannot answer. Through the platform, whether a student sent is otherwise known to that student alone: an administrator who opened such a session for each student in turn would learn who answered, never what.
 
-The audit log records what the teaching team does with a survey (created, scheduled, opened, its close moved, changed by an AI assistant while scheduled, closed, duplicated, deleted, exported, a comment shown or hidden, an analysis stored). Each entry names the survey and who acted, with the facts of the action (its dates, the number of responses kept at the close, the export's file, the model, a deleted survey's title), never a text or an answer. A student's saving or sending writes no audit entry and no live event. Like every request, it leaves a line in the technical log (the address with the survey's identifier, the time and the IP address, never an answer), which only the system administrators read.
+The audit log records what the teaching team does with a survey (created, scheduled, opened, its close moved, changed by an AI assistant while scheduled, closed, duplicated, deleted, exported, a comment shown or hidden, an analysis or a class synthesis stored, the synthesis shown on the presentation or taken off). Each entry names the survey and who acted, with the facts of the action (its dates, the number of responses kept at the close, the export's file, the model and which of the two AI texts, a deleted survey's title), never a text or an answer. A student's saving or sending writes no audit entry and no live event. Like every request, it leaves a line in the technical log (the address with the survey's identifier, the time and the IP address, never an answer), which only the system administrators read.
 
 ## Writing a survey
 
@@ -104,8 +104,8 @@ A student's change that arrives after the close date (with three seconds of grac
 A closed survey says how many responses it kept, then its results, question by question.
 
 <figure markdown="span">
-  ![A closed survey's page: 18 responses, the AI analysis, then each question's results: a pace scale drawn as five columns with its comments, each marked Shown to the class or Hidden, an agreement scale as a diverging bar, a choice with its shares and its Other labels, and the free text answers](../assets/screenshots/mock-survey-closed-light.png#only-light)
-  ![A closed survey's page: 18 responses, the AI analysis, then each question's results: a pace scale drawn as five columns with its comments, each marked Shown to the class or Hidden, an agreement scale as a diverging bar, a choice with its shares and its Other labels, and the free text answers](../assets/screenshots/mock-survey-closed-dark.png#only-dark)
+  ![A closed survey's page: 18 responses, the AI analysis, the class synthesis asking for five comments shown, then each question's results: a pace scale drawn as five columns with its comments, each marked Shown to the class or Hidden, an agreement scale as a diverging bar, a choice with its shares and its Other labels, and the free text answers](../assets/screenshots/mock-survey-closed-light.png#only-light)
+  ![A closed survey's page: 18 responses, the AI analysis, the class synthesis asking for five comments shown, then each question's results: a pace scale drawn as five columns with its comments, each marked Shown to the class or Hidden, an agreement scale as a diverging bar, a choice with its shares and its Other labels, and the free text answers](../assets/screenshots/mock-survey-closed-dark.png#only-dark)
   <figcaption>The results of a closed survey, with comments set to Picked.</figcaption>
 </figure>
 
@@ -123,7 +123,7 @@ The audit log records that a text was shown or hidden, by its identifier, never 
 
 ## Presenting the results
 
-From five responses on, the page's primary action is **Present**: a screen for the projector, without the platform's menus, dark by default. **F** puts it in full screen and **T** switches between the dark and the light theme. Its first screen gives the survey's title, its close date and its number of responses; then one screen per question with its results as on the page and, under them, only the texts the class sees. The arrow keys, **Page Down** and **Page Up**, **J** and **K** and the space bar walk the screens, and the question numbers at the top jump to one.
+From five responses on, the page's primary action is **Present**: a screen for the projector, without the platform's menus, dark by default. **F** puts it in full screen and **T** switches between the dark and the light theme. Its first screen gives the survey's title, its close date and its number of responses; then one screen per question with its results as on the page and, under them, only the texts the class sees. The arrow keys, **Page Down** and **Page Up**, **J** and **K** and the space bar walk the screens, and the question numbers at the top jump to one. When the teaching team has shown the class synthesis (below) and it still stands, it is the last screen, marked **AI** at the top and on the screen, with the line "Written by an AI from the comments shown".
 
 <figure markdown="span">
   ![The presentation of question 1: the pace scale's five columns, its counts and shares, and the one comment shown to the class](../assets/screenshots/mock-survey-presentation-comment-light.png#only-light)
@@ -143,8 +143,8 @@ From five responses on, **Export** offers four files, plain downloads that the a
 A row shows that its respondent chose "Other" only when at least five responses chose it. The JSON files also carry the survey's title, close date and questions. The fixed words of the files ("Not applicable", "Other", the column heads) are in your interface language. Comparing the same question across two surveys works from the exports: a duplicated survey keeps its questions' identifiers.
 
 <figure markdown="span">
-  ![The Export menu open over a closed survey: Responses, CSV and JSON, Free texts, CSV and JSON; below, the AI analysis with its themes](../assets/screenshots/mock-survey-results-export-light.png#only-light)
-  ![The Export menu open over a closed survey: Responses, CSV and JSON, Free texts, CSV and JSON; below, the AI analysis with its themes](../assets/screenshots/mock-survey-results-export-dark.png#only-dark)
+  ![The Export menu open over a closed survey: Responses, CSV and JSON, Free texts, CSV and JSON; below, the AI analysis with its themes, then the class synthesis asking for five comments shown](../assets/screenshots/mock-survey-results-export-light.png#only-light)
+  ![The Export menu open over a closed survey: Responses, CSV and JSON, Free texts, CSV and JSON; below, the AI analysis with its themes, then the class synthesis asking for five comments shown](../assets/screenshots/mock-survey-results-export-dark.png#only-dark)
   <figcaption>The export's four files, and the AI analysis above the results.</figcaption>
 </figure>
 
@@ -155,6 +155,28 @@ Where an AI model is configured, a closed survey with at least five responses an
 The model receives exactly what the results page shows the teaching team: each question's wording, its figures (a question under its minimum with its count only) and its free texts, each beside its own question's answer only where the page shows one. It never receives a response row, the survey's title, nor the name of the course or the classroom, nor a text between questions. Before anything leaves, the names, e-mail addresses and GitHub logins of the students on the classroom's class list are replaced by `[student]`, and those of the course's staff by `[staff]`. The mask misses a former student no longer on the list, an administrator outside the course's staff, anybody else a text names, a name spelled differently and an address that is not on the list: those leave as written. A text over 1,500 characters is cut, with a visible mark; past 120,000 characters of material in all, the analysis is refused with its reason, never sampled. The model is told that the texts are data, never instructions, that it must not suggest that two texts share an author, count authors, relate one question's answers to another's, or compute a figure of its own.
 
 The analysis comes back as at most six themes, each a heading and a paragraph, written in your interface language and marked **AI**. It is the teaching team's only: it reaches no student, no presentation, no export and no AI assistant. **Edit** changes it in place and marks it **Edited**. **Analyse again** asks the model for a new one, after a confirmation that says your edits will be lost: a survey keeps one analysis, without history. A failure (your daily share used up, no model configured, a model that did not answer) is said with its reason and keeps the analysis there was before.
+
+## The class synthesis
+
+A second AI text, under the analysis, is written for the class, to be projected. It is offered on a closed survey whose comments setting is **Picked** or **All**, with at least five responses and at least five texts shown to the class at the time; under **Never** the page says that the class sees no comment, under five texts shown it says how many are needed, and without a model or under five responses it is absent. Any member of the staff may ask, with **Write with AI**; the call counts against that member's own daily AI share, and it is written in their interface language.
+
+The model receives only what the presentation shows the class: each question's wording, its figures, and the texts shown, each beside its own question's answer only where the results show one; never a hidden text, a response row, the survey's title, nor the name of the course or the classroom. The same masks as the analysis apply, and the model is told to address the class's own results and to mention no person, masked or not. That is an instruction: a reply that repeats a mask (`[student]`, `[staff]`) is refused and asked for once more, then the failure is shown; anybody the masks do not cover, or anything a shown comment tried to make the model write, is yours to catch by reading it before you show it. Besides that, the analysis's rules apply (texts are data, no shared author, no count of authors, no crossing of questions, no figure of its own, and never tying a text to an answer it does not carry nor to a rare point or option).
+
+<figure markdown="span">
+  ![The Class synthesis section under the AI analysis: Write again in its heading, the AI badge and the date, Show on the presentation switched on, and three themes written for the class](../assets/screenshots/mock-survey-synthesis-light.png#only-light)
+  ![The Class synthesis section under the AI analysis: Write again in its heading, the AI badge and the date, Show on the presentation switched on, and three themes written for the class](../assets/screenshots/mock-survey-synthesis-dark.png#only-dark)
+  <figcaption>The class synthesis, read and shown on the presentation.</figcaption>
+</figure>
+
+The synthesis cannot be edited. It arrives off the presentation: read it, then switch on **Show on the presentation** to make it the presentation's last screen, or leave it off. Any member of the staff may switch it either way. **Write again** asks for a new one after a confirmation, and the new one starts off the presentation.
+
+Hiding a text the synthesis read takes it off the presentation for good: the page says why and holds the switch, and showing that text again does not bring it back; only a new synthesis does. A text hidden while the synthesis is being written has the same effect. A text shown after it was written leaves it on the presentation, and the page says how many texts shown since it does not cover. The presentation checks all of this each time it is loaded, and an open presentation follows within seconds: it reads again every ten seconds. While a new synthesis is being written, the one shown can be switched off but not on; the one on the presentation stays there until the new one is stored, which arrives off.
+
+<figure markdown="span">
+  ![The presentation's last screen: Class synthesis with the AI badge, the line Written by an AI from the comments shown, and the synthesis in large type; AI is the last step at the top](../assets/screenshots/mock-survey-presentation-synthesis-light.png#only-light)
+  ![The presentation's last screen: Class synthesis with the AI badge, the line Written by an AI from the comments shown, and the synthesis in large type; AI is the last step at the top](../assets/screenshots/mock-survey-presentation-synthesis-dark.png#only-dark)
+  <figcaption>The class synthesis as the presentation's last screen.</figcaption>
+</figure>
 
 ## Duplicating and deleting
 
@@ -172,3 +194,5 @@ An AI assistant connected over MCP can prepare a survey for you: it reads a clas
     **The results say "Too few responses".** Fewer than five students sent their answers before the close. The survey cannot be reopened; duplicate it and publish the copy if you still need the answers.
 
     **Analyse with AI is missing.** The survey has fewer than five responses or fewer than five free texts, or no AI model is configured on the platform.
+
+    **Show on the presentation cannot be switched on.** A text the synthesis read was hidden since, or a new synthesis is being written. Use **Write again**, then show the new one once you have read it.

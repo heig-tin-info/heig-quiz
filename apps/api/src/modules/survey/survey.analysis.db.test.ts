@@ -309,7 +309,7 @@ describe("the analysis's life (§22)", () => {
     server.app.llm = createLlm({ LLM_PROVIDER: "stub" }, null);
     const { w, id } = await analysable();
     const [row] = await db().select().from(surveys).where(eq(surveys.id, id));
-    const job = await launchSurveyAnalysis(db(), { row: row!, userId: w.owner.id, locale: "en", now: server.clock.now() });
+    const job = await launchSurveyAnalysis(db(), { row: row!, kind: "staff", userId: w.owner.id, locale: "en", now: server.clock.now() });
     // Reopened by hand: no longer a closed survey to analyse.
     await db().update(surveys).set({ state: "open" }).where(eq(surveys.id, id));
     expect(await runSurveyAnalysis(server.app, job)).toBe("dropped");

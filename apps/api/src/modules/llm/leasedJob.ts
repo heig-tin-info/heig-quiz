@@ -61,23 +61,22 @@ export interface LlmLease<J extends LeasedJob, F extends string> {
 /** A property of `T` that is one of its columns: the lease's two are named by it, as an update's `set` names them. */
 type ColumnKey<T extends PgTable> = { [K in keyof T]: T[K] extends PgColumn ? K : never }[keyof T] & keyof T["$inferInsert"] & string;
 
-/** The lease of `table`'s rows: `since` the launch's time and `failure` the last job's reason (their properties), `key` the job's row. */
+/** The lease of `table`'s rows: `since` the launch's time and `failure` the last job's reason (their properties), `row` the job's row. */
 export function llmLease<J extends LeasedJob, F extends string, T extends PgTable = PgTable>(spec: {
   table: T;
-  id: PgColumn;
   since: ColumnKey<T>;
   failure: ColumnKey<T>;
   ms: number;
-  key: (job: J) => string;
+  row: (job: J) => SQL;
 }): LlmLease<J, F> {
-  const { table, id, ms, key } = spec;
+  const { table, ms, row } = spec;
   const since = table[spec.since] as PgColumn;
-  const held = (job: J) => and(eq(id, key(job)), eq(since, new Date(job.lease)))!;
+  const held = (job: J) => and(row(job), eq(since, new Date(job.lease)))!;
   return {
     live: (at, now): at is Date => at !== null && now.getTime() - at.getTime() < ms,
     free: (now) => or(isNull(since), lt(since, new Date(now.getTime() - ms)))!,
     held,
-    holds: async (db, job) => (await db.select({ id }).from(table as PgTable).where(held(job))).length > 0,
+    holds: async (db, job) => (await db.select({ since }).from(table as PgTable).where(held(job))).length > 0,
     release: async (db, job, reason) => {
       // TypeScript widens a computed key of a generic type to `string`: the one assertion, over two names typed against the table.
       const set = { [spec.since]: null, [spec.failure]: reason } as PgUpdateSetSource<T>;

@@ -749,8 +749,9 @@ const UNCHECKED = [
   "/app/api/classrooms/:id/surveys", // SurveyActivitySummary[]: under `?surveys=1`, checked by the behaviour test
   "/app/api/surveys/:id", // SurveyDetail: under the same flag
   "/app/api/surveys/:id/results", // SurveyResults: under the same flag, checked by the behaviour test
-  "/app/api/surveys/:id/presentation", // SurveyResults: under the same flag, checked by the behaviour test
+  "/app/api/surveys/:id/presentation", // SurveyPresentation: under the same flag, checked by the behaviour test
   "/app/api/surveys/:id/analysis", // SurveyAnalysisView: under the same flag, checked by the behaviour test
+  "/app/api/surveys/:id/synthesis", // SurveySynthesisView: under the same flag, checked by the behaviour test
   "/app/api/student/classrooms/:id/surveys", // StudentSurveyCard[]: under the same flag
   "/app/api/student/surveys/:id", // StudentSurvey: under the same flag, checked by the behaviour test
 ];

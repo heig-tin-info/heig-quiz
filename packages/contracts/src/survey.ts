@@ -18,6 +18,8 @@ import {
   SURVEY_LIMITS,
   SURVEY_ANALYSIS_OFFERS,
   SURVEY_ANALYSIS_TEXT_LIMIT,
+  SURVEY_SYNTHESIS_DISPLAYS,
+  SURVEY_SYNTHESIS_OFFERS,
   SURVEY_ANSWER_PROBLEMS,
   SURVEY_STATES,
   surveyItemsProblem,
@@ -251,9 +253,15 @@ export type AssistantSurveyPatch = z.infer<typeof AssistantSurveyPatch>;
  *     the minimum of responses or with fewer than five free texts (§22);
  *   - `analysis_too_large` (422) — the request the model would read is
  *     past its cap: refused, never sampled (§22);
- *   - `analysis_running` (409) — an analysis is running: asked again, or
- *     its text edited meanwhile.
- * An edit of an analysis never made is the 404 of a missing analysis.
+ *   - `analysis_running` (409) — an analysis or a class synthesis of that
+ *     kind is running: asked again, its text edited or its approval
+ *     switched meanwhile;
+ *   - `synthesis_withdrawn` (409) — a class synthesis shown on the
+ *     presentation after a text it read was hidden: only a regeneration
+ *     brings it back.
+ * An edit of an analysis never made, or the approval of a synthesis never
+ * made, is the 404 of a missing analysis. The analysis's three refusals
+ * (`analysis_*`) are the synthesis's too.
  * A course role a write needs is the guards' `403 owner_required`.
  */
 export const SURVEY_REFUSALS = [
@@ -276,6 +284,7 @@ export const SURVEY_REFUSALS = [
   "analysis_unavailable",
   "analysis_too_large",
   "analysis_running",
+  "synthesis_withdrawn",
 ] as const;
 export const SurveyErrorCode = z.enum(SURVEY_REFUSALS);
 export type SurveyErrorCode = z.infer<typeof SurveyErrorCode>;
@@ -416,8 +425,7 @@ export type SurveyTally = z.infer<typeof SurveyTally>;
  * texts without one hide among at least the minimum of rows (§18);
  * `shown`, whether the class sees the text (§20). Never a response row
  * (§16: no crossing on screen), never a respondent.
- * `GET /app/api/surveys/:id/presentation` (§21), the same results with the
- * texts the class sees only.
+ * `GET /app/api/surveys/:id/presentation` (§21) answers {@link SurveyPresentation}.
  */
 export const SurveyResults = z.object({
   responses: z.number().int().min(0),
@@ -427,6 +435,15 @@ export const SurveyResults = z.object({
   ),
 }) satisfies z.ZodType<DomainSurveyResults>;
 export type SurveyResults = z.infer<typeof SurveyResults>;
+
+/**
+ * `GET /app/api/surveys/:id/presentation` (§21): the same results with the
+ * texts the class sees only, and the class synthesis (§22) when it stands
+ * — approved by the staff, not withdrawn, every text it read still shown,
+ * checked by the server at this read —, its text only; null otherwise.
+ */
+export const SurveyPresentation = SurveyResults.extend({ synthesis: z.object({ text: z.string() }).nullable() });
+export type SurveyPresentation = z.infer<typeof SurveyPresentation>;
 
 /** `PUT /app/api/surveys/:id/texts/:textId`: one free text of a closed survey. */
 export const SurveyTextParam = z.object({ id: z.uuid(), textId: z.uuid() });
@@ -469,18 +486,13 @@ export type SurveyAnalysisFailure = z.infer<typeof SurveyAnalysisFailure>;
  * `POST` asks for one (answered 202 with this view); `PUT` saves the
  * teacher's edit ({@link SurveyAnalysisEdit}).
  */
-export const SurveyAnalysisView = z.object({
+/** What the two AI texts of §22 share in their staff views: the run, the last failure; and of a text, its words, model and time. */
+const AiTextRun = z.object({ runningSince: z.iso.datetime().nullable(), failure: SurveyAnalysisFailure.nullable() });
+const AiText = z.object({ text: z.string(), model: z.string(), generatedAt: z.iso.datetime() });
+
+export const SurveyAnalysisView = AiTextRun.extend({
   offer: SurveyAnalysisOffer,
-  runningSince: z.iso.datetime().nullable(),
-  failure: SurveyAnalysisFailure.nullable(),
-  analysis: z
-    .object({
-      text: z.string(),
-      model: z.string(),
-      generatedAt: z.iso.datetime(),
-      edited: z.boolean(),
-    })
-    .nullable(),
+  analysis: AiText.extend({ edited: z.boolean() }).nullable(),
 });
 export type SurveyAnalysisView = z.infer<typeof SurveyAnalysisView>;
 
@@ -543,3 +555,35 @@ export type SurveyActivitySummary = z.infer<typeof SurveyActivitySummary>;
 /** A classroom's survey as a token lists it (§25, amended): {@link SurveyActivitySummary} without the count. */
 export const AssistantSurveySummary = SurveyActivitySummary.omit({ participation: true });
 export type AssistantSurveySummary = z.infer<typeof AssistantSurveySummary>;
+
+// ---------------------------------------------------------------- the class synthesis (§22, 2026-12-13)
+
+/**
+ * Whether the staff may ask for a class synthesis: yes, or why not — the
+ * domain's (`SURVEY_SYNTHESIS_OFFERS`: under the minimum of responses,
+ * fewer than five texts shown to the class, the setting `never`), or no
+ * model configured (`llm_off`).
+ */
+export const SurveySynthesisOffer = z.enum([...SURVEY_SYNTHESIS_OFFERS, "llm_off"]);
+export type SurveySynthesisOffer = z.infer<typeof SurveySynthesisOffer>;
+
+/**
+ * `GET /app/api/surveys/:id/synthesis`, the course's staff only: the offer,
+ * the run, the last failure, and the synthesis — the model's text,
+ * written from what the presentation shows, never edited —, where it
+ * stands with the presentation (`display`: `off` as written, `shown` by
+ * the staff's approval, `withdrawn` once a text it read was hidden, only a
+ * regeneration bringing it back), and how many texts shown to the class
+ * it does not cover (`uncovered`, shown since). `POST` asks for one (202
+ * with this view); `PUT …/synthesis/shown` switches the approval
+ * ({@link SurveySynthesisShow}).
+ */
+export const SurveySynthesisView = AiTextRun.extend({
+  offer: SurveySynthesisOffer,
+  synthesis: AiText.extend({ display: z.enum(SURVEY_SYNTHESIS_DISPLAYS), uncovered: z.number().int().min(0) }).nullable(),
+});
+export type SurveySynthesisView = z.infer<typeof SurveySynthesisView>;
+
+/** The staff show the class synthesis on the presentation, or take it off: `409 synthesis_withdrawn` to show a withdrawn one. */
+export const SurveySynthesisShow = z.strictObject({ shown: z.boolean() });
+export type SurveySynthesisShow = z.infer<typeof SurveySynthesisShow>;

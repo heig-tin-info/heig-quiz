@@ -61,7 +61,9 @@ import {
   SurveyActivitySummary,
   SurveyAnalysisView,
   SurveyDetail,
+  SurveyPresentation,
   SurveyResults,
+  SurveySynthesisView,
 } from "@quiz/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -954,8 +956,9 @@ describe("the mock's surveys (?surveys=1)", () => {
     expect(issuesOf(SurveyResults, results)).toEqual([]);
     expect(results.responses).toBe(18);
     expect(results.items.map((i) => i.itemId)).toEqual(["pace", "labs", "topics", "remarks"]);
-    const presented = (await get("/app/api/surveys/s4/presentation")) as SurveyResults;
-    expect(issuesOf(SurveyResults, presented)).toEqual([]);
+    const presented = (await get("/app/api/surveys/s4/presentation")) as SurveyPresentation;
+    expect(issuesOf(SurveyPresentation, presented)).toEqual([]);
+    expect(presented.synthesis).toBeNull();
     expect(presented.texts.every((x) => x.shown)).toBe(true);
     expect(presented.texts.length).toBeLessThan(results.texts.length);
     const hidden = results.texts.find((x) => !x.shown)!;
@@ -976,6 +979,21 @@ describe("the mock's surveys (?surveys=1)", () => {
     expect(edited.analysis).toMatchObject({ text: "Mine", edited: true });
     expect(((await get("/app/api/surveys/s6/analysis")) as SurveyAnalysisView).offer).toBe("under_minimum");
     expect((await send("/app/api/surveys/s6/analysis", "POST")).body).toMatchObject({ error: "analysis_unavailable" });
+  });
+
+  it("offers a class synthesis from five texts shown, writes it off the presentation, and withdraws it when one is hidden (§22)", async () => {
+    const before = (await get("/app/api/surveys/s4/synthesis")) as SurveySynthesisView;
+    expect(issuesOf(SurveySynthesisView, before)).toEqual([]);
+    expect(before).toMatchObject({ offer: "too_few_texts", synthesis: null });
+    expect((await send("/app/api/surveys/s4/synthesis/shown", "PUT", { shown: true })).status).toBe(404);
+    const results = (await get("/app/api/surveys/s4/results")) as SurveyResults;
+    const hidden = results.texts.filter((x) => !x.shown).slice(0, 3);
+    for (const x of hidden) await send(`/app/api/surveys/s4/texts/${x.id}`, "PUT", { shown: true });
+    expect(((await get("/app/api/surveys/s4/synthesis")) as SurveySynthesisView).offer).toBe("available");
+    const running = (await send("/app/api/surveys/s4/synthesis", "POST")).body as SurveySynthesisView;
+    expect(issuesOf(SurveySynthesisView, running)).toEqual([]);
+    expect(running.runningSince).not.toBeNull();
+    for (const x of hidden) await send(`/app/api/surveys/s4/texts/${x.id}`, "PUT", { shown: false });
   });
 
   /** The mock's ids are readable, not UUIDs: every other issue fails. */

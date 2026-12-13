@@ -3,13 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { SurveyDetail, SurveyResults } from "@quiz/contracts";
+import type { SurveyDetail, SurveyPresentation as Presented } from "@quiz/contracts";
 
 import { surveyPresentation } from "@quiz/domain";
 
 import type { Route } from "../router";
 import { at, DAY, makeClassroomDetail, makeCourseSummary } from "../test/fixtures";
-import { fail, mockFetch, ok, renderWithProviders, type RouteHandler } from "../test/render";
+import { fail, makeQueryClient, mockFetch, ok, renderWithProviders, type RouteHandler } from "../test/render";
 import { SurveyPage } from "./SurveyPage";
 import { SurveyPresentation } from "./SurveyPresentation";
 
@@ -40,7 +40,7 @@ const SURVEY: SurveyDetail = {
   participation: { sent: 9, seats: 20 },
 };
 
-const PRESENTED: SurveyResults = {
+const PRESENTED: Presented = {
   responses: 9,
   items: [
     {
@@ -51,6 +51,7 @@ const PRESENTED: SurveyResults = {
     { itemId: "remarks", answered: 2, tally: null },
   ],
   texts: [{ id: "0190d3c4-0000-7000-8000-000000000011", itemId: "remarks", text: "Merci pour les corrigés.", answer: null, shown: true }],
+  synthesis: null,
 };
 
 function renderWall(presentation: RouteHandler) {
@@ -61,6 +62,40 @@ function renderWall(presentation: RouteHandler) {
 }
 
 describe("the survey's projection", () => {
+  it("ends with the class synthesis the server serves, labelled as an AI's from the comments shown, and none when it serves none", async () => {
+    renderWall(ok({ ...PRESENTED, synthesis: { text: "Le rythme\nPour la plupart d'entre vous, il convient." } }));
+    const last = await screen.findByRole("region", { name: "Class synthesis" });
+    expect(within(last).getByText("AI")).toBeInTheDocument();
+    expect(within(last).getByText("Written by an AI from the comments shown.")).toBeInTheDocument();
+    expect(within(last).getByText(/Pour la plupart d'entre vous, il convient\./)).toBeInTheDocument();
+  });
+
+  it("follows a synthesis withdrawn while its screen is shown: the last question becomes current, the same reply moving nothing", async () => {
+    let presented: Presented = { ...PRESENTED, synthesis: { text: "Le rythme\nIl convient." } };
+    const queryClient = makeQueryClient();
+    mockFetch({ [`GET ${PATH}`]: ok(SURVEY), [`GET ${PATH}/presentation`]: () => ok(presented) });
+    renderWithProviders(<SurveyPresentation id={ID} navigate={vi.fn()} />, { queryClient });
+    const steps = await screen.findByRole("navigation", { name: "Questions" });
+    for (let n = 0; n < 3; n += 1) fireEvent.keyDown(window, { key: "ArrowDown" });
+    expect(within(steps).getByRole("button", { name: "Class synthesis" })).toHaveAttribute("aria-current", "step");
+    // Read again, the same reply: the screen stays where it is.
+    await queryClient.refetchQueries({ queryKey: ["survey", ID, "presentation"] });
+    expect(within(steps).getByRole("button", { name: "Class synthesis" })).toHaveAttribute("aria-current", "step");
+    // Withdrawn meanwhile (a comment it read hidden in another window): its screen goes, the last question is current.
+    presented = { ...presented, synthesis: null };
+    await queryClient.refetchQueries({ queryKey: ["survey", ID, "presentation"] });
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Class synthesis" })).toBeNull());
+    expect(within(steps).getByRole("button", { name: "Question 2" })).toHaveAttribute("aria-current", "step");
+    fireEvent.keyDown(window, { key: "ArrowUp" });
+    expect(within(steps).getByRole("button", { name: "Question 1" })).toHaveAttribute("aria-current", "step");
+  });
+
+  it("has no synthesis screen when the server serves none", async () => {
+    renderWall(ok(PRESENTED));
+    expect(await screen.findByRole("region", { name: "Question 2" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Class synthesis" })).toBeNull();
+  });
+
   it("shows the count, then a screen per question with the texts the class sees, from the presentation alone", async () => {
     const { calls } = renderWall(ok(PRESENTED));
     expect(await screen.findByRole("heading", { level: 1, name: "Début de semestre" })).toBeInTheDocument();
@@ -105,7 +140,7 @@ describe("the survey's projection", () => {
 
   it("never projects a text hidden since the last visit, not even before it reads afresh", async () => {
     const TEXT = "0190d3c4-0000-7000-8000-000000000011";
-    const results = (shown: boolean): SurveyResults => ({ ...PRESENTED, texts: [{ ...PRESENTED.texts[0]!, shown }] });
+    const results = (shown: boolean): Presented => ({ ...PRESENTED, texts: [{ ...PRESENTED.texts[0]!, shown }] });
     let shown = true;
     /** The presentation's replies: the first answered at once, later ones held until released. */
     let calls = 0;

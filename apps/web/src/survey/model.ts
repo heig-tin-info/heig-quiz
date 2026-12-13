@@ -56,6 +56,7 @@ export const SURVEY_REFUSAL: Partial<Record<SurveyErrorCode | "owner_required" |
   analysis_unavailable: "survey.refusal.analysisUnavailable",
   analysis_too_large: "survey.analysis.tooLarge",
   analysis_running: "survey.refusal.analysisRunning",
+  synthesis_withdrawn: "survey.refusal.synthesisWithdrawn",
   llm_not_configured: "survey.analysis.failure.llm_not_configured",
   owner_required: "error.ownerRequired",
 };

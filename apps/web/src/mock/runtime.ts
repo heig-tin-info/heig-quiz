@@ -192,6 +192,11 @@ export const FLAG_NAMES = [
   "tendocs",
   // ADR-153: surveys are on, and PRG1-2026 has one in each state.
   "surveys",
+  // ADR-153 §22 (2026-12-13): the closed survey shows six texts and its class synthesis is on the presentation;
+  // `synthesisfail`, the same texts and a run that failed; `synthesisnever`, the survey shows the class no text.
+  "synthesis",
+  "synthesisfail",
+  "synthesisnever",
 ] as const;
 type FlagName = (typeof FLAG_NAMES)[number];
 export const flags = {} as Record<FlagName, boolean>;

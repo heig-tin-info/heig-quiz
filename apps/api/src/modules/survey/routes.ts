@@ -28,7 +28,9 @@
  * every member's. What they read of the answers is a count (§14) until the
  * close; then the results, the presentation, the export and a text's mark
  * (`results.ts`, `export.ts`), each `409 wrong_state` before it (§16), and
- * the AI analysis (`analysis.ts`, §22), which no other route serves.
+ * the AI texts (`analysis.ts`, §22): the analysis, which no other route
+ * serves, and the class synthesis, which reaches the class only through
+ * the presentation, approved and standing.
  *
  * The student's: their classroom's surveys and one survey, through the
  * student branch (`surveyClassroom`, `studentSurvey`: a portal or an
@@ -53,9 +55,12 @@ import {
   SurveyDetail,
   SurveyDuplicate,
   SurveyPatch,
+  SurveyPresentation,
   SurveyResults,
   SurveySchedule,
   SurveyMoveBody,
+  SurveySynthesisShow,
+  SurveySynthesisView,
   SurveyTextMark,
   SurveyTextParam,
 } from "@quiz/contracts";
@@ -79,7 +84,15 @@ import {
   type StudentSurveyScope,
 } from "../guards.js";
 import { notFound, readerLocale, sendAttachment, sendCsv, studentRoute, teacherRoute } from "../http.js";
-import { editSurveyAnalysis, launchSurveyAnalysis, sendSurveyAnalysis, surveyAnalysisView } from "./analysis.js";
+import {
+  editSurveyAnalysis,
+  launchSurveyAnalysis,
+  presentedSynthesis,
+  sendSurveyAnalysis,
+  showSurveySynthesis,
+  surveyAnalysisView,
+  surveySynthesisView,
+} from "./analysis.js";
 import { saveAnswers } from "./answers.js";
 import { admitWrite, assistantSummaries, assistantSurvey as tokenView, byToken } from "./assistant.js";
 import { exportSurvey, SURVEY_EXPORT_FORMATS } from "./export.js";
@@ -224,11 +237,19 @@ export async function surveyPlugin(app: FastifyInstance) {
   /** What the results screen shows: under the minimum, the count alone (§16); every text, and whether the class sees it. */
   app.get("/app/api/surveys/:id/results", session, teacher(onSurvey, ({ scope }) => results(scope.survey)));
 
-  /** The teacher's projection (§21): the same results, the texts the class may see only (§20). */
+  /**
+   * The teacher's projection (§21): the same results, the texts the class
+   * may see only (§20), and the class synthesis when it stands (§22: shown
+   * by the staff, not withdrawn, every text it read among those shown here).
+   */
   app.get(
     "/app/api/surveys/:id/presentation",
     session,
-    teacher(onSurvey, ({ scope }) => results(scope.survey, surveyPresentation)),
+    teacher(onSurvey, async ({ scope }) => {
+      const shown = surveyPresentation((await readSurveyResults(app.db, scope.survey)).results);
+      const synthesis = await presentedSynthesis(app.db, scope.survey, new Set(shown.texts.map((t) => t.id)));
+      return SurveyPresentation.parse({ ...shown, synthesis });
+    }),
   );
 
   /** A free text shown to the class or hidden (§20); the results again. */
@@ -241,30 +262,37 @@ export async function surveyPlugin(app: FastifyInstance) {
     }),
   );
 
-  // ------------------------------------------------------------ the AI analysis (§22)
+  // ------------------------------------------------------------ the AI texts (§22)
 
-  const analysis = (row: service.SurveyRow, now: Date) => surveyAnalysisView(app, row, now).then((v) => SurveyAnalysisView.parse(v));
+  /** A survey's two AI texts, by path: the teacher's analysis and the class synthesis (2026-12-13), each its own view. */
+  const aiTexts = {
+    analysis: { kind: "staff", view: (row: service.SurveyRow, now: Date) => surveyAnalysisView(app, row, now).then((v) => SurveyAnalysisView.parse(v)) },
+    synthesis: { kind: "class", view: (row: service.SurveyRow, now: Date) => surveySynthesisView(app, row, now).then((v) => SurveySynthesisView.parse(v)) },
+  } as const;
 
-  /** Whether an analysis may be asked for, the one running, the last failure, the text: the staff's only. */
-  app.get("/app/api/surveys/:id/analysis", session, teacher(onSurvey, ({ now, scope }) => analysis(scope.survey, now)));
+  for (const [path, { kind, view }] of Object.entries(aiTexts)) {
+    /** Whether the text may be asked for, the one running, the last failure, the text: the staff's only. */
+    app.get(`/app/api/surveys/:id/${path}`, session, teacher(onSurvey, ({ now, scope }) => view(scope.survey, now)));
 
-  /**
-   * A member of the course's staff asks for the analysis, written in their
-   * language: `503 llm_not_configured` without a model, `409
-   * analysis_unavailable`, `422 analysis_too_large`, `409
-   * analysis_running`. Answered 202 once the lease is taken; billed to the
-   * caller; audited when an analysis is stored.
-   */
-  app.post(
-    "/app/api/surveys/:id/analysis",
-    session,
-    teacher(onSurvey, async ({ req, reply, now, scope }) => {
-      if (!app.llm) return reply.code(503).send({ error: "llm_not_configured" });
-      const job = await launchSurveyAnalysis(app.db, { row: scope.survey, userId: callerOf(req).id, locale: readerLocale(req), now });
-      await sendSurveyAnalysis(app, job);
-      return reply.code(202).send(await analysis(scope.survey, app.clock.now()));
-    }),
-  );
+    /**
+     * A member of the course's staff asks for it, written in their
+     * language: `503 llm_not_configured` without a model, `409
+     * analysis_unavailable`, `422 analysis_too_large`, `409
+     * analysis_running`. Answered 202 once the lease is taken; billed to
+     * the caller; audited when the text is stored (a synthesis stored off
+     * the presentation).
+     */
+    app.post(
+      `/app/api/surveys/:id/${path}`,
+      session,
+      teacher(onSurvey, async ({ req, reply, now, scope }) => {
+        if (!app.llm) return reply.code(503).send({ error: "llm_not_configured" });
+        const job = await launchSurveyAnalysis(app.db, { row: scope.survey, kind, userId: callerOf(req).id, locale: readerLocale(req), now });
+        await sendSurveyAnalysis(app, job);
+        return reply.code(202).send(await view(scope.survey, app.clock.now()));
+      }),
+    );
+  }
 
   /** The teacher's edit of the analysis, its whole text: the 404 of a missing analysis before one, `409 analysis_running` during one. */
   app.put(
@@ -272,7 +300,17 @@ export async function surveyPlugin(app: FastifyInstance) {
     session,
     teacher({ ...onSurvey, body: SurveyAnalysisEdit }, async ({ now, body, scope }) => {
       await editSurveyAnalysis(app.db, scope.survey, body.text, now);
-      return analysis(scope.survey, now);
+      return aiTexts.analysis.view(scope.survey, now);
+    }),
+  );
+
+  /** Any member of the staff shows the class synthesis on the presentation, or takes it off; audited. */
+  app.put(
+    "/app/api/surveys/:id/synthesis/shown",
+    session,
+    teacher({ ...onSurvey, body: SurveySynthesisShow }, async ({ req, now, body, scope }) => {
+      await showSurveySynthesis(app.db, scope.survey, { shown: body.shown, actor: actorOf(req), now });
+      return aiTexts.synthesis.view(scope.survey, now);
     }),
   );
 

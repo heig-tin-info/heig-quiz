@@ -39,6 +39,18 @@ JSON. **Analyse with AI** needs five free texts: the class list's and the
 staff's names are masked, the text stays with the teaching team, and you
 can edit it.
 
+## Class synthesis
+
+Under **Picked** or **All**, with five texts shown to the class, **Write
+with AI** writes a synthesis for the class from the results and the texts
+shown only; the model is asked to name no one. You cannot edit it. Read
+it, then switch on
+**Show on the presentation**: it becomes the presentation's last screen.
+Hiding a text it read takes it off for good; showing that text again does
+not bring it back, only **Write again** does, and a new one starts off the
+presentation. A text shown since leaves it standing, and the page counts
+the texts it does not cover.
+
 ## Duplicate and delete
 
 **Duplicate** copies the questions into a new draft, here or in another

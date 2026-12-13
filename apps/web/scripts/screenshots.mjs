@@ -75,6 +75,14 @@ const ALL_ON = JSON.stringify({ names: true, answers: true, results: true });
 /** ADR-153: the mock's surveys on (`?surveys=1`), and an impersonation session beside them (`?impersonating=1`). */
 const SURVEYS = { "quiz-mock-surveys": "1" };
 const SURVEYS_IMPERSONATING = { ...SURVEYS, "quiz-mock-impersonating": "1" };
+/** ADR-153 §22 (2026-12-13): the closed survey shows six texts and its class synthesis; a failed run; the setting `never`. */
+const SYNTHESIS = { ...SURVEYS, "quiz-mock-synthesis": "1" };
+const SYNTHESIS_FAIL = { ...SURVEYS, "quiz-mock-synthesisfail": "1" };
+const SYNTHESIS_NEVER = { ...SURVEYS, "quiz-mock-synthesisnever": "1" };
+/** A free text's chip in the closed survey's Results, by the text's words. */
+const textChip = (p, words) => p.getByRole("listitem").filter({ hasText: words }).getByRole("button", { name: /^(shown to the class|montré à la classe)$/i });
+/** The class synthesis's section. */
+const synthesisSection = (p) => p.getByRole("region", { name: /^(class synthesis|synthèse pour la classe)$/i });
 /**
  * An exam ignores the browser's Answers and Results (#796): they are the
  * tab's, per evaluation (`examTogglesKey` in src/live/toggles.ts), so the
@@ -212,6 +220,50 @@ const scenes = [
     await p.getByRole("button", { name: /^(analyse again|relancer l'analyse)$/i }).click();
     await p.getByRole("dialog").getByRole("button", { name: /^(analyse again|relancer l'analyse)$/i }).click();
     await p.getByText(/^(analysis in progress|analyse en cours)/i).waitFor();
+  } },
+  // ADR-153 §22 (2026-12-13): the class synthesis — too few texts shown (the default), the setting `never`,
+  // offered once three more texts are shown, a failed run, shown, read but not shown, withdrawn by a text
+  // hidden, not covering a text shown since, the confirmation before a new one, a new one running, and the
+  // presentation's last screen.
+  { name: "survey-synthesis-few", role: "teacher", ls: SURVEYS, path: "/surveys/s4" },
+  { name: "survey-synthesis-never", role: "teacher", ls: SYNTHESIS_NEVER, path: "/surveys/s4" },
+  { name: "survey-synthesis-offered", role: "teacher", ls: SURVEYS, path: "/surveys/s4", act: async (p) => {
+    for (const words of ["Bien.", "Les pauses arrivent", "La salle est froide"]) await textChip(p, words).click();
+    await synthesisSection(p).getByRole("button", { name: /^(write with ai|rédiger avec l'ia)$/i }).waitFor();
+  } },
+  { name: "survey-synthesis-failed", role: "teacher", ls: SYNTHESIS_FAIL, path: "/surveys/s4" },
+  { name: "survey-synthesis-shown", role: "teacher", ls: SYNTHESIS, path: "/surveys/s4" },
+  { name: "survey-synthesis-off", role: "teacher", ls: SYNTHESIS, path: "/surveys/s4", act: async (p) => {
+    await synthesisSection(p).getByRole("switch").click();
+    await synthesisSection(p).getByRole("switch", { checked: false }).waitFor();
+  } },
+  { name: "survey-synthesis-withdrawn", role: "teacher", ls: SYNTHESIS, path: "/surveys/s4", act: async (p) => {
+    await textChip(p, "Le rythme convient").click();
+    await synthesisSection(p).getByRole("status").filter({ hasText: /presentation|présentation/i }).waitFor();
+  } },
+  { name: "survey-synthesis-uncovered", role: "teacher", ls: SYNTHESIS, path: "/surveys/s4", act: async (p) => {
+    await textChip(p, "Bien.").click();
+    await synthesisSection(p).getByText(/^(comments shown since|commentaires montrés depuis)/i).waitFor();
+  } },
+  { name: "survey-synthesis-replace", role: "teacher", ls: SYNTHESIS, path: "/surveys/s4", fold: true, act: async (p) => {
+    await synthesisSection(p).getByRole("button", { name: /^(write again|rédiger à nouveau)$/i }).click();
+  } },
+  { name: "survey-synthesis-running", role: "teacher", ls: SYNTHESIS, path: "/surveys/s4", act: async (p) => {
+    await synthesisSection(p).getByRole("button", { name: /^(write again|rédiger à nouveau)$/i }).click();
+    await p.getByRole("dialog").getByRole("button", { name: /^(write again|rédiger à nouveau)$/i }).click();
+    await p.getByText(/^(synthesis in progress|synthèse en cours)/i).waitFor();
+  } },
+  // The guide's figures: the synthesis section shown (scrolled to it, the viewport only), and the presentation's last
+  // screen, its wall light in the light run as `survey-presentation-comment`'s.
+  { name: "survey-synthesis-section", role: "teacher", ls: SYNTHESIS, path: "/surveys/s4", fold: true, act: async (p) => {
+    await synthesisSection(p).evaluate((e) => e.scrollIntoView({ block: "start" }));
+    await p.evaluate(() => window.scrollBy(0, -96));
+  } },
+  { name: "survey-presentation-synthesis", role: "teacher", ls: SYNTHESIS, path: "/surveys/s4/present", fold: true, act: async (p) => {
+    const [wanted, shown] = await p.evaluate(() => [matchMedia("(prefers-color-scheme: dark)").matches, document.documentElement.classList.contains("dark")]);
+    if (wanted !== shown) await p.keyboard.press("t");
+    for (const n of [1, 2, 3, 4, 5]) await p.keyboard.press("ArrowDown");
+    await p.waitForTimeout(600);
   } },
   { name: "survey-presentation", role: "teacher", ls: SURVEYS, path: "/surveys/s4/present", fold: true },
   { name: "survey-presentation-question", role: "teacher", ls: SURVEYS, path: "/surveys/s4/present", fold: true, act: async (p) => {

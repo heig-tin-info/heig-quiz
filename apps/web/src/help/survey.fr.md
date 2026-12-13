@@ -42,6 +42,18 @@ question, jamais à côté des autres réponses de son auteur. Avec
 de classe et de l'équipe enseignante sont masqués, le texte reste à
 l'équipe enseignante, et vous pouvez le modifier.
 
+## Synthèse pour la classe
+
+Avec **Choisis** ou **Tous**, et cinq textes montrés à la classe,
+**Rédiger avec l'IA** rédige une synthèse pour la classe à partir des
+résultats et des seuls textes montrés ; le modèle a pour consigne de
+ne nommer personne. Elle ne se modifie pas. Lisez-la, puis activez **Montrer dans la présentation** :
+elle devient le dernier écran de la présentation. Masquer un texte
+qu'elle a lu la retire pour de bon ; montrer à nouveau ce texte ne la
+rétablit pas, seul **Rédiger à nouveau** le fait, et la nouvelle synthèse
+commence hors de la présentation. Un texte montré ensuite la laisse en
+place, et la page compte les textes qu'elle ne couvre pas.
+
 ## Dupliquer et supprimer
 
 **Dupliquer** copie les questions dans un nouveau brouillon, ici ou dans
