@@ -17,7 +17,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { createWorkspaceReader } from "../engine/reader.js";
 import { localPodman, type LocalPodman, type LocalPodmanOptions } from "../engine/readerFixtures.js";
-import { collectWorkspace, collectionDirsRoot, type CollectDeps, type CollectionOrder } from "./collect.js";
+import { COLLECTION_BUDGET_MS, collectWorkspace, collectionDirsRoot, type CollectDeps, type CollectionOrder } from "./collect.js";
 import { FIXTURE_ENV, tempDir } from "./fixtures.js";
 import { git } from "./gitRunner.js";
 import { stagingPaths } from "./staging.js";
@@ -334,11 +334,29 @@ describe("collectWorkspace", () => {
     expect(await collectWorkspace(w.order, deps(w, { budgetMs: 1500 }, { hangArchive: true }))).toEqual({ outcome: "failed", reason: "timeout" });
     // The stuck reader is removed all the same.
     expect(podman.live()).toEqual([]);
-    const late = vi.fn(async () => new Promise<string>((r) => setTimeout(() => r("basic bGF0ZQ=="), 400)));
+
+    // The budget runs out while the token is pending, whatever the machine's speed: only `Date` is
+    // faked, frozen, so reading the workspace spends none of it (the reader's timers stay real, at
+    // the default budget); the token request moves the clock to 50 ms before the budget's end, and
+    // the token lands only once the collection has returned.
+    let land: (token: string) => void = () => undefined;
+    const started = Date.now();
+    const late = vi.fn(() => {
+      vi.setSystemTime(started + COLLECTION_BUDGET_MS - 50);
+      return new Promise<string>((resolve) => (land = resolve));
+    });
     const settle = vi.fn();
-    expect(await collectWorkspace(w.order, deps(w, { budgetMs: 300, forge: { pushUrl: () => w.github, authorization: late, settle } }))).toEqual({ outcome: "failed", reason: "timeout" });
+    vi.useFakeTimers({ now: started, toFake: ["Date"] });
+    try {
+      expect(await collectWorkspace(w.order, deps(w, { forge: { pushUrl: () => w.github, authorization: late, settle } }))).toEqual({ outcome: "failed", reason: "timeout" });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(late).toHaveBeenCalledOnce();
     expect(await refsOf(w.github)).toBe(before);
+    expect(settle).not.toHaveBeenCalled();
     // The token that landed after the budget is released, not left to its expiry.
+    land("basic bGF0ZQ==");
     await vi.waitFor(() => expect(settle).toHaveBeenCalledWith("basic bGF0ZQ=="));
   });
 
