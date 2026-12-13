@@ -296,6 +296,10 @@ describe("who reaches what (invariant 6, §8, §25)", () => {
       ["GET", `/app/api/surveys/${closed}/analysis`, owner],
       ["POST", `/app/api/surveys/${closed}/analysis`, owner],
       ["PUT", `/app/api/surveys/${closed}/analysis`, owner, { text: "x" }],
+      // The class synthesis (§22, 2026-12-13): the same.
+      ["GET", `/app/api/surveys/${closed}/synthesis`, owner],
+      ["POST", `/app/api/surveys/${closed}/synthesis`, owner],
+      ["PUT", `/app/api/surveys/${closed}/synthesis/shown`, owner, { shown: true }],
       ["GET", `/app/api/student/classrooms/${w.classroomId}/surveys`, student],
       ["GET", `/app/api/student/surveys/${id}`, student],
       ["PUT", `/app/api/student/surveys/${id}/answers`, student, { answers: answersOf("token") }],

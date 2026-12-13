@@ -12,8 +12,8 @@ import { Badge, Button, Card, FormError, isoDateTime, QueryError, SectionHeading
 import { useSurveyAnalysis, useSurveyAnalysisWrite } from "./api";
 import { SURVEY_REFUSAL } from "./model";
 
-/** Why the last analysis failed, in the words of the page. */
-const FAILURE: Record<SurveyAnalysisFailure, keyof Dict> = {
+/** Why the last analysis or synthesis failed, in the words of the page. */
+export const ANALYSIS_FAILURE: Record<SurveyAnalysisFailure, keyof Dict> = {
   llm_budget: "survey.analysis.failure.llm_budget",
   llm_not_configured: "survey.analysis.failure.llm_not_configured",
   grader_error: "survey.analysis.failure.grader_error",
@@ -81,7 +81,7 @@ function AnalysisBody({ surveyId, view }: { surveyId: string; view: SurveyAnalys
   const status = running
     ? t("survey.analysis.running")
     : view.failure !== null
-      ? t("survey.analysis.failed", { reason: t(FAILURE[view.failure]) })
+      ? t("survey.analysis.failed", { reason: t(ANALYSIS_FAILURE[view.failure]) })
       : null;
 
   return (

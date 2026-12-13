@@ -159,6 +159,8 @@ export const surveyResultsKey = (id: string) => [...surveyKey(id), "results"] as
 export const surveyPresentationKey = (id: string) => [...surveyKey(id), "presentation"] as const;
 /** A closed survey's AI analysis (`GET /surveys/:id/analysis`, §22), the staff's only. */
 export const surveyAnalysisKey = (id: string) => [...surveyKey(id), "analysis"] as const;
+/** Its class synthesis (`GET /surveys/:id/synthesis`, §22, 2026-12-13): the staff's view of it, a text's mark refreshes it. */
+export const surveySynthesisKey = (id: string) => [...surveyKey(id), "synthesis"] as const;
 /**
  * The organization's repositories a project may hand out, and one of them
  * read in detail (M3-11's form): beside the projects, not under them, so a

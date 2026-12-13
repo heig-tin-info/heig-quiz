@@ -23,7 +23,7 @@ It works **as you**, with your rights and nothing more: it reaches the courses y
 | Read the open contestations of an exam or a project, names and addresses masked, and propose an answer to each ([below](#contestations)) | |
 | Read a project's grading by criteria, each repository under its students' codes, and propose a criterion's points ([below](#project-grading)) | |
 | Read a classroom's class insights: figures for the whole class, and each student's row under a short code once the course's Teacher role unlocks it ([below](#class-insights)) | Unlock the students' rows: only the course's Teacher role does, in the portal |
-| Prepare a survey and schedule its opening at least an hour ahead, when you say so ([below](#surveys)) | Read a survey's answers, how many students answered, its results, its comments or its AI analysis; publish, close, duplicate or delete a survey |
+| Prepare a survey and schedule its opening at least an hour ahead, when you say so ([below](#surveys)) | Read a survey's answers, how many students answered, its results, its comments, its AI analysis or its class synthesis; publish, close, duplicate or delete a survey |
 
 The tools for GitHub projects and for surveys are offered only where the platform has them: without them, an assistant does not see those tools at all.
 
@@ -143,7 +143,7 @@ Where surveys are on, an assistant can prepare one for a classroom: an anonymous
 - `update_survey` changes a draft's or a scheduled survey's title, questions and comments setting;
 - `schedule_survey` schedules a draft, or moves a scheduled survey's dates, with an opening and a close.
 
-It never reads a survey's answers, how many students answered, its results, its comments or its AI analysis: those stay in the portal. It never sets the comments setting to **All**: showing the class every comment is your choice, in the portal.
+It never reads a survey's answers, how many students answered, its results, its comments, its AI analysis or its class synthesis: those stay in the portal. It never sets the comments setting to **All**: showing the class every comment is your choice, in the portal.
 
 It **schedules** a survey only when you ask it to in the conversation: the opening is at least an hour after now, and your students are notified when it opens. The assistant schedules or changes a scheduled survey only as it last read it, so a change you made in between, in the portal, makes it read the survey again rather than overwrite yours; the same holds the other way, since the portal's **Schedule** and **Publish** are refused, and the page reloaded, when an assistant changed the survey meanwhile. Each time it schedules one or changes a scheduled one, you receive a notification naming the survey, with a link to its page: in the app always (it cannot be turned off there), and by e-mail if your settings say so; so does the colleague who created it, if it is not you. Until it opens, you can still change it, move its dates or delete it in the portal. In the hour before the opening the assistant changes nothing more, and an open or a closed survey it never touches: moving its close, publishing or closing it now, duplicating it and deleting it are yours.
 

@@ -15,6 +15,9 @@ import {
   SurveyResults,
   SurveySchedule,
   SurveyMoveBody,
+  SurveyPresentation,
+  SurveySynthesisShow,
+  SurveySynthesisView,
   SurveyTextMark,
 } from "./survey.js";
 
@@ -161,5 +164,30 @@ describe("a survey's AI analysis (ADR-153 §22)", () => {
     expect(SurveyAnalysisEdit.safeParse({ text: "   " }).success).toBe(false);
     expect(SurveyAnalysisEdit.safeParse({ text: "x".repeat(SURVEY_ANALYSIS_TEXT_LIMIT + 1) }).success).toBe(false);
     expect(SurveyAnalysisEdit.safeParse({ text: "Pace", edited: true }).success).toBe(false);
+  });
+});
+
+describe("the class synthesis (ADR-153 §22, 2026-12-13)", () => {
+  const AT = "2026-12-13T10:00:00.000Z";
+
+  it("reads the offer, the run, the approval, the withdrawal and the texts it does not cover", () => {
+    const done = {
+      offer: "available",
+      runningSince: null,
+      failure: null,
+      synthesis: { text: "Pace\nMost found it right.", model: "m", generatedAt: AT, shown: false, withdrawn: false, uncovered: 0 },
+    };
+    expect(SurveySynthesisView.safeParse(done).success).toBe(true);
+    expect(SurveySynthesisView.safeParse({ ...done, offer: "comments_never" }).success).toBe(true);
+    expect(SurveySynthesisView.safeParse({ ...done, offer: "too_large" }).success).toBe(false);
+    expect(SurveySynthesisView.safeParse({ ...done, synthesis: { ...done.synthesis, uncovered: -1 } }).success).toBe(false);
+  });
+
+  it("is switched on or off, nothing else, and reaches the presentation by its text only", () => {
+    expect(SurveySynthesisShow.safeParse({ shown: true }).success).toBe(true);
+    expect(SurveySynthesisShow.safeParse({ shown: true, text: "x" }).success).toBe(false);
+    const wall = SurveyPresentation.parse({ responses: 5, items: [], texts: [], synthesis: { text: "Pace", model: "m" } });
+    expect(wall.synthesis).toEqual({ text: "Pace" });
+    expect(SurveyPresentation.safeParse({ responses: 5, items: [], texts: [] }).success).toBe(false);
   });
 });

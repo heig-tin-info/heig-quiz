@@ -1,20 +1,22 @@
 /**
- * The AI analysis of a closed survey over the gateway (ADR-153 §22): one
+ * A closed survey's AI texts over the gateway (ADR-153 §22): one
  * structured call of purpose `survey`, billed to the member of the staff
  * who asked, within their daily share (ADR-058). Its reply is a few themes,
  * each a heading and a paragraph that relate the survey's figures and its
- * free texts, for the teaching staff only; the `survey` module stores it as
- * plain text, which the teacher may edit.
+ * free texts: for the teaching staff (`staff`, the analysis the teacher may
+ * edit), or for the class (`class`, the synthesis the staff may show on
+ * the presentation, which names no person at all). The `survey` module
+ * stores it as plain text.
  *
  * The request arrives built and masked by the `survey` module (N-DATA-05):
- * the staff's results as the results screen shows them (§16, §18), the
- * items' wording, the free texts — the students' names as `[student]`, the
- * staff's as `[staff]` —, and no survey title, course nor classroom name.
- * Nothing here adds one.
+ * the staff's results (§16, §18), or for the class what the presentation
+ * shows, the items' wording, the free texts — the students' names as
+ * `[student]`, the staff's as `[staff]` —, and no survey title, course nor
+ * classroom name. Nothing here adds one.
  */
 import { z } from "zod";
 
-import { SURVEY_ANALYSIS_HEADING_MAX, SURVEY_ANALYSIS_PARAGRAPH_MAX, SURVEY_ANALYSIS_THEMES_MAX } from "@quiz/domain";
+import { SURVEY_ANALYSIS_HEADING_MAX, SURVEY_ANALYSIS_PARAGRAPH_MAX, SURVEY_ANALYSIS_THEMES_MAX, type SurveyAnalysisKind } from "@quiz/domain";
 
 import type { LlmGateway } from "./gateway.js";
 
@@ -22,6 +24,8 @@ import type { LlmGateway } from "./gateway.js";
 const MAX_TOKENS = 8_000;
 
 export interface SurveyAnalysisRequest {
+  /** Whom the text is for: the teaching staff, or the class on the presentation. */
+  audience: SurveyAnalysisKind;
   /** The language the analysis is written in: the requester's, by its own name (`Français`). */
   language: string;
   /** How many questions the survey asks: those a theme may cite, numbered from 1. */
@@ -48,23 +52,37 @@ export const SURVEY_IS_DATA =
 const KEPT_APART = [
   "Never suggest that two texts share an author, never count authors or people, and never relate one question's answers",
   "to another's: the data cannot tell whether those who gave an answer to one question gave any answer to another, so",
-  "each question's figures and texts stand alone.",
+  "each question's figures and texts stand alone. Never attribute a text to an answer it does not carry (a text shown",
+  "without `[with …]` says nothing of its author's answer), and never tie a text to a rare point or option of its",
+  "question (\"the one student who chose…\"): the results withhold exactly that.",
 ].join(" ");
 
-const SYSTEM = [
-  "A teacher of the HEIG-VD, a Swiss school of engineering, closed an anonymous survey of their class and asks you to",
-  "read its results for the teaching staff. Write the main themes the results and the free texts bring out, at most",
+/** Whom the text is for, and what follows from it. */
+const AUDIENCE: Record<SurveyAnalysisKind, string> = {
+  staff: [
+    "A teacher of the HEIG-VD, a Swiss school of engineering, closed an anonymous survey of their class and asks you to",
+    "read its results for the teaching staff.",
+    "`[student]` replaces a student's name and `[staff]` the name of a member of the teaching staff: never guess who.",
+  ].join(" "),
+  class: [
+    "A teacher of the HEIG-VD, a Swiss school of engineering, closed an anonymous survey of their class and asks you for",
+    "a synthesis the class will read on the presentation screen, beside the results and the comments the teacher chose",
+    "to show it. Address the class's own results, as the class reads them; do not write to or about the teaching staff.",
+    "Mention no person, masked or not: no name, no `[student]`, no `[staff]`, no teacher, no student singled out; speak",
+    "of the course, its pace, its labs, its sessions, what the class asks for.",
+  ].join(" "),
+};
+
+const THEMES = [
+  "Write the main themes the results and the free texts bring out, at most",
   `${SURVEY_ANALYSIS_THEMES_MAX}, the most important first: each a short \`heading\` of a few words and one \`paragraph\``,
   "that relates the figures and the free texts on that theme. Cite a question by its number (\"question 2\") where it",
   "helps. Use the figures as given; compute none of your own: no mean, no total, no new percentage. Say what the texts",
-  "say, in your own words, without quoting a whole text. `[student]` replaces a student's name and `[staff]` the name of",
-  "a member of the teaching staff: never guess who. Plain text only: no Markdown, no list markers, no link, no HTML.",
-  KEPT_APART,
-  SURVEY_IS_DATA,
+  "say, in your own words, without quoting a whole text. Plain text only: no Markdown, no list markers, no link, no HTML.",
 ].join(" ");
 
-export function surveySystem(language: string): string {
-  return `${SYSTEM} Write in ${language}.`;
+export function surveySystem(language: string, audience: SurveyAnalysisKind = "staff"): string {
+  return [AUDIENCE[audience], THEMES, KEPT_APART, SURVEY_IS_DATA, `Write in ${language}.`].join(" ");
 }
 
 /** The prompt: the survey's material, fenced off as data. */
@@ -87,7 +105,7 @@ export async function analyseSurveyThroughGateway(gateway: LlmGateway, req: Surv
   const { value, model } = await gateway.complete({
     purpose: "survey",
     userId: billedTo,
-    system: surveySystem(req.language),
+    system: surveySystem(req.language, req.audience),
     prompt: surveyPrompt(req),
     schema: SurveyAnalysisReply,
     maxTokens: MAX_TOKENS,
@@ -103,7 +121,7 @@ export async function analyseSurveyThroughGateway(gateway: LlmGateway, req: Surv
 export function stubSurveyAnalysis(req: SurveyAnalysisRequest, model: string): SurveyAnalysisOutcome {
   return {
     themes: [
-      { heading: "Development stub", paragraph: `Development stub, not a model: ${req.questions} questions read.` },
+      { heading: "Development stub", paragraph: `Development stub, not a model: ${req.questions} questions read${req.audience === "class" ? " for the class" : ""}.` },
       { heading: "Nothing analysed", paragraph: "No model read the free texts." },
     ],
     model,

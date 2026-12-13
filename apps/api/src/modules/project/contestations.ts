@@ -175,11 +175,10 @@ export const ANALYSIS_LEASE_MS = LLM_JOB_LEASE_MS + DOWNLOAD_TIMEOUT_MS + 2 * 60
 /** A contestation's analysis lease (`analysis_started_at`, `analysis_failure`): the shell of `llm/leasedJob.ts`. */
 export const contestationLease: LlmLease<{ contestationId: string; lease: string }, CriterionReason> = llmLease({
   table: projectContestations,
-  id: projectContestations.id,
   since: "analysisStartedAt",
   failure: "analysisFailure",
   ms: ANALYSIS_LEASE_MS,
-  key: (job) => job.contestationId,
+  row: (job) => eq(projectContestations.id, job.contestationId),
 });
 
 /** Whether an analysis taken at `startedAt` still holds its lease at `now`; {@link analysisFree} is its negation in SQL. */

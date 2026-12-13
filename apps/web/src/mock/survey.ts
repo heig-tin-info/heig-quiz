@@ -26,6 +26,14 @@
  * written two hours ago; asked again, it runs for four seconds and the
  * stub's text replaces it. The survey under the minimum offers none.
  *
+ * The class synthesis (§22, 2026-12-13, F-SURV-26 to 29): the closed
+ * survey shows two texts, too few to offer one. Under `?synthesis=1` it
+ * shows six and has a synthesis on the presentation, which a text hidden
+ * withdraws and a text shown since leaves standing; asked again, it runs
+ * four seconds and comes back off the presentation. `?synthesisfail=1`:
+ * the same six texts and a run that failed; `?synthesisnever=1`: the
+ * survey shows the class no text.
+ *
  * The student's side (F-SURV-15, F-SURV-16): the cards of the home and the
  * classroom page ({@link studentSurveyCards}), one survey's page and its
  * two writes, as the student view serves them — the reader is the student
@@ -38,6 +46,8 @@ import {
   SurveyPatch,
   type StudentSurvey,
   type SurveyAnalysisView,
+  type SurveyPresentation,
+  type SurveySynthesisView,
   type StudentSurveyActivityCard,
   type SurveyActivitySummary,
   type SurveyAnswerSet,
@@ -52,6 +62,8 @@ import {
   surveyPresentation,
   surveyAnalysisOffer,
   surveyResults,
+  surveySynthesisOffer,
+  synthesisStands,
   type StudentActivityGroup,
   type SurveyResponse,
   type SurveyTextResult,
@@ -188,6 +200,10 @@ const DETACHED = new Map<string, { responses: SurveyResponse[]; texts: SurveyTex
     },
   ],
 ]);
+/** `?synthesis=1`, `?synthesisfail=1`: four more texts of `s4` shown, six in all — enough for a class synthesis. */
+const SYNTHESIS_TEXTS = ["t01", "t02", "t03", "t05", "t09", "t10"];
+if (flags.synthesis || flags.synthesisfail) for (const t of DETACHED.get("s4")!.texts) t.shown ||= SYNTHESIS_TEXTS.includes(t.id);
+if (flags.synthesisnever) SURVEYS.get("s4")!.detail.comments = "never";
 
 /** A closed survey's results, as `readSurveyResults` builds them: the domain's rule over its detached rows. */
 function resultsOf(s: MockSurvey) {
@@ -334,7 +350,14 @@ on("POST", "/app/api/surveys/:id/duplicate", (m, body) => {
 });
 
 on("GET", "/app/api/surveys/:id/results", (m) => resultsOf(surveyOr404(m.groups!.id!)));
-on("GET", "/app/api/surveys/:id/presentation", (m) => surveyPresentation(resultsOf(surveyOr404(m.groups!.id!))));
+/** What the class sees (§21), and the class synthesis when it stands (§22): checked here as the server does. */
+on("GET", "/app/api/surveys/:id/presentation", (m): SurveyPresentation => {
+  const s = surveyOr404(m.groups!.id!);
+  const shown = surveyPresentation(resultsOf(s));
+  const stored = SYNTHESES.get(s.detail.id);
+  const stands = stored !== undefined && synthesisStands(stored, new Set(shown.texts.map((t) => t.id)));
+  return { ...shown, synthesis: stands ? { text: stored.text } : null };
+});
 
 /** A text shown or hidden (§20): `409 comments_never` under `never`, the 404 of a missing text for another survey's. */
 on("PUT", "/app/api/surveys/:id/texts/:textId", (m, body) => {
@@ -344,6 +367,9 @@ on("PUT", "/app/api/surveys/:id/texts/:textId", (m, body) => {
   const found = DETACHED.get(s.detail.id)?.texts.find((x) => x.id === m.groups!.textId);
   if (!found) throw new MockError(404, "Not found");
   found.shown = body.shown === true;
+  // A text hidden withdraws the class synthesis that read it (§22, 2026-12-13).
+  const synthesis = SYNTHESES.get(s.detail.id);
+  if (!found.shown && synthesis?.textIds.includes(found.id)) SYNTHESES.set(s.detail.id, { ...synthesis, shown: false, withdrawn: true });
   return resultsOf(s);
 });
 
@@ -417,6 +443,100 @@ on("PUT", "/app/api/surveys/:id/analysis", (m, body) => {
   if (view.runningSince !== null) throw refuse(409, "analysis_running", "running");
   ANALYSES.set(s.detail.id, { ...view.analysis, text: String(body.text).trim(), edited: true });
   return analysisOf(s);
+});
+
+// ------------------------------------------------------------ the class synthesis (§22, 2026-12-13)
+
+type MockSynthesis = Omit<NonNullable<SurveySynthesisView["synthesis"]>, "uncovered"> & { textIds: string[] };
+
+/** The syntheses stored, by survey: under `?synthesis=1`, the closed survey's, on the presentation, written from its six texts. */
+const SYNTHESES = new Map<string, MockSynthesis>(
+  flags.synthesis
+    ? [
+        [
+          "s4",
+          {
+            text: [
+              "Le rythme",
+              "Pour la plupart d'entre vous, le rythme est adapté (59 % à la question 1). Les commentaires trouvent les dernières séances denses et demandent plus de temps pour les exercices en classe, surtout au passage aux pointeurs.",
+              "",
+              "Les sujets à revoir",
+              "À la question 3, les pointeurs viennent en tête (56 %), devant l'allocation dynamique (38 %) et la récursivité (31 %).",
+              "",
+              "Ce que vous demandez",
+              "Les corrigés publiés le soir même sont appréciés, et un exercice de révision par semaine est demandé.",
+            ].join("\n"),
+            model: "claude-sonnet-5-5",
+            generatedAt: iso(-H),
+            shown: true,
+            withdrawn: false,
+            textIds: SYNTHESIS_TEXTS,
+          },
+        ],
+      ]
+    : [],
+);
+/** When a synthesis was asked for, by survey: it runs four seconds, as the analysis. */
+const SYNTHESIS_RUNNING = new Map<string, number>();
+/** `?synthesisfail=1`: the closed survey's last run failed (the model did not answer), until it is asked again. */
+const SYNTHESIS_FAILED = new Set<string>(flags.synthesisfail ? ["s4"] : []);
+
+/** The synthesis's view: a run past its time ends with the stub's text, off the presentation, over the one before. */
+function synthesisOf(s: MockSurvey): SurveySynthesisView {
+  const results = resultsOf(s);
+  const shownIds = surveyPresentation(results).texts.map((t) => t.id);
+  const started = SYNTHESIS_RUNNING.get(s.detail.id);
+  if (started !== undefined && Date.now() - started >= ANALYSIS_RUNS_MS) {
+    SYNTHESIS_RUNNING.delete(s.detail.id);
+    SYNTHESES.set(s.detail.id, {
+      text: "Le mock\nUne synthèse du mock, pas d'un modèle : elle ne lit aucun texte.",
+      model: "development-stub",
+      generatedAt: new Date().toISOString(),
+      shown: false,
+      withdrawn: false,
+      textIds: shownIds,
+    });
+  }
+  const running = SYNTHESIS_RUNNING.get(s.detail.id);
+  const stored = SYNTHESES.get(s.detail.id);
+  return {
+    offer: surveySynthesisOffer(results, s.detail.comments),
+    runningSince: running === undefined ? null : new Date(running).toISOString(),
+    failure: SYNTHESIS_FAILED.has(s.detail.id) ? "grader_error" : null,
+    synthesis: stored
+      ? {
+          text: stored.text,
+          model: stored.model,
+          generatedAt: stored.generatedAt,
+          shown: stored.shown,
+          withdrawn: stored.withdrawn,
+          uncovered: shownIds.filter((id) => !stored.textIds.includes(id)).length,
+        }
+      : null,
+  };
+}
+
+on("GET", "/app/api/surveys/:id/synthesis", (m) => synthesisOf(surveyOr404(m.groups!.id!)));
+
+on("POST", "/app/api/surveys/:id/synthesis", (m) => {
+  const s = surveyOr404(m.groups!.id!);
+  const view = synthesisOf(s);
+  if (view.offer !== "available") throw refuse(409, "analysis_unavailable", "unavailable");
+  if (view.runningSince !== null) throw refuse(409, "analysis_running", "running");
+  SYNTHESIS_FAILED.delete(s.detail.id);
+  SYNTHESIS_RUNNING.set(s.detail.id, Date.now());
+  return synthesisOf(s);
+});
+
+on("PUT", "/app/api/surveys/:id/synthesis/shown", (m, body) => {
+  const s = surveyOr404(m.groups!.id!);
+  const view = synthesisOf(s);
+  const stored = SYNTHESES.get(s.detail.id);
+  if (!stored) throw new MockError(404, "Not found");
+  if (view.runningSince !== null) throw refuse(409, "analysis_running", "running");
+  if (body.shown === true && stored.withdrawn) throw refuse(409, "synthesis_withdrawn", "withdrawn");
+  SYNTHESES.set(s.detail.id, { ...stored, shown: body.shown === true });
+  return synthesisOf(s);
 });
 
 on("DELETE", "/app/api/surveys/:id", (m) => {

@@ -13,6 +13,7 @@ import { audit, type AuditActor } from "../../audit.js";
 import type { Db } from "../../db/client.js";
 import { surveyResponses, surveyTexts } from "../../db/schema.js";
 import { notFoundError } from "../http.js";
+import { withdrawSynthesisOf } from "./analysis.js";
 import { SurveyError, type SurveyRow } from "./errors.js";
 
 /** A survey has results once closed only (§16): `409 wrong_state` before. */
@@ -42,7 +43,8 @@ export async function readSurveyResults(db: Db, row: SurveyRow): Promise<{ resul
  * The teacher shows a free text to the class or hides it (§20):
  * `409 comments_never` when the setting shows the class none, the 404 of a
  * missing text for one of another survey. Audited `survey.text_mark` when
- * it changes, with the text's id, never the text.
+ * it changes, with the text's id, never the text. A text hidden withdraws
+ * the class synthesis that read it, in the same transaction (§22).
  */
 export async function markSurveyText(db: Db, row: SurveyRow, input: { textId: string; shown: boolean; actor: AuditActor }): Promise<void> {
   requireClosed(row);
@@ -54,6 +56,7 @@ export async function markSurveyText(db: Db, row: SurveyRow, input: { textId: st
     if (!text) throw notFoundError("survey text");
     if (text.shown === shown) return;
     await tx.update(surveyTexts).set({ shown }).where(where);
+    if (!shown) await withdrawSynthesisOf(tx, row.id, input.textId);
     await audit(tx, {
       ...input.actor,
       action: "survey.text_mark",

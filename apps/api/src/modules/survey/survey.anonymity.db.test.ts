@@ -18,13 +18,14 @@
  * relates a member of the STAFF to an analysis — who asked, when, the
  * job's lease — and names the free texts it read by their ids, rows that
  * name nobody; it refers to no enrollment and no response, and no user but
- * the requester. Its text reaches the staff's analysis route only: never a
- * student, a staff seat's preview, an impersonation, the presentation, an
- * export nor the personal file (05 §5.7).
+ * the requester. The analysis's text reaches the staff's analysis route
+ * only; the class synthesis's (2026-12-13), its own staff route and, once
+ * shown, the presentation only: never a student, a staff seat's preview,
+ * an impersonation, a token, an export nor the personal file (05 §5.7).
  */
 import { randomUUID } from "node:crypto";
 
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -119,6 +120,11 @@ async function everyStaffRoute(classroomId: string, id: string, who: Actor): Pro
   await hit("POST", `/app/api/surveys/${id}/analysis`);
   await hit("GET", `/app/api/surveys/${id}/analysis`);
   await hit("PUT", `/app/api/surveys/${id}/analysis`, { text: "The staff's reading." });
+  // The class synthesis (§22, 2026-12-13): asked for, read, shown, and the presentation that shows it.
+  await hit("POST", `/app/api/surveys/${id}/synthesis`);
+  await hit("GET", `/app/api/surveys/${id}/synthesis`);
+  await hit("PUT", `/app/api/surveys/${id}/synthesis/shown`, { shown: true });
+  await hit("GET", `/app/api/surveys/${id}/presentation`);
   return bodies.join("\n");
 }
 
@@ -207,7 +213,7 @@ describe("the analysis's table (§22)", () => {
     const columns = await db().execute<{ column_name: string }>(sql`
       SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'survey_analyses'`);
     const names = (columns as unknown as { rows: { column_name: string }[] }).rows.map((r) => r.column_name).sort();
-    expect(names).toEqual(["edited", "failure", "generated_at", "model", "requested_by", "running_since", "survey_id", "text", "text_ids"]);
+    expect(names).toEqual(["edited", "failure", "generated_at", "kind", "model", "requested_by", "running_since", "shown", "survey_id", "text", "text_ids", "withdrawn"]);
     for (const name of names) expect(name).not.toMatch(/enrollment|seat|response|author|participation/);
     const fks = await db().execute<{ column_name: string; foreign_table: string }>(sql`
       SELECT kcu.column_name, ccu.table_name AS foreign_table
@@ -395,17 +401,18 @@ describe("no answer beside an identity (§12, §14; 05 §5.7)", () => {
     }
   });
 
-  it("serves the AI analysis to the course's staff on its own route only (§22; 05 §5.7)", async () => {
-    const room = await surveyWorld(server, 6);
-    const id = await closedSurvey(server, room, { comments: "all" });
-    expect((await call(server, "POST", `/app/api/surveys/${id}/analysis`, room.owner.headers)).statusCode).toBe(202);
-    const marker = `analysis-marker-${randomUUID()}`;
-    expect((await call(server, "PUT", `/app/api/surveys/${id}/analysis`, room.owner.headers, { text: marker })).statusCode).toBe(200);
-    expect((await call(server, "GET", `/app/api/surveys/${id}/analysis`, room.assistant.headers)).body).toContain(marker);
-
+  /**
+   * Every response but the staff's own routes of an AI text (`own`): every student route and personal file of a
+   * student, an impersonation and a staff seat's preview; the text's own routes, asked by them and by the owner's
+   * token; what a token reads of the survey; the staff's other routes and exports; the requester's personal file
+   * and the audit.
+   */
+  async function everyOtherExit(room: SurveyWorld, id: string, own: string[], staffUrls: string[]): Promise<string> {
     const admin = await server.signInWithSuperPowers();
     const [student] = room.students as [Respondent];
     const impersonation = await sessionOf(db(), student.id, { kind: "impersonation", actorUserId: admin.id });
+    const made = await createApiToken(db(), room.owner.id, { name: "t", expiresInDays: 30, scope: "quiz", consentRevision: MCP_CONSENT_REVISION });
+    const token = { authorization: `Bearer ${made.token}` };
     const bodies: string[] = [];
     const studentUrls = [
       `/app/api/student/classrooms/${room.classroomId}/surveys`,
@@ -414,25 +421,43 @@ describe("no answer beside an identity (§12, §14; 05 §5.7)", () => {
       `/app/api/student/classrooms/${room.classroomId}`,
       PERSONAL_DATA_EXPORT_PATH,
     ];
-    // A student, an impersonation of one, a staff seat's preview: every student route, and each one's personal file.
     for (const headers of [student.headers, impersonation, room.owner.headers]) {
       for (const url of studentUrls) bodies.push((await call(server, "GET", url, headers)).body);
     }
-    // The analysis's own route, asked by a student, an impersonation and the owner's token: refused.
-    const made = await createApiToken(db(), room.owner.id, { name: "t", expiresInDays: 30, scope: "quiz", consentRevision: MCP_CONSENT_REVISION });
-    const token = { authorization: `Bearer ${made.token}` };
-    for (const headers of [student.headers, impersonation, token]) bodies.push((await call(server, "GET", `/app/api/surveys/${id}/analysis`, headers)).body);
-    // What a token reads of the survey (§25, amended): the definition, never the analysis.
+    for (const headers of [student.headers, impersonation, token]) for (const url of own) bodies.push((await call(server, "GET", url, headers)).body);
+    // What a token reads of the survey (§25, amended): the definition, never an AI text.
     for (const url of [`/app/api/surveys/${id}`, `/app/api/classrooms/${room.classroomId}/surveys`]) bodies.push((await call(server, "GET", url, token)).body);
-    // The staff's other routes: the results, the presentation, the exports, the detail and the list.
-    for (const url of [`/app/api/surveys/${id}`, `/app/api/classrooms/${room.classroomId}/surveys`, `/app/api/surveys/${id}/results`, `/app/api/surveys/${id}/presentation`]) {
-      bodies.push((await call(server, "GET", url, room.owner.headers)).body);
-    }
+    for (const url of staffUrls) bodies.push((await call(server, "GET", url, room.owner.headers)).body);
     for (const part of ["responses", "texts"]) for (const format of SURVEY_EXPORT_FORMATS) bodies.push((await call(server, "GET", `/app/api/surveys/${id}/${part}.${format}`, room.owner.headers)).body);
-    // Nor the requester's own personal file, nor the audit.
     bodies.push((await call(server, "GET", PERSONAL_DATA_EXPORT_PATH, room.owner.headers)).body);
     bodies.push(JSON.stringify(await db().select().from(auditLog).where(eq(auditLog.subjectId, id))));
-    expectNone(bodies.join("\n"), [marker], "a response other than the staff's analysis");
+    return bodies.join("\n");
+  }
+
+  it("serves the AI analysis to the course's staff on its own route only (§22; 05 §5.7)", async () => {
+    const room = await surveyWorld(server, 6);
+    const id = await closedSurvey(server, room, { comments: "all" });
+    expect((await call(server, "POST", `/app/api/surveys/${id}/analysis`, room.owner.headers)).statusCode).toBe(202);
+    const marker = `analysis-marker-${randomUUID()}`;
+    expect((await call(server, "PUT", `/app/api/surveys/${id}/analysis`, room.owner.headers, { text: marker })).statusCode).toBe(200);
+    expect((await call(server, "GET", `/app/api/surveys/${id}/analysis`, room.assistant.headers)).body).toContain(marker);
+    const staffUrls = [`/app/api/surveys/${id}`, `/app/api/classrooms/${room.classroomId}/surveys`, `/app/api/surveys/${id}/results`, `/app/api/surveys/${id}/presentation`, `/app/api/surveys/${id}/synthesis`];
+    expectNone(await everyOtherExit(room, id, [`/app/api/surveys/${id}/analysis`], staffUrls), [marker], "a response other than the staff's analysis");
+  });
+
+  it("serves the class synthesis to the course's staff, and on the presentation once shown, only (§22, 2026-12-13; 05 §5.7)", async () => {
+    const room = await surveyWorld(server, 6);
+    const id = await closedSurvey(server, room, { comments: "all" });
+    expect((await call(server, "POST", `/app/api/surveys/${id}/synthesis`, room.owner.headers)).statusCode).toBe(202);
+    // The synthesis has no edit: its text is the model's, here a marker written in its place.
+    const marker = `synthesis-marker-${randomUUID()}`;
+    await db().update(surveyAnalyses).set({ text: marker }).where(and(eq(surveyAnalyses.surveyId, id), eq(surveyAnalyses.kind, "class")));
+    expect((await call(server, "PUT", `/app/api/surveys/${id}/synthesis/shown`, room.assistant.headers, { shown: true })).statusCode).toBe(200);
+    expect((await call(server, "GET", `/app/api/surveys/${id}/synthesis`, room.assistant.headers)).body).toContain(marker);
+    expect((await call(server, "GET", `/app/api/surveys/${id}/presentation`, room.owner.headers)).body).toContain(marker);
+    const staffUrls = [`/app/api/surveys/${id}`, `/app/api/classrooms/${room.classroomId}/surveys`, `/app/api/surveys/${id}/results`, `/app/api/surveys/${id}/analysis`];
+    const own = [`/app/api/surveys/${id}/synthesis`, `/app/api/surveys/${id}/presentation`];
+    expectNone(await everyOtherExit(room, id, own, staffUrls), [marker], "a response other than the staff's synthesis and the presentation");
   });
 
   it("shows an impersonation whether the student sent, and nothing else of where their answers stand (§8, §14)", async () => {

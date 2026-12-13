@@ -14,9 +14,10 @@
  * `survey.anonymity.db.test.ts` asserts it on the migrated catalog, so a
  * column added later fails there.
  */
+import { sql } from "drizzle-orm";
 import { boolean, check, index, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
-import { LLM_FAILURES, SURVEY_COMMENTS, SURVEY_STATES, type SurveyAnswerSet, type SurveyClosedAnswer, type SurveyItem, type SurveyResponse } from "@quiz/domain";
+import { LLM_FAILURES, SURVEY_ANALYSIS_KINDS, SURVEY_COMMENTS, SURVEY_STATES, type SurveyAnswerSet, type SurveyClosedAnswer, type SurveyItem, type SurveyResponse } from "@quiz/domain";
 
 import { users } from "./auth.js";
 import { oneOf } from "./columns.js";
@@ -145,26 +146,34 @@ export const surveyParticipations = pgTable(
 );
 
 /**
- * The teacher's AI analysis of a closed survey (ADR-153 §22): one per
- * survey, regenerated over itself, deleted with it. It relates a member of
- * the STAFF to an analysis — who asked, when, and the job's lease — never
- * a respondent to anything: it holds no user but the requester, no
- * enrollment, and no link to `survey_responses`; `text_ids` names the free
- * texts it read (`survey_texts.id`, rows that name nobody), for the class
- * synthesis of §22 to come. `survey.anonymity.db.test.ts` asserts it.
+ * A closed survey's AI texts (ADR-153 §22): at most one of each kind per
+ * survey — the teacher's analysis (`staff`) and the class synthesis
+ * (`class`) —, each regenerated over itself under its own lease, deleted
+ * with the survey. It relates a member of the STAFF to a text — who asked,
+ * when, and the job's lease — never a respondent to anything: it holds no
+ * user but the requester, no enrollment, and no link to
+ * `survey_responses`; `text_ids` names the free texts it read
+ * (`survey_texts.id`, rows that name nobody), which the class synthesis's
+ * withdrawal reads. `survey.anonymity.db.test.ts` asserts it.
  */
 export const surveyAnalyses = pgTable(
   "survey_analyses",
   {
     surveyId: uuid("survey_id")
-      .primaryKey()
+      .notNull()
       .references(() => surveys.id, { onDelete: "cascade" }),
-    /** The analysis as plain text, null until one is stored; the teacher's edit replaces it. */
+    /** Which of a survey's two AI texts (§22): the teacher's analysis (`staff`) or the class synthesis (`class`). */
+    kind: text("kind", { enum: SURVEY_ANALYSIS_KINDS }).notNull().default("staff"),
+    /** The analysis as plain text, null until one is stored; the teacher's edit replaces it (`staff` only). */
     text: text("text"),
     /** The model that wrote it, as the gateway logged it. */
     model: text("model"),
-    /** Whether the teacher changed the text since it was generated; a regeneration clears it. */
+    /** Whether the teacher changed the text since it was generated; a regeneration clears it. Never for `class` (a check). */
     edited: boolean("edited").notNull().default(false),
+    /** A class synthesis the staff show on the presentation; a regeneration clears it. Never for `staff` (a check). */
+    shown: boolean("shown").notNull().default(false),
+    /** A class synthesis a text it read was hidden from: only a regeneration clears it. Never for `staff` (a check). */
+    withdrawn: boolean("withdrawn").notNull().default(false),
     /** The free texts the analysis read, by id: none of them names a person. */
     textIds: jsonb("text_ids").$type<string[]>().notNull().default([]),
     /** The member of the staff who asked for the analysis stored, or running: billed, and the audit's actor. NO ACTION, as `created_by`. */
@@ -176,5 +185,12 @@ export const surveyAnalyses = pgTable(
     /** Why the last job stored nothing; null when none failed since. */
     failure: text("failure", { enum: LLM_FAILURES }),
   },
-  (t) => [check("survey_analyses_failure_ck", oneOf(t.failure, LLM_FAILURES))],
+  (t) => [
+    primaryKey({ columns: [t.surveyId, t.kind] }),
+    check("survey_analyses_failure_ck", oneOf(t.failure, LLM_FAILURES)),
+    check("survey_analyses_kind_ck", oneOf(t.kind, SURVEY_ANALYSIS_KINDS)),
+    // The approval and the withdrawal are the class synthesis's; the edit is the teacher's analysis's (§22).
+    check("survey_analyses_class_only_ck", sql`${t.kind} = 'class' or (not ${t.shown} and not ${t.withdrawn})`),
+    check("survey_analyses_staff_only_ck", sql`${t.kind} = 'staff' or not ${t.edited}`),
+  ],
 );

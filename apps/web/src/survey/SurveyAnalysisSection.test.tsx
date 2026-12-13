@@ -54,6 +54,7 @@ function renderPage(analysis: RouteHandler, routes: Record<string, RouteHandler>
     [`GET ${PATH}`]: ok(DETAIL),
     [`GET ${PATH}/results`]: ok(RESULTS),
     [`GET ${PATH}/analysis`]: analysis,
+    [`GET ${PATH}/synthesis`]: ok({ offer: "llm_off", runningSince: null, failure: null, synthesis: null }),
     "GET /app/api/classrooms/r1": ok(makeClassroomDetail()),
     "GET /app/api/courses": ok([makeCourseSummary({ myRole: "owner" })]),
     ...routes,

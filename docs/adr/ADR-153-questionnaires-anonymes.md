@@ -2,10 +2,10 @@
 
 ## Status
 
-Proposed (2026-12-12, #1260). Decisions 1, 3 to 5, 8, 10 to 14, 16 to 20 and
-22 are the product owner's (2026-12-12, question 79 included); the others
-are the orchestrator's, taken on the values the specification challenge
-assumed, and open to revision.
+Accepted (2026-12-13, #1260; proposed 2026-12-12). Decisions 1, 3 to 5, 8,
+10 to 14, 16 to 20 and 22 are the product owner's (2026-12-12, question 79
+included); the others are the orchestrator's, taken on the values the
+specification challenge assumed, and open to revision.
 
 Amended 2026-12-12 (§8, §14), by the product owner: an impersonation
 session sees whether the impersonated student sent a survey. The
@@ -86,6 +86,13 @@ the teacher's only, nothing of it projected; the students' names are
 masked as `[student]` and the course's staff's as `[staff]`; it needs the
 minimum of responses and five free texts; past a cap it is refused with
 its reason, a long text cut with a visible mark, never sampled.
+
+Amended 2026-12-13 (§15, §22), by the product owner (four decisions) and
+by the coordinator (readings, marked as such in §22): the class synthesis.
+A second AI text, written from what the presentation shows only, never
+edited, reaches the presentation once a member of the staff shows it, and
+is withdrawn for good when a text it read is hidden. Precision (a) of
+2026-12-12, "nothing is projected", is overturned for this text alone.
 
 ## Context
 
@@ -266,7 +273,11 @@ read beside results that move, gives each answer back its author.
     analysis requested —, as `survey.*` members of the closed union.
     *Amended 2026-12-12 (§22): the analysis is `survey.analysis`, written
     when an analysis is stored, the requester its actor and the model its
-    payload; a launch, a failure and an edit write none.* A
+    payload; a launch, a failure and an edit write none.* *Amended
+    2026-12-13 (§22): `survey.analysis` carries the kind too (`staff`,
+    the analysis; `class`, the synthesis); the synthesis shown on the
+    presentation or taken off is `survey.synthesis_show`, the member of
+    the staff its actor, its payload `shown` alone.* A
     payload names the survey and, for a comment shown or hidden, the
     text's identifier, never a text nor an answer: the log outlives a
     deleted survey. A student's sending writes no event: the log keeps a
@@ -391,6 +402,64 @@ read beside results that move, gives each answer back its author.
     impersonation, no personal file, no presentation, no export, no MCP
     token and no help assistant.
 
+    *Made precise 2026-12-13: the class synthesis.* The product owner
+    decided four points: (1) the synthesis is a text the model writes,
+    shown on the presentation, built from what the presentation shows,
+    not a note the teacher writes; (2) it is never edited: the staff read
+    it, then show it as it is, ask for a new one, or leave it off; (3)
+    hiding a text it read withdraws it from the presentation, and only a
+    new synthesis brings it back, showing that text again does not; (4)
+    the model is told to mention no person, masked or not. Precision (a)
+    above is overturned for this text alone: the analysis stays the
+    staff's.
+
+    The rest is the coordinator's reading, open to revision. The
+    synthesis is offered on a closed survey under `picked` or `all`, at
+    or above the minimum of responses, with at least five texts shown to
+    the class at the time; otherwise it is absent and refused (`409
+    analysis_unavailable`), and without a model the launch answers `503`,
+    as the analysis's. What the model reads is exactly the presentation's
+    payload (`surveyPresentation`: the figures under §16, the texts
+    shown, each beside its answer only where §18 shows it), plus the
+    items' wording, under the same masks, never a title, course or
+    classroom name; it is built from that payload by construction
+    (`surveyAnalysisReads`), and a test searches the prompt for a hidden
+    text. The shown texts are read when the job runs, and the ids read are
+    stored. The store locks the texts read (`for share`) and stores the
+    synthesis withdrawn when one of them is no longer shown: a text hidden
+    while the job runs either is seen hidden there, or waits for the store
+    and withdraws it, so the race never yields a synthesis that can be
+    shown. The synthesis is stored off the presentation; "Show on the
+    presentation", off by default, is an explicit switch any member of the
+    staff may turn, cleared by every new synthesis, refused while one runs
+    (`409 analysis_running`) and, to show, on a withdrawn one (`409
+    synthesis_withdrawn`). Hiding a text (`PUT /surveys/:id/texts/:textId`)
+    withdraws, in the same transaction, the synthesis that read it; the
+    staff page says why and offers a new one. The presentation's read
+    checks on the server, at every read, that the synthesis is shown, not
+    withdrawn, and that every text it read is among those it shows; never
+    a stored flag alone, never a browser filter. A text shown afterwards
+    does not withdraw it: the staff page says how many texts shown since
+    it does not cover. It is written in the requester's UI language,
+    billed to them (purpose `survey`), in the same job as the analysis
+    with a kind, each kind holding its own lease. The system prompt
+    addresses the class's own results and names no person, masked or not
+    (decision 4); a rule shared with the analysis forbids attributing a
+    text to an answer it does not carry, and tying a text to a rare point
+    or option of its question. The presentation shows it as its last
+    screen, labelled as written by an AI from the comments shown, with
+    the grading's "AI" label.
+
+    One table holds both texts: `survey_analyses` gains a `kind` (`staff`
+    or `class`), the key `(survey_id, kind)`, and `shown` and `withdrawn`;
+    check constraints hold `shown` and `withdrawn` false for the staff's
+    analysis and `edited` false for the synthesis, and no route edits the
+    synthesis. Like the analysis it relates a member of the staff to a
+    text, never a respondent to anything (invariant 16). It reaches the
+    staff's synthesis routes and, standing and shown, the presentation;
+    never a student, a staff seat's preview, an impersonation, a personal
+    file, an export, an MCP token nor the help assistant.
+
 ### Around
 
 23. **Notifications**: the opening tells the classroom's claimed student
@@ -454,7 +523,14 @@ read beside results that move, gives each answer back its author.
 - The AI analysis adds a table that names a member of the staff, never a
   respondent; the anonymity test covers it by its columns and keys, and
   the exit test of 05 §5.7 searches for its text in every student
-  response and every survey route but its own (§22).
+  response and every survey route but its own (§22). The class synthesis
+  (2026-12-13) is searched for the same way, its own routes and the
+  presentation excepted; its exit tests are that one never shown is
+  absent from the presentation, one whose text was hidden stays absent
+  once that text is shown again, one shown is present, a new one is not
+  shown, a text hidden while the job runs never yields one that can be
+  shown, and its routes refuse a token, the help assistant, `seb`,
+  `kiosk`, an impersonation, a student and a stranger.
 - Owed with the implementation: N-DATA-02, -03, -04, -05, -07 and -08,
   F-LLM-04, the owner's acceptance of survey comments in question 43, a new F-SURV section, the glossary row, the badge grammar of
   ADR-104, the two notification rules of ADR-030, four locales (ADR-140)

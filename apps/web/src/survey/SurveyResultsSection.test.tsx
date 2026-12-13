@@ -91,6 +91,7 @@ function renderPage(detail: SurveyDetail, reply: RouteHandler, routes: Record<st
     [`GET ${PATH}/results`]: reply,
     // No model: the AI analysis (§22) is absent, its own file says the rest.
     [`GET ${PATH}/analysis`]: ok({ offer: "llm_off", runningSince: null, failure: null, analysis: null }),
+    [`GET ${PATH}/synthesis`]: ok({ offer: "llm_off", runningSince: null, failure: null, synthesis: null }),
     "GET /app/api/classrooms/r1": ok(makeClassroomDetail()),
     "GET /app/api/courses": ok([makeCourseSummary({ myRole: "owner" })]),
     ...routes,

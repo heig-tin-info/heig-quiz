@@ -19,7 +19,10 @@ import type {
   SurveyExportPart,
   SurveyMoveBody,
   SurveyPatch,
+  SurveyPresentation,
   SurveyResults,
+  SurveySynthesisShow,
+  SurveySynthesisView,
   SurveyTextMark,
 } from "@quiz/contracts";
 
@@ -34,6 +37,7 @@ import {
   surveyKey,
   surveyPresentationKey,
   surveyResultsKey,
+  surveySynthesisKey,
 } from "../queryKeys";
 
 /**
@@ -168,7 +172,7 @@ export function useSurveyResults(id: string, enabled: boolean) {
  * focused (DESIGN.md, "The survey page (staff)").
  */
 export function useSurveyPresentation(id: string) {
-  return useQuery<SurveyResults>({
+  return useQuery<SurveyPresentation>({
     queryKey: surveyPresentationKey(id),
     queryFn: () => api(`/app/api/surveys/${id}/presentation`),
     gcTime: 0,
@@ -202,6 +206,8 @@ export function useSurveyTextMark(id: string) {
       if (qc.isMutating({ mutationKey }) > 1) return;
       const alone = !overlapped.current;
       overlapped.current = false;
+      // The class synthesis reads the texts shown: a hidden one withdraws it, a shown one changes what it covers.
+      void qc.invalidateQueries({ queryKey: surveySynthesisKey(id) });
       if (alone && reply) qc.setQueryData(surveyResultsKey(id), reply);
       else await qc.invalidateQueries({ queryKey: surveyResultsKey(id) });
     },
@@ -247,6 +253,36 @@ export function useSurveyAnalysisWrite(id: string) {
       mutationFn: (text: string) =>
         api<SurveyAnalysisView>(`/app/api/surveys/${id}/analysis`, { method: "PUT", body: JSON.stringify({ text } satisfies SurveyAnalysisEdit) }),
       onSuccess: set,
+    }),
+  };
+}
+
+/** A closed survey's class synthesis, for its staff (§22, 2026-12-13): the offer, the one running, the last failure, the text and its approval. */
+export function useSurveySynthesis(id: string) {
+  return useQuery<SurveySynthesisView>({
+    queryKey: surveySynthesisKey(id),
+    queryFn: () => api(`/app/api/surveys/${id}/synthesis`),
+    refetchInterval: (query) => (query.state.data?.runningSince ? ANALYSIS_POLL_MS : false),
+  });
+}
+
+/** Asks for a class synthesis (`POST`, 202), or shows it on the presentation or takes it off (`PUT …/shown`): the answer is its view, set as is. */
+export function useSurveySynthesisWrite(id: string) {
+  const qc = useQueryClient();
+  const set = (view: SurveySynthesisView) => qc.setQueryData(surveySynthesisKey(id), view);
+  const refresh = () => qc.invalidateQueries({ queryKey: surveySynthesisKey(id) });
+  return {
+    launch: useMutation({
+      mutationFn: () => api<SurveySynthesisView>(`/app/api/surveys/${id}/synthesis`, { method: "POST" }),
+      onSuccess: set,
+      onError: refresh,
+    }),
+    show: useMutation({
+      mutationFn: (shown: boolean) =>
+        api<SurveySynthesisView>(`/app/api/surveys/${id}/synthesis/shown`, { method: "PUT", body: JSON.stringify({ shown } satisfies SurveySynthesisShow) }),
+      onSuccess: set,
+      // Withdrawn or rewritten meanwhile: read it again, the refusal says why.
+      onError: refresh,
     }),
   };
 }

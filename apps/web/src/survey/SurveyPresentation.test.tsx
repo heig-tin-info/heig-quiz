@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { SurveyDetail, SurveyResults } from "@quiz/contracts";
+import type { SurveyDetail, SurveyPresentation as Presented } from "@quiz/contracts";
 
 import { surveyPresentation } from "@quiz/domain";
 
@@ -40,7 +40,7 @@ const SURVEY: SurveyDetail = {
   participation: { sent: 9, seats: 20 },
 };
 
-const PRESENTED: SurveyResults = {
+const PRESENTED: Presented = {
   responses: 9,
   items: [
     {
@@ -51,6 +51,7 @@ const PRESENTED: SurveyResults = {
     { itemId: "remarks", answered: 2, tally: null },
   ],
   texts: [{ id: "0190d3c4-0000-7000-8000-000000000011", itemId: "remarks", text: "Merci pour les corrigés.", answer: null, shown: true }],
+  synthesis: null,
 };
 
 function renderWall(presentation: RouteHandler) {
@@ -61,6 +62,20 @@ function renderWall(presentation: RouteHandler) {
 }
 
 describe("the survey's projection", () => {
+  it("ends with the class synthesis the server serves, labelled as an AI's from the comments shown, and none when it serves none", async () => {
+    renderWall(ok({ ...PRESENTED, synthesis: { text: "Le rythme\nPour la plupart d'entre vous, il convient." } }));
+    const last = await screen.findByRole("region", { name: "Class synthesis" });
+    expect(within(last).getByText("AI")).toBeInTheDocument();
+    expect(within(last).getByText("Written by an AI from the comments shown.")).toBeInTheDocument();
+    expect(within(last).getByText(/Pour la plupart d'entre vous, il convient\./)).toBeInTheDocument();
+  });
+
+  it("has no synthesis screen when the server serves none", async () => {
+    renderWall(ok(PRESENTED));
+    expect(await screen.findByRole("region", { name: "Question 2" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Class synthesis" })).toBeNull();
+  });
+
   it("shows the count, then a screen per question with the texts the class sees, from the presentation alone", async () => {
     const { calls } = renderWall(ok(PRESENTED));
     expect(await screen.findByRole("heading", { level: 1, name: "Début de semestre" })).toBeInTheDocument();
@@ -105,7 +120,7 @@ describe("the survey's projection", () => {
 
   it("never projects a text hidden since the last visit, not even before it reads afresh", async () => {
     const TEXT = "0190d3c4-0000-7000-8000-000000000011";
-    const results = (shown: boolean): SurveyResults => ({ ...PRESENTED, texts: [{ ...PRESENTED.texts[0]!, shown }] });
+    const results = (shown: boolean): Presented => ({ ...PRESENTED, texts: [{ ...PRESENTED.texts[0]!, shown }] });
     let shown = true;
     /** The presentation's replies: the first answered at once, later ones held until released. */
     let calls = 0;
