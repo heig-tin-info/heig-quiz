@@ -21,6 +21,7 @@ const TEACHER_HIDDEN: readonly Route["view"][] = [
   "poll",
   "correction",
   "surveyPresentation",
+  "surveyPreview",
   "attempt",
   "join",
   "oauthConsent",

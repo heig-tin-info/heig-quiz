@@ -187,6 +187,47 @@ describe("the survey page's primary action", () => {
     expect(screen.queryByText(/opened meanwhile/)).toBeNull();
   });
 
+  it.each([
+    ["draft", survey()],
+    ["scheduled", survey({ state: "scheduled", opensAt: at(DAY) })],
+    ["open", survey({ state: "open", opensAt: at(-DAY), participation: { sent: 9, seats: 20 } })],
+    ["closed", survey({ state: "closed", opensAt: at(-9 * DAY), closesAt: at(-DAY), participation: { sent: 3, seats: 20 } })],
+  ] as const)("offers Preview on a %s survey, never as its primary", async (_state, detail) => {
+    renderPage(detail, { routes: { [`GET ${PATH}/results`]: ok({ responses: 3, items: [], texts: [] }) } });
+    expect(await actions()).toContain("Preview");
+    expect(screen.getByRole("button", { name: "Preview" })).not.toHaveClass("bg-accent");
+  });
+
+  it("opens the preview once the last edit is stored, and stays when it is refused", async () => {
+    const order: string[] = [];
+    let refuse = false;
+    const navigate = vi.fn(() => {
+      order.push("navigate");
+    });
+    mockFetch({
+      [`GET ${PATH}`]: ok(survey()),
+      [`PATCH ${PATH}`]: (call) => {
+        order.push("patch");
+        return refuse ? fail(409, { error: "survey_frozen", message: "frozen" }) : ok(survey({ items: (call.body as SurveyPatch).items!, updatedAt: at(0) }));
+      },
+      "GET /app/api/classrooms/r1": ok(makeClassroomDetail()),
+      "GET /app/api/courses": ok([makeCourseSummary({ myRole: "owner" })]),
+    });
+    renderWithProviders(<SurveyPage id={ID} navigate={navigate} />);
+    await userEvent.type(await screen.findByRole("textbox", { name: "Question" }), " des séances");
+    // Before the autosave's delay: Preview sends the edit, then leaves.
+    await userEvent.click(screen.getByRole("button", { name: "Preview" }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ view: "surveyPreview", id: ID }));
+    expect(order).toEqual(["patch", "navigate"]);
+
+    refuse = true;
+    await userEvent.type(screen.getByRole("textbox", { name: "Question" }), " encore");
+    await userEvent.click(screen.getByRole("button", { name: "Preview" }));
+    await waitFor(() => expect(order).toEqual(["patch", "navigate", "patch"]));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Preview" })).toBeEnabled());
+    expect(navigate).toHaveBeenCalledTimes(1);
+  });
+
   it("answers a missing survey with its own 404", async () => {
     mockFetch({ [`GET ${PATH}`]: fail(404, { error: "not_found", message: "Not found" }) });
     renderWithProviders(<SurveyPage id={ID} navigate={vi.fn()} />);

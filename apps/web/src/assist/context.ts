@@ -120,6 +120,7 @@ const NEVER: ReadonlySet<Route["view"]> = new Set([
   "questionPreview",
   "evaluationPreview",
   "templatePreview",
+  "surveyPreview",
   "join",
   "oauthConsent",
   "teamsLink",

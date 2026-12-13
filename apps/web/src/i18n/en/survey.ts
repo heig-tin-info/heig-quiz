@@ -165,6 +165,7 @@ export const survey = {
   "survey.answer.notice.anonymous": "Your answers are anonymous: the teaching team sees the class's results, not who answered what. It reads what you write as you wrote it and may have it analysed by an AI.",
   "survey.answer.notice.together": "Your answers are kept together: an unusual combination, like the wording of a comment, can point to you.",
   "survey.answer.notice.close": "You can change your answers until the close, on {date}. After that nobody, not even you, can read them back, correct or erase them, and answers not sent are destroyed.",
+  "survey.answer.notice.closeUndated": "You can change your answers until the close. After that nobody, not even you, can read them back, correct or erase them, and answers not sent are destroyed.",
   "survey.answer.optional": "Optional",
   "survey.answer.clear": "Clear my answer",
   "survey.answer.needed": "This question needs an answer.",

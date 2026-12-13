@@ -1,4 +1,4 @@
-import { AlertTriangle, Braces, CalendarClock, ChevronDown, Download, Presentation, Rocket, Sheet, Square, Users } from "lucide-react";
+import { AlertTriangle, Braces, CalendarClock, ChevronDown, Download, Eye, Presentation, Rocket, Sheet, Square, Users } from "lucide-react";
 import { useRef, useState } from "react";
 
 import type { SurveyDetail, SurveyItem, SurveyPatch } from "@quiz/contracts";
@@ -71,6 +71,10 @@ import { SURVEY_DATE_ID, SurveySchedule } from "./SurveySchedule";
  *   sees. From the minimum its one primary is Present, the projection of
  *   what the class may see (§21); the export's four files are a secondary
  *   menu. Under the minimum it has neither: there is nothing to show.
+ *
+ * In every state, Preview is a secondary: the survey as its students
+ * answer it (`SurveyPreview`, ADR-153 §8 amended 2026-12-13), opened once
+ * the last edits are stored, as Duplicate waits for them.
  *
  * Duplicate (here or into another classroom of the caller's) and the
  * course owner's Delete are in the overflow menu, the same as the
@@ -168,6 +172,16 @@ function SurveyScreen({ survey, navigate }: { survey: SurveyDetail; navigate: Na
     if (await settled()) move.mutate({ updatedAt: version.current }, moveOptions(done));
   };
   const opening = publish.isPending || schedule.isPending;
+  /** Preview shows what is stored: the last edits land first, and a refused one keeps the page here. */
+  const [toPreview, setToPreview] = useState(false);
+  const preview = async () => {
+    setToPreview(true);
+    try {
+      if (await settled()) navigate({ view: "surveyPreview", id });
+    } finally {
+      setToPreview(false);
+    }
+  };
   const heldReason = draft.incomplete ? t("survey.publish.incomplete") : null;
   const actions = useSurveyActions(survey, navigate, {
     before: settled,
@@ -218,6 +232,9 @@ function SurveyScreen({ survey, navigate }: { survey: SurveyDetail; navigate: Na
         description={<SurveyStatus survey={survey} />}
         actions={
           <span className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" onClick={() => void preview()} loading={toPreview}>
+              {toPreview ? null : <Eye />} {t("survey.answer.preview.title")}
+            </Button>
             {survey.state === "scheduled" ? (
               <HeldButton variant="secondary" disabledReason={heldReason} onClick={() => void open(publish, "survey.published")} loading={opening}>
                 {opening ? null : <Rocket />} {t("survey.publishNow")}

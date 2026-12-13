@@ -166,6 +166,7 @@ export const survey: Record<keyof typeof en, string> = {
   "survey.answer.notice.anonymous": "Vos réponses sont anonymes : l'équipe enseignante voit les résultats de la classe, pas qui a répondu quoi. Elle lit ce que vous écrivez tel quel et peut le faire analyser par une IA.",
   "survey.answer.notice.together": "Vos réponses sont conservées ensemble : une combinaison inhabituelle, comme la formulation d'un commentaire, peut vous désigner.",
   "survey.answer.notice.close": "Vous pouvez modifier vos réponses jusqu'à la clôture, le {date}. Ensuite, personne, pas même vous, ne peut les relire, les corriger ni les effacer, et les réponses non envoyées sont détruites.",
+  "survey.answer.notice.closeUndated": "Vous pouvez modifier vos réponses jusqu'à la clôture. Ensuite, personne, pas même vous, ne peut les relire, les corriger ni les effacer, et les réponses non envoyées sont détruites.",
   "survey.answer.optional": "Facultatif",
   "survey.answer.clear": "Effacer ma réponse",
   "survey.answer.needed": "Cette question demande une réponse.",

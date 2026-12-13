@@ -100,6 +100,19 @@ current count; the surveys closed before got the larger of their
 classroom's claimed student seats at the migration and their responses
 kept.
 
+Amended 2026-12-13 (§8), at the product owner's request: the staff see any
+survey as its students will answer it. The staff page's Preview, in every
+state, opens `/surveys/:id/preview`, a page of its own built in the browser
+from the staff's survey detail (`GET /surveys/:id`): the student's open
+face (the notice, every item, Send held), drawn by the one component the
+student's page draws, its choices kept in the tab, nothing written. It
+reads the definition only, never a count, a result or a text (§11). The
+student view is unchanged: a draft still reaches no student route, and a
+scheduled survey none of its items. Rejected: serving a draft's items to
+the student view's `preview` reader, which would open the student exit to
+a survey no student may read (F-SURV-03, F-SURV-15) and widen the one
+exit of invariant 4 for a staff need the staff's own route already meets.
+
 ## Context
 
 A teacher wants to ask a classroom how the course is going: satisfaction,
@@ -203,7 +216,10 @@ read beside results that move, gives each answer back its author.
    2026-12-12, §25), which answer a token the definition only. The student's reads admit a portal or an impersonation
    session, through `readableClassroom` once the token is refused; every
    other route, the staff's included, admits the caller's own portal
-   session only.
+   session only. *Amended 2026-12-13: the staff also preview any survey,
+   a draft included, on a staff route of their own built from the staff's
+   detail (`/surveys/:id/preview`); it reads no student route and writes
+   nothing.*
 9. **Frozen at the opening**: the items, the comments setting (§20) and the
    notice (§10). A draft or a scheduled survey is edited freely; an open
    one changes its close date only.

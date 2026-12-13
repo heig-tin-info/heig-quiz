@@ -204,6 +204,10 @@ const scenes = [
   { name: "survey-open", role: "teacher", ls: SURVEYS, path: "/surveys/s3" },
   { name: "survey-close-confirm", role: "teacher", ls: SURVEYS, path: "/surveys/s3", fold: true, act: (p) => p.getByRole("button", { name: /^(close survey|clôturer)$/i }).click() },
   { name: "survey-closed", role: "teacher", ls: SURVEYS, path: "/surveys/s4" },
+  // ADR-153 §8 (amended 2026-12-13): the staff's Preview, the student's open face under the preview's banner,
+  // a scheduled survey's (a point picked) and a draft's with no close date yet (the notice without its date).
+  { name: "survey-preview", role: "teacher", ls: SURVEYS, path: "/surveys/s2/preview", act: (p) => p.locator("label:has(input[type=radio])").nth(2).click() },
+  { name: "survey-preview-draft", role: "teacher", ls: SURVEYS, path: "/surveys/s1/preview" },
   // ADR-153 §16–§21: the results of the closed survey (comments "picked"), its export menu, a survey under the
   // minimum, and the projection: its first screen, then a question with the texts the class sees.
   { name: "survey-results-export", role: "teacher", ls: SURVEYS, path: "/surveys/s4", fold: true, act: (p) => p.getByRole("button", { name: /^(export|exporter)$/i }).click() },

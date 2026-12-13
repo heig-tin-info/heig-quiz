@@ -22,12 +22,15 @@
  * state, its items and whether the student sent (the badge, the closed
  * sentence), never whether they saved nor what they answered, every
  * control off. What the payload does not tell is null and shows nothing.
+ *
+ * The open face itself, notice, items and Send, is `SurveyAnswerFace`,
+ * which the staff's own preview (`SurveyPreview`) draws too.
  */
-import { CalendarClock, CheckCircle2, ClipboardList, Eye, Lock, MessageSquareHeart, ShieldCheck } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { CalendarClock, CheckCircle2, Eye, Lock, MessageSquareHeart } from "lucide-react";
+import { useCallback, useRef, useState } from "react";
 
 import type { StudentSurvey, SurveyAnswerSet, SurveyErrorCode } from "@quiz/contracts";
-import { answerableItems, missingRequiredItems, type SurveyItemAnswer } from "@quiz/domain";
+import { missingRequiredItems, type SurveyItemAnswer } from "@quiz/domain";
 
 import { ApiError, isNotFound, refusalCodeOf, wordedRefusal } from "../api";
 import { useT } from "../i18n";
@@ -41,10 +44,8 @@ import { Trail, useRootCrumb } from "../Trail";
 import {
   Alert,
   Button,
-  Card,
   EmptyState,
   ErrorText,
-  HeldButton,
   isoDateTime,
   MetaItem,
   MetaLine,
@@ -53,9 +54,9 @@ import {
   PageSkeleton,
   SyncBadge,
 } from "../ui";
-import { AnswerItem } from "./AnswerItems";
-import { answeredCount, itemDomId, withAnswer } from "./answering";
+import { itemDomId, withAnswer } from "./answering";
 import { useStudentSurvey, useStudentSurveyWrite } from "./api";
+import { SurveyAnswerFace } from "./SurveyAnswerFace";
 
 export function StudentSurveyPage({ id, navigate }: { id: string; navigate: Navigate }) {
   const t = useT();
@@ -166,12 +167,6 @@ function SurveyBody({ survey, navigate }: { survey: StudentSurvey; navigate: Nav
   };
 
   const items = survey.items ?? [];
-  const progress = useMemo(() => answeredCount(items, answers), [items, answers]);
-  const numbers = useMemo(() => {
-    const out = new Map<string, number>();
-    answerableItems(items).forEach((item, n) => out.set(item.id, n + 1));
-    return out;
-  }, [items]);
 
   const onSend = async () => {
     if (inSend.current) return;
@@ -290,72 +285,27 @@ function SurveyBody({ survey, navigate }: { survey: StudentSurvey; navigate: Nav
         </Alert>
       ) : null}
 
-      <Notice survey={survey} />
-
-      <ol className="space-y-4" aria-label={t("survey.items")}>
-        {items.map((item) => (
-          <li key={item.id}>
-            <AnswerItem
-              item={item}
-              number={numbers.get(item.id) ?? 0}
-              answer={answers[item.id]}
-              onChange={(next) => change(item.id, next)}
-              disabled={!(answering || previewing)}
-              missing={missing.includes(item.id)}
-            />
-          </li>
-        ))}
-      </ol>
-
-      <Card className="space-y-3 p-4 sm:p-5">
-        {/* The student's own (both told): "each change is saved" is untrue to a read-only reader. */}
-        {survey.sent && survey.started !== null && !closedNow ? (
-          <Alert tone="success" icon={CheckCircle2} title={t("survey.answer.sent.title")}>
-            {t("survey.answer.sent.desc")}
-          </Alert>
-        ) : null}
-        {missingLine ? <ErrorText role="alert">{missingLine}</ErrorText> : null}
-        {saveError && !closedNow ? <ErrorText role="alert">{saveError}</ErrorText> : null}
-        {sendError && !closedNow ? <ErrorText role="alert">{sendError}</ErrorText> : null}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-fg-muted tabular-nums">
-            <ClipboardList className="mr-1.5 inline size-4 align-[-3px] text-fg-faint" aria-hidden />
-            {t("survey.answer.progress", { n: progress.answered, total: progress.of })}
-          </p>
-          {survey.sent && answering ? null : (
-            <HeldButton
-              disabledReason={heldReason}
-              loading={sending}
-              onClick={() => void onSend()}
-              className="w-full sm:w-auto"
-            >
-              {t("survey.answer.send")}
-            </HeldButton>
-          )}
-        </div>
-      </Card>
+      <SurveyAnswerFace
+        survey={{ items, comments: survey.comments, closesAt }}
+        answers={answers}
+        onChange={change}
+        disabled={!(answering || previewing)}
+        missing={missing}
+        status={
+          <>
+            {/* The student's own (both told): "each change is saved" is untrue to a read-only reader. */}
+            {survey.sent && survey.started !== null && !closedNow ? (
+              <Alert tone="success" icon={CheckCircle2} title={t("survey.answer.sent.title")}>
+                {t("survey.answer.sent.desc")}
+              </Alert>
+            ) : null}
+            {missingLine ? <ErrorText role="alert">{missingLine}</ErrorText> : null}
+            {saveError && !closedNow ? <ErrorText role="alert">{saveError}</ErrorText> : null}
+            {sendError && !closedNow ? <ErrorText role="alert">{sendError}</ErrorText> : null}
+          </>
+        }
+        send={survey.sent && answering ? null : { heldReason, loading: sending, onSend: () => void onSend() }}
+      />
     </div>
-  );
-}
-
-/**
- * The notice of §10, read before the first item: who sees what, the
- * comments' fate as the survey's setting says, the AI, the one row per
- * respondent, and what the close does.
- */
-function Notice({ survey }: { survey: StudentSurvey }) {
-  const t = useT();
-  return (
-    <Card className="space-y-2 p-4 text-sm leading-relaxed sm:p-5">
-      <p className="flex items-center gap-2 font-semibold">
-        <ShieldCheck className="size-4 shrink-0 text-fg-muted" aria-hidden />
-        {t("survey.answer.notice.title")}
-      </p>
-      <p>
-        {t("survey.answer.notice.anonymous")} {t(`survey.comments.notice.${survey.comments}`)}
-      </p>
-      <p>{t("survey.answer.notice.together")}</p>
-      <p>{t("survey.answer.notice.close", { date: survey.closesAt ? isoDateTime(survey.closesAt) : "" })}</p>
-    </Card>
   );
 }

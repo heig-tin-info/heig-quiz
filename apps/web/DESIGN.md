@@ -2728,6 +2728,18 @@ face per state, each with at most one primary (ADR-127 §2):
   stepper chip *AI*: "Class synthesis" in small caps with the blue *AI* badge,
   the muted line "Written by an AI from the comments shown", then the
   text as stored at `clamp(17px,1.7vw,28px)`, at most 70 ch wide.
+- **The preview** (`/surveys/:id/preview`, `SurveyPreview.tsx`, ADR-153
+  §8 amended 2026-12-13): *Preview*, a secondary with an `Eye`, first in
+  the header in every state (never the primary), stores the last edits as
+  Duplicate does, then opens it in the same tab, as Present. The page is
+  drawn outside the frame under the preview's `ModeBanner` ("Preview:
+  answers are not saved", its one pill *Back to the survey*), in the
+  shell's own column (`pageColumnVars`), no trail: the title, then the
+  student's open face itself (`SurveyAnswerFace`, the component the
+  student's page draws), choices kept in the tab, Send a `HeldButton`
+  with the preview's reason. No status badge, no time left, no
+  `SyncBadge`, no preview `Alert` (the banner says it). A draft without a
+  close date says the notice's last sentence without the date.
 - **Menu**: Duplicate (a `FormDialog` with the classroom `Select`, the
   current one preselected) and the course owner's Delete
   (`useSurveyActions`), the same in the "…" of the survey's row in its

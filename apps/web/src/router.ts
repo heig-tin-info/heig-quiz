@@ -125,6 +125,8 @@ export type Route =
   | { view: "survey"; id: string }
   /** A closed survey's results projected in class (ADR-153 §21; `survey/SurveyPresentation`). */
   | { view: "surveyPresentation"; id: string }
+  /** Any survey as its students answer it, the staff's preview (ADR-153 §8, amended 2026-12-13; `survey/SurveyPreview`). */
+  | { view: "surveyPreview"; id: string }
   /**
    * A kiosk station's project sitting (ADR-089 §3): the bar and the framed
    * workspace, for a `kiosk` session confined to that project only. Its
@@ -606,6 +608,14 @@ export const ROUTES: { readonly [V in Route["view"]]: RouteSpec<V> } = {
     path: (r) => `/surveys/${r.id}/present`,
     match: ([head, id, tail, rest]) =>
       head === "surveys" && id && tail === "present" && rest === undefined ? { view: "surveyPresentation", id } : null,
+    studentSafe: false,
+  },
+  // ADR-153 §8 (amended 2026-12-13): the staff's preview of the student's page, drawn like the
+  // presentation, outside the frame; it lights no slot either.
+  surveyPreview: {
+    path: (r) => `/surveys/${r.id}/preview`,
+    match: ([head, id, tail, rest]) =>
+      head === "surveys" && id && tail === "preview" && rest === undefined ? { view: "surveyPreview", id } : null,
     studentSafe: false,
   },
   // ADR-106 §8: the staff's grading screen of a project graded by criteria, a tail of the project.

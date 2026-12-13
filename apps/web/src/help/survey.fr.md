@@ -54,6 +54,13 @@ rétablit pas, seul **Rédiger à nouveau** le fait, et la nouvelle synthèse
 commence hors de la présentation. Un texte montré ensuite la laisse en
 place, et la page compte les textes qu'elle ne couvre pas.
 
+## Aperçu
+
+**Aperçu**, dans tous les états, enregistre vos dernières modifications,
+puis montre le questionnaire tel que les étudiants y répondront. Vous
+pouvez répondre aux questions pour essayer ; l'aperçu n'enregistre et
+n'envoie rien.
+
 ## Dupliquer et supprimer
 
 **Dupliquer** copie les questions dans un nouveau brouillon, ici ou dans
