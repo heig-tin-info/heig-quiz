@@ -630,12 +630,15 @@ export { ErrorText } from "@quiz/ui";
  * `<FieldError id>` under it. Both are nothing while there is no message.
  */
 export function fieldErrorProps(id: string, message: ReactNode) {
-  return message ? { "aria-invalid": true as const, "aria-describedby": `${id}-error` } : {};
+  return message ? { "aria-invalid": true as const, "aria-describedby": errorDomId(id) } : {};
 }
+
+/** The DOM id `<FieldError id>` gives its message, for a control described otherwise than by `fieldErrorProps`. */
+export const errorDomId = (id: string) => `${id}-error`;
 
 export function FieldError({ id, className, children }: { id: string; className?: string; children: ReactNode }) {
   return children ? (
-    <ErrorTextBase id={`${id}-error`} className={className}>
+    <ErrorTextBase id={errorDomId(id)} className={className}>
       {children}
     </ErrorTextBase>
   ) : null;

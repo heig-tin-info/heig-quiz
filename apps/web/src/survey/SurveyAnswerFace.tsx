@@ -13,7 +13,7 @@
 import { ClipboardList, ShieldCheck } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 
-import type { SurveyAnswerSet, SurveyDetail } from "@quiz/contracts";
+import type { SurveyAnswerSet, SurveyDetail, SurveyItem } from "@quiz/contracts";
 import { answerableItems, type SurveyItemAnswer } from "@quiz/domain";
 
 import { useT } from "../i18n";
@@ -58,6 +58,19 @@ export function SurveyAnswerFace({
     return out;
   }, [items]);
 
+  /** One item's own card, as it stands alone, and as a grid's rows read where the grid does not fit. */
+  const one = (item: SurveyItem) => (
+    <AnswerItem
+      key={item.id}
+      item={item}
+      number={numbers.get(item.id) ?? 0}
+      answer={answers[item.id]}
+      onChange={(next) => onChange(item.id, next)}
+      disabled={disabled}
+      missing={missing.includes(item.id)}
+    />
+  );
+
   return (
     <>
       <Notice survey={survey} />
@@ -66,19 +79,12 @@ export function SurveyAnswerFace({
         {blocks.map((block) =>
           block.kind === "grid" ? (
             <li key={block.items[0]!.id}>
-              <ScaleGrid items={block.items} numbers={numbers} answers={answers} onChange={onChange} disabled={disabled} missing={missing} />
+              <ScaleGrid items={block.items} numbers={numbers} answers={answers} onChange={onChange} disabled={disabled} missing={missing}>
+                {block.items.map(one)}
+              </ScaleGrid>
             </li>
           ) : (
-            <li key={block.item.id}>
-              <AnswerItem
-                item={block.item}
-                number={numbers.get(block.item.id) ?? 0}
-                answer={answers[block.item.id]}
-                onChange={(next) => onChange(block.item.id, next)}
-                disabled={disabled}
-                missing={missing.includes(block.item.id)}
-              />
-            </li>
+            <li key={block.item.id}>{one(block.item)}</li>
           ),
         )}
       </ol>

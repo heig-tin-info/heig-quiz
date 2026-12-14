@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -408,8 +408,36 @@ describe("consecutive scales on the same scale, as one grid (ADR-153 §3, amende
     const easy = rowGroup("I found it easy to use.");
     expect(document.activeElement).toBe(within(easy).getAllByRole("radio")[0]);
     expect(easy).toHaveAccessibleDescription("Required This question needs an answer.");
+    // Said once, by the group: not again by each radio.
+    expect(within(easy).getAllByRole("radio")[0]).not.toHaveAttribute("aria-describedby");
     // The card is not marked: only the row.
     expect(easy.closest("article")!.className).not.toMatch(/border-danger/);
+  });
+
+  it("gives the focus back to the same item's same control when the window crosses its width", async () => {
+    const resized: (() => void)[] = [];
+    const Stub = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(callback: () => void) {
+        resized.push(callback);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      renderPage(survey({ items: GRID }));
+      within(await screen.findByRole("radiogroup", { name: "I found it easy to use." }))
+        .getByRole("radio", { name: "Rather agree" })
+        .focus();
+      width = GRID_MIN_PX - 1;
+      act(() => resized.forEach((callback) => callback()));
+      expect(screen.queryAllByRole("radiogroup")).toHaveLength(0);
+      const easy = screen.getByText("I found it easy to use.").closest("fieldset")!;
+      expect(document.activeElement).toBe(within(easy).getAllByRole("radio")[3]);
+    } finally {
+      globalThis.ResizeObserver = Stub;
+    }
   });
 
   it("falls back to one réglette per item below its width", async () => {

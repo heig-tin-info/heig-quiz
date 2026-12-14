@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SurveyItem } from "@quiz/contracts";
 
-import { answerBlocks, answeredCount, clearedAnswer, pickPoint, setNotApplicable, toggleOption, toggleOther, withAnswer } from "./answering";
+import { answerBlocks, answeredCount, clearedAnswer, pickPoint, scaleRequired, setNotApplicable, toggleOption, toggleOther, withAnswer } from "./answering";
 
 /*
  * What a click makes of one item's answer (ADR-153 §4, §5): nothing
@@ -29,6 +29,17 @@ describe("a scale's answer", () => {
     expect(pickPoint({ notApplicable: true, comment: "x" }, 4)).toEqual({ point: 4, comment: "x" });
     expect(setNotApplicable({ point: 4, comment: "x" }, true)).toEqual({ notApplicable: true, comment: "x" });
     expect(setNotApplicable({ notApplicable: true }, false)).toEqual({});
+  });
+});
+
+describe("a scale's Required, as the student reads it", () => {
+  const scale: Extract<SurveyItem, { type: "scale" }> = { id: "s", type: "scale", prompt: "Pace", preset: "pace", comment: false, notApplicable: true, required: true };
+
+  it("holds for a required scale until Not applicable answers it, and never for an optional one", () => {
+    expect(scaleRequired(scale, {})).toBe(true);
+    expect(scaleRequired(scale, { point: 2 })).toBe(true);
+    expect(scaleRequired(scale, { notApplicable: true })).toBe(false);
+    expect(scaleRequired({ ...scale, required: false }, {})).toBe(false);
   });
 });
 

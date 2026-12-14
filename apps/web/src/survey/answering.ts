@@ -53,6 +53,12 @@ export const setNotApplicable = (answer: SurveyItemAnswer, on: boolean): SurveyI
 };
 
 /**
+ * Whether a scale's points are required as the student reads them: a
+ * required item, unless "not applicable" already answers it (§4, §5).
+ */
+export const scaleRequired = (item: ScaleItem, answer: SurveyItemAnswer): boolean => item.required && answer.notApplicable !== true;
+
+/**
  * What "Clear my answer" leaves of an item's answer, or null where the item
  * offers nothing to clear (§5): an answered scale loses its point or "not
  * applicable" and keeps its comment, which alone answers nothing; an
@@ -110,9 +116,9 @@ export type AnswerBlock = { kind: "item"; item: SurveyItem } | { kind: "grid"; i
  * several lines does not fit a row, so neither joins a grid. Required and
  * the reading may differ: neither is drawn in a column.
  */
-function gridKey(item: SurveyItem): string | null {
+function gridKey(item: SurveyItem): { item: ScaleItem; key: string } | null {
   if (item.type !== "scale" || item.comment || /[\r\n]/.test(item.prompt)) return null;
-  return JSON.stringify([item.preset, item.preset === "custom" ? (item.labels ?? []) : null, item.notApplicable]);
+  return { item, key: JSON.stringify([item.preset, item.preset === "custom" ? (item.labels ?? []) : null, item.notApplicable]) };
 }
 
 /**
@@ -132,15 +138,15 @@ export function answerBlocks(items: readonly SurveyItem[]): AnswerBlock[] {
     runKey = null;
   };
   for (const item of items) {
-    const key = gridKey(item);
-    if (key === null || item.type !== "scale") {
+    const scale = gridKey(item);
+    if (scale === null) {
       flush();
       blocks.push({ kind: "item", item });
       continue;
     }
-    if (key !== runKey) flush();
-    run.push(item);
-    runKey = key;
+    if (scale.key !== runKey) flush();
+    run.push(scale.item);
+    runKey = scale.key;
   }
   flush();
   return blocks;

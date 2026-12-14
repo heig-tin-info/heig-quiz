@@ -81,6 +81,11 @@ export function scaleLabels(item: Pick<ScaleItem, "preset" | "labels">, t: TFunc
   return POINTS.map((point) => t(presetLabelKey(preset, point)));
 }
 
+/** A scale's five labels as a student answers them: an empty custom label is said "Point n". */
+export function pointLabels(item: Pick<ScaleItem, "preset" | "labels">, t: TFunction): string[] {
+  return scaleLabels(item, t).map((label, i) => label || t("survey.scale.point", { n: i + 1 }));
+}
+
 /**
  * A scale moved to another preset. A preset keeps no labels nor reading
  * (`preset_fixed`); a custom scale starts from the labels it is leaving, so

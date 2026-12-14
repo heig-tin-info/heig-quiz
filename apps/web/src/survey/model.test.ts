@@ -5,7 +5,7 @@ import { SCALE_PRESET_LABELS } from "@quiz/domain";
 
 import type { TFunction } from "../i18n";
 import { survey as en } from "../i18n/en/survey";
-import { duplicated, freshId, itemComplete, moved, newItem, surveyPrimary, withPreset } from "./model";
+import { duplicated, freshId, itemComplete, moved, newItem, pointLabels, surveyPrimary, withPreset } from "./model";
 
 /** A `t` that names its key, so a test reads which words were chosen. */
 const t = ((key: string) => key) as TFunction;
@@ -88,6 +88,11 @@ describe("a scale's preset (§4)", () => {
       labels: ["survey.preset.agreement.1", "survey.preset.agreement.2", "survey.preset.agreement.3", "survey.preset.agreement.4", "survey.preset.agreement.5"],
       reading: "diverging",
     });
+  });
+
+  it("names an empty custom label by its point for the student, a preset's by its words", () => {
+    expect(pointLabels({ preset: "custom", labels: ["low", "", "mid", "", "high"] }, t)).toEqual(["low", "survey.scale.point", "mid", "survey.scale.point", "high"]);
+    expect(pointLabels({ preset: "pace" }, t)[0]).toBe("survey.preset.pace.1");
   });
 
   it("keeps neither labels nor reading on a preset", () => {

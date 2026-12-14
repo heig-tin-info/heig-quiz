@@ -10,64 +10,49 @@
  * row, the arrows within it. A missing row is marked on its own, never the
  * card, and carries the item's DOM id, so the page puts the reader there.
  *
- * The grid needs room: below `GRID_MIN_PX` of width it is not drawn, and
- * each item is the card of its own réglette (`AnswerItem`), exactly as when
- * it stands alone. The width is the element's, measured, never the
- * viewport's.
+ * The grid needs room: below `GRID_MIN_PX` of its own width it is not
+ * drawn, and its items are drawn as they stand alone (`children`, each
+ * the card of its réglette). A swap between the two keeps the focus on the
+ * same item's same control.
  */
 import { Eraser } from "lucide-react";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 
 import type { SurveyAnswerSet } from "@quiz/contracts";
 import type { SurveyItemAnswer } from "@quiz/domain";
 
 import { useT } from "../i18n";
-import { Badge, Checkbox, cx, FieldError, fieldErrorProps, IconButton } from "../ui";
-import { AnswerItem, FOCUS_RING, PointMark } from "./AnswerItems";
-import { clearedAnswer, itemDomId, pickPoint, setNotApplicable, type ScaleItem } from "./answering";
-import { scaleLabels } from "./model";
+import { Badge, Checkbox, cx, errorDomId, FieldError, IconButton, useElementWidth } from "../ui";
+import { FOCUS_RING, PointMark } from "./AnswerItems";
+import { clearedAnswer, itemDomId, pickPoint, scaleRequired, setNotApplicable, type ScaleItem } from "./answering";
+import { pointLabels } from "./model";
 import { Face } from "./ScalePicture";
 
-/**
- * The narrowest card that holds the grid: a 200 px prompt, five 92 px
- * columns, the 92 px "Not applicable" column, the 36 px clear and the
- * card's padding (52 rem).
- */
-export const GRID_MIN_PX = 832;
+/** The columns, in px: the prompt's least, each of the five points, "Not applicable", the clear; the card's side padding. */
+const PROMPT_MIN_PX = 200;
+const POINT_PX = 92;
+const NA_PX = 92;
+const CLEAR_PX = 36;
+const CARD_PADDING_PX = 20;
 
-/** The columns of the header and of every row: the prompt, the five points, "Not applicable", the clear. */
-const COLUMNS = {
-  plain: "grid-cols-[minmax(0,1fr)_460px_36px]",
-  withNa: "grid-cols-[minmax(0,1fr)_460px_92px_36px]",
-} as const;
+/** The narrowest box that holds the grid: every column, and the card's padding on both sides. */
+export const GRID_MIN_PX = PROMPT_MIN_PX + 5 * POINT_PX + NA_PX + CLEAR_PX + 2 * CARD_PADDING_PX;
+
+/** The template of the head and of every row. */
+const columnsOf = (notApplicable: boolean) =>
+  `minmax(${PROMPT_MIN_PX}px, 1fr) ${5 * POINT_PX}px ${notApplicable ? `${NA_PX}px ` : ""}${CLEAR_PX}px`;
 
 /** "Not applicable"'s column, set apart from the five points by a dashed rule. */
-const NA_COLUMN = "border-l border-dashed border-line-strong";
+const NA_COLUMN = "self-stretch border-l border-dashed border-line-strong";
 
-/** Whether the element is at least `px` wide, followed as it resizes. */
-function useWiderThan<E extends HTMLElement>(px: number) {
-  const ref = useRef<E>(null);
-  const [wide, setWide] = useState(false);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const measure = () => setWide(el.clientWidth >= px);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [px]);
-  return [ref, wide] as const;
-}
+/**
+ * A row's controls scroll clear of the sticky head and of what sits above
+ * it (8 rem: more than a head of four lines of words, or of a face over
+ * three), so a row reached by Shift+Tab is never hidden under it (WCAG 2.4.11).
+ */
+const CLEAR_OF_HEAD = "[&_button]:scroll-mt-[calc(var(--sticky-top)+8rem)] [&_input]:scroll-mt-[calc(var(--sticky-top)+8rem)] [&_label]:scroll-mt-[calc(var(--sticky-top)+8rem)]";
 
-export function ScaleGrid({
-  items,
-  numbers,
-  answers,
-  onChange,
-  disabled,
-  missing,
-}: {
+type GridProps = {
   /** Two or more scales on the same scale, as `answerBlocks` grouped them. */
   items: readonly ScaleItem[];
   /** Each question's number among those that ask something. */
@@ -77,63 +62,60 @@ export function ScaleGrid({
   disabled: boolean;
   /** The required items a send found missing. */
   missing: readonly string[];
-}) {
-  const [box, wide] = useWiderThan<HTMLDivElement>(GRID_MIN_PX);
-  return (
-    <div ref={box}>
-      {wide ? (
-        <Grid items={items} numbers={numbers} answers={answers} onChange={onChange} disabled={disabled} missing={missing} />
-      ) : (
-        <div className="space-y-4">
-          {items.map((item) => (
-            <AnswerItem
-              key={item.id}
-              item={item}
-              number={numbers.get(item.id) ?? 0}
-              answer={answers[item.id]}
-              onChange={(next) => onChange(item.id, next)}
-              disabled={disabled}
-              missing={missing.includes(item.id)}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
+};
+
+/** A focused control, by its item, its kind and its rank there: what a swap of layout gives the focus back to. */
+type FocusMark = { holder: string; type: string; index: number };
+
+/** Where the focus is inside `box`, if it is: a clear button counts as its row's first point. */
+function focusMark(box: HTMLElement | null): FocusMark | null {
+  const focused = document.activeElement;
+  if (!box || !(focused instanceof HTMLElement) || !box.contains(focused)) return null;
+  const holder = focused.closest<HTMLElement>(`[id^="${itemDomId("")}"]`);
+  if (!holder) return null;
+  const type = focused instanceof HTMLInputElement ? focused.type : "radio";
+  return { holder: holder.id, type, index: Math.max(0, [...holder.querySelectorAll(`input[type="${type}"]`)].indexOf(focused)) };
 }
 
-function Grid({
-  items,
-  numbers,
-  answers,
-  onChange,
-  disabled,
-  missing,
-}: {
-  items: readonly ScaleItem[];
-  numbers: ReadonlyMap<string, number>;
-  answers: SurveyAnswerSet;
-  onChange: (itemId: string, next: SurveyItemAnswer) => void;
-  disabled: boolean;
-  missing: readonly string[];
-}) {
+export function ScaleGrid({ children, ...grid }: GridProps & { /** The items as they stand alone: drawn where the grid does not fit. */ children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const wide = useElementWidth(box) >= GRID_MIN_PX;
+  // The render that swaps the layout still sees the old one in the DOM: it
+  // notes the focused control, and the swap gives the same item's same
+  // control the focus back (its old one is gone with the layout).
+  const drawn = useRef(wide);
+  const focus = useRef<FocusMark | null>(null);
+  if (drawn.current !== wide) {
+    drawn.current = wide;
+    focus.current = focusMark(box.current);
+  }
+  useLayoutEffect(() => {
+    const mark = focus.current;
+    focus.current = null;
+    if (!mark) return;
+    document.getElementById(mark.holder)?.querySelectorAll<HTMLInputElement>(`input[type="${mark.type}"]`)[mark.index]?.focus({ preventScroll: true });
+  }, [wide]);
+
+  return <div ref={box}>{wide ? <Grid {...grid} /> : <div className="space-y-4">{children}</div>}</div>;
+}
+
+function Grid({ items, numbers, answers, onChange, disabled, missing }: GridProps) {
   const t = useT();
   const id = useId();
   const first = items[0]!;
   const faces = first.preset === "faces";
   const notApplicable = first.notApplicable;
-  const labels = scaleLabels(first, t).map((label, i) => label || t("survey.scale.point", { n: i + 1 }));
-  const columns = notApplicable ? COLUMNS.withNa : COLUMNS.plain;
+  const columns = { gridTemplateColumns: columnsOf(notApplicable) };
   const head = (i: number) => `${id}-h${i}`;
   const naHead = `${id}-na`;
   return (
-    <article className="rounded-card border border-line bg-surface px-4 pb-2 sm:px-5">
+    <article className="rounded-card border border-line bg-surface pb-2" style={{ paddingInline: CARD_PADDING_PX }}>
       {/* The column heads, once: read through each radio's name, not as loose text. */}
-      <div aria-hidden className={cx("sticky top-0 z-[1] grid items-end border-b border-line bg-surface pt-4 pb-2", columns)}>
+      <div aria-hidden style={columns} className="sticky top-(--sticky-top) z-[1] grid items-end border-b border-line bg-surface pt-4 pb-2">
         <span />
         {/* Words sit on the rule; faces line up at the top, their words under them. */}
         <span className={cx("grid grid-cols-5", faces ? "items-start" : "items-end")}>
-          {labels.map((label, i) => (
+          {pointLabels(first, t).map((label, i) => (
             <span key={i} id={head(i)} className="flex flex-col items-center gap-1 px-1 text-center text-xs leading-snug text-balance break-words text-fg-muted">
               {faces ? <Face point={i} className="size-6" /> : null}
               {label}
@@ -141,27 +123,32 @@ function Grid({
           ))}
         </span>
         {notApplicable ? (
-          <span id={naHead} className={cx(NA_COLUMN, "self-stretch px-1 text-center text-xs leading-snug text-balance text-fg-muted flex items-end justify-center")}>
+          <span
+            id={naHead}
+            // Under faces, its word on the line of theirs: below the 24 px pictogram and its 4 px gap.
+            className={cx(NA_COLUMN, "flex justify-center px-1 text-center text-xs leading-snug text-balance text-fg-muted", faces ? "items-start pt-7" : "items-end")}
+          >
             {t("survey.scale.notApplicable")}
           </span>
         ) : null}
         <span />
       </div>
-      {items.map((item, row) => (
-        <GridRow
-          key={item.id}
-          item={item}
-          number={numbers.get(item.id) ?? 0}
-          answer={answers[item.id] ?? {}}
-          onChange={(next) => onChange(item.id, next)}
-          disabled={disabled}
-          missing={missing.includes(item.id)}
-          columns={columns}
-          head={head}
-          naHead={naHead}
-          first={row === 0}
-        />
-      ))}
+      <div className="divide-y divide-line">
+        {items.map((item) => (
+          <GridRow
+            key={item.id}
+            item={item}
+            number={numbers.get(item.id) ?? 0}
+            answer={answers[item.id] ?? {}}
+            onChange={(next) => onChange(item.id, next)}
+            disabled={disabled}
+            missing={missing.includes(item.id)}
+            columns={columns}
+            head={head}
+            naHead={naHead}
+          />
+        ))}
+      </div>
     </article>
   );
 }
@@ -176,7 +163,6 @@ function GridRow({
   columns,
   head,
   naHead,
-  first,
 }: {
   item: ScaleItem;
   number: number;
@@ -184,10 +170,9 @@ function GridRow({
   onChange: (next: SurveyItemAnswer) => void;
   disabled: boolean;
   missing: boolean;
-  columns: string;
+  columns: CSSProperties;
   head: (i: number) => string;
   naHead: string;
-  first: boolean;
 }) {
   const t = useT();
   const name = useId();
@@ -197,18 +182,19 @@ function GridRow({
   const row = useRef<HTMLDivElement>(null);
   const error = missing ? t("survey.answer.needed") : null;
   const cleared = clearedAnswer(item, answer);
-  const required = item.required && answer.notApplicable !== true;
-  const described = [item.required ? requiredId : null, error ? `${errorId}-error` : null].filter(Boolean).join(" ") || undefined;
+  const required = scaleRequired(item, answer);
+  // Required and the error are said once, by the group (which alone is invalid), never again by each radio.
+  const described = [item.required ? requiredId : null, error ? errorDomId(errorId) : null].filter(Boolean).join(" ") || undefined;
   return (
     <div
       ref={row}
       id={itemDomId(item.id)}
+      style={columns}
       className={cx(
         "relative grid items-center py-1",
-        columns,
-        !first && "border-t border-line",
+        CLEAR_OF_HEAD,
         // A missing row is marked by its own red rule, never the whole card.
-        missing && "before:absolute before:inset-y-1 before:-left-3 before:w-0.5 before:rounded-full before:bg-danger sm:before:-left-3.5",
+        missing && "before:absolute before:inset-y-1 before:-left-3 before:w-0.5 before:rounded-full before:bg-danger",
       )}
     >
       <div className="flex min-w-0 gap-2.5 py-2 pr-4">
@@ -225,7 +211,14 @@ function GridRow({
           <FieldError id={errorId}>{error}</FieldError>
         </div>
       </div>
-      <div role="radiogroup" aria-labelledby={promptId} aria-describedby={described} aria-required={required || undefined} className="grid grid-cols-5">
+      <div
+        role="radiogroup"
+        aria-labelledby={promptId}
+        aria-describedby={described}
+        aria-required={required || undefined}
+        aria-invalid={error ? true : undefined}
+        className="grid grid-cols-5"
+      >
         {[0, 1, 2, 3, 4].map((i) => (
           <label
             key={i}
@@ -244,14 +237,13 @@ function GridRow({
               onChange={() => onChange(pickPoint(answer, i + 1))}
               aria-labelledby={head(i)}
               className="sr-only"
-              {...fieldErrorProps(errorId, error)}
             />
             <PointMark faces={false} index={i} />
           </label>
         ))}
       </div>
       {item.notApplicable ? (
-        <div className={cx(NA_COLUMN, "flex min-h-12 items-center justify-center self-stretch")}>
+        <div className={cx(NA_COLUMN, "flex min-h-12 items-center justify-center")}>
           <Checkbox
             label={null}
             aria-labelledby={`${naHead} ${promptId}`}
