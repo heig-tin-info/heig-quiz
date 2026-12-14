@@ -50,7 +50,7 @@ const NA_COLUMN = "self-stretch border-l border-dashed border-line-strong";
  * it (8 rem: more than a head of four lines of words, or of a face over
  * three), so a row reached by Shift+Tab is never hidden under it (WCAG 2.4.11).
  */
-const CLEAR_OF_HEAD = "[&_button]:scroll-mt-[calc(var(--sticky-top)+8rem)] [&_input]:scroll-mt-[calc(var(--sticky-top)+8rem)] [&_label]:scroll-mt-[calc(var(--sticky-top)+8rem)]";
+const CLEAR_OF_HEAD = "[&_button]:scroll-mt-[calc(var(--sticky-top)+8rem)] [&_input]:scroll-mt-[calc(var(--sticky-top)+8rem)]";
 
 type GridProps = {
   /** Two or more scales on the same scale, as `answerBlocks` grouped them. */
@@ -82,7 +82,9 @@ export function ScaleGrid({ children, ...grid }: GridProps & { /** The items as 
   const wide = useElementWidth(box) >= GRID_MIN_PX;
   // The render that swaps the layout still sees the old one in the DOM: it
   // notes the focused control, and the swap gives the same item's same
-  // control the focus back (its old one is gone with the layout).
+  // control the focus back (its old one is gone with the layout). Reading
+  // the DOM and writing refs during render is deliberate: an effect would run
+  // after the commit has already removed the focused control.
   const drawn = useRef(wide);
   const focus = useRef<FocusMark | null>(null);
   if (drawn.current !== wide) {
@@ -93,7 +95,7 @@ export function ScaleGrid({ children, ...grid }: GridProps & { /** The items as 
     const mark = focus.current;
     focus.current = null;
     if (!mark) return;
-    document.getElementById(mark.holder)?.querySelectorAll<HTMLInputElement>(`input[type="${mark.type}"]`)[mark.index]?.focus({ preventScroll: true });
+    document.getElementById(mark.holder)?.querySelectorAll<HTMLInputElement>(`input[type="${mark.type}"]`)[mark.index]?.focus();
   }, [wide]);
 
   return <div ref={box}>{wide ? <Grid {...grid} /> : <div className="space-y-4">{children}</div>}</div>;
