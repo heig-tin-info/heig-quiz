@@ -8,7 +8,7 @@
  * shapes what the screen sends.
  */
 import type { SurveyAnswerSet, SurveyItem } from "@quiz/contracts";
-import { answerableItems, surveyItemAnswered, type SurveyItemAnswer } from "@quiz/domain";
+import { answerableItems, surveyItemAnswered, type SurveyIntroItem, type SurveyItemAnswer } from "@quiz/domain";
 
 type ChoiceItem = Extract<SurveyItem, { type: "choice" }>;
 export type ScaleItem = Extract<SurveyItem, { type: "scale" }>;
@@ -100,7 +100,7 @@ export function answeredCount(items: readonly SurveyItem[], set: SurveyAnswerSet
   return { answered: asked.filter((i) => surveyItemAnswered(i, set[i.id])).length, of: asked.length };
 }
 
-/** The DOM id of an item's card: where a refused send puts the reader. */
+/** The DOM id of an item (or a grid's row): where a refused send puts the reader. */
 export const itemDomId = (itemId: string) => `survey-item-${itemId}`;
 
 /**
@@ -150,4 +150,28 @@ export function answerBlocks(items: readonly SurveyItem[]): AnswerBlock[] {
   }
   flush();
   return blocks;
+}
+
+/**
+ * One section of the answering screen: an intro, or none before the first
+ * one, and the blocks up to the next intro, which share one card.
+ */
+export type AnswerSection = { intro: SurveyIntroItem | null; blocks: AnswerBlock[] };
+
+/**
+ * The items as sections (ADR-153 §4, amended 2026-12-14): every intro
+ * starts one, and the run before the first intro is one too when it holds
+ * anything. A section's blocks may be none (two intros in a row, or an
+ * intro last): it is then its intro alone, with no card.
+ */
+export function answerSections(items: readonly SurveyItem[]): AnswerSection[] {
+  const sections: AnswerSection[] = [];
+  for (const block of answerBlocks(items)) {
+    if (block.kind === "item" && block.item.type === "intro") sections.push({ intro: block.item, blocks: [] });
+    else {
+      if (sections.length === 0) sections.push({ intro: null, blocks: [] });
+      sections.at(-1)!.blocks.push(block);
+    }
+  }
+  return sections;
 }

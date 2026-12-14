@@ -12,8 +12,11 @@
  * choice back (§5). A choice is a list of cards, round for one answer and
  * square for several, "Other" last with its label.
  *
- * Each item says when a send found it missing (`missing`), under its
- * question, and its card turns red; the page puts the reader there.
+ * The items of a section share one card (`SurveyAnswerFace`), so an item
+ * draws no card of its own: its padding, and the hairline between it and
+ * the next, are the section's. A missing item (`missing`) says so under
+ * its question and takes its own red rule at its left (`MISSING_RULE`),
+ * never the card's border; the page puts the reader there.
  */
 import { Check } from "lucide-react";
 import { useId, useRef, type ReactNode } from "react";
@@ -45,9 +48,19 @@ interface AnswerProps<I> {
 }
 
 /**
+ * The mark of an item a send found missing, on the item itself (an item of
+ * a section's card, a row of a grid): a 2 px `danger` rule at its left, in
+ * the padding. Its holder is `relative`. Under forced colours a background
+ * is dropped, so the rule takes the system's text colour.
+ */
+export const MISSING_RULE =
+  "before:absolute before:inset-y-2 before:left-2 before:w-0.5 before:rounded-full before:bg-danger forced-colors:before:bg-[CanvasText]";
+
+/**
  * One item of the answering screen: an intro, through the one renderer a
- * student sees (`MarkdownView`), or a question's card — its number,
- * "Required", the controls, and the error a refused send left on it.
+ * student sees (`MarkdownView`), or a question as an item of its section's
+ * card — its number, "Required", the controls, and the error a refused
+ * send left on it.
  */
 export function AnswerItem({
   item,
@@ -68,7 +81,7 @@ export function AnswerItem({
   const t = useT();
   const errorId = useId();
   const promptId = useId();
-  const card = useRef<HTMLElement>(null);
+  const holder = useRef<HTMLElement>(null);
   if (item.type === "intro") {
     return (
       <div id={itemDomId(item.id)} className="px-1 text-sm">
@@ -81,12 +94,10 @@ export function AnswerItem({
   const props = { answer: current, onChange, disabled, errorId, promptId, error: missing ? t("survey.answer.needed") : null };
   return (
     <article
-      ref={card}
+      ref={holder}
       id={itemDomId(item.id)}
-      className={cx(
-        "@container space-y-4 rounded-card border bg-surface p-4 sm:p-5",
-        missing ? "border-danger ring-1 ring-inset ring-danger" : "border-line",
-      )}
+      // `sm:px-6` is a grid's inset too (`INSET_PX`, ScaleGrid): keep them equal, so a grid lines up with the items of its card.
+      className={cx("@container relative space-y-4 p-4 sm:px-6 sm:py-5.5", missing && MISSING_RULE)}
     >
       <div className="flex min-h-5 items-center gap-2">
         <p className="flex flex-wrap items-center gap-2 text-xs font-medium uppercase tracking-wide text-fg-faint">
@@ -100,7 +111,7 @@ export function AnswerItem({
             onClear={() => {
               onChange(cleared);
               // The button goes with the answer: the focus goes back to the first point or option.
-              card.current?.querySelector<HTMLInputElement>("fieldset input")?.focus();
+              holder.current?.querySelector<HTMLInputElement>("fieldset input")?.focus();
             }}
           />
         ) : null}

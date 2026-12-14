@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SurveyItem } from "@quiz/contracts";
 
-import { answerBlocks, answeredCount, clearedAnswer, pickPoint, scaleRequired, setNotApplicable, toggleOption, toggleOther, withAnswer } from "./answering";
+import { answerBlocks, answeredCount, answerSections, clearedAnswer, pickPoint, scaleRequired, setNotApplicable, toggleOption, toggleOther, withAnswer } from "./answering";
 
 /*
  * What a click makes of one item's answer (ADR-153 §4, §5): nothing
@@ -157,5 +157,25 @@ describe("the grid of consecutive scales (ADR-153 §3, amended 2026-12-14)", () 
       { ...custom("d", LABELS), reading: "centered" },
     ]);
     expect(blocks.map((b) => b.kind)).toEqual(["grid", "grid"]);
+  });
+});
+
+describe("the sections of the answering screen (ADR-153 §4, amended 2026-12-14)", () => {
+  const scale = (id: string): SurveyItem => ({ id, type: "scale", prompt: id, preset: "agreement", comment: false, notApplicable: false, required: false });
+  const intro = (id: string): SurveyItem => ({ id, type: "intro", markdown: id });
+  const text: SurveyItem = { id: "t", type: "text", prompt: "More?", maxLength: 100, required: false };
+  /** Each section as its intro's id (or "-") and its blocks' ids, a grid's joined by "+". */
+  const shape = (items: SurveyItem[]) =>
+    answerSections(items).map(
+      (s) => `${s.intro?.id ?? "-"}: ${s.blocks.map((b) => (b.kind === "grid" ? b.items.map((i) => i.id).join("+") : b.item.id)).join(" ")}`,
+    );
+
+  it("cuts the items at every intro, the intro heading the items up to the next one", () => {
+    expect(shape([scale("a"), text, intro("i"), scale("b"), scale("c"), intro("j"), text])).toEqual(["-: a t", "i: b+c", "j: t"]);
+  });
+
+  it("opens with the first intro when nothing precedes it, and keeps an intro without items as a section alone", () => {
+    expect(shape([intro("i"), intro("j"), scale("a"), intro("k")])).toEqual(["i: ", "j: a", "k: "]);
+    expect(shape([])).toEqual([]);
   });
 });

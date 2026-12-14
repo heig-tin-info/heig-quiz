@@ -95,13 +95,15 @@ const ITEMS: SurveyItem[] = [
 
 /**
  * The answering survey's items: `ITEMS` with two more statements on the
- * agreement scale after the labs' one, and a pair of faces with "Not
- * applicable", so that the student's page shows two grids (ADR-153 §3, amended 2026-12-14).
+ * agreement scale after the labs' one, then a text and a pair of faces
+ * with "Not applicable", so that the student's page shows two grids and
+ * two sections (ADR-153 §3, §4, amended 2026-12-14).
  */
 const GRID_ITEMS: SurveyItem[] = [
   ...ITEMS.slice(0, 3),
   { id: "slides", type: "scale", prompt: "Les supports de cours sont clairs.", preset: "agreement", comment: false, notApplicable: true, required: false },
   { id: "returns", type: "scale", prompt: "Les retours sur les exercices arrivent à temps.", preset: "agreement", comment: false, notApplicable: true, required: true },
+  { id: "feeling", type: "intro", markdown: "Et maintenant, votre ressenti." },
   { id: "moodLecture", type: "scale", prompt: "Comment vous sentez-vous en cours ?", preset: "faces", comment: false, notApplicable: true, required: false },
   { id: "moodLab", type: "scale", prompt: "Comment vous sentez-vous en laboratoire ?", preset: "faces", comment: false, notApplicable: true, required: false },
   ...ITEMS.slice(3),
