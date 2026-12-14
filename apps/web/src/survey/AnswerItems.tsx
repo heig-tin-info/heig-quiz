@@ -24,11 +24,10 @@ import { SURVEY_LIMITS, type SurveyItemAnswer } from "@quiz/domain";
 import { useT } from "../i18n";
 import { MarkdownView } from "../markdown/MarkdownView";
 import { Badge, Checkbox, cx, FieldError, fieldErrorProps, FieldLabel, textLink, TextInput, Textarea } from "../ui";
-import { clearedAnswer, itemDomId, pickPoint, setNotApplicable, toggleOption, toggleOther } from "./answering";
-import { scaleLabels } from "./model";
+import { clearedAnswer, itemDomId, pickPoint, scaleRequired, setNotApplicable, toggleOption, toggleOther, type ScaleItem } from "./answering";
+import { pointLabels } from "./model";
 import { Face } from "./ScalePicture";
 
-type ScaleItem = Extract<SurveyItem, { type: "scale" }>;
 type ChoiceItem = Extract<SurveyItem, { type: "choice" }>;
 type TextItem = Extract<SurveyItem, { type: "text" }>;
 
@@ -121,7 +120,7 @@ export function AnswerItem({
 const LEGEND = "mb-3 whitespace-pre-wrap text-base font-semibold leading-snug text-fg";
 
 /** The global focus ring, drawn by the label around its hidden input. */
-const FOCUS_RING = "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent";
+export const FOCUS_RING = "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent";
 
 /**
  * One answer card of a choice: the native input, hidden but reachable (Tab
@@ -239,7 +238,7 @@ const POINT = {
  * circle, a thick accent ring once chosen, or the face in its round slot,
  * ink on `accent-soft` once chosen.
  */
-function PointMark({ faces, index }: { faces: boolean; index: number }) {
+export function PointMark({ faces, index }: { faces: boolean; index: number }) {
   if (faces) {
     return (
       <span
@@ -338,7 +337,7 @@ function ScaleAnswer({ item, answer, onChange, disabled, errorId, error, promptI
   const t = useT();
   const name = useId();
   const commentId = useId();
-  const labels = scaleLabels(item, t).map((label, i) => label || t("survey.scale.point", { n: i + 1 }));
+  const labels = pointLabels(item, t);
   return (
     <>
       <fieldset disabled={disabled} className="min-w-0">
@@ -351,7 +350,7 @@ function ScaleAnswer({ item, answer, onChange, disabled, errorId, error, promptI
             faces={item.preset === "faces"}
             name={name}
             point={answer.point}
-            required={item.required && answer.notApplicable !== true}
+            required={scaleRequired(item, answer)}
             disabled={disabled}
             onPick={(point) => onChange(pickPoint(answer, point))}
             errorId={errorId}

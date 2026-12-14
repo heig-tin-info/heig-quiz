@@ -64,6 +64,8 @@
 //             on controls.
 //   PointsInput the points of a grade as one pill, the value over its
 //             maximum (PointsPill, PointsInput), on controls and layers.
+//   useElementWidth an element's own width, followed as it resizes.
+//             Imports no sibling.
 //   icons     the app's named glyphs (ClassroomIcon).
 //             Imports no sibling.
 //
@@ -111,4 +113,5 @@ export { FormError, PageError, QueryError } from "../queryError";
 export * from "./ring";
 export * from "./heatmap";
 export * from "./useNumberDraft";
+export * from "./useElementWidth";
 export * from "./PointsInput";

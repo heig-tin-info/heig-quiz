@@ -2785,6 +2785,34 @@ the results: no point is ever marked for the student. "Not applicable" is a
 `Checkbox` after a dashed hairline as wide as the row, never a sixth point;
 the comment is a `Textarea` with "Optional" as its hint, as wide as the row.
 
+Consecutive scales sharing their scale are one grid (`ScaleGrid`,
+`answerBlocks`; ADR-153 §3 as amended 2026-12-14), automatically: a run of
+two or more with the same preset (custom: the same five labels), the same
+"Not applicable", no comment and no line break in the prompt. One card
+holds the run. Its head row, sticky under the banners and the top bar
+(`top-(--sticky-top)`) while the grid scrolls past, gives the five labels
+once (12 px `fg-muted`, centred, balanced; faces with their pictogram
+above, the pictograms aligned, and "Not applicable" then on the line of
+their words) over a hairline; a row's controls keep a scroll margin taller
+than the head, so the focus never lands under it; each statement is a row
+under a hairline: its number (12 px semibold `fg-faint`), its prompt (14 px,
+500), its Required badge and its `FieldError` under it, then five 92 px
+columns each holding the 22 px `PointMark` (no line) in a 48 px target,
+`surface-2` on hover, then "Not applicable" in a column of its own behind a
+dashed rule, then a reserved 36 px column where a small eraser
+`IconButton`, "Clear my answer to question n", shows while the row is
+answered. A row is a radio group named by its prompt (Required and the
+error in its description), each radio named by its column head alone: one
+Tab stop per row, the arrows within it. A missing row is marked by its own
+2 px `danger` rule at its left, never the card, and carries the item's DOM
+id, so Send puts the reader on its first point. The answer list has one
+`li` per grid, so a screen reader counts fewer list items than questions;
+the rows' numbers stay the questions'. The grid needs a 52 rem
+box (832 px: a 200 px prompt, five columns, "Not applicable", the clear,
+the card's padding), measured on the element; below it each item is the
+card of its own réglette, exactly as alone, and a swap between the two
+gives the focus back to the same item's same control.
+
 A choice is a list of answer cards (48 px tall, `rounded-field`, the
 native input hidden but reachable), a dot for one answer and a square box
 for several, "Other" last; the chosen card takes the accent border, a 1 px

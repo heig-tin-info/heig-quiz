@@ -1,8 +1,8 @@
 /**
  * The open face of a survey as its students read it (ADR-153 §4, §5, §10;
  * DESIGN.md, "The survey, the student's side"): the notice before the first
- * item, every item on one page, then the card with the count answered and
- * Send. Presentational: who reads, what a change does and what Send does
+ * item, every item on one page (consecutive scales sharing a scale as one
+ * grid, `ScaleGrid`), then the card with the count answered and Send. Presentational: who reads, what a change does and what Send does
  * are the caller's.
  *
  * Two callers, and only two: the student's page (`StudentSurveyPage`), and
@@ -13,13 +13,14 @@
 import { ClipboardList, ShieldCheck } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 
-import type { SurveyAnswerSet, SurveyDetail } from "@quiz/contracts";
+import type { SurveyAnswerSet, SurveyDetail, SurveyItem } from "@quiz/contracts";
 import { answerableItems, type SurveyItemAnswer } from "@quiz/domain";
 
 import { useT } from "../i18n";
 import { Card, HeldButton, isoDateTime } from "../ui";
 import { AnswerItem } from "./AnswerItems";
-import { answeredCount } from "./answering";
+import { answerBlocks, answeredCount } from "./answering";
+import { ScaleGrid } from "./ScaleGrid";
 
 /** What the face reads of a survey: its definition, never anything of its answers. */
 export type SurveyFaceDefinition = Pick<SurveyDetail, "items" | "comments" | "closesAt">;
@@ -49,29 +50,43 @@ export function SurveyAnswerFace({
   const t = useT();
   const { items } = survey;
   const progress = useMemo(() => answeredCount(items, answers), [items, answers]);
+  // Consecutive scales on the same scale are one grid, automatically (ADR-153 §3, amended 2026-12-14).
+  const blocks = useMemo(() => answerBlocks(items), [items]);
   const numbers = useMemo(() => {
     const out = new Map<string, number>();
     answerableItems(items).forEach((item, n) => out.set(item.id, n + 1));
     return out;
   }, [items]);
 
+  /** One item's own card, as it stands alone, and as a grid's rows read where the grid does not fit. */
+  const one = (item: SurveyItem) => (
+    <AnswerItem
+      key={item.id}
+      item={item}
+      number={numbers.get(item.id) ?? 0}
+      answer={answers[item.id]}
+      onChange={(next) => onChange(item.id, next)}
+      disabled={disabled}
+      missing={missing.includes(item.id)}
+    />
+  );
+
   return (
     <>
       <Notice survey={survey} />
 
       <ol className="space-y-4" aria-label={t("survey.items")}>
-        {items.map((item) => (
-          <li key={item.id}>
-            <AnswerItem
-              item={item}
-              number={numbers.get(item.id) ?? 0}
-              answer={answers[item.id]}
-              onChange={(next) => onChange(item.id, next)}
-              disabled={disabled}
-              missing={missing.includes(item.id)}
-            />
-          </li>
-        ))}
+        {blocks.map((block) =>
+          block.kind === "grid" ? (
+            <li key={block.items[0]!.id}>
+              <ScaleGrid items={block.items} numbers={numbers} answers={answers} onChange={onChange} disabled={disabled} missing={missing}>
+                {block.items.map(one)}
+              </ScaleGrid>
+            </li>
+          ) : (
+            <li key={block.item.id}>{one(block.item)}</li>
+          ),
+        )}
       </ol>
 
       <Card className="space-y-3 p-4 sm:p-5">

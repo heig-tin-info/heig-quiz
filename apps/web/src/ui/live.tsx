@@ -13,7 +13,7 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
 
 import type { AnswerMark } from "@quiz/domain";
@@ -23,6 +23,7 @@ import { pad2 } from "./dates";
 import { cx, useNow, type IconType } from "./layers";
 import { rovingIndex } from "./menu";
 import { centreInStrip, useScrollFade } from "./page";
+import { useElementWidth } from "./useElementWidth";
 
 // --- Live primitives (PLAN-MVP §6.4) ---
 //
@@ -610,17 +611,7 @@ export function ProgressSegments({
   // The strip's own width, not the viewport's: it sits in a 760 px column on
   // a laptop and in a 358 px one on a phone, and only its own width says how
   // much room a number has.
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const el = strip.current;
-    if (!el) return;
-    const measure = () => setWidth(el.clientWidth);
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  const width = useElementWidth(strip);
   const numbers = questionNumbers(segments);
   const count = segments.filter((s) => s.passage === undefined).length;
   const per = width / segments.length;

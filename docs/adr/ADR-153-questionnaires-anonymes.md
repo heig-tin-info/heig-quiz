@@ -124,6 +124,21 @@ for the student. "Clear my answer" moves to the item's header line.
 Presentation only: the items, the answers and the student view are
 unchanged (`mockups/survey-scale.html`, F-SURV-15).
 
+Amended 2026-12-14 (§3, §4), by the product owner: a grid is how
+consecutive scales sharing a scale are presented; there is no `matrix`
+item type. A maximal run of two or more scale items that follow each
+other with nothing in between is drawn as one grid, automatically, with
+no switch in the editor: the same preset (for `custom`, the five labels
+equal string for string), the same "Not applicable" on every row, no
+comment, and no prompt holding a line break. Any other item breaks the
+run. Required may differ per row; the reading is no part of the rule and
+is never drawn. Faces are allowed: their pictograms and words head the
+columns, plain points fill the cells. Each row stays its item: its own
+answer, its own radio group, its own Required and its own error. Where
+the grid does not fit, its items are drawn one by one, each in its own
+card. Presentation only: the items, the answers, the results and the
+student view are unchanged (F-SURV-15).
+
 ## Context
 
 A teacher wants to ask a classroom how the course is going: satisfaction,

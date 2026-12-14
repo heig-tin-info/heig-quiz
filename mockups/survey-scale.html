@@ -196,35 +196,41 @@ h1,h2,h3,p{margin:0}
 .notice p.body{font-size:14px;line-height:1.6;color:var(--fg)}
 .mini-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line)}
 
-/* ---- matrix ---- */
-.mx-stem{font-size:16px;font-weight:600;line-height:1.4}
-.mx-wrap{overflow-x:auto}
-table.mx{width:100%;border-collapse:collapse;table-layout:fixed}
-table.mx th,table.mx td{padding:0;border-bottom:1px solid var(--line)}
-table.mx thead th{font-size:12.5px;font-weight:500;color:var(--fg-muted);line-height:1.3;padding:8px 4px 10px;text-align:center;vertical-align:bottom;text-wrap:balance;overflow-wrap:break-word}
-table.mx thead th .face{display:block;margin:0 auto 6px;width:26px;height:26px}
-table.mx thead td:first-child{width:20%}
-table.mx th.na-col,table.mx td.na-col{border-left:1px dashed var(--line-strong);width:13%}
-table.mx th.gap,table.mx td.gap{width:12px;border-bottom-color:transparent}
-table.mx tbody th{text-align:left;font-weight:500;font-size:14px;padding:8px 12px 8px 0}
-table.mx tbody tr:hover td:not(.gap),table.mx tbody tr:hover th{background:var(--surface-2)}
-.mx-cell{display:grid;place-items:center;min-height:48px;cursor:pointer;position:relative}
-.mx-cell input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
-.mx-cell .dot{width:20px;height:20px;display:grid;place-items:center}
-.mx-cell .dot::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--accent);transform:scale(0);transition:transform .12s}
-@media (prefers-reduced-motion:reduce){.mx-cell .dot::after{transition:none}}
-.mx-cell:has(input:focus-visible) .dot,.mx-cell:has(input:focus-visible) .box{outline:2px solid var(--accent);outline-offset:3px}
-.mx-cell:has(input[type=radio]:checked) .dot{border-color:var(--accent)}
-.mx-cell:has(input[type=radio]:checked) .dot::after{transform:scale(1)}
-.mx-cell:has(input[type=checkbox]:checked) .box{background:var(--fg);border-color:var(--fg)}
-.mx-cell:has(input[type=checkbox]:checked) .box svg{opacity:1;color:var(--surface)}
-.mx-cell:hover .dot,.mx-cell:hover .box{border-color:var(--fg-faint)}
-.mx-stack{display:flex;flex-direction:column}
-.mx-item{border:0;margin:0;padding:16px 0;min-width:0;border-top:1px solid var(--line)}
-.mx-item:first-child{border-top:0;padding-top:0}
-.mx-item > legend{float:left;width:100%;padding:0;margin:0 0 10px;font-size:14px;font-weight:600}
-.mx-item > legend + *{clear:both}
-.mx-item .na-row{margin-top:8px;padding-top:4px}
+/* ---- the grid: consecutive scales on one scale (amended 2026-12-14, ADR-153 §3) ---- */
+.grid-card{padding:0 20px 8px}
+#dev2.device[data-w="desktop"]{max-width:100%}
+.gcols{display:grid;grid-template-columns:minmax(0,1fr) 460px 36px;align-items:center}
+.gcols.with-na{grid-template-columns:minmax(0,1fr) 460px 92px 36px}
+.five{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.g-head{position:sticky;top:0;z-index:1;background:var(--surface);align-items:end;padding:16px 0 8px;border-bottom:1px solid var(--line)}
+.g-head .five{align-items:end}
+.g-head.faces .five{align-items:start}
+.g-lab{display:flex;flex-direction:column;align-items:center;gap:4px;padding:0 4px;font-size:12px;line-height:1.3;color:var(--fg-muted);text-align:center;text-wrap:balance;overflow-wrap:break-word}
+.g-lab .face{width:24px;height:24px}
+.g-na{border-left:1px dashed var(--line-strong);align-self:stretch;display:flex;align-items:center;justify-content:center}
+.g-head .g-na{align-items:flex-end;font-size:12px;line-height:1.3;color:var(--fg-muted);text-align:center;padding:0 4px}
+.g-row{position:relative;padding:4px 0}
+.g-row + .g-row{border-top:1px solid var(--line)}
+.g-row.invalid::before{content:"";position:absolute;top:4px;bottom:4px;left:-12px;width:2px;border-radius:2px;background:var(--danger)}
+.g-q{display:flex;gap:10px;padding:8px 16px 8px 0;min-width:0}
+.g-n{font-size:12px;font-weight:600;color:var(--fg-faint);padding-top:1px;font-variant-numeric:tabular-nums}
+.g-p{font-size:14px;font-weight:500;line-height:1.4}
+.g-p .badge{margin-top:4px}
+.g-cell{position:relative;display:grid;place-items:center;height:48px;border-radius:10px;cursor:pointer}
+.g-cell:hover{background:var(--surface-2)}
+.g-cell input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.g-cell:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.g-cell .dot{width:22px;height:22px}
+.g-cell:has(input:checked) .dot{border:6px solid var(--accent)}
+.g-box{position:relative;display:grid;place-items:center;width:44px;height:44px;cursor:pointer;border-radius:10px}
+.g-box input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.g-box:has(input:focus-visible) .box{outline:2px solid var(--accent);outline-offset:3px}
+.g-box:has(input:checked) .box{background:var(--fg);border-color:var(--fg)}
+.g-box:has(input:checked) .box svg{opacity:1;color:var(--surface)}
+.g-clear{width:28px;height:28px;border:0;border-radius:999px;background:transparent;color:var(--fg-muted);cursor:pointer;display:grid;place-items:center}
+.g-clear:hover{background:var(--surface-2);color:var(--fg)}
+.g-clear svg{width:14px;height:14px}
+.g-stack{display:flex;flex-direction:column;gap:12px}
 
 /* ---- teacher: preset picker ---- */
 .picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
@@ -350,18 +356,19 @@ table.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin
   </section>
 
   <section class="panel" aria-labelledby="p2">
-    <div class="panel-h"><h2 id="p2">2. La grille</h2><span>Prévue pour une version suivante</span></div>
+    <div class="panel-h"><h2 id="p2">2. La grille</h2><span>Des échelles qui se suivent sur la même échelle</span></div>
     <div class="cols">
       <div>
         <div class="device" id="dev2">
-          <div class="qcard" id="mxcard"></div>
+          <div id="mxcard"></div>
         </div>
       </div>
       <aside class="stack">
         <div class="card"><div class="card-b">
           <p class="eyebrow">Choix de la maquette</p>
-          <p class="note">La grille n'est pas dans la première version (ADR-153 §3). Sur un bureau, trois affirmations sur la même échelle, avec les cinq libellés en tête de colonne. « Sans objet » occupe une colonne à part, après un espace et un trait pointillé, avec une case carrée.</p>
-          <p class="note">Sur un téléphone, la grille ne tient pas : chaque affirmation reprend sa propre échelle, libellée en entier, l'une après l'autre.</p>
+          <p class="note">Il n'y a pas de type « grille » : des échelles qui se suivent, sur le même préréglage (pour une échelle personnalisée, les cinq mêmes libellés), avec le même « Sans objet », sans commentaire et dont l'énoncé tient sur une ligne, forment automatiquement une grille (amendement du 14 décembre 2026, ADR-153 §3). Toute autre question ou un texte entre elles l'interrompt.</p>
+          <p class="note">Les cinq libellés en tête de colonne, une seule fois ; une ligne par énoncé, avec son numéro, son énoncé entier, ses cinq points de réglette, « Sans objet » dans sa colonne derrière un trait pointillé, et une gomme qui efface la réponse de la ligne. Chaque ligne est son propre groupe de boutons radio, nommé par son énoncé ; une ligne manquante est marquée seule, par un trait rouge.</p>
+          <p class="note">Sur un téléphone, la grille ne tient pas : chaque énoncé reprend sa propre réglette, dans sa propre carte, l'un après l'autre.</p>
         </div></div>
       </aside>
     </div>
@@ -402,26 +409,25 @@ const PRESETS = {
   faces: { name: "Visages", faces: true, shape: "diverging",
     labels: ["Très mal", "Plutôt mal", "Ni bien ni mal", "Plutôt bien", "Très bien"],
     q: "Comment vous sentez-vous dans ce cours en ce moment ?",
-    mx: "Comment vous sentez-vous dans chaque partie du cours ?" },
+    rows: ["Comment vous sentez-vous en cours ?", "Comment vous sentez-vous en laboratoire ?", "Comment vous sentez-vous pendant les exercices ?"] },
   satisfaction: { name: "Satisfaction", shape: "diverging",
     labels: ["Très insatisfaisant", "Plutôt insatisfaisant", "Ni l'un ni l'autre", "Plutôt satisfaisant", "Très satisfaisant"],
     q: "Comment jugez-vous les laboratoires ?",
-    mx: "Comment jugez-vous chaque partie du cours ?" },
+    rows: ["Comment jugez-vous le cours ?", "Comment jugez-vous les laboratoires ?", "Comment jugez-vous les exercices ?"] },
   agreement: { name: "Accord", shape: "diverging",
     labels: ["Pas du tout d'accord", "Plutôt pas d'accord", "Ni d'accord ni pas d'accord", "Plutôt d'accord", "Tout à fait d'accord"],
     q: "Les consignes des laboratoires sont claires.",
-    mx: "Cette partie du cours m'aide à progresser." },
+    rows: ["Le cours m'aide à progresser.", "Les laboratoires m'aident à progresser.", "Les exercices m'aident à progresser."] },
   pace: { name: "Rythme", shape: "centered",
     labels: ["Beaucoup trop lent", "Un peu trop lent", "Adapté", "Un peu trop rapide", "Beaucoup trop rapide"],
     q: "Comment trouvez-vous le rythme du cours ?",
-    mx: "Comment trouvez-vous le rythme de chaque partie ?" },
+    rows: ["Comment trouvez-vous le rythme du cours ?", "Comment trouvez-vous le rythme des laboratoires ?", "Comment trouvez-vous le rythme des exercices ?"] },
   custom: { name: "Personnalisée", shape: null,
     labels: null,
     q: "Les supports de cours vous semblent-ils clairs ?",
-    mx: "Les supports de chaque partie vous semblent-ils clairs ?" },
+    rows: ["Les supports du cours vous semblent-ils clairs ?", "Les consignes des laboratoires vous semblent-elles claires ?", "Les énoncés des exercices vous semblent-ils clairs ?"] },
 };
 const PRESET_KEYS = Object.keys(PRESETS);
-const STATEMENTS = ["Le cours", "Les laboratoires", "Les exercices"];
 
 /* Invented results, 42 respondents per preset: counts of the five points, then "Sans objet" and unanswered. */
 const DATA = {
@@ -441,7 +447,7 @@ const S = {
   custom: ["Très confus", "Plutôt confus", "Ni clair ni confus", "Plutôt clair", "Très clair"],
   customShape: "diverging",
   a: { v: null, na: false, comment: "" },
-  mx: STATEMENTS.map(() => ({ v: null, na: false })),
+  mx: [0, 1, 2].map(() => ({ v: null, na: false })),
   sendTried: false,
 };
 const labelsOf = (p) => (p === "custom" ? S.custom : PRESETS[p].labels);
@@ -613,21 +619,34 @@ function renderNotice() {
 }
 
 /* ---------- panel 2: the matrix ---------- */
+const ERASER = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>`;
 function renderMatrix() {
   const dev = $("dev2"), p = PRESETS[S.preset], labels = labelsOf(S.preset);
   let body;
   if (narrow(dev)) {
-    body = `<div class="mx-stack">` + STATEMENTS.map((s, i) =>
-      `<fieldset class="mx-item"><legend>${t(s)}</legend>${scaleHTML("m" + i, S.preset, "list")}${S.na ? naHTML(`data-mxna="${i}"`) : ""}</fieldset>`).join("") + `</div>`;
+    // Too narrow for the grid: each statement is the card of its own réglette.
+    body = `<div class="g-stack">` + p.rows.map((q, i) =>
+      `<article class="qcard"><div class="q-top"><span class="eyebrow">Question ${4 + i}</span></div>` +
+      `<fieldset class="q-fs"><legend>${t(q)}</legend>${scaleHTML("m" + i, S.preset, "list")}${S.na ? naHTML(`data-mxna="${i}"`) : ""}</fieldset></article>`).join("") + `</div>`;
   } else {
-    const head = labels.map((l, j) => `<th scope="col" id="mxc${j}">${p.faces ? face(j) : ""}${t(l || "Point " + (j + 1))}</th>`).join("");
-    body = `<div class="mx-wrap"><table class="mx"><thead><tr><td></td>${head}${S.na ? `<th class="gap" aria-hidden="true"></th><th scope="col" class="na-col" id="mxcna">Sans objet</th>` : ""}</tr></thead><tbody>` +
-      STATEMENTS.map((s, i) => `<tr><th scope="row" id="mxr${i}">${t(s)}</th>` +
-        labels.map((_, j) => `<td><label class="mx-cell"><input type="radio" name="m${i}" value="${j + 1}" aria-labelledby="mxr${i} mxc${j}"><span class="dot" aria-hidden="true"></span></label></td>`).join("") +
-        (S.na ? `<td class="gap" aria-hidden="true"></td><td class="na-col"><label class="mx-cell"><input type="checkbox" data-mxna="${i}" aria-labelledby="mxr${i} mxcna"><span class="box" aria-hidden="true">${CHECK}</span></label></td>` : "") +
-        `</tr>`).join("") + `</tbody></table></div>`;
+    const cols = `gcols${S.na ? " with-na" : ""}`;
+    const head = `<div class="${cols} g-head${p.faces ? " faces" : ""}" aria-hidden="true"><span></span><span class="five">` +
+      labels.map((l, j) => `<span class="g-lab" id="mxc${j}">${p.faces ? face(j) : ""}${t(l || "Point " + (j + 1))}</span>`).join("") + `</span>` +
+      (S.na ? `<span class="g-na" id="mxcna">Sans objet</span>` : "") + `<span></span></div>`;
+    const rowsHTML = p.rows.map((q, i) => {
+      const m = S.mx[i];
+      const answered = m.v != null || m.na;
+      return `<div class="${cols} g-row" data-row="${i}">` +
+        `<div class="g-q"><span class="g-n">${4 + i}</span><div class="g-p"><span id="mxr${i}">${t(q)}</span></div></div>` +
+        `<div class="five" role="radiogroup" aria-labelledby="mxr${i}">` +
+        labels.map((_, j) => `<label class="g-cell"><input type="radio" name="m${i}" value="${j + 1}" aria-labelledby="mxc${j}"><span class="dot" aria-hidden="true"></span></label>`).join("") + `</div>` +
+        (S.na ? `<div class="g-na"><label class="g-box"><input type="checkbox" data-mxna="${i}" aria-labelledby="mxcna mxr${i}"><span class="box" aria-hidden="true">${CHECK}</span></label></div>` : "") +
+        `<div>${answered ? `<button type="button" class="g-clear" data-mxclear="${i}" aria-label="${t("Effacer ma réponse à la question " + (4 + i))}" title="${t("Effacer ma réponse à la question " + (4 + i))}">${ERASER}</button>` : ""}</div>` +
+        `</div>`;
+    }).join("");
+    body = `<div class="card grid-card">${head}${rowsHTML}</div>`;
   }
-  $("mxcard").innerHTML = `<div class="q-top"><span class="eyebrow">Question 4</span></div><p class="mx-stem" id="mxstem">${t(p.mx)}</p>${body}`;
+  $("mxcard").innerHTML = body;
   S.mx.forEach((m, i) => {
     if (m.v != null) dev.querySelector(`input[name="m${i}"][value="${m.v}"]`).checked = true;
     const na = dev.querySelector(`input[data-mxna="${i}"]`); if (na) na.checked = m.na;
@@ -635,10 +654,21 @@ function renderMatrix() {
 }
 function wireMatrix() {
   $("dev2").addEventListener("change", (e) => {
-    const el = e.target, dev = $("dev2");
+    const el = e.target;
     const m = /^m(\d)$/.exec(el.name || "");
-    if (m) { const i = +m[1]; S.mx[i].v = +el.value; S.mx[i].na = false; const na = dev.querySelector(`input[data-mxna="${i}"]`); if (na) na.checked = false; }
-    if (el.dataset.mxna != null) { const i = +el.dataset.mxna; S.mx[i].na = el.checked; if (el.checked) { S.mx[i].v = null; clearScale("m" + i); } }
+    if (m) { const i = +m[1]; S.mx[i].v = +el.value; S.mx[i].na = false; }
+    if (el.dataset.mxna != null) { const i = +el.dataset.mxna; S.mx[i].na = el.checked; if (el.checked) S.mx[i].v = null; }
+    renderMatrix();
+    // Drawn again for the row's clear: the focus stays on the control just used.
+    $("dev2").querySelector(m ? `input[name="${el.name}"][value="${el.value}"]` : `input[data-mxna="${el.dataset.mxna}"]`)?.focus();
+  });
+  $("dev2").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-mxclear]");
+    if (!b) return;
+    const i = +b.dataset.mxclear;
+    S.mx[i] = { v: null, na: false };
+    renderMatrix();
+    $("dev2").querySelector(`input[name="m${i}"]`)?.focus();
   });
 }
 
@@ -754,7 +784,8 @@ function applyFrame() {
 function measure() {
   let changed = false;
   for (const id of ["dev1", "dev2"]) {
-    const dev = $(id), n = dev.clientWidth < 560 ? "1" : "0";
+    // The grid needs a 52 rem card (a 200 px prompt, five 92 px columns, "Sans objet", the clear).
+    const dev = $(id), n = dev.clientWidth < (id === "dev2" ? 832 : 560) ? "1" : "0";
     if (dev.dataset.narrow !== n) { dev.dataset.narrow = n; changed = true; }
   }
   return changed;
