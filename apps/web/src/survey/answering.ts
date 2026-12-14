@@ -55,6 +55,19 @@ export const setNotApplicable = (answer: SurveyItemAnswer, on: boolean): SurveyI
 export const clearScale = (answer: SurveyItemAnswer): SurveyItemAnswer => setNotApplicable(answer, false);
 
 /**
+ * What "Clear my answer" leaves of an item's answer, or null where the item
+ * offers nothing to clear (§5): a scale with a point or "not applicable"
+ * loses them and keeps its comment; a single choice with an option or
+ * "Other" is emptied. Several answers are unticked one by one, a text by
+ * its own field.
+ */
+export function clearedAnswer(item: SurveyItem, answer: SurveyItemAnswer): SurveyItemAnswer | null {
+  if (item.type === "scale") return answer.point !== undefined || answer.notApplicable === true ? clearScale(answer) : null;
+  if (item.type === "choice" && !item.multiple) return (answer.options?.length ?? 0) > 0 || answer.other !== undefined ? {} : null;
+  return null;
+}
+
+/**
  * An option of a choice clicked. Single: it becomes the answer, "Other"
  * included in the one choice, and clicking it again clears it. Several:
  * it is added or removed, in the order clicked; the order means nothing,
