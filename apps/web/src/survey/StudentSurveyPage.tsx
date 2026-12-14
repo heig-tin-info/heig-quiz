@@ -98,9 +98,9 @@ function refusedItems(error: unknown): string[] {
 
 /** Takes the reader to an item: scrolled to, its first control focused. */
 function goToItem(itemId: string) {
-  const card = document.getElementById(itemDomId(itemId));
-  card?.scrollIntoView?.({ block: "center", behavior: "smooth" });
-  card?.querySelector<HTMLElement>("input:not([disabled]), textarea:not([disabled])")?.focus({ preventScroll: true });
+  const item = document.getElementById(itemDomId(itemId));
+  item?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  item?.querySelector<HTMLElement>("input:not([disabled]), textarea:not([disabled])")?.focus({ preventScroll: true });
 }
 
 function SurveyBody({ survey, navigate }: { survey: StudentSurvey; navigate: Navigate }) {

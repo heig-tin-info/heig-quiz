@@ -2755,20 +2755,23 @@ after the last item, with the count answered beside it.
 The notice is a `Card` before the first item, a shield beside its title, and
 no button of its own: the items follow, in sections (`answerSections`;
 ADR-153 §4 as amended 2026-12-14). Each intro starts a section: its Markdown
-stands above, outside any card, and the items up to the next intro share
-one `rounded-card` (`overflow-clip`, which rounds the corners without
-making a scroll box, so a grid's head still sticks), a hairline between
-them (`divide-y divide-line`); a section without items is its intro alone.
-Each section's card is its own `ol` named "Questions", so a screen reader
-counts the section's questions and the intros read between the lists. An
-item draws no card of its own: 16 px of padding (22 by 24 px from `sm`),
-then its header line, "Question n" in small caps and a zinc Required badge, then the
-question as its fieldset's legend (16 px semibold). "Clear my answer" ends
-the header line on the right, a 13 px `fg-muted` text link, while a scale
-or a single choice has something chosen; it precedes the question in the
-tab order, so it is described by the question's legend. The radios of a
-required scale or single choice are `required` (no form, so the browser
-never validates them): a screen reader says so on entering the group.
+stands 12 px above, outside any card, and the items up to the next intro
+share one `rounded-card` (`overflow-clip`, which rounds the corners without
+making a scroll box, so a grid's head still sticks), a hairline between them
+(`divide-y divide-line`); a section without items is its intro alone, and
+sections stand 24 px apart. Each section's card is its own `ol` with an
+explicit `role="list"` (WebKit drops the role of a list without bullets),
+named by its intro (`aria-labelledby`) or "Questions" before the first one,
+so a screen reader counts the section's questions and the intros read
+between the lists. An item draws no card of its own: 16 px of padding (22 by
+24 px from `sm`), then its header line, "Question n" in small caps and a
+zinc Required badge, then the question as its fieldset's legend (16 px
+semibold). "Clear my answer" ends the header line on the right, a 13 px
+`fg-muted` text link, while a scale or a single choice has something chosen;
+it precedes the question in the tab order, so it is described by the
+question's legend. The radios of a required scale or single choice are
+`required` (no form, so the browser never validates them): a screen reader
+says so on entering the group.
 
 A scale is a réglette (`mockups/survey-scale.html`, `ScalePoints`): five
 points in a row at most 680 px wide, each a 22 px circle (1.5 px
@@ -2796,32 +2799,32 @@ the comment is a `Textarea` with "Optional" as its hint, as wide as the row.
 Consecutive scales sharing their scale are one grid (`ScaleGrid`,
 `answerBlocks`; ADR-153 §3 as amended 2026-12-14), automatically: a run of
 two or more with the same preset (custom: the same five labels), the same
-"Not applicable", no comment and no line break in the prompt. The run is
-one block of its section's card, with no card of its own: its head and its
-rows span the card, inset 24 px as an item is. Its head row, sticky under the banners and the top bar
-(`top-(--sticky-top)`) while the grid scrolls past, gives the five labels
-once (12 px `fg-muted`, centred, balanced; faces with their pictogram
-above, the pictograms aligned, and "Not applicable" then on the line of
-their words) over a hairline; a row's controls keep a scroll margin taller
-than the head, so the focus never lands under it; each statement is a row
-under a hairline: its number (12 px semibold `fg-faint`), its prompt (14 px,
-500), its Required badge and its `FieldError` under it, then five 92 px
-columns each holding the 22 px `PointMark` (no line) in a 48 px target,
-`surface-2` on hover, then "Not applicable" in a column of its own behind a
-dashed rule, then a reserved 36 px column where a small eraser
+"Not applicable", no comment and no line break in the prompt. The run is one
+block of its section's card, with no card of its own: its head and its rows
+span the card, inset 24 px as an item is. Its head row, sticky under the
+banners and the top bar (`top-(--sticky-top)`) while the grid scrolls past,
+gives the five labels once (12 px `fg-muted`, centred, balanced; faces with
+their pictogram above, the pictograms aligned, and "Not applicable" then on
+the line of their words) over a hairline; a row's controls keep a scroll
+margin taller than the head, so the focus never lands under it; each
+statement is a row under a hairline: its number (12 px semibold `fg-faint`),
+its prompt (14 px, 500), its Required badge and its `FieldError` under it,
+then five 92 px columns each holding the 22 px `PointMark` (no line) in a 48
+px target, `surface-2` on hover, then "Not applicable" in a column of its
+own behind a dashed rule, then a reserved 36 px column where a small eraser
 `IconButton`, "Clear my answer to question n", shows while the row is
-answered. A row is a radio group named by its prompt (Required and the
-error in its description), each radio named by its column head alone: one
-Tab stop per row, the arrows within it. A missing row is marked by its own
-2 px `danger` rule at its left, as a missing item is (`MISSING_RULE`),
-never the card, and carries the item's DOM id, so Send puts the reader on
-its first point. A section's list has one `li` per grid, so a screen
-reader counts fewer list items than questions; the rows' numbers stay the
-questions'. The grid needs an 836 px box (a 200 px prompt, five columns,
-"Not applicable", the clear, the 24 px inset on both sides), measured on
-the element; below it each item is its own réglette, an ordinary item of
-the same card, exactly as alone, and a swap between the two gives the
-focus back to the same item's same control.
+answered. A row is a radio group named by its prompt (Required and the error
+in its description), each radio named by its column head alone: one Tab stop
+per row, the arrows within it. A missing row is marked by its own 2 px
+`danger` rule at its left, as a missing item is (`MISSING_RULE`), never the
+card, and carries the item's DOM id, so Send puts the reader on its first
+point. A section's list has one `li` per grid, so a screen reader counts
+fewer list items than questions; the rows' numbers stay the questions'. The
+grid needs an 836 px box (a 200 px prompt, five columns, "Not applicable",
+the clear, the 24 px inset on both sides), measured on the element; below it
+each item is its own réglette, an ordinary item of the same card, exactly as
+alone, and a swap between the two gives the focus back to the same item's
+same control.
 
 A choice is a list of answer cards (48 px tall, `rounded-field`, the
 native input hidden but reachable), a dot for one answer and a square box
@@ -2829,16 +2832,16 @@ for several, "Other" last; the chosen card takes the accent border, a 1 px
 accent ring and `accent-soft`. A free text is a `Textarea` with its
 `n / max`. An intro is Markdown between the cards, above its section's.
 
-A missing item takes its own 2 px `danger` rule at its left, in its
-padding (`MISSING_RULE`, the grid row's too), never its card's border, and
-its message under the question (`FieldError`, named by its controls); the line above Send is an
-`ErrorText`. The header carries the trail, the card's status badge in the
-same words (none to a preview), the time left and the `SyncBadge` while the
-student answers. Sent is a success `Alert` in Send's place. A preview and an
-impersonation each open with a neutral `Alert` (an eye); Send is a
-`HeldButton` with its reason. Scheduled and closed are an `EmptyState` under
-the header; a `410` met while answering keeps the items, disabled, under a
-warning `Alert`.
+A missing item takes its own 2 px `danger` rule at its left, in its padding
+(`MISSING_RULE`, the grid row's too; `CanvasText` under forced colours),
+never its card's border, and its message under the question (`FieldError`,
+named by its controls); the line above Send is an `ErrorText`. The header
+carries the trail, the card's status badge in the same words (none to a
+preview), the time left and the `SyncBadge` while the student answers. Sent
+is a success `Alert` in Send's place. A preview and an impersonation each
+open with a neutral `Alert` (an eye); Send is a `HeldButton` with its
+reason. Scheduled and closed are an `EmptyState` under the header; a `410`
+met while answering keeps the items, disabled, under a warning `Alert`.
 
 The card among the student's Activities is `student/SurveyRow.tsx` (an
 `ActivityRow`, a heart-bubble kind icon). Its badge is short and lowercase,

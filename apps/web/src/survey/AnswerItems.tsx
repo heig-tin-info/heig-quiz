@@ -50,9 +50,11 @@ interface AnswerProps<I> {
 /**
  * The mark of an item a send found missing, on the item itself (an item of
  * a section's card, a row of a grid): a 2 px `danger` rule at its left, in
- * the padding. Its holder is `relative`.
+ * the padding. Its holder is `relative`. Under forced colours a background
+ * is dropped, so the rule takes the system's text colour.
  */
-export const MISSING_RULE = "before:absolute before:inset-y-2 before:left-2 before:w-0.5 before:rounded-full before:bg-danger";
+export const MISSING_RULE =
+  "before:absolute before:inset-y-2 before:left-2 before:w-0.5 before:rounded-full before:bg-danger forced-colors:before:bg-[CanvasText]";
 
 /**
  * One item of the answering screen: an intro, through the one renderer a
@@ -94,6 +96,7 @@ export function AnswerItem({
     <article
       ref={holder}
       id={itemDomId(item.id)}
+      // `sm:px-6` is a grid's inset too (`INSET_PX`, ScaleGrid): keep them equal, so a grid lines up with the items of its card.
       className={cx("@container relative space-y-4 p-4 sm:px-6 sm:py-5.5", missing && MISSING_RULE)}
     >
       <div className="flex min-h-5 items-center gap-2">

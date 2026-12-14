@@ -22,7 +22,7 @@ import { answerableItems, type SurveyItemAnswer } from "@quiz/domain";
 import { useT } from "../i18n";
 import { Card, HeldButton, isoDateTime } from "../ui";
 import { AnswerItem } from "./AnswerItems";
-import { answeredCount, answerSections } from "./answering";
+import { answeredCount, answerSections, itemDomId } from "./answering";
 import { ScaleGrid } from "./ScaleGrid";
 
 /** What the face reads of a survey: its definition, never anything of its answers. */
@@ -84,7 +84,12 @@ export function SurveyAnswerFace({
           {section.intro ? one(section.intro) : null}
           {section.blocks.length > 0 ? (
             // One list per section, the card itself: a screen reader counts the section's questions (a grid is one entry).
-            <ol aria-label={t("survey.items")} className="divide-y divide-line overflow-clip rounded-card border border-line bg-surface">
+            // Named by its intro, "Questions" without one; `role="list"` because WebKit drops it from a list without bullets.
+            <ol
+              role="list"
+              {...(section.intro ? { "aria-labelledby": itemDomId(section.intro.id) } : { "aria-label": t("survey.items") })}
+              className="divide-y divide-line overflow-clip rounded-card border border-line bg-surface"
+            >
               {section.blocks.map((block) =>
                 block.kind === "grid" ? (
                   <li key={block.items[0]!.id}>

@@ -282,7 +282,7 @@ describe("the student's answering screen", () => {
     expect(screen.getByText("Anything else?").closest("article")!.className).not.toMatch(/danger/);
   });
 
-  it("puts the items of a section in one card, an intro between two sections, outside both", async () => {
+  it("puts the items of a section in one card named by its intro, an intro between two sections, outside both", async () => {
     renderPage(
       survey({
         items: [
@@ -294,11 +294,12 @@ describe("the student's answering screen", () => {
       }),
     );
     await screen.findByText("About the labs.");
-    const [first, second] = screen.getAllByRole("list", { name: "Questions" });
-    expect(screen.getAllByRole("list", { name: "Questions" })).toHaveLength(2);
-    expect(within(first!).getAllByRole("listitem")).toHaveLength(2);
-    expect(within(first!).getByText("The pace")).toBeInTheDocument();
-    expect(within(second!).getByRole("textbox", { name: "The labs?" })).toBeInTheDocument();
+    // Before any intro, the card is "Questions"; after one, it is named by its intro.
+    const first = screen.getByRole("list", { name: "Questions" });
+    const second = screen.getByRole("list", { name: "About the labs." });
+    expect(within(first).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(first).getByText("The pace")).toBeInTheDocument();
+    expect(within(second).getByRole("textbox", { name: "The labs?" })).toBeInTheDocument();
     expect(screen.getByText("About the labs.").closest("ol")).toBeNull();
   });
 
@@ -480,8 +481,7 @@ describe("consecutive scales on the same scale, as one grid (ADR-153 §3, amende
     expect(screen.getByText("I found it easy to use.").closest("legend")).not.toBeNull();
     expect(screen.getAllByRole("article")).toHaveLength(3);
     // Ordinary items of the section's one card.
-    const [card] = screen.getAllByRole("list", { name: "Questions" });
-    expect(screen.getAllByRole("list", { name: "Questions" })).toHaveLength(1);
+    const card = screen.getByRole("list", { name: "Your use of the platform." });
     for (const item of screen.getAllByRole("article")) expect(card).toContainElement(item);
   });
 
@@ -489,7 +489,7 @@ describe("consecutive scales on the same scale, as one grid (ADR-153 §3, amende
     const text: SurveyItem = { id: "more", type: "text", prompt: "Anything else?", maxLength: 500, required: false };
     renderPage(survey({ items: [...GRID, text] }));
     await screen.findByRole("radiogroup", { name: "I found it easy to use." });
-    const card = screen.getByRole("list", { name: "Questions" });
+    const card = screen.getByRole("list", { name: "Your use of the platform." });
     const [grid, other] = within(card).getAllByRole("listitem");
     expect(within(grid!).getAllByRole("radiogroup")).toHaveLength(3);
     expect(within(other!).getByRole("textbox", { name: "Anything else?" })).toBeInTheDocument();
