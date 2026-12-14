@@ -11,6 +11,7 @@ import type { SurveyAnswerSet, SurveyItem } from "@quiz/contracts";
 import { answerableItems, surveyItemAnswered, type SurveyItemAnswer } from "@quiz/domain";
 
 type ChoiceItem = Extract<SurveyItem, { type: "choice" }>;
+export type ScaleItem = Extract<SurveyItem, { type: "scale" }>;
 
 /**
  * The answer without its fields that hold nothing: an empty comment or
@@ -95,3 +96,52 @@ export function answeredCount(items: readonly SurveyItem[], set: SurveyAnswerSet
 
 /** The DOM id of an item's card: where a refused send puts the reader. */
 export const itemDomId = (itemId: string) => `survey-item-${itemId}`;
+
+/**
+ * One entry of the answering screen: an item on its own, or a run of
+ * scales presented as one grid (ADR-153 §3, amended 2026-12-14).
+ */
+export type AnswerBlock = { kind: "item"; item: SurveyItem } | { kind: "grid"; items: ScaleItem[] };
+
+/**
+ * What a scale must share with its neighbours to sit in their grid, or
+ * null when it never does: the preset, a custom scale's five labels, and
+ * "not applicable". A comment needs room under its scale and a prompt of
+ * several lines does not fit a row, so neither joins a grid. Required and
+ * the reading may differ: neither is drawn in a column.
+ */
+function gridKey(item: SurveyItem): string | null {
+  if (item.type !== "scale" || item.comment || /[\r\n]/.test(item.prompt)) return null;
+  return JSON.stringify([item.preset, item.preset === "custom" ? (item.labels ?? []) : null, item.notApplicable]);
+}
+
+/**
+ * The items as the screen presents them: each maximal run of two or more
+ * scales that follow each other and share a `gridKey` becomes one grid,
+ * automatically; everything else, a scale alone included, stays an item.
+ * Any other item breaks a run.
+ */
+export function answerBlocks(items: readonly SurveyItem[]): AnswerBlock[] {
+  const blocks: AnswerBlock[] = [];
+  let run: ScaleItem[] = [];
+  let runKey: string | null = null;
+  const flush = () => {
+    if (run.length > 1) blocks.push({ kind: "grid", items: run });
+    else for (const item of run) blocks.push({ kind: "item", item });
+    run = [];
+    runKey = null;
+  };
+  for (const item of items) {
+    const key = gridKey(item);
+    if (key === null || item.type !== "scale") {
+      flush();
+      blocks.push({ kind: "item", item });
+      continue;
+    }
+    if (key !== runKey) flush();
+    run.push(item);
+    runKey = key;
+  }
+  flush();
+  return blocks;
+}

@@ -93,6 +93,20 @@ const ITEMS: SurveyItem[] = [
   { id: "remarks", type: "text", prompt: "Une remarque pour l'équipe enseignante ?", maxLength: 1000, required: false },
 ];
 
+/**
+ * The answering survey's items: `ITEMS` with two more statements on the
+ * agreement scale after the labs' one, and a pair of faces, so that the
+ * student's page shows two grids (ADR-153 §3, amended 2026-12-14).
+ */
+const GRID_ITEMS: SurveyItem[] = [
+  ...ITEMS.slice(0, 3),
+  { id: "slides", type: "scale", prompt: "Les supports de cours sont clairs.", preset: "agreement", comment: false, notApplicable: true, required: false },
+  { id: "returns", type: "scale", prompt: "Les retours sur les exercices arrivent à temps.", preset: "agreement", comment: false, notApplicable: true, required: true },
+  { id: "moodLecture", type: "scale", prompt: "Comment vous sentez-vous en cours ?", preset: "faces", comment: false, notApplicable: false, required: false },
+  { id: "moodLab", type: "scale", prompt: "Comment vous sentez-vous en laboratoire ?", preset: "faces", comment: false, notApplicable: false, required: false },
+  ...ITEMS.slice(3),
+];
+
 interface MockSurvey {
   detail: SurveyDetail;
   /** Sent so far (open) or responses kept (closed). */
@@ -131,7 +145,7 @@ seed("s2", {
   closesAt: iso(8 * D),
   createdAt: iso(-2 * D),
 });
-seed("s3", { title: "Retour sur le rythme", state: "open", comments: "all", items: ITEMS, opensAt: iso(-2 * D), closesAt: iso(3 * D), createdAt: iso(-5 * D) }, 9);
+seed("s3", { title: "Retour sur le rythme", state: "open", comments: "all", items: GRID_ITEMS, opensAt: iso(-2 * D), closesAt: iso(3 * D), createdAt: iso(-5 * D) }, 9);
 seed("s5", { title: "Bilan du laboratoire 3", state: "open", comments: "never", items: ITEMS.slice(0, 3), opensAt: iso(-3 * D), closesAt: iso(4 * D), createdAt: iso(-4 * D) }, 12);
 seed("s4", { title: "Début de semestre", state: "closed", comments: "picked", items: ITEMS, opensAt: iso(-30 * D), closesAt: iso(-23 * D), createdAt: iso(-32 * D) }, 18);
 seed("s6", { title: "Bilan du projet", state: "closed", comments: "all", items: ITEMS.slice(0, 3), opensAt: iso(-20 * D), closesAt: iso(-14 * D), createdAt: iso(-21 * D) }, 3);

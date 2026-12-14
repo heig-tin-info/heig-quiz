@@ -1,12 +1,13 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { StudentSurvey, SurveyAnswerSet, SurveyItem } from "@quiz/contracts";
 
 import { at, DAY } from "../test/fixtures";
 import { fail, mockFetch, ok, renderWithProviders, type RecordedCall, type Reply } from "../test/render";
+import { GRID_MIN_PX } from "./ScaleGrid";
 import { StudentSurveyPage } from "./StudentSurveyPage";
 
 /*
@@ -343,5 +344,80 @@ describe("the student's answering screen", () => {
     expect(await screen.findByText("Survey closed")).toBeInTheDocument();
     expect(screen.getByText("Your answers were sent before the close.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+  });
+});
+
+describe("consecutive scales on the same scale, as one grid (ADR-153 §3, amended 2026-12-14)", () => {
+  const statement = (id: string, prompt: string, required = false): SurveyItem => ({
+    id,
+    type: "scale",
+    prompt,
+    preset: "agreement",
+    comment: false,
+    notApplicable: true,
+    required,
+  });
+  const GRID: SurveyItem[] = [
+    { id: "welcome", type: "intro", markdown: "Your use of the platform." },
+    statement("complex", "I found it needlessly complex.", true),
+    statement("easy", "I found it easy to use.", true),
+    statement("help", "I would need help to use it."),
+  ];
+  const COLUMNS = ["Strongly disagree", "Rather disagree", "Neither agree nor disagree", "Rather agree", "Strongly agree"];
+  /** The row of `prompt`: its radio group. */
+  const rowGroup = (prompt: string) => screen.getByRole("radiogroup", { name: prompt });
+
+  /** jsdom lays nothing out: the grid's box reports the width it is given here. */
+  let width = GRID_MIN_PX;
+  beforeEach(() => {
+    width = GRID_MIN_PX;
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => width);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("draws one radio group per row, named by its prompt, each radio named by its column alone", async () => {
+    renderPage(survey({ items: GRID }));
+    const easy = await screen.findByRole("radiogroup", { name: "I found it easy to use." });
+    expect(screen.getAllByRole("radiogroup")).toHaveLength(3);
+    const radios = within(easy).getAllByRole("radio");
+    expect(radios).toHaveLength(5);
+    radios.forEach((radio, i) => expect(radio).toHaveAccessibleName(COLUMNS[i]));
+    for (const radio of radios) expect(radio).toBeRequired();
+    // One name per row: the radios of two rows do not share a group.
+    expect(new Set(screen.getAllByRole("radio", { name: "Rather agree" }).map((r) => r.getAttribute("name"))).size).toBe(3);
+    // Not applicable is a column of its own, named with the row's prompt.
+    expect(screen.getByRole("checkbox", { name: "Not applicable I found it easy to use." })).toBeInTheDocument();
+  });
+
+  it("saves a row's point, offers its own clear while it is answered, and clears that row only", async () => {
+    const { calls } = renderPage(survey({ items: GRID, answers: { complex: { point: 2 } } }));
+    const complex = await screen.findByRole("radiogroup", { name: "I found it needlessly complex." });
+    expect(screen.queryByRole("button", { name: "Clear my answer to question 2" })).toBeNull();
+    await userEvent.click(within(rowGroup("I found it easy to use.")).getByRole("radio", { name: "Strongly agree" }));
+    await waitFor(() => expect(writes(calls, "PUT").at(-1)?.body).toEqual({ answers: { complex: { point: 2 }, easy: { point: 5 } } }));
+    await userEvent.click(screen.getByRole("button", { name: "Clear my answer to question 1" }));
+    await waitFor(() => expect(writes(calls, "PUT").at(-1)?.body).toEqual({ answers: { easy: { point: 5 } } }));
+    expect(document.activeElement).toBe(within(complex).getAllByRole("radio")[0]);
+    expect(screen.getByRole("button", { name: "Clear my answer to question 2" })).toBeInTheDocument();
+  });
+
+  it("marks a missing row on its own and puts the reader on its first point", async () => {
+    renderPage(survey({ items: GRID, answers: { complex: { point: 4 } } }));
+    await userEvent.click(await sendButton());
+    expect(await screen.findByText("This question needs an answer.")).toBeInTheDocument();
+    const easy = rowGroup("I found it easy to use.");
+    expect(document.activeElement).toBe(within(easy).getAllByRole("radio")[0]);
+    expect(easy).toHaveAccessibleDescription("Required This question needs an answer.");
+    // The card is not marked: only the row.
+    expect(easy.closest("article")!.className).not.toMatch(/border-danger/);
+  });
+
+  it("falls back to one réglette per item below its width", async () => {
+    width = GRID_MIN_PX - 1;
+    renderPage(survey({ items: GRID }));
+    await screen.findByText("I found it easy to use.");
+    expect(screen.queryAllByRole("radiogroup")).toHaveLength(0);
+    expect(screen.getByText("I found it easy to use.").closest("legend")).not.toBeNull();
+    expect(screen.getAllByRole("article")).toHaveLength(3);
   });
 });

@@ -169,6 +169,7 @@ export const survey: Record<keyof typeof en, string> = {
   "survey.answer.notice.closeUndated": "Può modificare le sue risposte fino alla chiusura. In seguito nessuno, nemmeno lei, potrà più rileggerle, correggerle o cancellarle, e le risposte non inviate vengono distrutte.",
   "survey.answer.optional": "Facoltativo",
   "survey.answer.clear": "Cancella la risposta",
+  "survey.answer.clearRow": "Cancella la risposta alla domanda {n}",
   "survey.answer.needed": "Questa domanda richiede una risposta.",
   "survey.answer.otherLabel": "La sua risposta",
   "survey.answer.count": "{n} / {max}",

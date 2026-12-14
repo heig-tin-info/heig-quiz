@@ -168,6 +168,7 @@ export const survey = {
   "survey.answer.notice.closeUndated": "You can change your answers until the close. After that nobody, not even you, can read them back, correct or erase them, and answers not sent are destroyed.",
   "survey.answer.optional": "Optional",
   "survey.answer.clear": "Clear my answer",
+  "survey.answer.clearRow": "Clear my answer to question {n}",
   "survey.answer.needed": "This question needs an answer.",
   "survey.answer.otherLabel": "Your answer",
   "survey.answer.count": "{n} / {max}",

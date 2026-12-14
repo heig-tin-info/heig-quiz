@@ -169,6 +169,7 @@ export const survey: Record<keyof typeof en, string> = {
   "survey.answer.notice.closeUndated": "Vous pouvez modifier vos réponses jusqu'à la clôture. Ensuite, personne, pas même vous, ne peut les relire, les corriger ni les effacer, et les réponses non envoyées sont détruites.",
   "survey.answer.optional": "Facultatif",
   "survey.answer.clear": "Effacer ma réponse",
+  "survey.answer.clearRow": "Effacer ma réponse à la question {n}",
   "survey.answer.needed": "Cette question demande une réponse.",
   "survey.answer.otherLabel": "Votre réponse",
   "survey.answer.count": "{n} / {max}",

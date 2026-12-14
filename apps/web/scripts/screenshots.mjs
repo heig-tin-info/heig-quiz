@@ -292,13 +292,18 @@ const scenes = [
   { name: "survey-student-answering", role: "student", ls: SURVEYS, path: "/surveys/s3", act: async (p) => {
     // The answer cards: the native input is hidden, its label takes the click.
     await p.locator("label:has(input[type=radio])").nth(3).click();
+    // The first statement of the agreement grid (a réglette of its own on a phone).
+    await p.locator("label:has(input[type=radio])").nth(8).click();
     await p.getByRole("textbox").first().fill("Les pointeurs sont allés un peu vite.");
     await p.locator("label:has(input[type=checkbox].sr-only)").nth(0).click();
     await p.waitForTimeout(900);
+    // Back to the top: a full-page capture of a scrolled page draws a grid's sticky head mid-card.
+    await p.evaluate(() => window.scrollTo(0, 0));
   } },
   { name: "survey-student-required", role: "student", ls: SURVEYS, path: "/surveys/s3", act: async (p) => {
     await p.getByRole("button", { name: /^(send|envoyer)$/i }).click();
     await p.waitForTimeout(600);
+    await p.evaluate(() => window.scrollTo(0, 0));
   } },
   { name: "survey-student-sent", role: "student", ls: SURVEYS, path: "/surveys/s5" },
   { name: "survey-student-preview", role: "teacher", ls: SURVEYS, path: "/surveys/s3", ss: { "quiz-view-as": "student", "quiz-view-as-return": "/surveys/s3" } },

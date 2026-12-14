@@ -121,7 +121,7 @@ export function AnswerItem({
 const LEGEND = "mb-3 whitespace-pre-wrap text-base font-semibold leading-snug text-fg";
 
 /** The global focus ring, drawn by the label around its hidden input. */
-const FOCUS_RING = "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent";
+export const FOCUS_RING = "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent";
 
 /**
  * One answer card of a choice: the native input, hidden but reachable (Tab
@@ -239,7 +239,7 @@ const POINT = {
  * circle, a thick accent ring once chosen, or the face in its round slot,
  * ink on `accent-soft` once chosen.
  */
-function PointMark({ faces, index }: { faces: boolean; index: number }) {
+export function PointMark({ faces, index }: { faces: boolean; index: number }) {
   if (faces) {
     return (
       <span
