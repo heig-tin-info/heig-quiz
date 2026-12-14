@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SurveyItem } from "@quiz/contracts";
 
-import { answeredCount, clearScale, pickPoint, setNotApplicable, toggleOption, toggleOther, withAnswer } from "./answering";
+import { answeredCount, clearedAnswer, pickPoint, setNotApplicable, toggleOption, toggleOther, withAnswer } from "./answering";
 
 /*
  * What a click makes of one item's answer (ADR-153 §4, §5): nothing
@@ -30,10 +30,6 @@ describe("a scale's answer", () => {
     expect(setNotApplicable({ point: 4, comment: "x" }, true)).toEqual({ notApplicable: true, comment: "x" });
     expect(setNotApplicable({ notApplicable: true }, false)).toEqual({});
   });
-
-  it("clears the point and keeps a comment, which alone answers nothing (§5)", () => {
-    expect(clearScale({ point: 2, comment: "x" })).toEqual({ comment: "x" });
-  });
 });
 
 describe("a choice's answer", () => {
@@ -50,6 +46,25 @@ describe("a choice's answer", () => {
     expect(toggleOption(several, { options: ["a", "b"] }, "a")).toEqual({ options: ["b"] });
     expect(toggleOther(several, { options: ["a"] }, true)).toEqual({ options: ["a"], other: "" });
     expect(toggleOther(several, { options: ["a"], other: "mine" }, false)).toEqual({ options: ["a"] });
+  });
+});
+
+describe("Clear my answer", () => {
+  const scale: SurveyItem = { id: "s", type: "scale", prompt: "Pace", preset: "pace", comment: true, notApplicable: true, required: false };
+  const text: SurveyItem = { id: "t", type: "text", prompt: "More?", maxLength: 100, required: false };
+
+  it("is offered while a scale has a point or Not applicable, and keeps the comment, which alone answers nothing", () => {
+    expect(clearedAnswer(scale, { point: 2, comment: "x" })).toEqual({ comment: "x" });
+    expect(clearedAnswer(scale, { notApplicable: true })).toEqual({});
+    expect(clearedAnswer(scale, { comment: "x" })).toBeNull();
+  });
+
+  it("is offered while a single choice has an option or Other, never for several nor a text", () => {
+    expect(clearedAnswer(single, { options: ["a"] })).toEqual({});
+    expect(clearedAnswer(single, { options: [], other: "" })).toEqual({});
+    expect(clearedAnswer(single, {})).toBeNull();
+    expect(clearedAnswer(several, { options: ["a"] })).toBeNull();
+    expect(clearedAnswer(text, { text: "x" })).toBeNull();
   });
 });
 

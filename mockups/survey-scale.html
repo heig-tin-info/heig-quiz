@@ -127,32 +127,46 @@ h1,h2,h3,p{margin:0}
 .q-fs > legend + *{clear:both}
 .q-fs > legend .badge{margin-left:8px;vertical-align:2px;font-weight:500}
 
-/* the scale: five labelled points; neutral until one is chosen */
-.scale{display:grid;gap:8px}
+/* the scale: a réglette, five labelled points on a line; neutral until one is chosen
+   (amended 2026-12-14, ADR-153 §4). Each point is one label: the whole column takes the click. */
+.scale{display:grid;position:relative;max-width:680px}
 .scale.row{grid-template-columns:repeat(5,minmax(0,1fr))}
 .scale.list{grid-template-columns:minmax(0,1fr)}
-.opt{position:relative;display:flex;align-items:center;gap:12px;border:1px solid var(--line-strong);border-radius:10px;
-  background:var(--surface);cursor:pointer;min-height:48px;padding:10px 14px;color:var(--fg);-webkit-tap-highlight-color:transparent}
-.opt:hover{border-color:var(--fg-faint)}
+.opt{position:relative;display:flex;align-items:center;gap:12px;border-radius:10px;cursor:pointer;
+  min-height:48px;padding:0 8px;color:var(--fg-muted);-webkit-tap-highlight-color:transparent;transition:background-color .12s}
+.opt:hover{background:var(--surface-2)}
 .opt input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
 .opt:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.dot{width:20px;height:20px;flex:none;border-radius:50%;border:1.5px solid var(--line-strong);background:var(--surface);display:grid;place-items:center}
-.dot::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--accent);transform:scale(0);transition:transform .12s}
-.opt-l{font-size:14px;line-height:1.3;min-width:0}
-.face{width:28px;height:28px;flex:none;color:var(--fg-muted)}
-.opt:has(input:checked){border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
-.opt:has(input:checked) .dot{border-color:var(--accent)}
-.opt:has(input:checked) .dot::after{transform:scale(1)}
+.dot{position:relative;width:22px;height:22px;flex:none;border-radius:50%;border:1.5px solid var(--line-strong);background:var(--surface)}
+.opt-l{font-size:14px;line-height:1.3;min-width:0;text-wrap:balance}
+/* half a line on each side of a circle, so the halves meet whatever the labels' height */
+.seg-b,.seg-a{position:absolute;left:18.5px;width:1px;height:50%;background:var(--line-strong)}
+.seg-b{top:0}.seg-a{top:50%}
+.scale.row .opt{flex-direction:column;justify-content:flex-start;text-align:center;gap:8px;padding:8px 4px;min-height:0}
+.scale.row .opt-l{font-size:12.5px;overflow-wrap:break-word}
+.scale.row .seg-b,.scale.row .seg-a{top:18.5px;height:1px;width:50%}
+.scale.row .seg-b{left:0}.scale.row .seg-a{left:50%}
+.opt:has(input:checked){color:var(--fg)}
+.opt:has(input:checked) .dot{border:6px solid var(--accent)}
 .opt:has(input:checked) .opt-l{font-weight:600}
-.opt:has(input:checked) .face{color:var(--accent)}
-@media (prefers-reduced-motion:reduce){.dot::after{transition:none}}
-.scale.row .opt{flex-direction:column;justify-content:flex-start;text-align:center;gap:8px;padding:14px 8px 12px;min-height:92px}
-.scale.row .opt-l{text-wrap:balance;overflow-wrap:break-word}
-.scale.row.faces .dot{display:none}
-.scale.row .face{width:36px;height:36px}
+/* faces: no line, no circle; a 44 px slot; the chosen face stays ink on accent-soft */
+.scale.faces{grid-template-columns:repeat(5,minmax(0,1fr))}
+.scale.faces .opt{flex-direction:column;justify-content:flex-start;text-align:center;gap:6px;padding:6px 2px;min-height:0}
+.scale.faces .opt-l{font-size:11.5px}
+.slot{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--fg-muted)}
+.face{width:28px;height:28px;flex:none}
+.scale.faces.wide .opt{gap:8px;padding:8px 4px}
+.scale.faces.wide .opt-l{font-size:12.5px}
+.scale.faces.wide .slot{width:44px;height:44px}
+.scale.faces.wide .face{width:30px;height:30px}
+.opt:has(input:checked) .slot{color:var(--fg);background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
+
+/* "Clear my answer": on the question's header line, a small text link */
+.lnk{margin-left:auto;border:0;background:none;padding:0;font-size:13px;color:var(--fg-muted);cursor:pointer}
+.lnk:hover{color:var(--fg);text-decoration:underline}
 
 /* "Sans objet": another row and another shape (a square box), after a hairline */
-.na-row{margin-top:16px;padding-top:12px;border-top:1px dashed var(--line-strong);display:flex}
+.na-row{margin-top:12px;padding-top:8px;border-top:1px dashed var(--line-strong);display:flex;max-width:680px}
 .na{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 14px 0 10px;border-radius:999px;cursor:pointer;color:var(--fg-muted);font-size:14px;position:relative}
 .na:hover{background:var(--surface-2);color:var(--fg)}
 .na input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
@@ -163,15 +177,13 @@ h1,h2,h3,p{margin:0}
 .na:has(input:checked) .box{background:var(--fg);border-color:var(--fg)}
 .na:has(input:checked) .box svg{opacity:1;color:var(--surface)}
 
-.comment{display:flex;flex-direction:column;gap:6px}
+.comment{display:flex;flex-direction:column;gap:6px;max-width:680px}
 .comment label{font-size:13px;font-weight:500;color:var(--fg)}
 .comment label span{color:var(--fg-faint);font-weight:400}
 .comment textarea{width:100%;min-height:64px;resize:vertical;background:var(--surface);border:1px solid var(--line-strong);border-radius:10px;padding:8px 12px;font-size:14px;line-height:1.5}
 @media (pointer:coarse){.comment textarea{font-size:max(16px,1em)}}
 .q-err{display:flex;gap:8px;align-items:flex-start;color:var(--danger);font-size:13px;font-weight:500}
 .q-err svg{width:16px;height:16px;flex:none;margin-top:1px}
-.q-actions{display:flex;justify-content:flex-end;gap:8px;min-height:0}
-.q-actions:empty{display:none}
 
 .dev-foot{display:flex;justify-content:space-between;gap:8px}
 .send-msg{font-size:13px;padding:8px 12px;border-radius:10px}
@@ -198,6 +210,9 @@ table.mx tbody th{text-align:left;font-weight:500;font-size:14px;padding:8px 12p
 table.mx tbody tr:hover td:not(.gap),table.mx tbody tr:hover th{background:var(--surface-2)}
 .mx-cell{display:grid;place-items:center;min-height:48px;cursor:pointer;position:relative}
 .mx-cell input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.mx-cell .dot{width:20px;height:20px;display:grid;place-items:center}
+.mx-cell .dot::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--accent);transform:scale(0);transition:transform .12s}
+@media (prefers-reduced-motion:reduce){.mx-cell .dot::after{transition:none}}
 .mx-cell:has(input:focus-visible) .dot,.mx-cell:has(input:focus-visible) .box{outline:2px solid var(--accent);outline-offset:3px}
 .mx-cell:has(input[type=radio]:checked) .dot{border-color:var(--accent)}
 .mx-cell:has(input[type=radio]:checked) .dot::after{transform:scale(1)}
@@ -322,8 +337,9 @@ table.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin
           <div class="card-b">
             <p class="eyebrow">Choix de la maquette</p>
             <p class="note">Toutes les questions tiennent sur une page, l'avis avant la première et « Envoyer » après la dernière : c'est la seule action principale. Chaque modification est enregistrée au fur et à mesure, et après l'envoi les réponses restent modifiables jusqu'à la clôture.</p>
-            <p class="note">Sur un téléphone, l'échelle est une liste verticale, l'extrémité négative en haut, dans l'ordre de la rangée du bureau et des flèches. Chaque ligne fait 48 px de haut et « Ni d'accord ni pas d'accord » y tient sur une ligne.</p>
-            <p class="note">Chaque question est facultative, sauf si l'enseignant la rend obligatoire. Aucun point n'est présélectionné, et « Effacer ma réponse » retire un choix.</p>
+            <p class="note">L'échelle est une réglette : cinq points sur une ligne, chaque libellé sous son point, toute la colonne cliquable. Le point choisi prend un anneau épais et son libellé passe en gras, ce qui se lit encore sans la couleur. Un visage choisi reste à l'encre sur un disque rosé : un visage heureux dessiné en rouge se contredirait. La lecture de l'échelle (milieu idéal) ne marque aucun point pour l'étudiant (amendement du 14 décembre 2026).</p>
+            <p class="note">Sur un téléphone, une échelle de mots devient une liste verticale, l'extrémité négative en haut, dans l'ordre de la rangée du bureau et des flèches, la ligne verticale. Chaque ligne fait 48 px de haut et « Ni d'accord ni pas d'accord » y tient sur une ligne. Les visages restent une rangée de cinq.</p>
+            <p class="note">Chaque question est facultative, sauf si l'enseignant la rend obligatoire. Aucun point n'est présélectionné, et « Effacer ma réponse », à droite de l'en-tête de la question, retire un choix.</p>
             <p class="note">Le commentaire est toujours visible. Écrit sans point choisi, il reste un commentaire et ne répond pas à l'échelle.</p>
             <p class="note">Un envoi qui manque une question obligatoire s'arrête sur la première d'entre elles et dit combien il en reste. « Simuler l'envoi » le montre, avec « Obligatoire » activé : les questions 3 et 5 sont alors obligatoires.</p>
             <p class="note">Clavier : Tab entre dans l'échelle, les flèches déplacent le choix, Espace coche le point qui a le focus. « Sans objet » est un autre arrêt de tabulation, une case et non un sixième point.</p>
@@ -488,9 +504,14 @@ function set(key, v) {
 /* ---------- a scale (shared by the card and the phone matrix) ---------- */
 function scaleHTML(name, preset, layout, labelledBy) {
   const labels = labelsOf(preset), faces = !!PRESETS[preset].faces;
-  return `<div class="scale ${layout}${faces ? " faces" : ""}">` + labels.map((l, i) =>
+  // Faces stay a row of five at every width; words turn into a list where narrow.
+  const cls = faces ? `faces${layout === "row" ? " wide" : ""}` : layout;
+  return `<div class="scale ${cls}">` + labels.map((l, i) =>
     `<label class="opt"><input type="radio" name="${name}" value="${i + 1}"${labelledBy ? ` aria-describedby="${labelledBy}"` : ""}>` +
-    `<span class="dot" aria-hidden="true"></span>${faces ? face(i) : ""}<span class="opt-l">${t(l || "Point " + (i + 1))}</span></label>`).join("") + `</div>`;
+    (faces ? `<span class="slot">${face(i)}</span>`
+      : (i > 0 ? `<span class="seg-b" aria-hidden="true"></span>` : "") + (i < 4 ? `<span class="seg-a" aria-hidden="true"></span>` : "") +
+        `<span class="dot" aria-hidden="true"></span>`) +
+    `<span class="opt-l">${t(l || "Point " + (i + 1))}</span></label>`).join("") + `</div>`;
 }
 const naHTML = (attr, label = "Sans objet") =>
   `<div class="na-row"><label class="na"><input type="checkbox" ${attr}><span class="box" aria-hidden="true">${CHECK}</span><span>${t(label)}</span></label></div>`;
@@ -503,7 +524,7 @@ function renderQuestion() {
   const req = S.required ? ` <span class="badge">obligatoire</span>` : "";
   $("qslot").innerHTML =
     `<article class="qcard" id="qcard">
-      <div class="q-top"><span class="eyebrow">Question 3</span></div>
+      <div class="q-top"><span class="eyebrow">Question 3</span><button type="button" class="lnk" id="clearBtn" hidden>Effacer ma réponse</button></div>
       <fieldset class="q-fs" id="qfs" aria-describedby="qerr">
         <legend>${t(p.q)}${req}</legend>
         ${scaleHTML("q3", S.preset, layout)}
@@ -511,9 +532,6 @@ function renderQuestion() {
       </fieldset>
       <p class="q-err" id="qerr" hidden>${ALERT}<span>${t("Cette question demande une réponse.")}</span></p>
       ${S.comment ? `<div class="comment" id="cmtBox"><label for="cmt">Commentaire <span>(facultatif)</span></label><textarea id="cmt" rows="2"></textarea></div>` : ""}
-      <div class="q-actions">
-        <button type="button" class="btn ghost sm" id="clearBtn" hidden>Effacer ma réponse</button>
-      </div>
     </article>`;
   // restore the answer
   if (S.a.v != null) document.querySelector(`#qslot input[name="q3"][value="${S.a.v}"]`).checked = true;

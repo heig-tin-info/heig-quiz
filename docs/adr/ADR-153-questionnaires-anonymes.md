@@ -113,6 +113,17 @@ the student view's `preview` reader, which would open the student exit to
 a survey no student may read (F-SURV-03, F-SURV-15) and widen the one
 exit of invariant 4 for a staff need the staff's own route already meets.
 
+Amended 2026-12-14 (§4), on the product owner's approval of a mockup: the
+student's scale is a réglette, five circles on a line with each label
+under its point, in place of five answer cards; a scale of words turns
+into a vertical list where the item is narrow, and the faces stay a row
+of five at every width. A chosen face stays ink, on an `accent-soft`
+disc: a happy face drawn red read as a contradiction. The reading of a
+scale (`diverging`, `centered`) is the results' alone and marks no point
+for the student. "Clear my answer" moves to the item's header line.
+Presentation only: the items, the answers and the student view are
+unchanged (`mockups/survey-scale.html`, F-SURV-15).
+
 ## Context
 
 A teacher wants to ask a classroom how the course is going: satisfaction,

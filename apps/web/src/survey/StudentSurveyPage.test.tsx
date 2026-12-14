@@ -126,6 +126,96 @@ describe("the student's answering screen", () => {
     await waitFor(() => expect(writes(calls, "PUT").at(-1)?.body).toEqual({ answers: {} }));
   });
 
+  it("draws a scale as five points, one chosen at a time, and Clear my answer on the item's header line", async () => {
+    renderPage(survey({ answers: { pace: { point: 2 } } }));
+    const chosen = await screen.findByRole("radio", { name: "A little too slow" });
+    const card = chosen.closest("article")!;
+    const points = within(card).getAllByRole("radio");
+    expect(points.map((p) => p.closest("label")!.textContent)).toEqual([
+      "Much too slow",
+      "A little too slow",
+      "About right",
+      "A little too fast",
+      "Much too fast",
+    ]);
+    expect(points.filter((p) => (p as HTMLInputElement).checked)).toEqual([chosen]);
+    // The header line, before the question: "Question 1", then the clear.
+    const clear = within(card).getByRole("button", { name: "Clear my answer" });
+    expect(clear).toHaveAccessibleDescription("The pace");
+    // The item is required: each radio says so, entering the group.
+    for (const p of points) expect(p).toBeRequired();
+    const legend = within(card).getByText("The pace");
+    expect(clear.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(within(card).getByRole("radio", { name: "Much too fast" }));
+    expect(points.filter((p) => (p as HTMLInputElement).checked).map((p) => p.closest("label")!.textContent)).toEqual(["Much too fast"]);
+    // Cleared, the focus goes back to the first point and the clear goes.
+    await userEvent.click(clear);
+    expect(points.some((p) => (p as HTMLInputElement).checked)).toBe(false);
+    expect(document.activeElement).toBe(points[0]);
+    expect(within(card).queryByRole("button", { name: "Clear my answer" })).toBeNull();
+  });
+
+  it("never marks a point of a centered scale: the reading is the results', not the student's", async () => {
+    const labels = ["Far too little", "Too little", "Just right", "Too much", "Far too much"];
+    const custom = (id: string, reading: "centered" | "diverging"): SurveyItem => ({
+      id,
+      type: "scale",
+      prompt: id,
+      preset: "custom",
+      labels,
+      reading,
+      comment: false,
+      notApplicable: false,
+      required: false,
+    });
+    renderPage(survey({ items: [custom("centered", "centered"), custom("diverging", "diverging")] }));
+    await screen.findAllByRole("radio", { name: "Just right" });
+    /** Each point as drawn: its checked state, its words, and the classes of the label and of everything in it. */
+    const drawn = (prompt: string) =>
+      within(screen.getByText(prompt).closest("fieldset")!)
+        .getAllByRole("radio")
+        .map((radio) => {
+          const label = radio.closest("label")!;
+          return {
+            checked: (radio as HTMLInputElement).checked,
+            text: label.textContent,
+            classes: [label, ...label.querySelectorAll("*")].map((el) => el.getAttribute("class")),
+          };
+        });
+    const centered = drawn("centered");
+    expect(centered.map((p) => p.text)).toEqual(labels);
+    expect(centered).toEqual(drawn("diverging"));
+    // The middle is drawn like its neighbours, but for the line's ends.
+    expect(centered[2]!.classes).toEqual(centered[1]!.classes);
+  });
+
+  it("says a required single choice to a screen reader, never on each box of several", async () => {
+    const options = [
+      { id: "a", label: "Alpha" },
+      { id: "b", label: "Beta" },
+    ];
+    renderPage(
+      survey({
+        items: [
+          { id: "one", type: "choice", prompt: "One", multiple: false, options, other: true, required: true },
+          { id: "many", type: "choice", prompt: "Many", multiple: true, options, other: false, required: true },
+        ],
+      }),
+    );
+    await screen.findAllByRole("radio");
+    for (const radio of screen.getAllByRole("radio")) expect(radio).toBeRequired();
+    for (const box of screen.getAllByRole("checkbox")) expect(box).not.toBeRequired();
+  });
+
+  it("draws a chosen face in ink on its disc, never in the accent", async () => {
+    renderPage(survey({ items: [{ id: "mood", type: "scale", prompt: "Mood", preset: "faces", comment: false, notApplicable: false, required: false }], answers: { mood: { point: 4 } } }));
+    expect(await screen.findByRole("radio", { name: "Rather good" })).toBeChecked();
+    const card = screen.getByText("Mood").closest("article")!;
+    const classes = [...card.querySelectorAll("[class]")].map((el) => el.getAttribute("class")!);
+    expect(classes.some((c) => /text-accent\b/.test(c))).toBe(false);
+    expect(classes.some((c) => c.includes("group-has-[:checked]/point:text-fg"))).toBe(true);
+  });
+
   it("sends once the write in flight has landed, with what the screen shows", async () => {
     const { calls, left, release } = renderPage(survey(), { hold: true });
     await userEvent.click(await screen.findByRole("radio", { name: "Much too fast" }));
