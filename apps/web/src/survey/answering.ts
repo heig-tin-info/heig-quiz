@@ -51,20 +51,16 @@ export const setNotApplicable = (answer: SurveyItemAnswer, on: boolean): SurveyI
   return on ? { ...rest, notApplicable: true } : rest;
 };
 
-/** "Clear my answer": the point or "not applicable" goes; a comment is kept, a comment alone answers nothing (§5). */
-export const clearScale = (answer: SurveyItemAnswer): SurveyItemAnswer => setNotApplicable(answer, false);
-
 /**
  * What "Clear my answer" leaves of an item's answer, or null where the item
- * offers nothing to clear (§5): a scale with a point or "not applicable"
- * loses them and keeps its comment; a single choice with an option or
- * "Other" is emptied. Several answers are unticked one by one, a text by
- * its own field.
+ * offers nothing to clear (§5): an answered scale loses its point or "not
+ * applicable" and keeps its comment, which alone answers nothing; an
+ * answered single choice is emptied, "Other" and its label with it.
+ * Several answers are unticked one by one, a text by its own field.
  */
 export function clearedAnswer(item: SurveyItem, answer: SurveyItemAnswer): SurveyItemAnswer | null {
-  if (item.type === "scale") return answer.point !== undefined || answer.notApplicable === true ? clearScale(answer) : null;
-  if (item.type === "choice" && !item.multiple) return (answer.options?.length ?? 0) > 0 || answer.other !== undefined ? {} : null;
-  return null;
+  if (item.type === "text" || (item.type === "choice" && item.multiple) || !surveyItemAnswered(item, answer)) return null;
+  return item.type === "scale" ? setNotApplicable(answer, false) : {};
 }
 
 /**

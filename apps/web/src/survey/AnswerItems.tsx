@@ -41,6 +41,8 @@ interface AnswerProps<I> {
   errorId: string;
   /** What a refused send says under the question; null while it is not missing. */
   error: string | null;
+  /** The question's id, which "Clear my answer" names. */
+  promptId: string;
 }
 
 /**
@@ -66,6 +68,7 @@ export function AnswerItem({
 }) {
   const t = useT();
   const errorId = useId();
+  const promptId = useId();
   const card = useRef<HTMLElement>(null);
   if (item.type === "intro") {
     return (
@@ -76,7 +79,7 @@ export function AnswerItem({
   }
   const current = answer ?? {};
   const cleared = clearedAnswer(item, current);
-  const props = { answer: current, onChange, disabled, errorId, error: missing ? t("survey.answer.needed") : null };
+  const props = { answer: current, onChange, disabled, errorId, promptId, error: missing ? t("survey.answer.needed") : null };
   return (
     <article
       ref={card}
@@ -93,6 +96,7 @@ export function AnswerItem({
         </p>
         {cleared ? (
           <ClearButton
+            question={promptId}
             disabled={disabled}
             onClear={() => {
               onChange(cleared);
@@ -128,6 +132,7 @@ function OptionCard({
   type,
   name,
   checked,
+  required = false,
   disabled,
   onChange,
   errorId,
@@ -137,6 +142,8 @@ function OptionCard({
   type: "radio" | "checkbox";
   name: string;
   checked: boolean;
+  /** One of a required single choice's radios: said when the group is entered. */
+  required?: boolean;
   disabled: boolean;
   onChange: () => void;
   errorId: string;
@@ -156,6 +163,7 @@ function OptionCard({
         type={type}
         name={name}
         checked={checked}
+        required={required}
         disabled={disabled}
         onChange={onChange}
         className="sr-only"
@@ -196,11 +204,13 @@ function OptionLabel({ children }: { children: ReactNode }) {
 }
 
 /** "Clear my answer", on the item's header line while something is chosen: it takes the choice back (§5). */
-function ClearButton({ disabled, onClear }: { disabled: boolean; onClear: () => void }) {
+function ClearButton({ question, disabled, onClear }: { question: string; disabled: boolean; onClear: () => void }) {
   const t = useT();
   return (
     <button
       type="button"
+      // Before the question in the tab order, and alike on every item: it names its question.
+      aria-describedby={question}
       disabled={disabled}
       onClick={onClear}
       className={cx("touch-hit ml-auto shrink-0 text-[13px] text-fg-muted disabled:pointer-events-none disabled:opacity-50", textLink)}
@@ -210,24 +220,51 @@ function ClearButton({ disabled, onClear }: { disabled: boolean; onClear: () => 
   );
 }
 
+/** The two looks of a scale's point: words on a line, or faces. */
+const POINT = {
+  words: {
+    row: "grid-cols-1 @xl:grid-cols-5",
+    point: "min-h-12 items-center gap-3 px-2 @xl:min-h-0 @xl:flex-col @xl:justify-start @xl:gap-2 @xl:px-1 @xl:py-2 @xl:text-center",
+    label: "text-sm @xl:text-[12.5px]",
+  },
+  faces: {
+    row: "grid-cols-5",
+    point: "flex-col items-center gap-1.5 px-0.5 py-1.5 text-center @xl:gap-2 @xl:px-1 @xl:py-2",
+    label: "text-[11.5px] @xl:text-[12.5px]",
+  },
+} as const;
+
 /**
- * The five points of a scale, a réglette (DESIGN.md, "The survey, the
- * student's side"). Each point is one label holding its native radio,
- * hidden but reachable (Tab enters, arrows move, Space ticks): the whole
- * column is the click target. Words: a 22 px circle on a line joining the
- * first and last centres, the label under it; on a narrow item, a list of
- * 48 px rows on a vertical line. Faces: the pictogram in a round slot, no
- * line, a row of five at every width. Chosen, the circle takes a thick
- * accent ring and the label the ink in semibold, so the choice still reads
- * without the accent; a chosen face stays ink on `accent-soft`. The
- * reading of the results (`diverging`, `centered`) is never drawn here:
- * no point is marked as the one to pick.
+ * The mark of a scale's point, inside its `group/point` label: the 22 px
+ * circle, a thick accent ring once chosen, or the face in its round slot,
+ * ink on `accent-soft` once chosen.
  */
-export function ScalePoints({
+function PointMark({ faces, index }: { faces: boolean; index: number }) {
+  if (faces) {
+    return (
+      <span
+        aria-hidden
+        className="grid size-10 shrink-0 place-items-center rounded-full text-fg-muted group-has-[:checked]/point:bg-accent-soft group-has-[:checked]/point:text-fg group-has-[:checked]/point:ring-2 group-has-[:checked]/point:ring-inset group-has-[:checked]/point:ring-accent @xl:size-11"
+      >
+        <Face point={index} className="size-7 @xl:size-[30px]" />
+      </span>
+    );
+  }
+  return (
+    <span
+      aria-hidden
+      className="relative size-[22px] shrink-0 rounded-full border-[1.5px] border-line-strong bg-surface group-has-[:checked]/point:border-[6px] group-has-[:checked]/point:border-accent"
+    />
+  );
+}
+
+/** A scale's réglette (DESIGN.md, "The survey, the student's side"); its reading is the results', never drawn: no point is the one to pick. */
+function ScalePoints({
   labels,
   faces,
   name,
   point,
+  required,
   disabled,
   onPick,
   errorId,
@@ -240,21 +277,21 @@ export function ScalePoints({
   name: string;
   /** The chosen point, 1 to 5, if any. */
   point: number | undefined;
+  required: boolean;
   disabled: boolean;
   onPick: (point: number) => void;
   errorId: string;
   error: string | null;
 }) {
+  const look = POINT[faces ? "faces" : "words"];
   return (
-    <div className={cx("grid max-w-[680px]", faces ? "grid-cols-5" : "grid-cols-1 @xl:grid-cols-5")}>
+    <div className={cx("grid", look.row)}>
       {labels.map((label, i) => (
         <label
           key={i}
           className={cx(
             "group/point relative flex rounded-field transition-colors",
-            faces
-              ? "flex-col items-center gap-1.5 px-0.5 py-1.5 text-center @xl:gap-2 @xl:px-1 @xl:py-2"
-              : "min-h-12 items-center gap-3 px-2 @xl:min-h-0 @xl:flex-col @xl:justify-start @xl:gap-2 @xl:px-1 @xl:py-2 @xl:text-center",
+            look.point,
             FOCUS_RING,
             disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-surface-2",
           )}
@@ -263,32 +300,19 @@ export function ScalePoints({
             type="radio"
             name={name}
             checked={point === i + 1}
+            required={required}
             disabled={disabled}
             onChange={() => onPick(i + 1)}
             className="sr-only"
             {...fieldErrorProps(errorId, error)}
           />
-          {faces ? (
-            <span
-              aria-hidden
-              className="grid size-10 shrink-0 place-items-center rounded-full text-fg-muted group-has-[:checked]/point:bg-accent-soft group-has-[:checked]/point:text-fg group-has-[:checked]/point:ring-2 group-has-[:checked]/point:ring-inset group-has-[:checked]/point:ring-accent @xl:size-11"
-            >
-              <Face point={i} className="size-7 @xl:size-[30px]" />
-            </span>
-          ) : (
-            <>
-              {i > 0 ? <span aria-hidden className={cx(LINE, "top-0 @xl:left-0")} /> : null}
-              {i < labels.length - 1 ? <span aria-hidden className={cx(LINE, "top-1/2 @xl:left-1/2")} /> : null}
-              <span
-                aria-hidden
-                className="relative size-[22px] shrink-0 rounded-full border-[1.5px] border-line-strong bg-surface group-has-[:checked]/point:border-[6px] group-has-[:checked]/point:border-accent"
-              />
-            </>
-          )}
+          {!faces && i > 0 ? <span aria-hidden className={cx(LINE, "top-0 @xl:left-0")} /> : null}
+          {!faces && i < labels.length - 1 ? <span aria-hidden className={cx(LINE, "top-1/2 @xl:left-1/2")} /> : null}
+          <PointMark faces={faces} index={i} />
           <span
             className={cx(
               "min-w-0 text-balance break-words leading-snug text-fg-muted group-has-[:checked]/point:font-semibold group-has-[:checked]/point:text-fg",
-              faces ? "text-[11.5px] @xl:text-[12.5px]" : "text-sm @xl:text-[12.5px]",
+              look.label,
             )}
           >
             {label}
@@ -307,7 +331,10 @@ export function ScalePoints({
  */
 const LINE = "absolute left-[18.5px] h-1/2 w-px bg-line-strong @xl:top-[18.5px] @xl:h-px @xl:w-1/2";
 
-function ScaleAnswer({ item, answer, onChange, disabled, errorId, error }: AnswerProps<ScaleItem>) {
+/** The width of a scale's row, which "Not applicable" and the comment share. */
+const ROW_WIDTH = "max-w-[680px]";
+
+function ScaleAnswer({ item, answer, onChange, disabled, errorId, error, promptId }: AnswerProps<ScaleItem>) {
   const t = useT();
   const name = useId();
   const commentId = useId();
@@ -315,32 +342,37 @@ function ScaleAnswer({ item, answer, onChange, disabled, errorId, error }: Answe
   return (
     <>
       <fieldset disabled={disabled} className="min-w-0">
-        <legend className={LEGEND}>{item.prompt}</legend>
-        <ScalePoints
-          labels={labels}
-          faces={item.preset === "faces"}
-          name={name}
-          point={answer.point}
-          disabled={disabled}
-          onPick={(point) => onChange(pickPoint(answer, point))}
-          errorId={errorId}
-          error={error}
-        />
-        {item.notApplicable ? (
-          <div className="mt-3 max-w-[680px] border-t border-dashed border-line-strong pt-2">
-            <Checkbox
-              label={t("survey.scale.notApplicable")}
-              checked={answer.notApplicable === true}
-              disabled={disabled}
-              onChange={(e) => onChange(setNotApplicable(answer, e.target.checked))}
-              className="min-h-11 px-2"
-            />
-          </div>
-        ) : null}
+        <legend id={promptId} className={LEGEND}>
+          {item.prompt}
+        </legend>
+        <div className={ROW_WIDTH}>
+          <ScalePoints
+            labels={labels}
+            faces={item.preset === "faces"}
+            name={name}
+            point={answer.point}
+            required={item.required}
+            disabled={disabled}
+            onPick={(point) => onChange(pickPoint(answer, point))}
+            errorId={errorId}
+            error={error}
+          />
+          {item.notApplicable ? (
+            <div className="mt-3 border-t border-dashed border-line-strong pt-2">
+              <Checkbox
+                label={t("survey.scale.notApplicable")}
+                checked={answer.notApplicable === true}
+                disabled={disabled}
+                onChange={(e) => onChange(setNotApplicable(answer, e.target.checked))}
+                className="min-h-11 px-2"
+              />
+            </div>
+          ) : null}
+        </div>
       </fieldset>
       <FieldError id={errorId}>{error}</FieldError>
       {item.comment ? (
-        <div className="flex max-w-[680px] flex-col gap-1.5">
+        <div className={cx("flex flex-col gap-1.5", ROW_WIDTH)}>
           <FieldLabel htmlFor={commentId} hint={t("survey.answer.optional")}>
             {t("survey.scale.comment")}
           </FieldLabel>
@@ -358,7 +390,7 @@ function ScaleAnswer({ item, answer, onChange, disabled, errorId, error }: Answe
   );
 }
 
-function ChoiceAnswer({ item, answer, onChange, disabled, errorId, error }: AnswerProps<ChoiceItem>) {
+function ChoiceAnswer({ item, answer, onChange, disabled, errorId, error, promptId }: AnswerProps<ChoiceItem>) {
   const t = useT();
   const name = useId();
   const otherId = useId();
@@ -367,10 +399,14 @@ function ChoiceAnswer({ item, answer, onChange, disabled, errorId, error }: Answ
   const Mark = item.multiple ? Box : Dot;
   const chosen = answer.options ?? [];
   const otherOn = answer.other !== undefined;
+  // A radio says the group is required; a box of several would say it must itself be ticked.
+  const required = item.required && !item.multiple;
   return (
     <>
       <fieldset disabled={disabled} className="min-w-0">
-        <legend className={LEGEND}>{item.prompt}</legend>
+        <legend id={promptId} className={LEGEND}>
+          {item.prompt}
+        </legend>
         <div className="grid grid-cols-1 gap-2">
           {item.options.map((option) => (
             <OptionCard
@@ -378,6 +414,7 @@ function ChoiceAnswer({ item, answer, onChange, disabled, errorId, error }: Answ
               type={type}
               name={name}
               checked={chosen.includes(option.id)}
+              required={required}
               disabled={disabled}
               onChange={() => onChange(toggleOption(item, answer, option.id))}
               errorId={errorId}
@@ -392,6 +429,7 @@ function ChoiceAnswer({ item, answer, onChange, disabled, errorId, error }: Answ
               type={type}
               name={name}
               checked={otherOn}
+              required={required}
               disabled={disabled}
               onChange={() => {
                 onChange(toggleOther(item, answer, !otherOn));

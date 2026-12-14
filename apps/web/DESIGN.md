@@ -2757,7 +2757,10 @@ no button of its own: the items follow. An item is a `rounded-card` with its
 header line, "Question n" in small caps and a zinc Required badge, then the
 question as its fieldset's legend (16 px semibold). "Clear my answer" ends
 the header line on the right, a 13 px `fg-muted` text link, while a scale
-or a single choice has something chosen.
+or a single choice has something chosen; it precedes the question in the
+tab order, so it is described by the question's legend. The radios of a
+required scale or single choice are `required` (no form, so the browser
+never validates them): a screen reader says so on entering the group.
 
 A scale is a réglette (`mockups/survey-scale.html`, `ScalePoints`): five
 points in a row at most 680 px wide, each a 22 px circle (1.5 px
@@ -2767,20 +2770,20 @@ is one label holding the native radio, hidden but reachable: the whole
 column takes the click, `surface-2` on hover, the global focus ring. The
 chosen circle takes a 6 px accent border (a ring round a light centre) and
 its label `fg` semibold, so the choice reads with the accent stripped. The
-labels are 12.5 px `fg-muted`, balanced: off the type scale, so that five
-labels share the row and the longest agreement label holds in two lines.
-The `faces` preset has no line and no circle: each face sits in a 44 px
-round slot, `fg-muted` at rest; chosen, it stays ink (`fg`, never the
-accent: a happy face drawn red reads as a contradiction) on an
-`accent-soft` disc with a 2 px inset accent ring. Below a 36 rem item (a
-container query, `@xl:`, so the layout follows the width alone), a scale
-of words becomes a list of 48 px rows, the negative end on top, the circle
-then its 14 px label, the line vertical; the faces stay a row of five at
-every width, their labels at 11.5 px and free to wrap. The reading of a
-scale (`diverging`, `centered`) belongs to the results: no point is ever
-marked for the student. "Not applicable" is a `Checkbox` after a dashed
-hairline as wide as the row, never a sixth point; the comment is a
-`Textarea` with "Optional" as its hint, as wide as the row.
+labels of words are 12.5 px `fg-muted`, balanced: off the type scale, so
+that five labels share the row and the longest agreement label holds in two
+lines. The `faces` preset has no line and no circle: each face sits in a
+round slot, 40 px, 44 px from a 36 rem item, `fg-muted` at rest; chosen, it
+stays ink (`fg`, never the accent: a happy face drawn red reads as a
+contradiction) on an `accent-soft` disc with a 2 px inset accent ring. Below
+a 36 rem item (a container query, `@xl:`, so the layout follows the width
+alone), a scale of words becomes a list of 48 px rows, the negative end on
+top, the circle then its 14 px label, the line vertical; the faces stay a
+row of five at every width, their labels free to wrap, 11.5 px, 12.5 px from
+a 36 rem item. The reading of a scale (`diverging`, `centered`) belongs to
+the results: no point is ever marked for the student. "Not applicable" is a
+`Checkbox` after a dashed hairline as wide as the row, never a sixth point;
+the comment is a `Textarea` with "Optional" as its hint, as wide as the row.
 
 A choice is a list of answer cards (48 px tall, `rounded-field`, the
 native input hidden but reachable), a dot for one answer and a square box

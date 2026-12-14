@@ -141,6 +141,9 @@ describe("the student's answering screen", () => {
     expect(points.filter((p) => (p as HTMLInputElement).checked)).toEqual([chosen]);
     // The header line, before the question: "Question 1", then the clear.
     const clear = within(card).getByRole("button", { name: "Clear my answer" });
+    expect(clear).toHaveAccessibleDescription("The pace");
+    // The item is required: each radio says so, entering the group.
+    for (const p of points) expect(p).toBeRequired();
     const legend = within(card).getByText("The pace");
     expect(clear.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.click(within(card).getByRole("radio", { name: "Much too fast" }));
@@ -167,13 +170,41 @@ describe("the student's answering screen", () => {
     });
     renderPage(survey({ items: [custom("centered", "centered"), custom("diverging", "diverging")] }));
     await screen.findAllByRole("radio", { name: "Just right" });
+    /** Each point as drawn: its checked state, its words, and the classes of the label and of everything in it. */
     const drawn = (prompt: string) =>
-      screen
-        .getByText(prompt)
-        .closest("fieldset")!
-        .innerHTML.replace(/(id|name|for|aria-describedby)="[^"]*"/g, "")
-        .replace(prompt, "");
-    expect(drawn("centered")).toBe(drawn("diverging"));
+      within(screen.getByText(prompt).closest("fieldset")!)
+        .getAllByRole("radio")
+        .map((radio) => {
+          const label = radio.closest("label")!;
+          return {
+            checked: (radio as HTMLInputElement).checked,
+            text: label.textContent,
+            classes: [label, ...label.querySelectorAll("*")].map((el) => el.getAttribute("class")),
+          };
+        });
+    const centered = drawn("centered");
+    expect(centered.map((p) => p.text)).toEqual(labels);
+    expect(centered).toEqual(drawn("diverging"));
+    // The middle is drawn like its neighbours, but for the line's ends.
+    expect(centered[2]!.classes).toEqual(centered[1]!.classes);
+  });
+
+  it("says a required single choice to a screen reader, never on each box of several", async () => {
+    const options = [
+      { id: "a", label: "Alpha" },
+      { id: "b", label: "Beta" },
+    ];
+    renderPage(
+      survey({
+        items: [
+          { id: "one", type: "choice", prompt: "One", multiple: false, options, other: true, required: true },
+          { id: "many", type: "choice", prompt: "Many", multiple: true, options, other: false, required: true },
+        ],
+      }),
+    );
+    await screen.findAllByRole("radio");
+    for (const radio of screen.getAllByRole("radio")) expect(radio).toBeRequired();
+    for (const box of screen.getAllByRole("checkbox")) expect(box).not.toBeRequired();
   });
 
   it("draws a chosen face in ink on its disc, never in the accent", async () => {
