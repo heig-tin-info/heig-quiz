@@ -116,10 +116,13 @@ h1,h2,h3,p{margin:0}
 
 /* progress of the survey */
 
-/* the question card */
-.qcard{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 24px;display:flex;flex-direction:column;gap:16px;min-width:0}
+/* a section's card: the questions between two texts, a hairline between them (amended 2026-12-14, ADR-153 §4) */
+.sec-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:clip;min-width:0}
+.qcard{position:relative;padding:22px 24px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.sec-card > .qcard + .qcard{border-top:1px solid var(--line)}
 .device[data-narrow="1"] .qcard{padding:16px}
-.qcard.invalid{border-color:var(--danger);box-shadow:inset 0 0 0 1px var(--danger)}
+/* a missing question, or a missing row of a grid: its own rule, never the card */
+.qcard.invalid::before,.g-row.invalid::before{content:"";position:absolute;top:8px;bottom:8px;left:8px;width:2px;border-radius:2px;background:var(--danger)}
 .q-top{display:flex;align-items:center;gap:8px;min-height:20px}
 .badge{display:inline-flex;align-items:center;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:500;background:var(--surface-2);color:var(--fg-muted);border:1px solid var(--line)}
 .q-fs{border:0;margin:0;padding:0;min-width:0}
@@ -197,21 +200,20 @@ h1,h2,h3,p{margin:0}
 .mini-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line)}
 
 /* ---- the grid: consecutive scales on one scale (amended 2026-12-14, ADR-153 §3) ---- */
-.grid-card{padding:0 20px 8px}
+.grid-card{padding:0 0 8px}
 #dev2.device[data-w="desktop"]{max-width:100%}
 .gcols{display:grid;grid-template-columns:minmax(0,1fr) 460px 36px;align-items:center}
 .gcols.with-na{grid-template-columns:minmax(0,1fr) 460px 92px 36px}
 .five{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
-.g-head{position:sticky;top:0;z-index:1;background:var(--surface);align-items:end;padding:16px 0 8px;border-bottom:1px solid var(--line)}
+.g-head{position:sticky;top:0;z-index:1;background:var(--surface);align-items:end;padding:16px 24px 8px;border-bottom:1px solid var(--line)}
 .g-head .five{align-items:end}
 .g-head.faces .five{align-items:start}
 .g-lab{display:flex;flex-direction:column;align-items:center;gap:4px;padding:0 4px;font-size:12px;line-height:1.3;color:var(--fg-muted);text-align:center;text-wrap:balance;overflow-wrap:break-word}
 .g-lab .face{width:24px;height:24px}
 .g-na{border-left:1px dashed var(--line-strong);align-self:stretch;display:flex;align-items:center;justify-content:center}
 .g-head .g-na{align-items:flex-end;font-size:12px;line-height:1.3;color:var(--fg-muted);text-align:center;padding:0 4px}
-.g-row{position:relative;padding:4px 0}
+.g-row{position:relative;padding:4px 24px}
 .g-row + .g-row{border-top:1px solid var(--line)}
-.g-row.invalid::before{content:"";position:absolute;top:4px;bottom:4px;left:-12px;width:2px;border-radius:2px;background:var(--danger)}
 .g-q{display:flex;gap:10px;padding:8px 16px 8px 0;min-width:0}
 .g-n{font-size:12px;font-weight:600;color:var(--fg-faint);padding-top:1px;font-variant-numeric:tabular-nums}
 .g-p{font-size:14px;font-weight:500;line-height:1.4}
@@ -230,7 +232,6 @@ h1,h2,h3,p{margin:0}
 .g-clear{width:28px;height:28px;border:0;border-radius:999px;background:transparent;color:var(--fg-muted);cursor:pointer;display:grid;place-items:center}
 .g-clear:hover{background:var(--surface-2);color:var(--fg)}
 .g-clear svg{width:14px;height:14px}
-.g-stack{display:flex;flex-direction:column;gap:12px}
 
 /* ---- teacher: preset picker ---- */
 .picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
@@ -347,7 +348,8 @@ table.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin
             <p class="note">Sur un téléphone, une échelle de mots devient une liste verticale, l'extrémité négative en haut, dans l'ordre de la rangée du bureau et des flèches, la ligne verticale. Chaque ligne fait 48 px de haut et « Ni d'accord ni pas d'accord » y tient sur une ligne. Les visages restent une rangée de cinq.</p>
             <p class="note">Chaque question est facultative, sauf si l'enseignant la rend obligatoire. Aucun point n'est présélectionné, et « Effacer ma réponse », à droite de l'en-tête de la question, retire un choix.</p>
             <p class="note">Le commentaire est toujours visible. Écrit sans point choisi, il reste un commentaire et ne répond pas à l'échelle.</p>
-            <p class="note">Un envoi qui manque une question obligatoire s'arrête sur la première d'entre elles et dit combien il en reste. « Simuler l'envoi » le montre, avec « Obligatoire » activé : les questions 3 et 5 sont alors obligatoires.</p>
+            <p class="note">Les questions d'une section, entre deux textes de l'enseignant, partagent une carte, séparées par un filet ; le texte reste au-dessus, hors de la carte (amendement du 14 décembre 2026).</p>
+            <p class="note">Un envoi qui manque une question obligatoire marque chacune d'elles par son propre trait rouge à gauche, jamais la bordure de la carte, s'arrête sur la première et dit combien il en reste. « Simuler l'envoi » le montre, avec « Obligatoire » activé : les questions 3 et 5 sont alors obligatoires.</p>
             <p class="note">Clavier : Tab entre dans l'échelle, les flèches déplacent le choix, Espace coche le point qui a le focus. « Sans objet » est un autre arrêt de tabulation, une case et non un sixième point.</p>
           </div>
         </div>
@@ -368,7 +370,8 @@ table.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin
           <p class="eyebrow">Choix de la maquette</p>
           <p class="note">Il n'y a pas de type « grille » : des échelles qui se suivent, sur le même préréglage (pour une échelle personnalisée, les cinq mêmes libellés), avec le même « Sans objet », sans commentaire et dont l'énoncé tient sur une ligne, forment automatiquement une grille (amendement du 14 décembre 2026, ADR-153 §3). Toute autre question ou un texte entre elles l'interrompt.</p>
           <p class="note">Les cinq libellés en tête de colonne, une seule fois ; une ligne par énoncé, avec son numéro, son énoncé entier, ses cinq points de réglette, « Sans objet » dans sa colonne derrière un trait pointillé, et une gomme qui efface la réponse de la ligne. Chaque ligne est son propre groupe de boutons radio, nommé par son énoncé ; une ligne manquante est marquée seule, par un trait rouge.</p>
-          <p class="note">Sur un téléphone, la grille ne tient pas : chaque énoncé reprend sa propre réglette, dans sa propre carte, l'un après l'autre.</p>
+          <p class="note">La grille n'a pas de carte à elle : c'est un bloc de la carte de sa section, ses lignes alignées sur les marges des questions.</p>
+          <p class="note">Sur un téléphone, la grille ne tient pas : chaque énoncé reprend sa propre réglette, l'un après l'autre, dans la même carte, séparés par un filet.</p>
         </div></div>
       </aside>
     </div>
@@ -529,7 +532,7 @@ function renderQuestion() {
   const layout = narrow(dev) ? "list" : "row";
   const req = S.required ? ` <span class="badge">obligatoire</span>` : "";
   $("qslot").innerHTML =
-    `<article class="qcard" id="qcard">
+    `<div class="sec-card"><article class="qcard" id="qcard">
       <div class="q-top"><span class="eyebrow">Question 3</span><button type="button" class="lnk" id="clearBtn" hidden>Effacer ma réponse</button></div>
       <fieldset class="q-fs" id="qfs" aria-describedby="qerr">
         <legend>${t(p.q)}${req}</legend>
@@ -538,7 +541,7 @@ function renderQuestion() {
       </fieldset>
       <p class="q-err" id="qerr" hidden>${ALERT}<span>${t("Cette question demande une réponse.")}</span></p>
       ${S.comment ? `<div class="comment" id="cmtBox"><label for="cmt">Commentaire <span>(facultatif)</span></label><textarea id="cmt" rows="2"></textarea></div>` : ""}
-    </article>`;
+    </article></div>`;
   // restore the answer
   if (S.a.v != null) document.querySelector(`#qslot input[name="q3"][value="${S.a.v}"]`).checked = true;
   if ($("qna")) $("qna").checked = S.a.na;
@@ -624,8 +627,8 @@ function renderMatrix() {
   const dev = $("dev2"), p = PRESETS[S.preset], labels = labelsOf(S.preset);
   let body;
   if (narrow(dev)) {
-    // Too narrow for the grid: each statement is the card of its own réglette.
-    body = `<div class="g-stack">` + p.rows.map((q, i) =>
+    // Too narrow for the grid: each statement is its own réglette, an item of the same card.
+    body = `<div class="sec-card">` + p.rows.map((q, i) =>
       `<article class="qcard"><div class="q-top"><span class="eyebrow">Question ${4 + i}</span></div>` +
       `<fieldset class="q-fs"><legend>${t(q)}</legend>${scaleHTML("m" + i, S.preset, "list")}${S.na ? naHTML(`data-mxna="${i}"`) : ""}</fieldset></article>`).join("") + `</div>`;
   } else {
@@ -644,7 +647,7 @@ function renderMatrix() {
         `<div>${answered ? `<button type="button" class="g-clear" data-mxclear="${i}" aria-label="${t("Effacer ma réponse à la question " + (4 + i))}" title="${t("Effacer ma réponse à la question " + (4 + i))}">${ERASER}</button>` : ""}</div>` +
         `</div>`;
     }).join("");
-    body = `<div class="card grid-card">${head}${rowsHTML}</div>`;
+    body = `<div class="sec-card grid-card">${head}${rowsHTML}</div>`;
   }
   $("mxcard").innerHTML = body;
   S.mx.forEach((m, i) => {
@@ -784,8 +787,8 @@ function applyFrame() {
 function measure() {
   let changed = false;
   for (const id of ["dev1", "dev2"]) {
-    // The grid needs a 52 rem card (a 200 px prompt, five 92 px columns, "Sans objet", the clear).
-    const dev = $(id), n = dev.clientWidth < (id === "dev2" ? 832 : 560) ? "1" : "0";
+    // The grid needs 836 px (a 200 px prompt, five 92 px columns, "Sans objet", the clear, a 24 px inset on both sides).
+    const dev = $(id), n = dev.clientWidth < (id === "dev2" ? 836 : 560) ? "1" : "0";
     if (dev.dataset.narrow !== n) { dev.dataset.narrow = n; changed = true; }
   }
   return changed;

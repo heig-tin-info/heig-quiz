@@ -271,6 +271,37 @@ describe("the student's answering screen", () => {
     expect(screen.queryByText("This question needs an answer.")).toBeNull();
   });
 
+  it("marks a missing item by its own rule, never its section's card", async () => {
+    renderPage(survey());
+    await userEvent.click(await sendButton());
+    await screen.findByText("This question needs an answer.");
+    const item = screen.getByText("The pace").closest("article")!;
+    expect(item.className).toMatch(/before:bg-danger/);
+    expect(item.closest("ol")!.className).not.toMatch(/danger/);
+    // The item that is not missing has no rule.
+    expect(screen.getByText("Anything else?").closest("article")!.className).not.toMatch(/danger/);
+  });
+
+  it("puts the items of a section in one card, an intro between two sections, outside both", async () => {
+    renderPage(
+      survey({
+        items: [
+          { id: "pace", type: "scale", prompt: "The pace", preset: "pace", comment: false, notApplicable: false, required: false },
+          { id: "remarks", type: "text", prompt: "Anything else?", maxLength: 500, required: false },
+          { id: "labs", type: "intro", markdown: "About the labs." },
+          { id: "lab", type: "text", prompt: "The labs?", maxLength: 500, required: false },
+        ],
+      }),
+    );
+    await screen.findByText("About the labs.");
+    const [first, second] = screen.getAllByRole("list", { name: "Questions" });
+    expect(screen.getAllByRole("list", { name: "Questions" })).toHaveLength(2);
+    expect(within(first!).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(first!).getByText("The pace")).toBeInTheDocument();
+    expect(within(second!).getByRole("textbox", { name: "The labs?" })).toBeInTheDocument();
+    expect(screen.getByText("About the labs.").closest("ol")).toBeNull();
+  });
+
   it("says the server's missing items at the items, when the send is refused", async () => {
     renderPage(survey({ answers: { pace: { point: 1 } } }), { post: fail(422, { error: "missing_required", message: "missing", items: ["pace"] }) });
     await userEvent.click(await sendButton());
@@ -410,8 +441,9 @@ describe("consecutive scales on the same scale, as one grid (ADR-153 §3, amende
     expect(easy).toHaveAccessibleDescription("Required This question needs an answer.");
     // Said once, by the group: not again by each radio.
     expect(within(easy).getAllByRole("radio")[0]).not.toHaveAttribute("aria-describedby");
-    // The card is not marked: only the row.
-    expect(easy.closest("article")!.className).not.toMatch(/border-danger/);
+    // The row takes its own rule; the section's card is not marked.
+    expect(easy.closest(`[id^="survey-item-"]`)!.className).toMatch(/before:bg-danger/);
+    expect(easy.closest("ol")!.className).not.toMatch(/danger/);
   });
 
   it("gives the focus back to the same item's same control when the window crosses its width", async () => {
@@ -447,5 +479,21 @@ describe("consecutive scales on the same scale, as one grid (ADR-153 §3, amende
     expect(screen.queryAllByRole("radiogroup")).toHaveLength(0);
     expect(screen.getByText("I found it easy to use.").closest("legend")).not.toBeNull();
     expect(screen.getAllByRole("article")).toHaveLength(3);
+    // Ordinary items of the section's one card.
+    const [card] = screen.getAllByRole("list", { name: "Questions" });
+    expect(screen.getAllByRole("list", { name: "Questions" })).toHaveLength(1);
+    for (const item of screen.getAllByRole("article")) expect(card).toContainElement(item);
+  });
+
+  it("is a block of its section's card, beside the section's other items, with no card of its own", async () => {
+    const text: SurveyItem = { id: "more", type: "text", prompt: "Anything else?", maxLength: 500, required: false };
+    renderPage(survey({ items: [...GRID, text] }));
+    await screen.findByRole("radiogroup", { name: "I found it easy to use." });
+    const card = screen.getByRole("list", { name: "Questions" });
+    const [grid, other] = within(card).getAllByRole("listitem");
+    expect(within(grid!).getAllByRole("radiogroup")).toHaveLength(3);
+    expect(within(other!).getByRole("textbox", { name: "Anything else?" })).toBeInTheDocument();
+    // The grid draws no card: its only `article` would be its own.
+    expect(within(grid!).queryAllByRole("article")).toHaveLength(0);
   });
 });

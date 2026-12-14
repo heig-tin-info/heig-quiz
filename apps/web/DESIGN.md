@@ -2753,8 +2753,16 @@ visual rules. One page, never paged; its one primary is Send, in the card
 after the last item, with the count answered beside it.
 
 The notice is a `Card` before the first item, a shield beside its title, and
-no button of its own: the items follow. An item is a `rounded-card` with its
-header line, "Question n" in small caps and a zinc Required badge, then the
+no button of its own: the items follow, in sections (`answerSections`;
+ADR-153 §4 as amended 2026-12-14). Each intro starts a section: its Markdown
+stands above, outside any card, and the items up to the next intro share
+one `rounded-card` (`overflow-clip`, which rounds the corners without
+making a scroll box, so a grid's head still sticks), a hairline between
+them (`divide-y divide-line`); a section without items is its intro alone.
+Each section's card is its own `ol` named "Questions", so a screen reader
+counts the section's questions and the intros read between the lists. An
+item draws no card of its own: 16 px of padding (22 by 24 px from `sm`),
+then its header line, "Question n" in small caps and a zinc Required badge, then the
 question as its fieldset's legend (16 px semibold). "Clear my answer" ends
 the header line on the right, a 13 px `fg-muted` text link, while a scale
 or a single choice has something chosen; it precedes the question in the
@@ -2788,8 +2796,9 @@ the comment is a `Textarea` with "Optional" as its hint, as wide as the row.
 Consecutive scales sharing their scale are one grid (`ScaleGrid`,
 `answerBlocks`; ADR-153 §3 as amended 2026-12-14), automatically: a run of
 two or more with the same preset (custom: the same five labels), the same
-"Not applicable", no comment and no line break in the prompt. One card
-holds the run. Its head row, sticky under the banners and the top bar
+"Not applicable", no comment and no line break in the prompt. The run is
+one block of its section's card, with no card of its own: its head and its
+rows span the card, inset 24 px as an item is. Its head row, sticky under the banners and the top bar
 (`top-(--sticky-top)`) while the grid scrolls past, gives the five labels
 once (12 px `fg-muted`, centred, balanced; faces with their pictogram
 above, the pictograms aligned, and "Not applicable" then on the line of
@@ -2804,23 +2813,25 @@ dashed rule, then a reserved 36 px column where a small eraser
 answered. A row is a radio group named by its prompt (Required and the
 error in its description), each radio named by its column head alone: one
 Tab stop per row, the arrows within it. A missing row is marked by its own
-2 px `danger` rule at its left, never the card, and carries the item's DOM
-id, so Send puts the reader on its first point. The answer list has one
-`li` per grid, so a screen reader counts fewer list items than questions;
-the rows' numbers stay the questions'. The grid needs a 52 rem
-box (832 px: a 200 px prompt, five columns, "Not applicable", the clear,
-the card's padding), measured on the element; below it each item is the
-card of its own réglette, exactly as alone, and a swap between the two
-gives the focus back to the same item's same control.
+2 px `danger` rule at its left, as a missing item is (`MISSING_RULE`),
+never the card, and carries the item's DOM id, so Send puts the reader on
+its first point. A section's list has one `li` per grid, so a screen
+reader counts fewer list items than questions; the rows' numbers stay the
+questions'. The grid needs an 836 px box (a 200 px prompt, five columns,
+"Not applicable", the clear, the 24 px inset on both sides), measured on
+the element; below it each item is its own réglette, an ordinary item of
+the same card, exactly as alone, and a swap between the two gives the
+focus back to the same item's same control.
 
 A choice is a list of answer cards (48 px tall, `rounded-field`, the
 native input hidden but reachable), a dot for one answer and a square box
 for several, "Other" last; the chosen card takes the accent border, a 1 px
 accent ring and `accent-soft`. A free text is a `Textarea` with its
-`n / max`. An intro is Markdown between the cards.
+`n / max`. An intro is Markdown between the cards, above its section's.
 
-A missing item turns its card red (border and ring), its message under the
-question (`FieldError`, named by its controls); the line above Send is an
+A missing item takes its own 2 px `danger` rule at its left, in its
+padding (`MISSING_RULE`, the grid row's too), never its card's border, and
+its message under the question (`FieldError`, named by its controls); the line above Send is an
 `ErrorText`. The header carries the trail, the card's status badge in the
 same words (none to a preview), the time left and the `SyncBadge` while the
 student answers. Sent is a success `Alert` in Send's place. A preview and an

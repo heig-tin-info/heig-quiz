@@ -7,13 +7,16 @@
  * number, its prompt, five points, "Not applicable" when the scale offers
  * it, and a clear while it is answered. A row is its own radio group named
  * by its prompt, each radio named by its column alone: one Tab stop per
- * row, the arrows within it. A missing row is marked on its own, never the
- * card, and carries the item's DOM id, so the page puts the reader there.
+ * row, the arrows within it. A missing row is marked on its own, by the
+ * item's rule (`MISSING_RULE`), never the card, and carries the item's DOM
+ * id, so the page puts the reader there.
  *
- * The grid needs room: below `GRID_MIN_PX` of its own width it is not
- * drawn, and its items are drawn as they stand alone (`children`, each
- * the card of its réglette). A swap between the two keeps the focus on the
- * same item's same control.
+ * The grid is a block of its section's card (`SurveyAnswerFace`), with no
+ * card of its own: its head and rows span the card, inset as an item is.
+ * It needs room: below `GRID_MIN_PX` of its own width it is not drawn, and
+ * its items are drawn as they stand alone (`children`, each its réglette),
+ * ordinary items of the same card. A swap between the two keeps the focus
+ * on the same item's same control.
  */
 import { Eraser } from "lucide-react";
 import { useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
@@ -23,20 +26,20 @@ import type { SurveyItemAnswer } from "@quiz/domain";
 
 import { useT } from "../i18n";
 import { Badge, Checkbox, cx, errorDomId, FieldError, IconButton, useElementWidth } from "../ui";
-import { FOCUS_RING, PointMark } from "./AnswerItems";
+import { FOCUS_RING, MISSING_RULE, PointMark } from "./AnswerItems";
 import { clearedAnswer, itemDomId, pickPoint, scaleRequired, setNotApplicable, type ScaleItem } from "./answering";
 import { pointLabels } from "./model";
 import { Face } from "./ScalePicture";
 
-/** The columns, in px: the prompt's least, each of the five points, "Not applicable", the clear; the card's side padding. */
+/** The columns, in px: the prompt's least, each of the five points, "Not applicable", the clear; an item's side padding (`sm:px-6`). */
 const PROMPT_MIN_PX = 200;
 const POINT_PX = 92;
 const NA_PX = 92;
 const CLEAR_PX = 36;
-const CARD_PADDING_PX = 20;
+const INSET_PX = 24;
 
-/** The narrowest box that holds the grid: every column, and the card's padding on both sides. */
-export const GRID_MIN_PX = PROMPT_MIN_PX + 5 * POINT_PX + NA_PX + CLEAR_PX + 2 * CARD_PADDING_PX;
+/** The narrowest box that holds the grid: every column, and the inset on both sides. */
+export const GRID_MIN_PX = PROMPT_MIN_PX + 5 * POINT_PX + NA_PX + CLEAR_PX + 2 * INSET_PX;
 
 /** The template of the head and of every row. */
 const columnsOf = (notApplicable: boolean) =>
@@ -98,7 +101,7 @@ export function ScaleGrid({ children, ...grid }: GridProps & { /** The items as 
     document.getElementById(mark.holder)?.querySelectorAll<HTMLInputElement>(`input[type="${mark.type}"]`)[mark.index]?.focus();
   }, [wide]);
 
-  return <div ref={box}>{wide ? <Grid {...grid} /> : <div className="space-y-4">{children}</div>}</div>;
+  return <div ref={box}>{wide ? <Grid {...grid} /> : <div className="divide-y divide-line">{children}</div>}</div>;
 }
 
 function Grid({ items, numbers, answers, onChange, disabled, missing }: GridProps) {
@@ -107,11 +110,12 @@ function Grid({ items, numbers, answers, onChange, disabled, missing }: GridProp
   const first = items[0]!;
   const faces = first.preset === "faces";
   const notApplicable = first.notApplicable;
-  const columns = { gridTemplateColumns: columnsOf(notApplicable) };
+  // The head and every row: the same columns, inset as an item is.
+  const columns = { gridTemplateColumns: columnsOf(notApplicable), paddingInline: INSET_PX };
   const head = (i: number) => `${id}-h${i}`;
   const naHead = `${id}-na`;
   return (
-    <article className="rounded-card border border-line bg-surface pb-2" style={{ paddingInline: CARD_PADDING_PX }}>
+    <div className="pb-2">
       {/* The column heads, once: read through each radio's name, not as loose text. */}
       <div aria-hidden style={columns} className="sticky top-(--sticky-top) z-[1] grid items-end border-b border-line bg-surface pt-4 pb-2">
         <span />
@@ -151,7 +155,7 @@ function Grid({ items, numbers, answers, onChange, disabled, missing }: GridProp
           />
         ))}
       </div>
-    </article>
+    </div>
   );
 }
 
@@ -195,8 +199,7 @@ function GridRow({
       className={cx(
         "relative grid items-center py-1",
         CLEAR_OF_HEAD,
-        // A missing row is marked by its own red rule, never the whole card.
-        missing && "before:absolute before:inset-y-1 before:-left-3 before:w-0.5 before:rounded-full before:bg-danger",
+        missing && MISSING_RULE,
       )}
     >
       <div className="flex min-w-0 gap-2.5 py-2 pr-4">

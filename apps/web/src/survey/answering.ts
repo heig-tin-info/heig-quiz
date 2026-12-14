@@ -151,3 +151,30 @@ export function answerBlocks(items: readonly SurveyItem[]): AnswerBlock[] {
   flush();
   return blocks;
 }
+
+type IntroItem = Extract<SurveyItem, { type: "intro" }>;
+
+/**
+ * One section of the answering screen: an intro, or none before the first
+ * one, and the blocks up to the next intro, which share one card.
+ */
+export type AnswerSection = { intro: IntroItem | null; blocks: AnswerBlock[] };
+
+/**
+ * The items as sections (ADR-153 §4, amended 2026-12-14): every intro
+ * starts one, and the run before the first intro is one too when it holds
+ * anything. A section's blocks may be none (two intros in a row, or an
+ * intro last): it is then its intro alone, with no card.
+ */
+export function answerSections(items: readonly SurveyItem[]): AnswerSection[] {
+  const sections: AnswerSection[] = [];
+  let current: AnswerSection = { intro: null, blocks: [] };
+  for (const block of answerBlocks(items)) {
+    if (block.kind === "item" && block.item.type === "intro") {
+      if (current.intro !== null || current.blocks.length > 0) sections.push(current);
+      current = { intro: block.item, blocks: [] };
+    } else current.blocks.push(block);
+  }
+  if (current.intro !== null || current.blocks.length > 0) sections.push(current);
+  return sections;
+}

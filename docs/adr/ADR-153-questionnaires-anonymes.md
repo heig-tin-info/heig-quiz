@@ -139,6 +139,15 @@ the grid does not fit, its items are drawn one by one, each in its own
 card. Presentation only: the items, the answers, the results and the
 student view are unchanged (F-SURV-15).
 
+Amended 2026-12-14 (§4), by the product owner: the answering screen draws
+a card per section, not per item. A section is the run of items between
+two intros (or before the first, or after the last); its items share one
+card, separated by hairlines, and the intro's Markdown stays above it,
+outside. A grid is a block of its section's card, and where it does not
+fit its items are ordinary items of that card. A missing item is marked
+by its own rule and its error, never the card. Presentation only, as
+above (F-SURV-15).
+
 ## Context
 
 A teacher wants to ask a classroom how the course is going: satisfaction,
