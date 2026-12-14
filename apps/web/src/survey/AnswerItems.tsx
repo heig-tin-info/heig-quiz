@@ -351,7 +351,7 @@ function ScaleAnswer({ item, answer, onChange, disabled, errorId, error, promptI
             faces={item.preset === "faces"}
             name={name}
             point={answer.point}
-            required={item.required}
+            required={item.required && answer.notApplicable !== true}
             disabled={disabled}
             onPick={(point) => onChange(pickPoint(answer, point))}
             errorId={errorId}
