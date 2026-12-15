@@ -404,6 +404,13 @@ export function formatValue(value: number): string {
   return value.toExponential(3);
 }
 
+/** `4.98 kHz`, `-1.2 mV`, `0 V`: three significant digits, an SI prefix and the unit. */
+export function eng(value: number, unit: string): string {
+  if (!Number.isFinite(value)) return `${value} ${unit}`;
+  const [, number, prefix] = /^(.*?)([TGMkmµnp]?)$/.exec(formatValue(Number(value.toPrecision(3)))) ?? [];
+  return `${number} ${prefix}${unit}`;
+}
+
 /**
  * Whether `value` is acceptable for a component of that kind: parseable and
  * inside the kind's range, or empty for a kind that carries no value.

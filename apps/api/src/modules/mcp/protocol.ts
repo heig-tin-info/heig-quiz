@@ -12,7 +12,7 @@ import { z } from "zod";
 import { MCP_PROTOCOL_VERSIONS, McpMessage, McpToolCall, type JsonRpcId, type TokenScope } from "@quiz/contracts";
 import { scopeCovers } from "@quiz/domain";
 
-import { runTool, toolByName, toolDescriptors, toolOffered, toolScope, type Api } from "./tools.js";
+import { runTool, toolByName, toolDescriptors, toolOffered, toolScope, WithImages, type Api } from "./tools.js";
 
 /** JSON-RPC 2.0 error codes. */
 export const RPC = {
@@ -62,10 +62,19 @@ const fail = (id: JsonRpcId | null, code: number, message: string, data?: unknow
   error: { code, message, ...(data === undefined ? {} : { data }) },
 });
 
-/** A tool's answer: its result as JSON text, or the refusal the model can act on. */
+/**
+ * A tool's answer: its result as JSON text, or the refusal the model can act
+ * on; the images a tool drew follow the text as image contents (ADR-156
+ * §4), the text first since not every client shows an image.
+ */
 function toolResult(value: unknown, isError = false) {
-  const text = typeof value === "string" ? value : JSON.stringify(value);
-  return { content: [{ type: "text", text }], isError };
+  const images = value instanceof WithImages ? value.images : [];
+  const body = value instanceof WithImages ? value.value : value;
+  const text = typeof body === "string" ? body : JSON.stringify(body);
+  return {
+    content: [{ type: "text", text }, ...images.map((image) => ({ type: "image", data: image.data, mimeType: image.mimeType }))],
+    isError,
+  };
 }
 
 async function callTool(api: Api, scope: TokenScope, params: unknown, log: (err: unknown) => void) {

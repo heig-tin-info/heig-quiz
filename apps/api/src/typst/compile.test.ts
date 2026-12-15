@@ -21,7 +21,7 @@ import {
   type Drawing,
   type DrawingItem,
 } from "@quiz/docexport";
-import { drawable, renderTypst } from "@quiz/docexport/typst";
+import { drawable, drawingPage, renderTypst } from "@quiz/docexport/typst";
 
 import { compileArgs, compileTypst, DEAD_PROXY, inTempDir, run, TypstFailure, typstEnv } from "./compile.js";
 import { pdfText, pdfTools, TYPST_BIN as BIN, typstProbe as probe } from "../test/pdf.js";
@@ -122,6 +122,8 @@ describe("the compile's environment (ADR-125 §2)", () => {
       "main.typ",
       "out.pdf",
     ]);
+    // A PNG (ADR-156 §4): the same sandbox, another output.
+    expect(compileArgs("/d", true).slice(-6)).toEqual(["--format", "png", "--ppi", "150", "main.typ", "out.png"]);
   });
 
   it("names a program that is not there as missing", async () => {
@@ -139,6 +141,15 @@ describe.skipIf(skip)(`a compile, with ${BIN} (${probe.version ?? "missing"})`, 
     const pdf = await compileTypst({ source: sourceOf([heading(1, "Exam"), markdown("Hello $x^2$.")]), assets: [] }, options());
     expect(pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
     expect(await pdfText(pdf)).toContain("Hello");
+    expect(await readdir(parent)).toEqual([]);
+  });
+
+  it("makes a PNG of one figure when asked, and leaves no directory behind (ADR-156 §4)", async () => {
+    const source = drawingPage({ viewBox: [0, 0, 100, 50], items: [{ kind: "rect", x: 10, y: 10, w: 80, h: 30 }] }, 40)!;
+    const png = await compileTypst({ source, assets: [] }, { ...options(), png: true });
+    expect(png.subarray(1, 4).toString("latin1")).toBe("PNG");
+    // 40 mm and two 3 mm margins at 150 px per inch: 272 px wide.
+    expect(png.readUInt32BE(16)).toBe(Math.round((46 / 25.4) * 150));
     expect(await readdir(parent)).toEqual([]);
   });
 

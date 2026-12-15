@@ -7,7 +7,7 @@
  * (decision D1).
  */
 import type { z } from "zod";
-import type { Block, Labels } from "@quiz/docexport";
+import type { Block, Drawing, Labels } from "@quiz/docexport";
 import type { AnswerGenerator, AssistTextLabel } from "./generate.js";
 import type { LlmGradeRequest, LlmRequestCriterion } from "./llm.js";
 import type { InteractiveOutcome, RunnerOutcome, RunnerRequest, RunnerService } from "./runner.js";
@@ -793,6 +793,52 @@ export interface AuthoringAid {
    * input form.
    */
   normalize?(config: unknown): { readonly config: unknown } | { readonly issues: readonly string[] };
+  /**
+   * The key drawn as the paper copy draws it, with what makes the drawing
+   * hard to read (ADR-156 §4), from a RAW config. `null` when there is no
+   * key to draw. Pure. Absent: the type has no figure to preview.
+   */
+  preview?(config: unknown): AuthoringPreview | null;
+  /**
+   * The key tried as an answer and measured (ADR-156 §5). Absent: the type
+   * has nothing to simulate.
+   */
+  readonly simulation?: AuthoringSimulation;
+}
+
+/** A drawing and the width it is printed at, in millimetres: what the server renders as an image. */
+export interface AuthoringFigure {
+  readonly drawing: Drawing;
+  readonly widthMm: number;
+}
+
+/** {@link AuthoringAid.preview}: a figure, and warnings about its layout that refuse nothing. */
+export interface AuthoringPreview {
+  readonly figure: AuthoringFigure;
+  /** One line per thing that makes the drawing hard to read (a label crossed by a wire); empty when none. */
+  readonly lint: readonly string[];
+}
+
+/** {@link AuthoringAid.simulation}: the key as an answer, and what its run measured. */
+export interface AuthoringSimulation {
+  /** The key of a PARSED config as an answer of the type, for a try; `null` when there is none. */
+  answer(config: unknown): unknown;
+  /**
+   * What the run of a try of {@link answer} measured, one entry per case
+   * the type defines (a circuit's stimulus), read from the runner's FULL
+   * output, never from the decimated curves the grading stores. Pure.
+   */
+  measure(config: unknown, outcome: RunnerOutcome): readonly AuthoringMeasurement[];
+}
+
+/** What one case of a try measured: lines a model reads, the same numbers by name, and a plot. */
+export interface AuthoringMeasurement {
+  readonly name: string;
+  readonly lines: readonly string[];
+  /** By name (`highCutHz`); `null` when the run shows none (no −3 dB point in the sweep). */
+  readonly values: Readonly<Record<string, number | null>>;
+  /** The curves, as a figure; `null` when the case printed none. */
+  readonly plot: AuthoringFigure | null;
 }
 
 /** {@link AuthoringAid.report}: plain lines a model reads, never codes it must look up. */

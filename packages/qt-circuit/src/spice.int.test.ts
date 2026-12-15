@@ -22,9 +22,12 @@ import { dirname, join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { compareBode, wrapDegrees } from "./grade.js";
+import { CONNECTIONS_EXAMPLE } from "./authoring.js";
+import { normalizeCircuitConfig } from "./connections.js";
+import { buildRunnerRequest, compareBode, wrapDegrees } from "./grade.js";
 import { withRoutes } from "./canvas/router.js";
 import { LIBRARY, PORTS, type ComponentKind } from "./library.js";
+import { measureCircuit } from "./measure.js";
 import { comparePeriodic, measurePeriodic } from "./periodic.js";
 import { buildNetlist, parseSpiceOutput, type Harness } from "./spice.js";
 import {
@@ -38,7 +41,7 @@ import {
   type Supplies,
   type TranSeries,
 } from "./schema.js";
-import { RAIL, ROT90, at, component, freeEnd, pinEnd, portEnd, resetIds, wire } from "./test/fixtures.js";
+import { RAIL, ROT90, at, circuitConfig, component, freeEnd, pinEnd, portEnd, resetIds, wire } from "./test/fixtures.js";
 
 const IMAGE = "localhost/quiz-runner-spice:latest";
 const TIMEOUT_MS = 60_000;
@@ -708,6 +711,41 @@ describe.skipIf(!available)("oscillators on a real ngspice (ADR-155)", () => {
     async () => {
       const series = await simulate(rcLowPassSchematic(), freeRun(5, 0, 500));
       expect(measurePeriodic(series)).toBe("no_oscillation");
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe.skipIf(!available)("the key's simulation, measured (ADR-156 §5)", () => {
+  it(
+    "measures the guide's Sallen-Key on a real ngspice: a gain of 3 − √2 (4 dB), −3 dB at 5 kHz, −40 dB per decade; its step settles there",
+    async () => {
+      const normalized = normalizeCircuitConfig({ reference: CONNECTIONS_EXAMPLE });
+      if (!("config" in normalized)) throw new Error(normalized.issues.join("\n"));
+      const reference = (normalized.config as { reference: Schematic }).reference;
+      const config = circuitConfig({
+        palette: { kinds: ["R", "C", "OPAMP"], maxComponents: 8 },
+        reference,
+        stimuli: [
+          { ...sweep(10, 1e6), name: "Bode" },
+          stimulus({ name: "Step", source: { kind: "step", from: 0, to: 1, atMs: 0.1 }, analysis: { kind: "tran", stopMs: 1, skipMs: 0, points: 500 } }),
+        ],
+      });
+      const { request } = buildRunnerRequest(config, { schematic: reference }, { priority: "interactive", stimulusIndexes: [0, 1], withReference: false });
+      const cases = await Promise.all(
+        request.files.map(async (file) => {
+          const { stdout, stderr } = await ngspice(file.content);
+          return { exitCode: 0, stdout, stderr, ms: 0, timedOut: false, oom: false, truncated: false };
+        }),
+      );
+      const [bode, step] = measureCircuit(config, { compile: { ok: true, stdout: "", stderr: "", ms: 0 }, cases });
+      // The equal-component Butterworth: K = 1 + RB/RA = 3 − √2, so Q = 1/(3 − K) = 1/√2.
+      const gain = 3 - Math.SQRT2;
+      expect(bode!.values["peakDb"]!).toBeCloseTo(20 * Math.log10(gain), 1);
+      expect(bode!.values["highCutHz"]! / 5000).toBeCloseTo(1, 1);
+      expect(bode!.values["highSlopeDbPerDecade"]!).toBeCloseTo(-40, 0);
+      expect(step!.values["final"]!).toBeCloseTo(gain, 2);
+      expect(step!.values["periodS"]).toBeNull();
     },
     TIMEOUT_MS,
   );

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { CIRCUIT_AUTHORING_RULES, CONNECTIONS_EXAMPLE, circuitAuthoringReport } from "./authoring.js";
+import { toSvg } from "@quiz/docexport";
+
+import { CIRCUIT_AUTHORING_RULES, CONNECTIONS_EXAMPLE, circuitAuthoring, circuitAuthoringReport, circuitPreview } from "./authoring.js";
 import { ORIENTATION_NAMES } from "./connections.js";
 import { ORIENTATIONS, pinPosition } from "./canvas/geometry.js";
 import { COMPONENT_KINDS, LIBRARY } from "./library.js";
 import { circuitServer } from "./server.js";
-import { sallenKeyReference } from "./test/fixtures.js";
+import { circuitConfig, messyReference, sallenKeyReference } from "./test/fixtures.js";
 
 const rules = CIRCUIT_AUTHORING_RULES.join("\n");
 
@@ -104,6 +106,15 @@ describe("circuitAuthoringReport", () => {
     expect(issues).toContain("unconnected_port out+");
   });
 
+  it("leaves a free input alone when every visible stimulus drives nothing, as the grader does (ADR-155 §3)", () => {
+    const reference = { components: [], wires: [] };
+    const freeRun = { name: "Free run", source: { kind: "none" }, load: { kind: "open" }, analysis: { kind: "tran", stopMs: 10, skipMs: 5, points: 2000 } };
+    expect(circuitAuthoringReport({ reference })?.issues).toContain("unconnected_port in+");
+    const issues = circuitAuthoringReport({ reference, stimuli: [freeRun] })?.issues ?? [];
+    expect(issues).not.toContain("unconnected_port in+");
+    expect(issues).toContain("unconnected_port out+");
+  });
+
   it("tells a supply the harness does not power, and what the palette cannot rebuild, apart", () => {
     const reference = sallenKeyReference();
     reference.components.push({ id: "c8", kind: "VCC", x: 600, y: 300, m: [1, 0, 0, 1], name: "VCC", value: "" });
@@ -127,5 +138,23 @@ describe("circuitAuthoringReport", () => {
     expect(circuitAuthoringReport({ reference: { components: "R1" } })).toBeNull();
     expect(circuitAuthoringReport(null)).toBeNull();
     expect(circuitServer.authoring?.report({})).toBeNull();
+  });
+});
+
+describe("the preview and the simulation (ADR-156 §4–§5)", () => {
+  it("draws a raw config's reference as the paper copy does, its grid numbered", () => {
+    const { figure } = circuitPreview({ reference: messyReference() })!;
+    expect(toSvg(figure.drawing).ok).toBe(true);
+    expect(figure.widthMm).toBe(172);
+    const texts = figure.drawing.items.flatMap((i) => (i.kind === "text" ? [i.text] : []));
+    expect(texts).toEqual(expect.arrayContaining(["R1 1k", "0", "100", "800", "400"]));
+  });
+
+  it("has nothing to draw without a reference, and tries the reference as the answer", () => {
+    expect(circuitPreview({ reference: null })).toBeNull();
+    expect(circuitPreview("nonsense")).toBeNull();
+    const config = circuitConfig();
+    expect(circuitAuthoring.simulation!.answer(config)).toEqual({ schematic: config.reference });
+    expect(circuitAuthoring.simulation!.answer({ ...config, reference: null })).toBeNull();
   });
 });

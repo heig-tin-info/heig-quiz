@@ -60,7 +60,11 @@ import {
   TemplateInstantiate,
   type ConceptResolution,
   type ConceptResolveResponse,
+  type DraftPreview,
+  type FigureImage,
+  type FigureMissing,
   type TokenScope,
+  type TryResult,
 } from "@quiz/contracts";
 import {
   clockChoiceOf,
@@ -88,6 +92,45 @@ export class ApiError extends Error {
     super(`HTTP ${status}: ${JSON.stringify(body)}`);
   }
 }
+
+/**
+ * A tool's answer that carries images beside its JSON (ADR-156 §4): MCP
+ * image contents after the text, which stays the primary channel.
+ */
+export class WithImages {
+  constructor(
+    readonly value: unknown,
+    readonly images: readonly FigureImage[],
+  ) {}
+}
+
+/** Why a figure came without its image, in words (`FigureMissing`). */
+const FIGURE_MISSING: Record<FigureMissing, string> = {
+  unavailable: "this server cannot draw images (no Typst)",
+  busy: "the server is drawing too many images; retry shortly",
+  failed: "the image could not be drawn",
+};
+
+/** Where a tool's figures are (`attached`), or why there are none. */
+const figureNote = (attached: string | null, missing: FigureMissing | undefined): string =>
+  attached ?? (missing === undefined ? "none" : `none: ${FIGURE_MISSING[missing]}`);
+
+/**
+ * Why a key's try was graded without reaching the simulator, by the grading's
+ * `details.reason`, in words; another reason is quoted as it is.
+ */
+const NOT_SIMULATED: Readonly<Record<string, string>> = {
+  empty: "the draft has no reference",
+  manual: "the draft has no stimulus",
+  palette_violation: "the reference uses a part the palette does not offer, or more parts than it allows",
+};
+
+/** What a 422 of a key's try means, by its `error`. */
+const TRY_REFUSED: Readonly<Record<string, string>> = {
+  no_simulation: "This question's type has nothing to simulate; only a circuit question has.",
+  config_invalid: "The draft does not satisfy the type's schema, so it cannot be simulated; fix it with update_question (`publish: false`).",
+  answer_invalid: "The reference is not a valid answer of its own question; fix it with update_question (`publish: false`).",
+};
 
 /** A refusal the tool itself decided, before calling anything. */
 export class ToolRefusal extends Error {
@@ -931,6 +974,99 @@ export const TOOLS: Tool[] = [
         { config, explanation: a.explanation, variables: a.variables },
         a.publish,
       );
+    },
+  }),
+
+  tool({
+    name: "preview_reference",
+    title: "Preview a question's reference drawing",
+    description:
+      "Draws the key of a question's stored DRAFT (today a circuit's `reference`) as the paper copy draws it, and " +
+      "returns, as JSON text, `keyReport` (the nets in pin names and the wiring issues) and `lint`, the drawing's " +
+      "warnings: a label crossed by a wire, parts on each other, wires of different nets crossing, a crossing next to " +
+      "a junction dot, a wire over a pin it does not end on; then the drawing as a PNG image, its major grid lines " +
+      "numbered. The text is what to act on (not every client shows images). Loop: write the question with " +
+      "`publish: false`, read `keyReport`, call this tool and move parts (or steer a route with `via`) until `lint` is " +
+      "empty and the drawing looks clean, then simulate_reference, then update_question with `publish: true`. " +
+      "Stores nothing.",
+    input: z.object({ questionId: Id }),
+    annotations: READ,
+    // A compile on the shared server: a reading tool, but not a `quiz:read` token's (ADR-113).
+    scope: "quiz",
+    run: async (api, a) => {
+      const preview = (await api.get(`/questions/${a.questionId}/draft/preview`).catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 422) {
+          throw new ToolRefusal("This question's type has no drawing to preview; only a circuit question has one.");
+        }
+        throw error;
+      })) as DraftPreview;
+      let next = "No drawing warning: check the image, then simulate_reference.";
+      if (preview.report === null) next = "The draft has no reference to draw: write one with update_question (`publish: false`).";
+      else if (preview.lint.length > 0) {
+        next = "Fix each lint line by moving parts (a free grid line between parts) or with a `via`, update_question with `publish: false`, and preview again.";
+      }
+      const value = {
+        questionId: a.questionId,
+        keyReport: preview.report,
+        lint: preview.lint,
+        drawing: figureNote(preview.image === null ? null : "attached below as a PNG image", preview.figureMissing),
+        next,
+        url: api.link(`/questions/${a.questionId}`),
+      };
+      return new WithImages(value, preview.image === null ? [] : [preview.image]);
+    },
+  }),
+
+  tool({
+    name: "simulate_reference",
+    title: "Simulate a question's reference",
+    description:
+      "Runs the key of a question's stored DRAFT (today a circuit's `reference`) through every stimulus of the draft, " +
+      "on the same simulator as the web app's Try tab and within its budget (10 tries a minute per teacher, shared " +
+      "with that tab). Returns, per stimulus, measurements read on the full simulation: for `ac`, the passband gain " +
+      "(the peak), the −3 dB frequencies below and above it, the slopes in dB per decade; for `tran`, v(out)'s " +
+      "minimum, maximum, final value and mean, and when it oscillates its frequency, period and time high and low, " +
+      "measured as a `periodic` grading does (ADR-155). Then one PNG plot per stimulus (v(out), v(in) unless the " +
+      "stimulus drives nothing, or the magnitude in dB). Compare them with what the teacher asked (a cutoff, a gain, " +
+      "a time constant, a frequency) and fix the values before publishing. Stores nothing.",
+    input: z.object({ questionId: Id }),
+    annotations: READ,
+    // It spends the runner's shared budget: not a `quiz:read` token's (ADR-113).
+    scope: "quiz",
+    run: async (api, a) => {
+      const result = (await api.post(`/questions/${a.questionId}/try`, { answer: null, reference: true }).catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 429) {
+          throw new ToolRefusal(
+            "The simulation budget is spent (10 tries a minute per teacher, shared with the web app's Try tab); retry in a minute.",
+          );
+        }
+        const body = error instanceof ApiError && error.status === 422 ? (error.body as { error?: string; details?: unknown } | null) : null;
+        const refused = TRY_REFUSED[body?.error ?? ""];
+        if (refused !== undefined) throw new ToolRefusal(refused, body?.details);
+        throw error;
+      })) as TryResult;
+      if (result.status === "runner_unavailable") {
+        throw new ToolRefusal(
+          "No simulator is available on this server right now; retry later, or ask the teacher to try the question in the web app.",
+          { reason: result.reason },
+        );
+      }
+      const measurements = result.measurements ?? [];
+      const plotted = measurements.flatMap((m) => (m.plot === null ? [] : [{ name: m.name, plot: m.plot }]));
+      // Graded without the simulator: the grading's own reason says why.
+      const reason = (result.details as { reason?: unknown } | null)?.reason;
+      const why = typeof reason === "string" ? (NOT_SIMULATED[reason] ?? `the grading stopped before the simulator (\`${reason}\`)`) : "the grading stopped before the simulator";
+      const value = {
+        questionId: a.questionId,
+        stimuli: measurements.map(({ name, lines, values }) => ({ name, lines, values })),
+        ...(measurements.length === 0 ? { note: `Nothing was simulated: ${why}; fix it with update_question.` } : {}),
+        plots: figureNote(
+          plotted.length === 0 ? null : `attached below as PNG images, in this order: ${plotted.map((p) => p.name).join(", ")}`,
+          result.figureMissing,
+        ),
+        url: api.link(`/questions/${a.questionId}`),
+      };
+      return new WithImages(value, plotted.map((p) => p.plot));
     },
   }),
 

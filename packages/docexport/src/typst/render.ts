@@ -235,3 +235,22 @@ export function renderTypst(doc: Document, options: TypstOptions = {}): Rendered
     formulas: ctx.formulas,
   };
 }
+
+/** The white margin around a {@link drawingPage}, in millimetres. */
+const PAGE_MARGIN_MM = 3;
+
+/**
+ * The whole `main.typ` of ONE figure on a page of its own size, white,
+ * `widthMm` wide (ADR-156 §4: the preview an authoring assistant looks at,
+ * compiled to PNG). `null` when `toSvg` refuses the drawing.
+ */
+export function drawingPage(drawing: Drawing, widthMm: number): string | null {
+  const svg = toSvg(drawing);
+  if (!svg.ok) return null;
+  const width = Math.max(1, Math.min(1000, Math.round(widthMm * 10) / 10));
+  return [
+    `#set page(width: auto, height: auto, margin: ${PAGE_MARGIN_MM}mm, fill: white)`,
+    `#image(bytes(${typstString(svg.svg)}), format: "svg", width: ${width}mm)`,
+    "",
+  ].join("\n");
+}

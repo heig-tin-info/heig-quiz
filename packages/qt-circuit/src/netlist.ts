@@ -123,6 +123,8 @@ export interface Netlist {
   nets: Net[];
   /** Key from {@link pinKey} → the net the pin belongs to. Pins with no net are absent. */
   netOfPin: Map<string, Net>;
+  /** Wire id → the net the wire belongs to. A wire whose net reaches no pin is absent. */
+  netOfWire: Map<string, Net>;
   issues: NetlistIssue[];
   /** Non-terminal components: what `palette.maxComponents` counts. */
   counted: number;
@@ -173,7 +175,7 @@ function onSegment(p: Point2, s: Point2, e: Point2): boolean {
  * rule a hand-drawn schematic follows (a junction is drawn with a dot, i.e.
  * an end).
  */
-function liesOnPolyline(p: Point2, points: ReadonlyArray<readonly [number, number]>): boolean {
+export function liesOnPolyline(p: Point2, points: ReadonlyArray<readonly [number, number]>): boolean {
   for (let i = 0; i + 1 < points.length; i += 1) {
     const s = points[i];
     const e = points[i + 1];
@@ -652,7 +654,14 @@ export function extractNets(schematic: Schematic, options: ExtractOptions): Netl
     ...diagnoseSchematic(nets, counted, options.palette),
   ];
 
-  return { nets, netOfPin, issues, counted };
+  const netOfWire = new Map<string, Net>();
+  for (const wire of schematic.wires) {
+    const pin = groups.get(connected.netOfWire(wire.id))?.pins[0];
+    const net = pin === undefined ? undefined : netOfPin.get(pinKey(pin));
+    if (net !== undefined) netOfWire.set(wire.id, net);
+  }
+
+  return { nets, netOfPin, netOfWire, issues, counted };
 }
 
 /** `floating_pin:R1.2`, `no_ground:` — the flat form stored in `details.netlist.issues`. */

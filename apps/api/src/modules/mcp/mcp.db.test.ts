@@ -150,6 +150,9 @@ describe("the transport", () => {
         "upload_asset",
         "create_question",
         "update_question",
+        // ADR-156 §4–§5: a circuit reference's drawing and simulation.
+        "preview_reference",
+        "simulate_reference",
         "create_evaluation",
         "add_questions_to_evaluation",
         "update_evaluation",
@@ -204,6 +207,9 @@ describe("the transport", () => {
         // (The project reads are offered with Quiz's GitHub App only: `mcp.projects.db.test.ts`.)
         // Read-only, yet of scope `quiz`: it sends students' words out (ADR-139 §14).
         "list_contestations",
+        // Read-only, yet of scope `quiz`: a compile, the runner's budget (ADR-156 §4–§5).
+        "preview_reference",
+        "simulate_reference",
         "list_surveys",
         "get_survey",
       ].sort(),

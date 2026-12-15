@@ -25,8 +25,8 @@
  */
 import type { FastifyBaseLogger } from "fastify";
 
-import type { Document } from "@quiz/docexport";
-import { BODY_FONT, drawable, renderTypst } from "@quiz/docexport/typst";
+import type { Document, Drawing } from "@quiz/docexport";
+import { BODY_FONT, drawable, drawingPage, renderTypst } from "@quiz/docexport/typst";
 
 import type { AppConfig } from "../config.js";
 import { refusalClass } from "../modules/http.js";
@@ -152,11 +152,7 @@ export class PdfService {
     );
     const line = drawable(loaded.map((a) => a.id));
     const assets = loaded.map((a) => ({ path: `assets/${a.id}`, bytes: a.bytes }));
-    const options: CompileOptions = {
-      bin: this.config.TYPST_BIN,
-      timeoutMs: this.config.PDF_TIMEOUT_MS,
-      memory: status.capped ? prlimitCaps(this.config.PDF_MAX_MEMORY_MB) : null,
-    };
+    const options = this.options(status);
     return this.gate.run(async () => {
       if (first.warnings > 0) this.log.info({ warnings: first.warnings }, "pdf: formulas printed as LaTeX");
       try {
@@ -171,6 +167,32 @@ export class PdfService {
         });
       }
     });
+  }
+
+  /**
+   * The PNG of one figure, `widthMm` wide, at 150 ppi (ADR-156
+   * §4): through the same probe, gate and sandbox as a PDF; nothing stored.
+   */
+  async png(drawing: Drawing, widthMm: number): Promise<Buffer> {
+    const status = await this.status();
+    if (!status.available) throw new PdfError("pdf_unavailable");
+    const source = drawingPage(drawing, widthMm);
+    if (source === null) throw new PdfError("pdf_failed");
+    const options = { ...this.options(status), png: true as const };
+    return this.gate.run(() =>
+      this.compile({ source, assets: [] }, options).catch((error: unknown) => {
+        throw this.failed(error);
+      }),
+    );
+  }
+
+  /** The options of every compile, capped as the probe found the host. */
+  private options(status: PdfStatus): CompileOptions {
+    return {
+      bin: this.config.TYPST_BIN,
+      timeoutMs: this.config.PDF_TIMEOUT_MS,
+      memory: status.capped ? prlimitCaps(this.config.PDF_MAX_MEMORY_MB) : null,
+    };
   }
 
   /** A failure for the log (the child's output at debug), `pdf_failed` for the client. */
