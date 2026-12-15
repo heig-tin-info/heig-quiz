@@ -15,7 +15,9 @@ import {
   type CircuitAnswer,
   type CircuitConfig,
   type AcSeries,
+  type Schematic,
   type TranSeries,
+  type Wire,
 } from "../schema.js";
 import { circuitConfig, rcSchematic } from "../testing.js";
 
@@ -168,4 +170,44 @@ export function failedCase(stderr = "Error on line 3 : R1 in out\n"): CaseOutcom
 
 export function outcome(cases: CaseOutcome[]): RunnerOutcome {
   return { compile: { ok: true, stdout: "", stderr: "", ms: 0 }, cases };
+}
+
+/**
+ * A Sallen-Key low-pass (5 kHz, Butterworth) written as a model writes it
+ * through the MCP server: literal coordinates, not the library's geometry —
+ * which is exactly what the authoring report checks (#1287). Its nets: in:
+ * R1.1, in+ · n1: R1.2, R2.1, C1.1 · n2: R2.2, C2.1, U1.+ · n3: U1.-, RA.1,
+ * RB.1 · out: U1.out, C1.2, RB.2, out+ · 0: C2.2, RA.2, in-, out-.
+ */
+export function sallenKeyReference(): Schematic {
+  const pin = (c: string, p: number) => ({ kind: "pin" as const, c, p });
+  const port = (name: "in+" | "in-" | "out+" | "out-") => ({ kind: "port" as const, port: name });
+  const free = (x: number, y: number) => ({ kind: "free" as const, x, y });
+  const wire = (id: string, a: Wire["a"], b: Wire["b"], points: [number, number][]): Wire => ({ id, a, b, via: [], points });
+  return {
+    components: [
+      { id: "c1", kind: "R", x: 140, y: 100, m: [1, 0, 0, 1], name: "R1", value: "3.183k" },
+      { id: "c2", kind: "R", x: 260, y: 100, m: [1, 0, 0, 1], name: "R2", value: "3.183k" },
+      { id: "c3", kind: "C", x: 420, y: 40, m: [1, 0, 0, 1], name: "C1", value: "10n" },
+      { id: "c4", kind: "C", x: 300, y: 180, m: [0, 1, -1, 0], name: "C2", value: "10n" },
+      { id: "c5", kind: "OPAMP", x: 420, y: 120, m: [1, 0, 0, -1], name: "U1", value: "" },
+      { id: "c6", kind: "R", x: 380, y: 300, m: [0, 1, -1, 0], name: "RA", value: "10k" },
+      { id: "c7", kind: "R", x: 420, y: 220, m: [1, 0, 0, 1], name: "RB", value: "5.858k" },
+    ],
+    wires: [
+      wire("w1", port("in+"), pin("c1", 0), [[0, 100], [100, 100]]),
+      wire("w2", pin("c1", 1), pin("c2", 0), [[180, 100], [220, 100]]),
+      wire("w3", pin("c3", 0), pin("c1", 1), [[400, 40], [180, 40], [180, 100]]),
+      wire("w4", pin("c2", 1), pin("c5", 1), [[300, 100], [380, 100]]),
+      wire("w5", pin("c4", 0), pin("c2", 1), [[300, 160], [300, 100]]),
+      wire("w6", pin("c5", 0), pin("c7", 0), [[380, 140], [380, 220]]),
+      wire("w7", pin("c7", 0), pin("c6", 0), [[380, 220], [380, 260]]),
+      wire("w8", pin("c5", 2), pin("c7", 1), [[460, 120], [460, 220]]),
+      wire("w9", pin("c3", 1), pin("c5", 2), [[440, 40], [480, 40], [480, 120], [460, 120]]),
+      { ...wire("w10", pin("c5", 2), port("out+"), [[460, 120], [600, 120], [600, 100], [800, 100]]), via: [{ x: 600, y: 120 }, { x: 600, y: 100 }] },
+      wire("w11", port("in-"), port("out-"), [[0, 400], [800, 400]]),
+      wire("w12", pin("c4", 1), free(300, 400), [[300, 200], [300, 400]]),
+      wire("w13", pin("c6", 1), free(380, 400), [[380, 340], [380, 400]]),
+    ],
+  };
 }

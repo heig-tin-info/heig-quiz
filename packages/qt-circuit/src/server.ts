@@ -9,6 +9,7 @@
 import type { FinalizeContext, GradeContext, QuestionTypeServer } from "@quiz/core/server";
 import { reparseMigrate, type RunnerOutcome } from "@quiz/core/server";
 
+import { circuitAuthoring } from "./authoring.js";
 import { fromCanonical, toCanonical } from "./canonical.js";
 import {
   circuitAnswerDoc,
@@ -168,6 +169,9 @@ export const circuitServer: QuestionTypeServer<
   answerZone: circuitAnswerZone,
   studentAnswerDoc: circuitStudentAnswerDoc,
   answerDoc: circuitAnswerDoc,
+
+  /* For the MCP server: the pin table and the reference's nets in pin names (#1287). */
+  authoring: circuitAuthoring,
 };
 
 /*

@@ -112,6 +112,14 @@ transition", and the consent.** The reading tools `list_surveys` and
 survey is the one transition a token makes, bounded as the addendum at
 the end of §C says, under consent revision 3.
 
+**Amended 2026-12-15 (#1287, the owner), scope: §C's
+`describe_question_types` item and the answer of `create_question` and
+`update_question`.** A question type may add rules generated from its own
+tables to its guide, and both writers answer with the type's reading of the
+key they saved, `keyReport` (a circuit's nets in pin names and its wiring
+issues), which informs the model and refuses nothing. No tool joins the
+closed list of §C; no consent revision.
+
 ## Context
 
 A teacher wants to ask an assistant — Claude Desktop, Claude Code, ChatGPT,
@@ -205,7 +213,12 @@ Writing: `create_course`, `create_classroom`, `create_pool`,
 - `describe_question_types` hands the model the JSON Schema of the type's
   `configSchema` — generated, so it cannot drift from the publication gate —
   with authoring rules and a valid example (`modules/mcp/questionTypes.ts`).
-  A test asserts that every example passes the gate.
+  A test asserts that every example passes the gate. *Amended 2026-12-15
+  (#1287): a type may add rules generated from its own tables
+  (`QuestionTypeServer.authoring`, a circuit's pin table), and
+  `create_question` and `update_question` answer with its reading of the
+  saved key, `keyReport` (a circuit's nets in pin names and its wiring
+  issues). It informs the model; nothing is refused because of it.*
 - `create_question` validates the config with that same gate BEFORE creating
   anything, so a malformed config costs one round trip and leaves no
   half-written question. It then creates, saves the draft and publishes.

@@ -754,6 +754,38 @@ export interface QuestionTypeServer<
    * every type has.
    */
   readonly assistText?: AssistTextSpec;
+
+  /**
+   * What an authoring assistant (the MCP server, ADR-022) reads beside the
+   * JSON Schema of {@link configSchema}. Absent: nothing more than the schema
+   * and the API's own guide.
+   */
+  readonly authoring?: AuthoringAid;
+}
+
+/**
+ * The type's help to a model that writes its configs: facts generated from
+ * the type's own tables, which a hand-written guide would let drift, and its
+ * reading of a key after each write, so that a wrong key is seen before a
+ * student answers it.
+ */
+export interface AuthoringAid {
+  /** Rules for the guide, generated from the type's tables (a circuit's pin table), one paragraph each. */
+  readonly rules: readonly string[];
+  /**
+   * The key as the type reads it, from a RAW config: a draft need not satisfy
+   * the schema, and its key is worth reading all the same. `null` when there
+   * is no key to read. Pure; nothing is refused because of it.
+   */
+  report(config: unknown): AuthoringReport | null;
+}
+
+/** {@link AuthoringAid.report}: plain lines a model reads, never codes it must look up. */
+export interface AuthoringReport {
+  /** What the type read in the key, one line each: a circuit's nets in pin names. */
+  readonly lines: readonly string[];
+  /** What looks wrong in the key, one line each; empty when nothing does. */
+  readonly issues: readonly string[];
 }
 
 /**

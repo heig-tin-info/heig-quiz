@@ -76,7 +76,7 @@ import {
 
 import { SVG_MAX_BYTES } from "../pool/service.js";
 import { imageIssues } from "./images.js";
-import { checkConfig, describeQuestionType, questionTypeSummaries } from "./questionTypes.js";
+import { checkConfig, describeQuestionType, keyReport, questionTypeSummaries } from "./questionTypes.js";
 
 /** A refusal of the route a tool forwarded to, with its status and body. */
 export class ApiError extends Error {
@@ -245,10 +245,15 @@ const Variables = ParametersDraft.nullable()
       "condition? }`, drawn per attempt; null makes the question static. See `describe_question_types`.",
   );
 
-/** Saves the draft, then publishes it unless asked not to; the shared tail of both question writers. */
+/**
+ * Saves the draft, then publishes it unless asked not to; the shared tail of
+ * both question writers. The answer carries the type's reading of the key it
+ * saved (`keyReport`, a circuit's nets), when the type has one.
+ */
 async function saveAndPublish(
   api: Api,
   questionId: string,
+  type: string,
   draft: { config: unknown; explanation?: string | undefined; variables?: ParametersDraft | null | undefined },
   publish: boolean,
 ) {
@@ -267,6 +272,7 @@ async function saveAndPublish(
     valid: saved.valid as boolean,
     issues: saved.issues,
     publishedVersion: version,
+    keyReport: keyReport(type, draft.config),
     url: api.link(`/questions/${questionId}`),
   };
 }
@@ -815,7 +821,8 @@ export const TOOLS: Tool[] = [
       "`publish` is false). Call `find_similar_questions` first and reuse a close hit rather than " +
       "writing a duplicate. Call `describe_question_types` for the type first. An invalid config is " +
       "refused with the list of issues and nothing is created. `explanation` is Markdown (formulas " +
-      "in `$…$` or `$$…$$`) shown after grading when the evaluation allows it.",
+      "in `$…$` or `$$…$$`) shown after grading when the evaluation allows it. The answer may carry " +
+      "`keyReport`, the type's reading of the key.",
     input: z.object({
       poolId: Id,
       type: QuestionCreate.shape.type,
@@ -851,6 +858,7 @@ export const TOOLS: Tool[] = [
       return saveAndPublish(
         api,
         id,
+        a.type,
         { config: a.config, explanation: a.explanation, variables: a.variables },
         a.publish,
       );
@@ -901,6 +909,7 @@ export const TOOLS: Tool[] = [
       return saveAndPublish(
         api,
         a.questionId,
+        current.meta.type,
         { config, explanation: a.explanation, variables: a.variables },
         a.publish,
       );

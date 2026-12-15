@@ -286,10 +286,42 @@ describe("the question-type guide", () => {
     ]);
   });
 
+  it("appends a circuit's generated rules to its guide, and no other type's", () => {
+    expect(describeQuestionType("circuit").rules.join("\n")).toContain('C: 0 "1" (-20,0) left · 1 "2" (20,0) right');
+    expect(describeQuestionType("mcq").rules.join("\n")).not.toContain("keyReport");
+  });
+
   it("gives a diagram example that passes the publication checks too (a reference, one kind)", () => {
     const type = questionType("diagram");
     const config = type.configSchema.parse((describeQuestionType("diagram") as { example: unknown }).example);
     expect(type.publicationIssues?.(config)).toEqual([]);
+  });
+});
+
+describe("a circuit question's reference, read back (#1287)", () => {
+  /** One resistor from in+ to out+, the negative ports wired together. */
+  const circuit = {
+    configVersion: 1,
+    prompt: "Reliez l'entrée à la sortie par une résistance.",
+    grading: { mode: "manual" },
+    reference: {
+      components: [{ id: "c1", kind: "R", x: 400, y: 100, m: [1, 0, 0, 1], name: "R1", value: "1k" }],
+      wires: [
+        { id: "w1", a: { kind: "port", port: "in+" }, b: { kind: "pin", c: "c1", p: 0 }, points: [[0, 100], [360, 100]] },
+        { id: "w2", a: { kind: "pin", c: "c1", p: 1 }, b: { kind: "port", port: "out+" }, points: [[440, 100], [800, 100]] },
+        { id: "w3", a: { kind: "port", port: "in-" }, b: { kind: "port", port: "out-" }, points: [[0, 400], [800, 400]] },
+      ],
+    },
+  };
+
+  it("answers create_question and update_question with the type's reading of the key, and an mcq with none", async () => {
+    const pool = await ok("create_pool", { name: "Électronique" });
+    const created = await ok("create_question", { poolId: pool.id, type: "circuit", internalName: "Une résistance", config: circuit });
+    expect(created.keyReport).toEqual({ lines: ["in: R1.1, in+", "out: R1.2, out+", "0: in-, out-"], issues: [] });
+    const updated = await ok("update_question", { questionId: created.questionId, config: circuit });
+    expect(updated.keyReport).toEqual(created.keyReport);
+    const mcq = await ok("create_question", { poolId: pool.id, type: "mcq", internalName: "Sans schéma", config: describeQuestionType("mcq").example });
+    expect(mcq).not.toHaveProperty("keyReport");
   });
 });
 
