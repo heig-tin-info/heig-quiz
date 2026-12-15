@@ -16,7 +16,7 @@ import { PX_MM, type Drawing, type DrawingItem, type Matrix } from "@quiz/docexp
 import { GRID, MAJOR } from "../library.js";
 import type { Orientation } from "../schema.js";
 
-import { connectedPins, fitView, GLYPH_RADIUS, pinPosition, portPosition, transform } from "./geometry.js";
+import { connectedPins, fitView, GLYPH_RADIUS, pinPosition, portPosition, transform, type Rect } from "./geometry.js";
 import { junctionPoints, pathOf, withRoutes } from "./router.js";
 import type { CanvasComponent, CanvasSchematic, SchematicLibrary } from "./schematicLibrary.js";
 import { markPath, type SymbolShape, type SymbolSpec } from "./symbols.js";
@@ -30,6 +30,8 @@ export const CELL_MM = 4;
  * 11 px, which prints under 7 pt at {@link CELL_MM} per cell.
  */
 const LABEL_SIZE = 13;
+/** The advance of one character of the monospace face, as a share of its size. */
+const LABEL_ADVANCE = 0.6;
 const SYMBOL_TEXT_SIZE = 15;
 
 /** One piece of a symbol, painted as `shapeClass` paints it on screen. */
@@ -68,16 +70,47 @@ function symbolItems(symbol: SymbolSpec, m: Orientation, x: number, y: number): 
 /** `R1 4.7k`, or `GND` for a part with no value: how a part is named, in a figure and in words. */
 export const designation = (c: Pick<CanvasComponent, "name" | "value">): string => (c.value === "" ? c.name : `${c.name} ${c.value}`);
 
-/** The designator and the value at the part's label anchor, placed as `ComponentGlyph` places them. */
-function labelItem(component: CanvasComponent, library: SchematicLibrary): DrawingItem | null {
+/** Where a part's label stands, as `ComponentGlyph` places it: beside the part, or above or below it. */
+interface LabelPlacement {
+  readonly text: string;
+  readonly x: number;
+  readonly y: number;
+  readonly anchor: "start" | "middle" | "end";
+  readonly side: boolean;
+}
+
+function labelPlacement(component: CanvasComponent, library: SchematicLibrary): LabelPlacement | null {
   const at = library.part(component.kind).label_at;
   if (at === null) return null;
   const [lx, ly] = transform(component.m, at[0], at[1]);
-  const base = { kind: "text" as const, text: designation(component), size: LABEL_SIZE };
+  const text = designation(component);
   if (Math.abs(lx) > Math.abs(ly)) {
-    return { ...base, x: component.x + lx, y: component.y + ly, anchor: lx > 0 ? "start" : "end", baseline: "middle" };
+    return { text, x: component.x + lx, y: component.y + ly, anchor: lx > 0 ? "start" : "end", side: true };
   }
-  return { ...base, x: component.x + lx, y: component.y + ly + (ly > 0 ? 0.8 * LABEL_SIZE : 0), anchor: "middle" };
+  return { text, x: component.x + lx, y: component.y + ly + (ly > 0 ? 0.8 * LABEL_SIZE : 0), anchor: "middle", side: false };
+}
+
+/** The designator and the value at the part's label anchor. */
+function labelItem(component: CanvasComponent, library: SchematicLibrary): DrawingItem | null {
+  const at = labelPlacement(component, library);
+  if (at === null) return null;
+  const base = { kind: "text" as const, text: at.text, size: LABEL_SIZE, x: at.x, y: at.y, anchor: at.anchor };
+  return at.side ? { ...base, baseline: "middle" } : base;
+}
+
+/**
+ * The rectangle a part's label covers, in canvas units, its width by the
+ * monospace advance: what a wire drawn for it should stay out of (the MCP
+ * server's routing, ADR-156). `null` for a part with no label.
+ */
+export function labelRect(component: CanvasComponent, library: SchematicLibrary): Rect | null {
+  const at = labelPlacement(component, library);
+  if (at === null) return null;
+  const width = LABEL_ADVANCE * LABEL_SIZE * at.text.length;
+  const x0 = at.anchor === "start" ? at.x : at.anchor === "end" ? at.x - width : at.x - width / 2;
+  // A middle baseline centres the text on y; an alphabetic one sits it on y.
+  const y0 = at.side ? at.y - LABEL_SIZE / 2 : at.y - LABEL_SIZE;
+  return { x0, y0, x1: x0 + width, y1: y0 + LABEL_SIZE };
 }
 
 /** A paper-filled circle: a free pin or a port. */

@@ -324,6 +324,59 @@ describe("a circuit question's reference, read back (#1287)", () => {
     const mcq = await ok("create_question", { poolId: pool.id, type: "mcq", internalName: "Sans schéma", config: describeQuestionType("mcq").example });
     expect(mcq).not.toHaveProperty("keyReport");
   });
+
+  /** The same circuit written by its connections (ADR-156): the server routes the wires. */
+  const byConnections = (connections: unknown[]) => ({
+    ...circuit,
+    reference: { components: [{ name: "R1", kind: "R", x: 400, y: 100, value: "1k" }], connections },
+  });
+
+  it("routes a reference written by its connections, stores it with points, and reads it back", async () => {
+    const pool = await ok("create_pool", { name: "Connexions" });
+    const created = await ok("create_question", {
+      poolId: pool.id,
+      type: "circuit",
+      internalName: "Par connexions",
+      config: byConnections([["in+", "R1.1"], ["R1.2", "out+"], ["in-", "out-"]]),
+    });
+    expect(created.valid).toBe(true);
+    expect(created.keyReport).toEqual({ lines: ["in: R1.1, in+", "out: R1.2, out+", "0: in-, out-"], issues: [] });
+    const stored = (await ok("get_question", { questionId: created.questionId })).draft.config.reference;
+    expect(stored).not.toHaveProperty("connections");
+    expect(stored.components).toEqual([{ id: "c1", kind: "R", x: 400, y: 100, m: [1, 0, 0, 1], name: "R1", value: "1k" }]);
+    expect(stored.wires).toEqual([
+      { id: "w1", a: { kind: "port", port: "in+" }, b: { kind: "pin", c: "c1", p: 0 }, via: [], points: [[0, 100], [360, 100]] },
+      { id: "w2", a: { kind: "pin", c: "c1", p: 1 }, b: { kind: "port", port: "out+" }, via: [], points: [[440, 100], [800, 100]] },
+      { id: "w3", a: { kind: "port", port: "in-" }, b: { kind: "port", port: "out-" }, via: [], points: [[0, 400], [800, 400]] },
+    ]);
+    // update_question takes the same form.
+    const updated = await ok("update_question", { questionId: created.questionId, config: byConnections([["in+", "R1.1"], ["R1.2", "out+"]]) });
+    expect(updated.keyReport.lines).toEqual(["in: R1.1, in+", "out: R1.2, out+", "0: in-, out-"]);
+  });
+
+  it("refuses connections it cannot draw before creating or changing anything, in words", async () => {
+    const pool = await ok("create_pool", { name: "Refus" });
+    const refused = await call("create_question", {
+      poolId: pool.id,
+      type: "circuit",
+      internalName: "Broche inconnue",
+      config: byConnections([["in+", "R1.a"], ["R1.2", "out+"]]),
+    });
+    expect(refused.isError).toBe(true);
+    expect(refused.data.details).toEqual(['reference.connections.0: `R1.a`: a R has no pin "a"; the pins of R1 are R1.1, R1.2']);
+    expect((await ok("list_questions", { poolId: pool.id })).total).toBe(0);
+
+    const q = await ok("create_question", { poolId: pool.id, type: "circuit", internalName: "Avant", config: circuit });
+    const before = await ok("get_question", { questionId: q.questionId });
+    const again = await call("update_question", {
+      questionId: q.questionId,
+      internalName: "Après",
+      config: byConnections([["in+", "R1.1", "R1.2"], ["R1.2", "out+"]]),
+    });
+    expect(again.isError).toBe(true);
+    expect(again.data.details).toEqual(["reference.connections.1: R1.2 is already in connections.0; a pin is in one net only, so merge the two nets"]);
+    expect(await ok("get_question", { questionId: q.questionId })).toEqual(before);
+  });
 });
 
 /** A course with a classroom, a linked pool and two published questions. */
