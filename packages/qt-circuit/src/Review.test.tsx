@@ -24,7 +24,11 @@ vi.mock("./canvas/index.js", async (importOriginal) => {
     SchematicView: ({ schematic }: { schematic: Schematic }) => (
       <div data-testid="schematic-view">{schematic.components.length}</div>
     ),
-    Plot: ({ title }: { title?: string }) => <div data-testid="plot">{title}</div>,
+    Plot: ({ title, hideInput }: { title?: string; hideInput?: boolean }) => (
+      <div data-testid="plot" data-hide-input={hideInput === true ? "yes" : "no"}>
+        {title}
+      </div>
+    ),
   };
 });
 
@@ -84,6 +88,43 @@ function setup(overrides: Partial<React.ComponentProps<typeof CircuitReview>> = 
     />,
   );
 }
+
+describe("CircuitReview, periodic (ADR-155 §5)", () => {
+  it("says why a periodic stimulus failed, in words", () => {
+    const periodic: CircuitDetails = {
+      ...details,
+      stimuli: [
+        {
+          name: "Free run",
+          visible: true,
+          points: 1,
+          ok: false,
+          error: null,
+          periodic: { measured: "no_oscillation", expected: null, failed: [] },
+          series: series(),
+          expected: null,
+          reason: "no_oscillation",
+        },
+      ],
+    };
+    setup({ details: periodic, audience: "student" });
+    expect(screen.getByText("No oscillation")).toBeInTheDocument();
+  });
+
+  it("pairs a plot with its stimulus by rank, not by name: two stimuli may share one", () => {
+    const run = (name: string) => ({ name, visible: true, points: 1, ok: true, error: 0, series: series(), expected: null });
+    const tran = { kind: "tran" as const, stopMs: 5, skipMs: 0, points: 500 };
+    const twins: CircuitStudent = {
+      ...student,
+      visibleStimuli: [
+        { name: "Run", source: { kind: "sine", amplitude: 1, frequencyHz: 1000, offset: 0 }, sourceOhms: 0, load: { kind: "open" }, analysis: tran, points: 1 },
+        { name: "Run", source: { kind: "none" }, sourceOhms: 0, load: { kind: "open" }, analysis: tran, points: 1 },
+      ],
+    };
+    setup({ student: twins, details: { ...details, stimuli: [run("Run"), run("Run")] } });
+    expect(screen.getAllByTestId("plot").map((p) => p.getAttribute("data-hide-input"))).toEqual(["no", "yes"]);
+  });
+});
 
 describe("CircuitReview", () => {
   it("puts the reference beside the answer, for a teacher", () => {

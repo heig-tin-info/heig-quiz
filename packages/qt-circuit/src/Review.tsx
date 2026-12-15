@@ -13,12 +13,14 @@ import { fmt, resolveStrings, showsSection } from "@quiz/core/client";
 import type { ReviewProps } from "@quiz/core/client";
 
 import { CIRCUIT_LIBRARY, Plot, SchematicView, type CanvasStrings } from "./canvas/index.js";
-import type {
-  CircuitAnswer,
-  CircuitDetails,
-  CircuitSolution,
-  CircuitStudent,
-  StimulusDetail,
+import {
+  drivesNothing,
+  type CircuitAnswer,
+  type CircuitDetails,
+  type CircuitSolution,
+  type CircuitStudent,
+  type StimulusDetail,
+  type StudentStimulus,
 } from "./schema.js";
 import { REVIEW_STRINGS, type CircuitReviewStrings } from "./strings.js";
 import {
@@ -96,6 +98,10 @@ function reasonText(reason: string, s: CircuitReviewStrings): string {
       return s.reasonSpiceFailed;
     case "spice_timeout":
       return s.reasonTimeout;
+    case "no_oscillation":
+      return s.reasonNoOscillation;
+    case "too_few_periods":
+      return s.reasonTooFewPeriods;
     case "floating_pin":
     case "unconnected_port":
     case "dangling_wire":
@@ -173,16 +179,19 @@ export function CircuitReview({
    * Hidden stimuli are numbered in the order they were graded, so `#2` means
    * the same thing to the student and to the teacher reading over their
    * shoulder. The counter runs over ALL of them, visible ones included, and
-   * only shows on the hidden rows.
+   * only shows on the hidden rows. A visible row is paired with its
+   * stimulus by its rank among the visible ones, as the grader laid them
+   * out: names need not be unique.
    */
   let hiddenSeen = 0;
-  const rows: { detail: StimulusDetail; label: string }[] = (breakdown?.stimuli ?? []).map(
-    (detail) => {
-      if (detail.visible) return { detail, label: detail.name };
-      hiddenSeen += 1;
-      return { detail, label: teacher ? detail.name : fmt(s.hiddenStimulus, { n: hiddenSeen }) };
-    },
-  );
+  let visibleSeen = 0;
+  const rows: { detail: StimulusDetail; label: string; stimulus?: StudentStimulus | undefined }[] = (
+    breakdown?.stimuli ?? []
+  ).map((detail) => {
+    if (detail.visible) return { detail, label: detail.name, stimulus: student.visibleStimuli[visibleSeen++] };
+    hiddenSeen += 1;
+    return { detail, label: teacher ? detail.name : fmt(s.hiddenStimulus, { n: hiddenSeen }) };
+  });
 
   return (
     <div className="flex flex-col gap-4">
@@ -303,7 +312,7 @@ export function CircuitReview({
             rows.filter(({ detail }) => detail.series !== null).length > 1 && "lg:grid-cols-2",
           )}
         >
-          {rows.map(({ detail, label }, i) =>
+          {rows.map(({ detail, label, stimulus }, i) =>
             detail.series === null ? null : (
               <Plot
                 key={i}
@@ -311,6 +320,8 @@ export function CircuitReview({
                 series={detail.series}
                 height={180}
                 {...(detail.expected === null ? {} : { expected: detail.expected })}
+                hideInput={stimulus !== undefined && drivesNothing(stimulus)}
+                periodic={detail.periodic}
                 {...canvas}
               />
             ),

@@ -43,6 +43,8 @@ export function SourceFields({
 }): ReactNode {
   const common = { idPrefix, s, disabled, onChange };
   switch (source.kind) {
+    case "none":
+      return null;
     case "dc":
       return <NumberFields fields={DC} value={source} {...common} />;
     case "sine":

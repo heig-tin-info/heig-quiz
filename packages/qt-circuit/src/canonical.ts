@@ -19,8 +19,10 @@ import {
   DEFAULT_AC_ANALYSIS,
   DEFAULT_ANALYSIS,
   DEFAULT_BODE,
+  DEFAULT_PERIODIC,
   type Analysis,
   type BodeTolerance,
+  type PeriodicTolerance,
   type Grading,
   type Palette,
   type Stimulus,
@@ -42,7 +44,8 @@ const isDefaultAnalysis = (a: Analysis): boolean =>
   a.kind === "tran" &&
   a.stopMs === DEFAULT_ANALYSIS.stopMs &&
   a.skipMs === DEFAULT_ANALYSIS.skipMs &&
-  a.points === DEFAULT_ANALYSIS.points;
+  a.points === DEFAULT_ANALYSIS.points &&
+  a.compare !== "periodic";
 
 /**
  * A transient is written WITHOUT its `kind`, as it was before the AC sweep
@@ -50,7 +53,15 @@ const isDefaultAnalysis = (a: Analysis): boolean =>
  * stays byte for byte what it was. A sweep always says what it is.
  */
 function analysisToCanonical(a: Analysis): Record<string, unknown> {
-  if (a.kind === "tran") return { stopMs: a.stopMs, skipMs: a.skipMs, points: a.points };
+  if (a.kind === "tran") {
+    // `waveform` is the default and is left out, like the transient's `kind`.
+    return {
+      stopMs: a.stopMs,
+      skipMs: a.skipMs,
+      points: a.points,
+      ...(a.compare === "periodic" ? { compare: "periodic" } : {}),
+    };
+  }
   return {
     kind: "ac",
     fStartHz: a.fStartHz,
@@ -66,14 +77,22 @@ const isDefaultBode = (b: BodeTolerance): boolean =>
   b.floorDb === DEFAULT_BODE.floorDb &&
   b.phaseDeg === DEFAULT_BODE.phaseDeg;
 
-const isDefaultGrading = (g: Grading): boolean =>
-  g.mode === "manual" && g.tolerance === DEFAULT_TOLERANCE && g.rubric === "" && isDefaultBode(g.bode);
+const isDefaultPeriodic = (p: PeriodicTolerance): boolean =>
+  p.time === DEFAULT_PERIODIC.time && p.level === DEFAULT_PERIODIC.level;
 
-/** The grading block, with the Bode envelope only when it is not the default one. */
+const isDefaultGrading = (g: Grading): boolean =>
+  g.mode === "manual" &&
+  g.tolerance === DEFAULT_TOLERANCE &&
+  g.rubric === "" &&
+  isDefaultBode(g.bode) &&
+  isDefaultPeriodic(g.periodic);
+
+/** The grading block, with the Bode envelope and the periodic tolerances only when they are not the defaults. */
 const gradingToCanonical = (g: Grading): Record<string, unknown> => ({
   mode: g.mode,
   tolerance: g.tolerance,
   ...(isDefaultBode(g.bode) ? {} : { bode: { ...g.bode } }),
+  ...(isDefaultPeriodic(g.periodic) ? {} : { periodic: { ...g.periodic } }),
   rubric: g.rubric,
 });
 

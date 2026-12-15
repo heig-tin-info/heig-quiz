@@ -7,7 +7,10 @@ import {
   acPointCount,
   Wire,
   emptyCircuitConfig,
+  drivesNothing,
   emptyStimulus,
+  isInputFree,
+  isPeriodic,
   totalStimulusPoints,
 } from "./schema.js";
 import { circuitConfig, rcLowPass } from "./test/fixtures.js";
@@ -125,6 +128,41 @@ describe("the analysis of a stimulus", () => {
   it("fills the Bode envelope with its defaults under an older grading block", () => {
     const parsed = CircuitConfig.parse({ ...base, grading: { mode: "manual", tolerance: 0.05, rubric: "" } });
     expect(parsed.grading.bode).toEqual({ magDb: 1, floorDb: 60, phaseDeg: 10 });
+    expect(parsed.grading.periodic).toEqual({ time: 0.05, level: 0.05 });
+  });
+
+  it("judges a transient point by point unless it says `periodic` (ADR-155 §4)", () => {
+    const tran = (analysis: Record<string, unknown>) => withStimulus({ analysis }).data?.stimuli[0]?.analysis;
+    // No `compare` is `waveform`, and the parse adds nothing to a config written before.
+    expect(tran({ stopMs: 2, skipMs: 1, points: 100 })).toEqual({ kind: "tran", stopMs: 2, skipMs: 1, points: 100 });
+    const periodic = tran({ stopMs: 10, skipMs: 2, points: 2000, compare: "periodic" });
+    expect(periodic === undefined ? false : isPeriodic(periodic)).toBe(true);
+    expect(withStimulus({ analysis: { compare: "phase" } }).success).toBe(false);
+  });
+
+  it("bounds the periodic tolerances like the RMS one", () => {
+    const grading = (periodic: Record<string, unknown>) =>
+      CircuitConfig.safeParse({ ...base, grading: { mode: "manual", tolerance: 0.05, rubric: "", periodic } }).success;
+    expect(grading({ time: 0.02, level: 0.1 })).toBe(true);
+    expect(grading({ time: 0 })).toBe(false);
+    expect(grading({ level: 2 })).toBe(false);
+  });
+
+  it("accepts a `none` source on a transient only (ADR-155 §3)", () => {
+    expect(withStimulus({ source: { kind: "none" } }).success).toBe(true);
+    const ac = withStimulus({ source: { kind: "none" }, analysis: { kind: "ac", fStartHz: 10, fStopHz: 1e5 } });
+    expect(messages(ac)).toContain("circuit.ac_needs_dc_source");
+  });
+
+  it("calls a question input-free only when every stimulus it is given drives nothing", () => {
+    const tran = { kind: "tran" as const, stopMs: 5, skipMs: 0, points: 500 };
+    const none = { source: { kind: "none" as const }, analysis: tran };
+    const sine = { source: { kind: "sine" as const, amplitude: 1, frequencyHz: 1, offset: 0 }, analysis: tran };
+    expect(drivesNothing(none)).toBe(true);
+    expect(drivesNothing(sine)).toBe(false);
+    expect(isInputFree([none, none])).toBe(true);
+    expect(isInputFree([none, sine])).toBe(false);
+    expect(isInputFree([])).toBe(false);
   });
 });
 

@@ -80,6 +80,15 @@ export const CANVAS_STRINGS = {
   seriesExpected: "expected v(out)",
   seriesIout: "i(out)",
   showCurrent: "Show current",
+
+  /** The measures of a periodic stimulus, under its plot (ADR-155 §5). */
+  measureFrequency: "Frequency",
+  measureHigh: "High level",
+  measureLow: "Low level",
+  measureHighTime: "Time high",
+  measureLowTime: "Time low",
+  measureNoOscillation: "No oscillation after the skip.",
+  measureTooFewPeriods: "Fewer than two periods after the skip.",
 };
 
 export type CanvasStrings = typeof CANVAS_STRINGS;

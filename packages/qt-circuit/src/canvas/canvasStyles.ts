@@ -130,6 +130,13 @@ export const plotLegend = "flex flex-wrap items-center gap-x-4 gap-y-1 text-[11p
 
 export const plotLegendItem = "inline-flex items-center gap-1.5";
 
+/** The measures of a periodic stimulus under its plot (ADR-155 §5): a small table, numbers aligned. */
+export const plotMeasures = "mt-2 w-full border-collapse text-left text-[12px] tabular-nums";
+
+export const plotMeasuresHead = "pr-3 pb-0.5 font-normal text-fg-muted";
+
+export const plotMeasuresCell = "pr-3 text-fg";
+
 export const plotAxis = "stroke-line-strong";
 
 export const plotTick = "font-mono text-[10px] fill-fg-faint tabular-nums";

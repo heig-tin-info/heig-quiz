@@ -17,7 +17,7 @@ export { CIRCUIT_LIBRARY } from "./circuitLibrary.js";
 export { LOGIC_ANSI_LIBRARY, LOGIC_IEC_LIBRARY, logicLibrary, type LogicSymbolStyle } from "./logicLibrary.js";
 export type { CanvasSchematic, PartSpec, SchematicLibrary } from "./schematicLibrary.js";
 export { SchematicView } from "./SchematicView.js";
-export { Plot, type PlotProps } from "./Plot.js";
+export { Plot, type PlotMeasures, type PlotProps } from "./Plot.js";
 export { withRoutes } from "./router.js";
 /* `circuit`'s palette filter, for a host that mounts the editor on `CIRCUIT_LIBRARY`. */
 export { offeredKinds } from "../library.js";

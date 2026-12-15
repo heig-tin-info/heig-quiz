@@ -150,6 +150,26 @@ describe("CircuitPlayer", () => {
     expect(screen.getByText("Bode 10Hz → 100kHz · bias 2.5 V · open output")).toBeInTheDocument();
   });
 
+  it("describes a stimulus with no input judged by its period and levels, and does not flag the free input", () => {
+    setup({
+      student: student({
+        visibleStimuli: [
+          {
+            name: "Free run",
+            source: { kind: "none" },
+            sourceOhms: 0,
+            load: { kind: "open" },
+            analysis: { kind: "tran", stopMs: 10, skipMs: 2, points: 2000, compare: "periodic" },
+            points: 1,
+          },
+        ],
+      }),
+    });
+    expect(screen.getByText("No input · open output · 10 ms · period and levels compared")).toBeInTheDocument();
+    expect(screen.queryByText("The in+ port is not connected.")).not.toBeInTheDocument();
+    expect(screen.getByText("The out+ port is not connected.")).toBeInTheDocument();
+  });
+
   it("counts the components and names what is still floating", () => {
     setup();
     expect(screen.getByText("1 / 4 components")).toBeInTheDocument();
@@ -240,7 +260,7 @@ describe("CircuitPlayer", () => {
   it("overlays the reference curve the server reduced", async () => {
     setup({
       student: student({ showExpected: true }),
-      onSimulate: async () => ({ ...outcome(1), reference: [SERIES] }),
+      onSimulate: async () => ({ ...outcome(1), reference: [{ series: SERIES }] }),
     });
     fireEvent.click(screen.getByRole("button", { name: "Simulate" }));
     const [plot] = await screen.findAllByTestId("plot");

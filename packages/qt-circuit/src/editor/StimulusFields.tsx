@@ -9,6 +9,8 @@ import {
   DEFAULT_AC_ANALYSIS,
   DEFAULT_ANALYSIS,
   biasOf,
+  drivesNothing,
+  isPeriodic,
   type Analysis,
   type Load,
   type Source,
@@ -21,6 +23,8 @@ import { SourceFields } from "./SourceFields.js";
 /** A fresh source of each kind, so switching kinds never lands on an invalid one. */
 function defaultSource(kind: Source["kind"]): Source {
   switch (kind) {
+    case "none":
+      return { kind: "none" };
     case "dc":
       return { kind: "dc", volts: 5 };
     case "sine":
@@ -63,6 +67,7 @@ export function StimulusFields({
   issues: readonly ConfigIssue[];
 }): ReactNode {
   const { analysis, source } = stimulus;
+  const free = drivesNothing(stimulus);
   /*
    * Switching to AC keeps a DC source (its volts become the bias) and turns
    * anything else into a 0 V bias: a sine or a pulse has no operating point,
@@ -128,6 +133,7 @@ export function StimulusFields({
             value={source.kind}
             disabled={disabled}
             options={[
+              { value: "none", label: s.sourceNone },
               { value: "dc", label: s.sourceDc },
               { value: "sine", label: s.sourceSine },
               { value: "pulse", label: s.sourcePulse },
@@ -155,16 +161,20 @@ export function StimulusFields({
               onChange={(next) => patch({ source: next })}
             />
           )}
-          <NumberField
-            id={`${ids}-sohms-${i}`}
-            label={s.sourceOhms}
-            value={stimulus.sourceOhms}
-            min={0}
-            step="any"
-            disabled={disabled}
-            onChange={(sourceOhms) => patch({ sourceOhms })}
-          />
+          {/* A source that drives nothing has no resistance to speak of (ADR-155 §3). */}
+          {free ? null : (
+            <NumberField
+              id={`${ids}-sohms-${i}`}
+              label={s.sourceOhms}
+              value={stimulus.sourceOhms}
+              min={0}
+              step="any"
+              disabled={disabled}
+              onChange={(sourceOhms) => patch({ sourceOhms })}
+            />
+          )}
         </div>
+        {free ? <p className={hint}>{s.sourceNoneHint}</p> : null}
       </div>
 
       <div className="mt-3 flex flex-wrap items-end gap-3">
@@ -219,7 +229,30 @@ export function StimulusFields({
             disabled={disabled}
             onChange={(next) => patch({ analysis: next })}
           />
+          {/* How the window is judged: a compact choice beside its fields, not a section of its own. */}
+          {analysis.kind === "tran" ? (
+            <FieldCell label={s.compare} htmlFor={`${ids}-cmp-${i}`}>
+              <Select
+                id={`${ids}-cmp-${i}`}
+                size="sm"
+                width="w-40"
+                disabled={disabled}
+                value={analysis.compare ?? "waveform"}
+                onChange={(e) => {
+                  // `waveform` is the default and is left out, as the canonical file does.
+                  const { compare: _drop, ...rest } = analysis;
+                  patch({
+                    analysis: e.target.value === "periodic" ? { ...rest, compare: "periodic" } : rest,
+                  });
+                }}
+              >
+                <option value="waveform">{s.compareWaveform}</option>
+                <option value="periodic">{s.comparePeriodic}</option>
+              </Select>
+            </FieldCell>
+          ) : null}
         </div>
+        {isPeriodic(analysis) ? <p className={hint}>{s.comparePeriodicHint}</p> : null}
       </div>
       <IssueList issues={issues} />
     </>

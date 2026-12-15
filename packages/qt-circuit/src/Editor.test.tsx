@@ -21,6 +21,7 @@ import {
   type CircuitDetails,
   type SeriesSet,
   DEFAULT_BODE,
+  DEFAULT_PERIODIC,
 } from "./schema.js";
 
 import { storedBeforeAc } from "./test/fixtures.js";
@@ -164,7 +165,7 @@ describe("CircuitEditor", () => {
       load: { kind: "open" },
       analysis: { kind: "ac", fStartHz: 10, fStopHz: 1e5 },
     });
-    const grading = { mode: "simulation" as const, tolerance: 0.05, bode: { ...DEFAULT_BODE }, rubric: "" };
+    const grading = { mode: "simulation" as const, tolerance: 0.05, bode: { ...DEFAULT_BODE }, periodic: { ...DEFAULT_PERIODIC }, rubric: "" };
     const { onChange } = setup({ config: config({ stimuli: [ac], grading }) });
     expect(screen.getByLabelText("Gain tolerance (dB)")).toHaveValue(1);
     expect(screen.getByLabelText("Floor (dB below the peak)")).toHaveValue(60);
@@ -186,7 +187,7 @@ describe("CircuitEditor", () => {
   });
 
   it("keeps the Bode envelope out of sight without an AC stimulus", () => {
-    setup({ config: config({ grading: { mode: "simulation", tolerance: 0.05, bode: { ...DEFAULT_BODE }, rubric: "" } }) });
+    setup({ config: config({ grading: { mode: "simulation", tolerance: 0.05, bode: { ...DEFAULT_BODE }, periodic: { ...DEFAULT_PERIODIC }, rubric: "" } }) });
     expect(screen.queryByLabelText("Gain tolerance (dB)")).not.toBeInTheDocument();
   });
 
@@ -197,9 +198,55 @@ describe("CircuitEditor", () => {
   });
 
   it("gives the tolerance to a simulated question, and no criteria", () => {
-    setup({ config: config({ grading: { mode: "simulation", tolerance: 0.05, bode: { ...DEFAULT_BODE }, rubric: "" } }) });
+    setup({ config: config({ grading: { mode: "simulation", tolerance: 0.05, bode: { ...DEFAULT_BODE }, periodic: { ...DEFAULT_PERIODIC }, rubric: "" } }) });
     expect(screen.getByLabelText("Tolerance")).toBeInTheDocument();
     expect(screen.queryByLabelText("Criteria")).not.toBeInTheDocument();
+  });
+
+  it("offers a source that drives nothing, without a series resistance (ADR-155 §3)", () => {
+    const sine = Stimulus.parse({ name: "Run", source: { kind: "sine", amplitude: 1, frequencyHz: 1000 }, load: { kind: "open" } });
+    const { onChange } = setup({ config: config({ stimuli: [sine] }) });
+    expect(screen.getByLabelText("Series resistance (Ω)")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("None"));
+    const next = onChange.mock.calls[0]?.[0]?.stimuli[0];
+    expect(next?.source).toEqual({ kind: "none" });
+    expect(Stimulus.safeParse(next).success).toBe(true);
+  });
+
+  it("shows a `none` stimulus with its start-up hint and no series resistance", () => {
+    const none = Stimulus.parse({ name: "Run", source: { kind: "none" }, load: { kind: "open" } });
+    setup({ config: config({ stimuli: [none] }) });
+    expect(screen.getByLabelText("None")).toBeChecked();
+    expect(screen.queryByLabelText("Series resistance (Ω)")).not.toBeInTheDocument();
+    expect(screen.getByText(/runs by itself/)).toBeInTheDocument();
+  });
+
+  it("switches a transient to a period-and-levels comparison, and back without a trace (ADR-155 §4)", () => {
+    const sine = Stimulus.parse({ name: "Run", source: { kind: "sine", amplitude: 1, frequencyHz: 1000 }, load: { kind: "open" } });
+    const { onChange } = setup({ config: config({ stimuli: [sine] }) });
+    expect(screen.getByLabelText("Comparison")).toHaveValue("waveform");
+    fireEvent.change(screen.getByLabelText("Comparison"), { target: { value: "periodic" } });
+    const periodic = onChange.mock.calls[0]?.[0]?.stimuli[0];
+    expect(periodic?.analysis).toEqual({ kind: "tran", stopMs: 5, skipMs: 0, points: 500, compare: "periodic" });
+    expect(Stimulus.safeParse(periodic).success).toBe(true);
+  });
+
+  it("gives a periodic stimulus its two tolerances, and no RMS one when no stimulus reads it", () => {
+    const periodic = Stimulus.parse({
+      name: "Run",
+      source: { kind: "none" },
+      load: { kind: "open" },
+      analysis: { stopMs: 10, skipMs: 2, points: 2000, compare: "periodic" },
+    });
+    const grading = { mode: "simulation" as const, tolerance: 0.05, bode: { ...DEFAULT_BODE }, periodic: { ...DEFAULT_PERIODIC }, rubric: "" };
+    const { onChange } = setup({ config: config({ stimuli: [periodic], grading }) });
+    expect(screen.getByLabelText("Comparison")).toHaveValue("periodic");
+    expect(screen.getByText(/Keep three periods or more/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Time tolerance")).toHaveValue(0.05);
+    expect(screen.getByLabelText("Level tolerance")).toHaveValue(0.05);
+    expect(screen.queryByLabelText("Tolerance")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Time tolerance"), { target: { value: "0.02" } });
+    expect(onChange.mock.calls[0]?.[0]?.grading.periodic).toEqual({ time: 0.02, level: 0.05 });
   });
 
   it("switches the grading mode through the segmented control", () => {

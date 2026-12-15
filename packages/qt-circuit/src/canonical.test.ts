@@ -112,6 +112,33 @@ describe("the round trip", () => {
     expect(fromCanonical(canonical)).toStrictEqual(config);
   });
 
+  it("writes `compare` and the periodic tolerances only when they are not the defaults (ADR-155 §4)", () => {
+    const config = CircuitConfig.parse({
+      ...emptyCircuitConfig(),
+      prompt: "Make it oscillate at 2 kHz.",
+      reference: rcLowPass().schematic,
+      stimuli: [
+        {
+          name: "Free run",
+          source: { kind: "none" },
+          load: { kind: "open" },
+          analysis: { stopMs: 10, skipMs: 4, points: 2000, compare: "periodic" },
+        },
+      ],
+      grading: { mode: "simulation", tolerance: 0.05, periodic: { time: 0.02, level: 0.05 }, rubric: "" },
+    });
+    const canonical = toCanonical(config) as {
+      stimuli: { source: unknown; analysis: unknown }[];
+      grading: Record<string, unknown>;
+    };
+    expect(canonical.stimuli[0]?.source).toEqual({ kind: "none" });
+    expect(canonical.stimuli[0]?.analysis).toEqual({ stopMs: 10, skipMs: 4, points: 2000, compare: "periodic" });
+    expect(canonical.grading["periodic"]).toEqual({ time: 0.02, level: 0.05 });
+    expect(fromCanonical(canonical)).toStrictEqual(config);
+    // The defaults stay out: a file written before reads exactly as it did.
+    expect(JSON.stringify(toCanonical(circuitConfig()))).not.toMatch(/compare|periodic/);
+  });
+
   it("leaves the default Bode envelope out of the grading block", () => {
     const config = CircuitConfig.parse({
       ...emptyCircuitConfig(),

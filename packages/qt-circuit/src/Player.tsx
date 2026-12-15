@@ -30,7 +30,7 @@ import { CIRCUIT_LIBRARY, Plot, SchematicEditor, SchematicView, type CanvasStrin
 import { parseSimulation, type SimulationResult } from "./grade.js";
 import { formatValue, LIBRARY, offeredKinds, PORT_IDS, type PortId } from "./library.js";
 import { extractNets, type NetlistIssue } from "./netlist.js";
-import { biasOf, type CircuitAnswer, type CircuitStudent, type Load, type Source, type StudentStimulus } from "./schema.js";
+import { biasOf, drivesNothing, isInputFree, isPeriodic, type CircuitAnswer, type CircuitStudent, type Load, type Source, type StudentStimulus } from "./schema.js";
 import { PLAYER_STRINGS, type CircuitPlayerStrings } from "./strings.js";
 import { badge, Button, card, cx, ExpandableCanvas, hint, isLocked, markdown, sectionTitle } from "@quiz/ui";
 
@@ -92,6 +92,8 @@ function sentence(issue: NetlistIssue, s: CircuitPlayerStrings): string {
 /** `Sine 1 V @ 1 kHz · load 10 kΩ · 5 ms`: what a stimulus is, in one line. */
 function describeSource(source: Source, s: CircuitPlayerStrings): string {
   switch (source.kind) {
+    case "none":
+      return s.srcNone;
     case "dc":
       return fmt(s.srcDc, { volts: formatValue(source.volts) });
     case "sine":
@@ -146,6 +148,7 @@ function describeStimulus(stimulus: StudentStimulus, s: CircuitPlayerStrings): s
     describeSource(source, s),
     describeLoad(stimulus.load, s),
     fmt(s.window, { ms: formatValue(analysis.stopMs) }),
+    ...(isPeriodic(analysis) ? [s.comparedPeriodic] : []),
   ].join(" · ");
 }
 
@@ -184,8 +187,11 @@ export function CircuitPlayer({
         commonGround: student.commonGround,
         palette: student.palette,
         supplies: student.supplies,
+        // The student knows the visible stimuli only: when none of them
+        // drives the input, the free input is the question, not a mistake.
+        inputFree: isInputFree(student.visibleStimuli),
       }),
-    [schematic, student.commonGround, student.palette, student.supplies],
+    [schematic, student.commonGround, student.palette, student.supplies, student.visibleStimuli],
   );
 
   /*
@@ -372,8 +378,9 @@ export function CircuitPlayer({
           // One plot is a wide plot: a waveform read in half a column is a
           // waveform nobody can read. Two or more share the row.
           <div className={cx("grid gap-3", results.length > 1 && "sm:grid-cols-2")}>
-            {results.map((result, i) =>
-              result.series === null ? (
+            {results.map((result, i) => {
+              const stimulus = student.visibleStimuli[i];
+              return result.series === null ? (
                 <p key={i} className={hint}>
                   {fmt(s.plot, { name: result.name })} — {s.noSeries}
                 </p>
@@ -386,10 +393,12 @@ export function CircuitPlayer({
                   {...(student.showExpected && result.expected !== null
                     ? { expected: result.expected }
                     : {})}
+                  hideInput={stimulus !== undefined && drivesNothing(stimulus)}
+                  periodic={result.periodic}
                   {...(canvasStrings === undefined ? {} : { strings: canvasStrings })}
                 />
-              ),
-            )}
+              );
+            })}
           </div>
         )}
 

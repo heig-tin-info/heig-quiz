@@ -18,7 +18,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode, type RefObject } from "react";
 
 import { formatValue } from "../library.js";
-import type { AcSeries, SeriesSet, TranSeries } from "../schema.js";
+import type { AcSeries, PeriodicMeasures, PeriodicQuantity, PeriodicReading, SeriesSet, TranSeries } from "../schema.js";
 
 import { resolveStrings } from "@quiz/core/client";
 import { CANVAS_STRINGS, type CanvasStrings } from "./canvasStrings.js";
@@ -30,6 +30,9 @@ import {
   plotFrame,
   plotLegend,
   plotLegendItem,
+  plotMeasures,
+  plotMeasuresCell,
+  plotMeasuresHead,
   plotTick,
   plotTitle,
   plotToggle,
@@ -44,6 +47,18 @@ export interface PlotProps {
   height?: number | undefined;
   className?: string | undefined;
   title?: string | undefined;
+  /** A `none` source drives nothing: `v(in)` is a flat line that says nothing, so it is not drawn. */
+  hideInput?: boolean | undefined;
+  /** A periodic stimulus (ADR-155 §5): its measures, shown under the legend. */
+  periodic?: PlotMeasures | undefined;
+}
+
+/** What a periodic stimulus measured: the student's run (or why it has no measures), the reference's when published. */
+export interface PlotMeasures {
+  measured: PeriodicReading;
+  expected?: PeriodicMeasures | null | undefined;
+  /** The measures that missed their tolerance, marked in the student's row. */
+  failed?: readonly PeriodicQuantity[] | undefined;
 }
 
 const MARGIN = { top: 14, right: 14, bottom: 32, left: 46 };
@@ -379,6 +394,68 @@ export function Plot(props: PlotProps): JSX.Element {
   );
 }
 
+/** A value and its unit, the engineering way the rest of the type writes them: `2kHz`, `252µs`. */
+const withUnit = (value: number, unit: string): string => `${formatValue(value)}${unit}`;
+
+/**
+ * The measures of a periodic stimulus: one row for the student's run, one for
+ * the reference's when the question publishes it. A measure that missed its
+ * tolerance is marked in the student's row; a run that could not be measured
+ * says why in one line.
+ */
+function MeasuresTable({ s, periodic }: { s: CanvasStrings; periodic: PlotMeasures }): JSX.Element {
+  const { measured } = periodic;
+  const expected = periodic.expected ?? null;
+  if (typeof measured === "string") {
+    return (
+      <p className="mt-2 text-[12px] text-warning">
+        {measured === "no_oscillation" ? s.measureNoOscillation : s.measureTooFewPeriods}
+      </p>
+    );
+  }
+  const failed = new Set(periodic.failed ?? []);
+  const cells = (m: PeriodicMeasures, own: boolean): JSX.Element[] => {
+    const values: readonly (readonly [string, PeriodicQuantity])[] = [
+      [withUnit(m.frequencyHz, "Hz"), "time"],
+      [withUnit(m.high, "V"), "level"],
+      [withUnit(m.low, "V"), "level"],
+      [withUnit(m.highS, "s"), "time"],
+      [withUnit(m.lowS, "s"), "time"],
+    ];
+    return values.map(([text, quantity], i) => (
+      <td key={i} className={cx(plotMeasuresCell, own && failed.has(quantity) && "text-danger")}>
+        {text}
+      </td>
+    ));
+  };
+  return (
+    <table className={plotMeasures}>
+      <thead>
+        <tr>
+          <td />
+          <th className={plotMeasuresHead} scope="col">{s.measureFrequency}</th>
+          <th className={plotMeasuresHead} scope="col">{s.measureHigh}</th>
+          <th className={plotMeasuresHead} scope="col">{s.measureLow}</th>
+          <th className={plotMeasuresHead} scope="col">{s.measureHighTime}</th>
+          <th className={plotMeasuresHead} scope="col">{s.measureLowTime}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th className={plotMeasuresHead} scope="row">{s.seriesVout}</th>
+          {cells(measured, true)}
+        </tr>
+        {expected === null ? null : (
+          <tr>
+            <th className={plotMeasuresHead} scope="row">{s.seriesExpected}</th>
+            {cells(expected, false)}
+          </tr>
+        )}
+      </tbody>
+    </table>
+  );
+}
+
 function TransientPlot({
   series,
   expected,
@@ -386,6 +463,8 @@ function TransientPlot({
   height = 240,
   className,
   title,
+  hideInput = false,
+  periodic,
 }: PlotProps & { series: TranSeries | null; expected: TranSeries | null }): JSX.Element {
   const s = resolveStrings(CANVAS_STRINGS, strings);
   const [wrapper, width] = useWidth();
@@ -397,10 +476,10 @@ function TransientPlot({
     const first = ms[0] ?? 0;
     const last = ms[ms.length - 1] ?? first + 1;
     const x: Domain = last > first ? { min: first, max: last } : { min: first, max: first + 1 };
-    const volts = domainOf([series.vin, series.vout, ...(expected ? [expected.vout] : [])]);
+    const volts = domainOf([...(hideInput ? [] : [series.vin]), series.vout, ...(expected ? [expected.vout] : [])]);
     const amps = domainOf([series.iout.map((v) => v * 1000)]);
     return { ms, x, volts, amps, expectedMs: expected ? expected.t.map((v) => v * 1000) : null };
-  }, [expected, series]);
+  }, [expected, hideInput, series]);
 
   if (series === null || chart === null) {
     return <EmptyPlot wrapper={wrapper} title={title} height={height} className={className} text={s.plotEmpty} />;
@@ -443,14 +522,17 @@ function TransientPlot({
         </div>
       }
       legend={
-        <OutputLegend
+        <>
+          <OutputLegend
           s={s}
           expected={expected !== null}
           lead={
-            <span className={plotLegendItem}>
-              <Swatch className="stroke-fg-muted" />
-              {s.seriesVin}
-            </span>
+            hideInput ? null : (
+              <span className={plotLegendItem}>
+                <Swatch className="stroke-fg-muted" />
+                {s.seriesVin}
+              </span>
+            )
           }
           trail={
             showCurrent ? (
@@ -461,6 +543,8 @@ function TransientPlot({
             ) : null
           }
         />
+          {periodic === undefined ? null : <MeasuresTable s={s} periodic={periodic} />}
+        </>
       }
     >
       <Axes
@@ -521,11 +605,13 @@ function TransientPlot({
           d={polyline(chart.expectedMs, expected.vout, px, py)}
         />
       ) : null}
-      <path
-        data-series="vin"
-        className="fill-none stroke-fg-muted stroke-[1.4]"
-        d={polyline(chart.ms, series.vin, px, py)}
-      />
+      {hideInput ? null : (
+        <path
+          data-series="vin"
+          className="fill-none stroke-fg-muted stroke-[1.4]"
+          d={polyline(chart.ms, series.vin, px, py)}
+        />
+      )}
       <path
         data-series="vout"
         className="fill-none stroke-accent stroke-[1.8]"

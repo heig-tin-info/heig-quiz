@@ -1708,6 +1708,8 @@ const scenes = [
   // `codeimage` (ADR-021): question 6. Its runtime is the server's, so Run
   // goes through the mock's `POST /attempts/:id/simulate`.
   { name: "player-circuit", role: "student", path: `${TAKE}?scene=running`, act: (p) => openQuestion(p, 5) },
+  // ADR-155: an astable with no input, simulated: no v(in), and the measures under the plot.
+  { name: "player-circuit-oscillator", role: "student", path: `${TAKE}?scene=running&oscillator=1`, act: async (p) => { await openQuestion(p, 5); await p.getByRole("button", { name: /^(Simulate|Simuler)$/ }).click(); await p.getByRole("table").last().waitFor(); await p.waitForTimeout(500); } },
   // The circuit in the attempt's expand layer (ADR-046, second addendum): the clock, the save state, the way back.
   { name: "player-circuit-expanded", role: "student", path: `${TAKE}?scene=running`, fold: true, act: async (p) => { await openQuestion(p, 5); await p.getByRole("button", { name: /^(Expand|Agrandir)$/ }).click(); await p.waitForTimeout(400); } },
   { name: "player-codeimage", role: "student", path: `${TAKE}?scene=running`, act: (p) => openQuestion(p, 6) },
@@ -2193,6 +2195,8 @@ const scenes = [
   { name: "editor-circuit-shortcuts", role: "teacher", path: "/questions/q8", fold: true, settle: 2000, act: focusCanvas },
   // The teacher's expand layer over the reference circuit: its title, the save state, "Close".
   { name: "editor-circuit-expanded", role: "teacher", path: "/questions/q8", fold: true, settle: 2000, act: async (p) => { await p.getByRole("button", { name: /^(Expand|Agrandir)$/ }).first().click(); await p.waitForTimeout(400); } },
+  // ADR-155: the first stimulus drives nothing and is judged by its period and levels; the grading shows the two periodic tolerances.
+  { name: "editor-circuit-oscillator", role: "teacher", path: "/questions/q8", settle: 2000, act: async (p) => { await p.getByRole("radio", { name: /^(None|Aucune)$/ }).first().check({ force: true }); await p.getByLabel(/^(Comparison|Comparaison)$/).first().selectOption("periodic"); await p.getByRole("radio", { name: /^Simulation$/ }).first().check({ force: true }); await p.waitForTimeout(400); } },
   { name: "editor-rich", role: "teacher", path: "/questions/q17", settle: 3000 },
   // The weighting switched on (ADR-118, amendment of 2026-10-27): "Weight" columns, the total prefilled with their sum.
   { name: "editor-rich-weighted", role: "teacher", path: "/questions/q17", settle: 3000, act: async (p) => { await p.getByRole("switch", { name: /^Normali(z|s)er?$/ }).click(); await p.waitForTimeout(500); } },

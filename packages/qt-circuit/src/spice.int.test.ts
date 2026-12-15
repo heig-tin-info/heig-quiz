@@ -23,8 +23,21 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { compareBode, wrapDegrees } from "./grade.js";
+import { withRoutes } from "./canvas/router.js";
+import { LIBRARY, PORTS, type ComponentKind } from "./library.js";
+import { comparePeriodic, measurePeriodic } from "./periodic.js";
 import { buildNetlist, parseSpiceOutput, type Harness } from "./spice.js";
-import type { AcSeries, Orientation, Schematic, SchematicComponent, Stimulus, Supplies, TranSeries } from "./schema.js";
+import {
+  DEFAULT_PERIODIC,
+  Stimulus,
+  type AcSeries,
+  type Orientation,
+  type PeriodicMeasures,
+  type Schematic,
+  type SchematicComponent,
+  type Supplies,
+  type TranSeries,
+} from "./schema.js";
 import { RAIL, ROT90, at, component, freeEnd, pinEnd, portEnd, resetIds, wire } from "./test/fixtures.js";
 
 const IMAGE = "localhost/quiz-runner-spice:latest";
@@ -132,16 +145,18 @@ const ROT270: Orientation = [0, -1, 1, 0];
 const NO_SUPPLIES: Supplies = { vcc: null, vee: null };
 const GROUNDED: Harness = { supplies: NO_SUPPLIES, commonGround: true };
 
-const stimulus = (overrides: Partial<Stimulus> = {}): Stimulus => ({
-  name: "case",
-  source: { kind: "sine", amplitude: 1, frequencyHz: 1000, offset: 0 },
-  sourceOhms: 0,
-  load: { kind: "open" },
-  analysis: { kind: "tran", stopMs: 5, skipMs: 0, points: 500 },
-  points: 1,
-  visible: true,
-  ...overrides,
-});
+/** A stimulus the schema accepts: a deck this suite runs is one a question could hold. */
+const stimulus = (overrides: Partial<Stimulus> = {}): Stimulus =>
+  Stimulus.parse({
+    name: "case",
+    source: { kind: "sine", amplitude: 1, frequencyHz: 1000, offset: 0 },
+    sourceOhms: 0,
+    load: { kind: "open" },
+    analysis: { kind: "tran", stopMs: 5, skipMs: 0, points: 500 },
+    points: 1,
+    visible: true,
+    ...overrides,
+  });
 
 /** A straight two-point wire between two pins; connectivity reads the ends only. */
 function link(id: string, a: SchematicComponent, ap: number, b: SchematicComponent, bp: number) {
@@ -308,8 +323,10 @@ describe.skipIf(!available)("the emitted decks on a real ngspice", () => {
     "a comparator saturates at the rails",
     async () => {
       const series = await simulate(comparator(), stimulus());
-      expect(Math.max(...series.vout)).toBeCloseTo(15, 3);
-      expect(Math.min(...series.vout)).toBeCloseTo(-15, 3);
+      // The clamp leaks 1 mV per 100 V of differential input past the rails
+      // (ADR-155 §2): within 10 mV of them, never past.
+      expect(Math.abs(Math.max(...series.vout) - 15)).toBeLessThan(1e-2);
+      expect(Math.abs(Math.min(...series.vout) + 15)).toBeLessThan(1e-2);
     },
     TIMEOUT_MS,
   );
@@ -434,6 +451,263 @@ describe.skipIf(!available)("the AC decks on a real ngspice", () => {
       const student = await simulateAc(wrong, sweep(10, 1e5));
       expect(student.f).toEqual(reference.f);
       expect(compareBode(student, reference, tolerance)?.outside).toBeGreaterThan(0);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Oscillators, monostables and triggers (ADR-155)
+// ---------------------------------------------------------------------------
+
+/**
+ * A schematic from a part list and its nets, each net a list of
+ * `<part>.<pin name>`, `in+`/`out+`, or `GND` (a ground symbol of its own).
+ * Connectivity reads the wire ends only, so every link is a straight segment.
+ */
+function build(parts: { kind: ComponentKind; name: string; value?: string }[], nets: string[][]): Schematic {
+  resetIds();
+  const placed = new Map<string, SchematicComponent>();
+  parts.forEach((p, i) => {
+    placed.set(p.name, component(p.kind, p.name, 120 + (i % 4) * 180, 80 + Math.floor(i / 4) * 140, { value: p.value ?? "" }));
+  });
+  const components = [...placed.values()];
+  const wires: Schematic["wires"] = [];
+  let grounds = 0;
+  const endOf = (ref: string) => {
+    if (ref === "GND") {
+      grounds += 1;
+      const gnd = component("GND", `GND${grounds}`, 60 + grounds * 60, 440);
+      components.push(gnd);
+      return { end: pinEnd(gnd, 0), xy: at(gnd, 0) };
+    }
+    if (ref === "in+" || ref === "out+") {
+      const port = PORTS[ref];
+      return { end: portEnd(ref), xy: [port.x, port.y] as [number, number] };
+    }
+    const [name, pin] = ref.split(".");
+    const part = placed.get(name ?? "");
+    if (part === undefined) throw new Error(ref);
+    const index = LIBRARY[part.kind].pins.findIndex((p) => p.name === pin);
+    return { end: pinEnd(part, index), xy: at(part, index) };
+  };
+  for (const net of nets) {
+    const [first, ...rest] = net.map(endOf);
+    for (const other of rest) {
+      wires.push(wire(`w${wires.length + 1}`, first!.end, other.end, [first!.xy, other.xy]));
+    }
+  }
+  // Straight diagonals may brush a pin on their way: route them as an author would.
+  return withRoutes({ components, wires });
+}
+
+/** Relaxation astable: f = 1 / (2 R3 C1 ln 3) = 2 kHz with R1 = R2. */
+const astable = (r3 = "22.76k", c1 = "10n") =>
+  build(
+    [
+      { kind: "OPAMP", name: "U1" },
+      { kind: "R", name: "R1", value: "10k" },
+      { kind: "R", name: "R2", value: "10k" },
+      { kind: "R", name: "R3", value: r3 },
+      { kind: "C", name: "C1", value: c1 },
+    ],
+    [
+      ["U1.out", "R1.1", "R3.1", "out+"],
+      ["U1.+", "R1.2", "R2.1"],
+      ["R2.2", "GND"],
+      ["U1.-", "R3.2", "C1.1"],
+      ["C1.2", "GND"],
+    ],
+  );
+
+/**
+ * Monostable: the output rests high, D1 holds C1 at a diode drop, and a
+ * negative edge through C2 and D2 fires one low pulse of
+ * R3 C1 ln((Vsat + 0.7) / (Vsat / 2)) ≈ 0.74 ms.
+ */
+const monostable = () =>
+  build(
+    [
+      { kind: "OPAMP", name: "U1" },
+      { kind: "R", name: "R1", value: "10k" },
+      { kind: "R", name: "R2", value: "10k" },
+      { kind: "R", name: "R3", value: "10k" },
+      { kind: "C", name: "C1", value: "100n" },
+      { kind: "D", name: "D1" },
+      { kind: "C", name: "C2", value: "1n" },
+      { kind: "R", name: "R4", value: "10k" },
+      { kind: "D", name: "D2" },
+    ],
+    [
+      ["U1.out", "R1.1", "R3.1", "out+"],
+      ["U1.+", "R1.2", "R2.1", "D2.A"],
+      ["R2.2", "GND"],
+      ["U1.-", "R3.2", "C1.1", "D1.A"],
+      ["C1.2", "GND"],
+      ["D1.K", "GND"],
+      ["in+", "C2.1"],
+      ["C2.2", "R4.1", "D2.K"],
+      ["R4.2", "GND"],
+    ],
+  );
+
+/** Inverting Schmitt trigger, thresholds ±Vsat/2. */
+const schmitt = () =>
+  build(
+    [
+      { kind: "OPAMP", name: "U1" },
+      { kind: "R", name: "R1", value: "10k" },
+      { kind: "R", name: "R2", value: "10k" },
+    ],
+    [["in+", "U1.-"], ["U1.out", "R1.1", "out+"], ["U1.+", "R1.2", "R2.1"], ["R2.2", "GND"]],
+  );
+
+/** Wien bridge at 1/(2πRC) = 2 kHz; Rf/Rg = 2.1 starts it, the rails bound it. */
+const wien = () =>
+  build(
+    [
+      { kind: "OPAMP", name: "U1" },
+      { kind: "R", name: "R1", value: "7.958k" },
+      { kind: "C", name: "C1", value: "10n" },
+      { kind: "R", name: "R2", value: "7.958k" },
+      { kind: "C", name: "C2", value: "10n" },
+      { kind: "R", name: "Rf", value: "21k" },
+      { kind: "R", name: "Rg", value: "10k" },
+    ],
+    [
+      ["U1.out", "R1.1", "Rf.1", "out+"],
+      ["R1.2", "C1.1"],
+      ["C1.2", "U1.+", "R2.1", "C2.1"],
+      ["R2.2", "GND"],
+      ["C2.2", "GND"],
+      ["U1.-", "Rf.2", "Rg.1"],
+      ["Rg.2", "GND"],
+    ],
+  );
+
+/** A Schmitt trigger and an integrator in a loop: R2 / (4 R1 R3 C1) = 5 kHz, a triangle at the output. */
+const functionGenerator = () =>
+  build(
+    [
+      { kind: "OPAMP", name: "U1" },
+      { kind: "OPAMP", name: "U2" },
+      { kind: "R", name: "R1", value: "10k" },
+      { kind: "R", name: "R2", value: "20k" },
+      { kind: "R", name: "R3", value: "10k" },
+      { kind: "C", name: "C1", value: "10n" },
+    ],
+    [
+      ["U2.out", "R1.1", "C1.2", "out+"],
+      ["R1.2", "R2.1", "U1.+"],
+      ["U1.-", "GND"],
+      ["U1.out", "R2.2", "R3.1"],
+      ["R3.2", "C1.1", "U2.-"],
+      ["U2.+", "GND"],
+    ],
+  );
+
+const freeRun = (stopMs: number, skipMs: number, points = 2000): Stimulus =>
+  stimulus({ source: { kind: "none" }, analysis: { kind: "tran", stopMs, skipMs, points, compare: "periodic" } });
+
+/** Rails of ±15 V: the op-amps of this section need both. */
+const SPLIT: Harness = { supplies: { vcc: 15, vee: -15 }, commonGround: true };
+
+const measured = (series: TranSeries): PeriodicMeasures => {
+  const m = measurePeriodic(series);
+  expect(m, "no measures").toBeTypeOf("object");
+  return m as PeriodicMeasures;
+};
+
+describe.skipIf(!available)("oscillators on a real ngspice (ADR-155)", () => {
+  it(
+    "an astable with no input starts by itself, at its designed frequency, between the rails",
+    async () => {
+      const m = measured(await simulate(astable(), freeRun(10, 5), SPLIT));
+      expect(m.frequencyHz / 2000).toBeCloseTo(1, 1);
+      expect(m.high).toBeGreaterThan(14);
+      expect(m.low).toBeLessThan(-14);
+      expect(m.highS / m.lowS).toBeCloseTo(1, 1);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "grades the same oscillator built otherwise as right, and a wrong capacitor as wrong",
+    async () => {
+      const reference = measured(await simulate(astable(), freeRun(10, 5), SPLIT));
+      // Same R3 C1 product, another phase at the skip.
+      const twin = measured(await simulate(astable("227.6k", "1n"), freeRun(10, 5), SPLIT));
+      expect(comparePeriodic(twin, reference, DEFAULT_PERIODIC).ok).toBe(true);
+      const wrong = measured(await simulate(astable("22.76k", "15n"), freeRun(10, 5), SPLIT));
+      expect(comparePeriodic(wrong, reference, DEFAULT_PERIODIC).failed).toContain("time");
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "a monostable fires one pulse per trigger, of its designed width",
+    async () => {
+      const series = await simulate(
+        monostable(),
+        stimulus({
+          source: { kind: "pulse", low: 0, high: -10, frequencyHz: 200, dutyCycle: 0.01 },
+          analysis: { kind: "tran", stopMs: 25, skipMs: 5, points: 2000, compare: "periodic" },
+        }),
+        SPLIT,
+      );
+      const m = measured(series);
+      expect(m.frequencyHz).toBeCloseTo(200, 0);
+      expect(m.lowS * 1e6).toBeGreaterThan(700);
+      expect(m.lowS * 1e6).toBeLessThan(770);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "a Schmitt trigger squares a sine at the sine's frequency",
+    async () => {
+      const series = await simulate(
+        schmitt(),
+        stimulus({
+          source: { kind: "sine", amplitude: 10, frequencyHz: 1000, offset: 0 },
+          analysis: { kind: "tran", stopMs: 5, skipMs: 1, points: 1000, compare: "periodic" },
+        }),
+        SPLIT,
+      );
+      const m = measured(series);
+      expect(m.frequencyHz).toBeCloseTo(1000, -1);
+      expect(m.highS / m.lowS).toBeCloseTo(1, 1);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "a Wien bridge grows from the kick and settles near 1/2πRC",
+    async () => {
+      const m = measured(await simulate(wien(), freeRun(60, 40), SPLIT));
+      expect(m.frequencyHz / 2000).toBeCloseTo(1, 1);
+      expect(m.high).toBeGreaterThan(10);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "a function generator's two op-amps run as one loop",
+    async () => {
+      const m = measured(await simulate(functionGenerator(), freeRun(4, 1), SPLIT));
+      expect(m.frequencyHz / 5000).toBeCloseTo(1, 1);
+      // The triangle peaks at Vsat · R1/R2.
+      expect(m.high).toBeGreaterThan(6);
+      expect(m.high).toBeLessThan(8);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "a passive circuit with no input stays still, and says so",
+    async () => {
+      const series = await simulate(rcLowPassSchematic(), freeRun(5, 0, 500));
+      expect(measurePeriodic(series)).toBe("no_oscillation");
     },
     TIMEOUT_MS,
   );

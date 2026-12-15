@@ -18,6 +18,7 @@ import { formatValue, offeredKinds } from "./library.js";
 import {
   biasOf,
   EMPTY_SCHEMATIC,
+  isPeriodic,
   type CircuitAnswer,
   type CircuitConfig,
   type CircuitSolution,
@@ -33,6 +34,8 @@ function sourceText(stimulus: StudentStimulus, l: Labels): string {
   const text = (() => {
     if (analysis.kind === "ac") return `${l.circuitBias} ${formatValue(biasOf(source))} V`;
     switch (source.kind) {
+      case "none":
+        return l.circuitNoInput;
       case "dc":
         return `${l.circuitDc} ${formatValue(source.volts)} V`;
       case "sine":
@@ -43,7 +46,7 @@ function sourceText(stimulus: StudentStimulus, l: Labels): string {
         return `${l.circuitStep} ${formatValue(source.from)} → ${formatValue(source.to)} V, ${formatValue(source.atMs)} ms`;
     }
   })();
-  return stimulus.sourceOhms > 0 ? `${text}, Rs = ${formatValue(stimulus.sourceOhms)} Ω` : text;
+  return stimulus.sourceOhms > 0 && source.kind !== "none" ? `${text}, Rs = ${formatValue(stimulus.sourceOhms)} Ω` : text;
 }
 
 function loadText(stimulus: StudentStimulus, l: Labels): string {
@@ -58,9 +61,11 @@ function loadText(stimulus: StudentStimulus, l: Labels): string {
   }
 }
 
-function analysisText(stimulus: StudentStimulus): string {
+function analysisText(stimulus: StudentStimulus, l: Labels): string {
   const { analysis } = stimulus;
-  return analysis.kind === "ac" ? `Bode ${hz(analysis.fStartHz)} → ${hz(analysis.fStopHz)}` : `${formatValue(analysis.stopMs)} ms`;
+  if (analysis.kind === "ac") return `Bode ${hz(analysis.fStartHz)} → ${hz(analysis.fStopHz)}`;
+  const window = `${formatValue(analysis.stopMs)} ms`;
+  return isPeriodic(analysis) ? `${window}, ${l.circuitPeriodic}` : window;
 }
 
 /** The prompt, what the student may place and how the box is powered, then how it is tested. */
@@ -91,7 +96,7 @@ export function circuitStatementDoc(student: CircuitStudent, labels: Labels): Bl
           markdown(`**${labels.circuitStimuli}**`),
           table(
             [labels.circuitName, labels.circuitSource, labels.circuitLoad, labels.circuitAnalysis, labels.points],
-            stimuli.map((s) => [s.name, sourceText(s, labels), loadText(s, labels), analysisText(s), number(s.points)]),
+            stimuli.map((s) => [s.name, sourceText(s, labels), loadText(s, labels), analysisText(s, labels), number(s.points)]),
           ),
         ]),
     ...(student.hiddenCount === 0
