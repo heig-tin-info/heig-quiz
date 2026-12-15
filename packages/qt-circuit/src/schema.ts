@@ -91,21 +91,25 @@ export const Point = z.tuple([X, Y]);
 export type Point = z.infer<typeof Point>;
 
 /**
- * A wire, with the polyline the editor routed for it.
+ * A wire, with the polyline the editor routed for it (or the MCP server, from
+ * a reference written by its connections, before storing it: ADR-156).
  *
  * `points` is the GEOMETRY of record: orthogonal, on the grid, first point at
  * `a`, last at `b`. Connectivity is read from it alone (`netlist.ts`) — an
- * end that lies on another wire's segment is a junction — so the server
- * never routes and the netlist is a pure function of the stored answer.
+ * end that lies on another wire's segment is a junction — so nothing routes
+ * at grading and the netlist is a pure function of the stored answer.
  * `via` are the user's waypoints, kept so the editor can re-route the wire
  * when a component moves.
  */
+/** The most waypoints a wire keeps. */
+export const MAX_WIRE_VIA = 16;
+
 export const wireOf = <E extends z.ZodType>(end: E) =>
   z.object({
     id: z.string().regex(/^w\d{1,6}$/),
     a: end,
     b: end,
-    via: z.array(z.object({ x: X, y: Y })).max(16).default([]),
+    via: z.array(z.object({ x: X, y: Y })).max(MAX_WIRE_VIA).default([]),
     points: z.array(Point).min(2).max(64),
   });
 export const Wire = wireOf(WireEnd);

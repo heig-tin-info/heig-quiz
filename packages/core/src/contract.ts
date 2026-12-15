@@ -784,6 +784,15 @@ export interface AuthoringAid {
    * is no key to read. Pure; nothing is refused because of it.
    */
   report(config: unknown): AuthoringReport | null;
+  /**
+   * A config written in an input form only the assistant uses, converted to
+   * the stored one before anything is saved (a circuit reference written by
+   * its connections, routed into wires, ADR-156); any other config comes back
+   * unchanged. `issues` are plain lines a model can act on: the write is
+   * refused and nothing is saved. Pure. Absent: the stored form is the only
+   * input form.
+   */
+  normalize?(config: unknown): { readonly config: unknown } | { readonly issues: readonly string[] };
 }
 
 /** {@link AuthoringAid.report}: plain lines a model reads, never codes it must look up. */

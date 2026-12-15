@@ -8,7 +8,7 @@ const WIDE = { margins: [6] };
 
 describe("astar", () => {
   it("returns the start alone when the leg is empty, keeping its direction", () => {
-    expect(astar(2, 3, 1, 2, 3, 0, none(), WIDE)).toEqual({ pts: [[2, 3]], dir: 1 });
+    expect(astar(2, 3, 1, 2, 3, 0, none(), WIDE)).toEqual({ pts: [[2, 3]], dir: 1, cost: 0, found: true });
   });
 
   it("runs straight when nothing is in the way", () => {
@@ -20,6 +20,8 @@ describe("astar", () => {
         [3, 0],
       ],
       dir: 0,
+      cost: 3,
+      found: true,
     });
   });
 
@@ -65,6 +67,23 @@ describe("astar", () => {
     ]);
   });
 
+  it("crosses a forbidden line but never runs along it, and may still end on it", () => {
+    // A horizontal line on y = 2 from x = 0 to 10: forbidden horizontally.
+    const line = (): Obstacles => ({
+      blocked: new Set(),
+      used: new Map(),
+      forbidden: new Map(Array.from({ length: 11 }, (_, x): [string, number] => [cellKey(x, 2), 1])),
+    });
+    // Straight down across it.
+    expect(simplify(astar(3, 0, 1, 3, 4, -1, line(), WIDE).pts)).toEqual([
+      [3, 0],
+      [3, 4],
+    ]);
+    // Along y = 2 is refused: the route leaves the line, and ends on it head on.
+    const along = astar(0, 1, 0, 8, 2, -1, line(), WIDE);
+    expect(along.pts.filter(([, y]) => y === 2)).toEqual([[8, 2]]);
+  });
+
   it("stays inside the clip box, where an unbounded search would leave it", () => {
     const wall = (): Obstacles => blocking([0, 1], [1, 1]);
     expect(simplify(astar(0, 0, -1, 0, 3, -1, wall(), WIDE).pts)).toEqual([
@@ -79,6 +98,30 @@ describe("astar", () => {
       [2, 3],
       [0, 3],
     ]);
+  });
+
+  it("says what a leg cost: a step each, four a corner", () => {
+    // Head on into the end: two steps right, two down, one corner.
+    expect(astar(0, 0, 0, 2, 2, 3, none(), WIDE)).toMatchObject({ cost: 4 + 4, found: true });
+  });
+
+  it("stops once its budget of expansions is spent, and says it found nothing", () => {
+    const budget = { left: 3 };
+    const leg = astar(0, 0, -1, 9, 0, -1, none(), { ...WIDE, budget });
+    expect(leg.found).toBe(false);
+    expect(budget.left).toBeLessThan(0);
+    // A later search with nothing left does not even start.
+    expect(astar(0, 0, -1, 1, 0, -1, none(), { ...WIDE, budget }).found).toBe(false);
+    expect(astar(0, 0, -1, 1, 0, -1, none(), { ...WIDE, budget: { left: 100 } }).found).toBe(true);
+  });
+
+  it("charges a search its window up front, then a unit per expansion", () => {
+    // One step right, margin 6: a 14 × 13 window of five nodes a cell is 910 nodes, four units; two expansions reach the end.
+    const budget = { left: 100 };
+    expect(astar(0, 0, -1, 1, 0, -1, none(), { ...WIDE, budget }).found).toBe(true);
+    expect(budget.left).toBe(100 - 4 - 2);
+    // A window dearer than what is left does not start.
+    expect(astar(0, 0, -1, 1, 0, -1, none(), { ...WIDE, budget: { left: 3 } }).found).toBe(false);
   });
 
   it("tries the wider windows in turn", () => {
@@ -99,6 +142,8 @@ describe("astar", () => {
         [4, 2],
       ],
       dir: 1,
+      cost: Infinity,
+      found: false,
     });
     expect(astar(0, 3, -1, 4, 2, -1, walled(), { margins: [1, 3], clip: { x0: 0, y0: 0, x1: 9, y1: 9 } }).dir).toBe(3);
     expect(astar(9, 2, -1, 4, 2, -1, walled(), WIDE).dir).toBe(2);

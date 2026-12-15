@@ -27,18 +27,37 @@ const TURN = 4;
 /** Running along a line already there, in the same orientation. */
 const OVERLAP = 2.5;
 
+/**
+ * How many search nodes a window's arrays hold for the price of one
+ * expansion: filling a node slot is about a nanosecond, an expansion (four
+ * steps, each a few keyed look-ups) a few hundred, both measured.
+ */
+const NODES_PER_STEP = 256;
+
 export const cellKey = (x: number, y: number): string => `${x},${y}`;
 
 /** Cells a route may not cross, and the orientations already running through each cell (bit 1 horizontal, 2 vertical). */
 export interface Obstacles {
-  readonly blocked: ReadonlySet<string>;
+  /** Only `has` is read: a caller may compose several sets without copying them. */
+  readonly blocked: { has(key: string): boolean };
   readonly used: Map<string, number>;
+  /**
+   * The orientations a route may not take through a cell, by the same bits:
+   * a line it may cross but never run along. Absent: none.
+   */
+  readonly forbidden?: ReadonlyMap<string, number>;
 }
 
-/** One routed leg, in grid steps, and the direction it arrived in. */
+/**
+ * One routed leg, in grid steps, the direction it arrived in, and what it
+ * cost the search (steps, corners, a wrong-side arrival, overlaps). `found`
+ * is false for the plain-L fallback, which may cross anything.
+ */
 export interface Leg {
   pts: Cell[];
   dir: number;
+  cost: number;
+  found: boolean;
 }
 
 /** The inclusive grid rectangle no search may leave. */
@@ -54,6 +73,14 @@ export interface SearchOptions {
   readonly margins: readonly number[];
   /** Where every window is clipped, when the route must stay inside a box. */
   readonly clip?: GridBox;
+  /**
+   * Work left, shared by every search given it, in node expansions: each
+   * expansion costs one, each search its window's arrays up front
+   * (`NODES_PER_STEP`). Once spent, a search stops as if nothing could be
+   * found (the plain-L fallback, `found: false`). What bounds a caller that
+   * routes many wires in one request.
+   */
+  readonly budget?: { left: number };
 }
 
 /** Where a leg must end: `d` is the end's direction, `need` the one to arrive from (`-1`: any). */
@@ -107,28 +134,17 @@ function reconstruct(w: SearchWindow, parent: Int32Array, node: number): Cell[] 
   return out.reverse();
 }
 
-/** The steps out of `(x, y)` when arriving in direction `d`: never doubling back, never leaving the window. */
-function neighbours(w: SearchWindow, x: number, y: number, d: number): Array<[number, number, number]> {
-  const out: Array<[number, number, number]> = [];
-  DIRS.forEach(([sx, sy], nd) => {
-    if (d >= 0 && nd === (d + 2) % 4) return;
-    const nx = x + sx;
-    const ny = y + sy;
-    if (nx >= w.x0 && ny >= w.y0 && nx < w.x0 + w.W && ny < w.y0 + w.H) out.push([nd, nx, ny]);
-  });
-  return out;
-}
-
 /** What the step in direction `nd` onto `(nx, ny)` costs; `null` when the cell is blocked. */
-function stepCost(d: number, nd: number, nx: number, ny: number, goal: Goal, { blocked, used }: Obstacles): number | null {
+function stepCost(d: number, nd: number, nx: number, ny: number, goal: Goal, { blocked, used, forbidden }: Obstacles): number | null {
   const atGoal = nx === goal.x && ny === goal.y;
   const cell = cellKey(nx, ny);
-  if (!atGoal && blocked.has(cell)) return null;
+  const bit = nd % 2 ? 2 : 1;
+  if (!atGoal && (blocked.has(cell) || ((forbidden?.get(cell) ?? 0) & bit) !== 0)) return null;
   let c = 1 + (d >= 0 && nd !== d ? TURN : 0);
   /* arriving at the end from the wrong side costs more than a detour */
   if (atGoal && goal.need >= 0 && nd !== goal.need) c += nd === goal.d ? TURN * 3 : TURN;
   const u = used.get(cell);
-  if (u !== undefined && (u & (nd % 2 ? 2 : 1)) !== 0) c += OVERLAP;
+  if (u !== undefined && (u & bit) !== 0) c += OVERLAP;
   return c;
 }
 
@@ -137,8 +153,10 @@ function stepCost(d: number, nd: number, nx: number, ny: number, goal: Goal, { b
  * reached within it. The heuristic is the Manhattan distance, and the heap
  * is deterministic (same pushes, same pops), which makes a route reproducible.
  */
-function searchWindow(w: SearchWindow, ax: number, ay: number, ad: number, goal: Goal, obstacles: Obstacles): Leg | null {
+function searchWindow(w: SearchWindow, ax: number, ay: number, ad: number, goal: Goal, obstacles: Obstacles, budget?: { left: number }): Leg | null {
   const n = w.W * w.H * 5;
+  /* the window's arrays are paid for before the first step: a search that finds nothing still costs its window */
+  if (budget !== undefined && (budget.left -= Math.ceil(n / NODES_PER_STEP)) < 0) return null;
   const cost = new Float64Array(n).fill(Infinity);
   const parent = new Int32Array(n).fill(-1);
   const done = new Uint8Array(n);
@@ -149,16 +167,25 @@ function searchWindow(w: SearchWindow, ax: number, ay: number, ad: number, goal:
   while (heap.size > 0) {
     const cur = heap.pop();
     if (done[cur] === 1) continue;
+    if (budget !== undefined && (budget.left -= 1) < 0) return null;
     done[cur] = 1;
     const d = (cur % 5) - 1;
-    const [x, y] = cellOf(w, cur);
-    if (x === goal.x && y === goal.y) return { pts: reconstruct(w, parent, cur), dir: d };
+    const c = (cur / 5) | 0;
+    const x = (c % w.W) + w.x0;
+    const y = ((c / w.W) | 0) + w.y0;
+    if (x === goal.x && y === goal.y) return { pts: reconstruct(w, parent, cur), dir: d, cost: cost[cur] ?? 0, found: true };
     const g = cost[cur] ?? Infinity;
-    for (const [nd, nx, ny] of neighbours(w, x, y, d)) {
-      const c = stepCost(d, nd, nx, ny, goal, obstacles);
-      if (c === null) continue;
+    /* right, down, left, up, never doubling back, never leaving the window */
+    for (let nd = 0; nd < 4; nd += 1) {
+      if (d >= 0 && nd === (d + 2) % 4) continue;
+      const [sx, sy] = DIRS[nd] as readonly [number, number];
+      const nx = x + sx;
+      const ny = y + sy;
+      if (nx < w.x0 || ny < w.y0 || nx >= w.x0 + w.W || ny >= w.y0 + w.H) continue;
+      const step = stepCost(d, nd, nx, ny, goal, obstacles);
+      if (step === null) continue;
       const ni = nodeAt(w, nx, ny, nd);
-      const g2 = g + c;
+      const g2 = g + step;
       if (g2 < (cost[ni] ?? Infinity)) {
         cost[ni] = g2;
         parent[ni] = cur;
@@ -175,13 +202,19 @@ function searchWindow(w: SearchWindow, ax: number, ay: number, ad: number, goal:
  * first; when none gets through, the plain L, still orthogonal and on grid.
  */
 export function astar(ax: number, ay: number, ad: number, bx: number, by: number, bd: number, obstacles: Obstacles, options: SearchOptions): Leg {
-  if (ax === bx && ay === by) return { pts: [[ax, ay]], dir: ad };
+  if (ax === bx && ay === by) return { pts: [[ax, ay]], dir: ad, cost: 0, found: true };
   const goal: Goal = { x: bx, y: by, d: bd, need: bd >= 0 ? (bd + 2) % 4 : -1 };
   for (const margin of options.margins) {
-    const leg = searchWindow(windowAround(ax, ay, bx, by, margin, options.clip), ax, ay, ad, goal, obstacles);
+    if (options.budget !== undefined && options.budget.left < 0) break;
+    const leg = searchWindow(windowAround(ax, ay, bx, by, margin, options.clip), ax, ay, ad, goal, obstacles, options.budget);
     if (leg !== null) return leg;
   }
-  return { pts: [[ax, ay], [bx, ay], [bx, by]], dir: by !== ay ? (by > ay ? 1 : 3) : bx > ax ? 0 : 2 };
+  return {
+    pts: [[ax, ay], [bx, ay], [bx, by]],
+    dir: by !== ay ? (by > ay ? 1 : 3) : bx > ax ? 0 : 2,
+    cost: Infinity,
+    found: false,
+  };
 }
 
 /** Drops the collinear vertices, so a straight run is two points and not twenty. */

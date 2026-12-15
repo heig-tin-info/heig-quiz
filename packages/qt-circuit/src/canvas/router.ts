@@ -5,10 +5,11 @@
  * the search is CLAMPED TO THE BOX, so a routed polyline is always a value the
  * schema accepts (`0..box.width` × `0..box.height`, every vertex on the grid).
  *
- * The result is stored in `wire.points`, which is the geometry of record: the
- * server reads connectivity from it and never routes anything itself
- * (`schema.ts`, `Wire`). So every committed edit passes through
- * {@link withRoutes}.
+ * The result is stored in `wire.points`, which is the geometry of record:
+ * connectivity is read from it, and nothing routes at grading (`schema.ts`,
+ * `Wire`). So every committed edit passes through {@link withRoutes}; the
+ * MCP server's connections form routes through these same functions before
+ * anything is stored (`connections.ts`, ADR-156).
  */
 import { astar, cellKey, markUsed, simplify, type Obstacles, type SearchOptions } from "@quiz/domain/gridRouter";
 
@@ -44,6 +45,7 @@ export function blockedCells(
   library: SchematicLibrary = CIRCUIT_LIBRARY,
 ): Set<string> {
   const blocked = new Set<string>();
+  for (const q of terminalPoints(components, library)) blocked.add(cellKey(q.x / GRID, q.y / GRID));
   for (const c of components) {
     const r = rectOf(c, library);
     for (let gx = Math.ceil(r.x0 / GRID); gx <= Math.floor(r.x1 / GRID); gx += 1) {
@@ -53,11 +55,6 @@ export function blockedCells(
         }
       }
     }
-    const pins = library.part(c.kind).pins;
-    for (let i = 0; i < pins.length; i += 1) {
-      const q = pinPosition(c, i, library);
-      if (q !== null) blocked.add(cellKey(q.x / GRID, q.y / GRID));
-    }
   }
   for (const spec of library.ports) {
     blocked.add(cellKey(spec.x / GRID, spec.y / GRID));
@@ -65,7 +62,24 @@ export function blockedCells(
   return blocked;
 }
 
+/** Every component pin, where it is and which way its wire leaves: the terminals a wire never crosses. */
+export function terminalPoints(components: readonly CanvasComponent[], library: SchematicLibrary = CIRCUIT_LIBRARY): PinPoint[] {
+  return components.flatMap((c) =>
+    library.part(c.kind).pins.flatMap((_, i) => {
+      const q = pinPosition(c, i, library);
+      return q === null ? [] : [q];
+    }),
+  );
+}
+
 const NO_OBSTACLES: Obstacles = { blocked: new Set(), used: new Map() };
+
+/** A routed polyline, what the search paid for it, and whether every leg was found (no plain-L fallback). */
+export interface Routed {
+  points: Array<[number, number]>;
+  cost: number;
+  found: boolean;
+}
 
 /**
  * The polyline through `ends` — the wire's two attachment points with its
@@ -77,15 +91,35 @@ export function route(
   obstacles: Obstacles = NO_OBSTACLES,
   library: SchematicLibrary = CIRCUIT_LIBRARY,
 ): Array<[number, number]> {
-  const search = searchIn(library.box);
+  return routeWith(ends, obstacles, library).points;
+}
+
+/**
+ * {@link route}, with its cost and whether a leg fell back to the plain L;
+ * `budget`, node expansions shared with other routes, makes it fall back
+ * once spent.
+ */
+export function routeWith(
+  ends: readonly PinPoint[],
+  obstacles: Obstacles = NO_OBSTACLES,
+  library: SchematicLibrary = CIRCUIT_LIBRARY,
+  budget?: { left: number },
+): Routed {
+  const search = budget === undefined ? searchIn(library.box) : { ...searchIn(library.box), budget };
   const first = ends[0];
-  if (first === undefined) return [];
+  if (first === undefined) return { points: [], cost: 0, found: false };
   if (ends.length === 1) {
-    return [
-      [first.x, first.y],
-      [first.x, first.y],
-    ];
+    return {
+      points: [
+        [first.x, first.y],
+        [first.x, first.y],
+      ],
+      cost: 0,
+      found: true,
+    };
   }
+  let cost = 0;
+  let found = true;
   let dir: number = first.d;
   const grid: Array<[number, number]> = [];
   for (let i = 0; i < ends.length - 1; i += 1) {
@@ -105,6 +139,8 @@ export function route(
     );
     if (grid.length > 0) leg.pts.shift();
     grid.push(...leg.pts);
+    cost += leg.cost;
+    found &&= leg.found;
     if (leg.dir >= 0) dir = leg.dir;
   }
   const simple = simplify(grid);
@@ -115,11 +151,11 @@ export function route(
           [first.x, first.y],
           [first.x, first.y],
         ];
-  if (points.length <= MAX_POINTS) return points;
+  if (points.length <= MAX_POINTS) return { points, cost, found };
   /* A polyline the schema would refuse: fall back to the L through the ends. */
   const a = points[0] as [number, number];
   const b = points[points.length - 1] as [number, number];
-  return [a, [b[0], a[1]], b];
+  return { points: [a, [b[0], a[1]], b], cost: Infinity, found: false };
 }
 
 /** Every wire's polyline, routed in order, each one avoiding the ones before it. */
@@ -163,15 +199,7 @@ export function withRoutes<S extends CanvasSchematic>(schematic: S, library: Sch
 
 /** Every component pin, as a `cellKey(x, y)` in canvas units. */
 function terminalKeys(components: readonly CanvasComponent[], library: SchematicLibrary): Set<string> {
-  const terminals = new Set<string>();
-  for (const c of components) {
-    const pins = library.part(c.kind).pins;
-    for (let i = 0; i < pins.length; i += 1) {
-      const q = pinPosition(c, i, library);
-      if (q !== null) terminals.add(cellKey(q.x, q.y));
-    }
-  }
-  return terminals;
+  return new Set(terminalPoints(components, library).map((q) => cellKey(q.x, q.y)));
 }
 
 /** How many wire ends sit on each point. */

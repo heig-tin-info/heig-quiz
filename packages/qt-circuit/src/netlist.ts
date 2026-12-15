@@ -2,7 +2,7 @@
  * Netlist extraction: a schematic becomes a set of NETS (docs/spec/04 §4.11).
  *
  * This is the one place connectivity is decided, and it is a PURE function of
- * the stored answer — the server never routes a wire. The geometry of record
+ * the stored answer — nothing routes at grading. The geometry of record
  * is `wire.points`: the editor routed the polyline, stored it, and the
  * extractor reads nothing else. Two consequences the rest of the package
  * leans on:
@@ -65,6 +65,14 @@ export function pinLocation(component: Pick<SchematicComponent, "x" | "y" | "m">
     x: component.x + a * pin.x + c * pin.y,
     y: component.y + b * pin.x + d * pin.y,
   };
+}
+
+/** `R2.2`, `U1.+`, `in+`: a pin by its designator and library name, a port by its id. */
+export function pinLabel(ref: PinRef, schematic: Pick<Schematic, "components">): string {
+  if ("port" in ref) return ref.port;
+  const component = schematic.components.find((c) => c.id === ref.c);
+  if (component === undefined) return `${ref.c}.${ref.p}`;
+  return `${component.name}.${LIBRARY[component.kind].pins[ref.p]?.name ?? ref.p}`;
 }
 
 /** Where a port sits: fixed on the box border (the canvas's `portPosition` adds its direction). */
@@ -222,7 +230,8 @@ class PointIndex<T> {
 // Union-find
 // ---------------------------------------------------------------------------
 
-class Dsu {
+/** Union-find over string keys: the nets of a schematic, and the nets an author asks for (ADR-156). */
+export class Dsu {
   private readonly parent = new Map<string, string>();
 
   add(key: string): void {
@@ -355,7 +364,7 @@ function unionPins(
  * so the two of them and every `GND` symbol are one net; without it they are
  * two free nets the student has to wire, and only `GND` names 0.
  */
-function railKeysOf(schematic: Schematic, commonGround: boolean): Map<string, string[]> {
+export function railKeysOf(schematic: Pick<Schematic, "components">, commonGround: boolean): Map<string, string[]> {
   const groundKeys = commonGround ? [pinKey({ port: "in-" }), pinKey({ port: "out-" })] : [];
   const railKeys = new Map<string, string[]>([
     ["0", groundKeys],

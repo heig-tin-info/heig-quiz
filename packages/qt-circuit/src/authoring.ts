@@ -12,8 +12,9 @@ import type { AuthoringAid, AuthoringReport } from "@quiz/core/server";
 
 import { pinPosition } from "./canvas/geometry.js";
 import { BOX, COMPONENT_KINDS, GRID, LIBRARY, PORT_IDS, PORTS, type ComponentKind } from "./library.js";
-import { extractNets, pinLocation, wireEndMisses, type Netlist, type NetlistIssue, type PinRef, type Point2 } from "./netlist.js";
+import { extractNets, pinLabel, pinLocation, wireEndMisses, type Netlist, type NetlistIssue, type Point2 } from "./netlist.js";
 import { CircuitConfig, type Orientation, type Palette, type Schematic } from "./schema.js";
+import { MAX_NET_MEMBERS, ORIENTATION_NAMES, normalizeCircuitConfig, type ConnectionsReference } from "./connections.js";
 import { opampRails } from "./spice.js";
 
 // ---------------------------------------------------------------------------
@@ -45,37 +46,56 @@ function pinTable(): string[] {
   return [...groups].map(([line, kinds]) => `${kinds.join(", ")}: ${line}`);
 }
 
-/**
- * The eight orientations the schema accepts, each with a plain name. A test
- * holds this list to the canvas's `ORIENTATIONS`, one for one; the pin
- * positions printed beside each name are computed, never written.
- */
-export const ORIENTATION_NAMES: ReadonlyArray<readonly [Orientation, string]> = [
-  [[1, 0, 0, 1], "as listed above"],
-  [[0, 1, -1, 0], "a quarter turn clockwise"],
-  [[-1, 0, 0, -1], "a half turn"],
-  [[0, -1, 1, 0], "a quarter turn counter-clockwise"],
-  [[-1, 0, 0, 1], "mirrored left-right (an op-amp's output on the left)"],
-  [[1, 0, 0, -1], "mirrored top-bottom (an op-amp's + on top)"],
-  [[0, 1, 1, 0], "mirrored across the diagonal (x and y swapped)"],
-  [[0, -1, -1, 0], "mirrored across the other diagonal"],
-];
-
 const rails = opampRails({ vcc: null, vee: null });
+
+/**
+ * A 5 kHz Butterworth Sallen-Key low-pass written by its connections: the
+ * guide's example, which a test converts and reads back net for net.
+ */
+export const CONNECTIONS_EXAMPLE: ConnectionsReference = {
+  components: [
+    { name: "R1", kind: "R", x: 160, y: 100, value: "3.183k" },
+    { name: "R2", kind: "R", x: 300, y: 100, value: "3.183k" },
+    { name: "C1", kind: "C", x: 400, y: 40, value: "10n" },
+    { name: "C2", kind: "C", x: 360, y: 200, orientation: "down", value: "10n" },
+    { name: "U1", kind: "OPAMP", x: 480, y: 120, orientation: "flip" },
+    { name: "RA", kind: "R", x: 440, y: 300, orientation: "down", value: "10k" },
+    { name: "RB", kind: "R", x: 520, y: 220, value: "5.858k" },
+  ],
+  connections: [
+    ["in-", "out-", "C2.2", "RA.2"],
+    ["in+", "R1.1"],
+    ["R1.2", "R2.1", "C1.1"],
+    ["R2.2", "C2.1", "U1.+"],
+    ["U1.-", "RA.1", "RB.1"],
+    ["U1.out", "RB.2", "C1.2", "out+"],
+  ],
+};
 
 /** The rules the guide appends, one paragraph each, generated at load. */
 export const CIRCUIT_AUTHORING_RULES: readonly string[] = [
+  "Write the `reference` by its CONNECTIONS (recommended): `{ components: [{ name, kind, x, y, orientation, value }], connections: [[\"R1.2\", \"R2.1\", \"C1.1\"], …] }`. " +
+    "A component carries no `id` (generated) and is turned by `orientation` (`right`, the default, `down`, `left`, `up`, `flip`, `mirror`, see Orientation) or by `m`. " +
+    `A connection is one NET, every member it joins (2 to ${MAX_NET_MEMBERS}): a pin by designator and pin name (\`R2.1\`, \`U1.+\`, \`U1.out\`, \`D1.A\`, \`Q1.B\`), a port by its name (\`in+\`, \`in-\`, \`out+\`, \`out-\`), a one-pin terminal by its designator alone (\`G1\`). A pin is in one net at most; a pin in none floats. ` +
+    "The server routes the wires (each net a tree with a junction dot at every T, around the bodies and labels, never along another wire), checks that the drawn nets are exactly the ones asked, and stores the ordinary form with `wires` and `points`, which get_question returns; each wire keeps its corners as `via`, so the editor redraws it unchanged until the teacher moves one of its parts. " +
+    "The placement makes the drawing: " +
+    "(1) the signal flows left to right, `in+` and `out+` on y = 100; " +
+    "(2) an op-amp's feedback parts sit above or below it, never across its inputs; " +
+    "(3) the ground is a rail on y = 400, one net holding `in-` and `out-` and the grounded pins straight above it (or a GND symbol under a part); " +
+    "(4) leave a free grid line (40 or more) between parallel parts and keep each label clear of wires (it stands above a horizontal part, right of a vertical one). " +
+    "To steer a route write the net as `{ \"pins\": [...], \"via\": { \"C1.2\": [[560, 40]] } }`: the wire that reaches C1.2 passes through those grid points. A refusal names the net and the member: move a part or add a `via`. " +
+    `A 5 kHz Sallen-Key low-pass: ${JSON.stringify(CONNECTIONS_EXAMPLE)}`,
   `Reference geometry (generated from the part library). Canvas units, y grows DOWNWARD. Grid ${GRID}: every component (x, y) and every wire point is a multiple of ${GRID}. ` +
     `The box is ${BOX.width} × ${BOX.height}; its ports: ${PORT_IDS.map((p) => `${p} ${xy(PORTS[p])}`).join(", ")}. ` +
-    "With `commonGround` (the default) in- and out- are ground, net `0`. A component is `{ id: \"c1\", kind, x, y, m, name, value }`; its `name` (R1, C2, U1) is the designator the report uses.",
+    "With `commonGround` (the default) in- and out- are ground, net `0`. A stored component is `{ id: \"c1\", kind, x, y, m, name, value }`; its `name` (R1, C2, U1) is the designator the connections and the report use.",
   "Pins of each kind, in index order, as `index \"name\" (x,y) direction` relative to the component's (x, y) with `m = [1,0,0,1]`, then the body `[x, y, width, height]` that wires route around. " +
     "Pin positions DIFFER by kind (a capacitor's sit at ±20, a resistor's at ±40): read them here, never assume them.\n" +
     pinTable().join("\n"),
   `GND, VCC and VEE are terminals: one pin at their (x, y); each instance names the net \`0\`, \`vcc\` or \`vee\` wherever it stands, and none counts against \`palette.maxComponents\`. The op-amp is ideal: its output is a very high gain times V(+) − V(−), saturating at the supplies (VCC/VEE when set, else ${rails.vee} V and +${rails.vcc} V); no slew rate, no bandwidth limit. Negative feedback goes to its pin 0 \`-\`.`,
   "Orientation: `m = [a, b, c, d]` maps a local pin offset (x, y) to (a·x + c·y, b·x + d·y), added to the component's (x, y); the pin's direction turns the same way. " +
-    "A two-pin part lies horizontal with `[1,0,0,1]`, pin 0 on the left, and vertical with `[0,1,-1,0]`, pin 0 on top. The eight allowed `m`, with the pins they give an op-amp:\n" +
-    ORIENTATION_NAMES.map(([m, name]) => `[${m.join(",")}] ${name}: ${pinList("OPAMP", m)}`).join("\n"),
-  "Wires: `{ id: \"w1\", a, b, via: [], points: [[x,y], …] }`, an end being `{ kind: \"pin\", c: \"c3\", p: 1 }`, `{ kind: \"port\", port: \"in+\" }` or `{ kind: \"free\", x, y }` (an end on another wire). " +
+    "A two-pin part lies horizontal with `[1,0,0,1]`, pin 0 on the left, and vertical with `[0,1,-1,0]`, pin 0 on top. The eight allowed `m`, with the `orientation` naming six of them and the pins they give an op-amp:\n" +
+    ORIENTATION_NAMES.map(([m, name, short]) => `[${m.join(",")}] ${short === undefined ? "" : `\`${short}\` `}${name}: ${pinList("OPAMP", m)}`).join("\n"),
+  "The stored form, which get_question returns and a write may also send: `wires` instead of `connections`, each `{ id: \"w1\", a, b, via: [], points: [[x,y], …] }`, an end being `{ kind: \"pin\", c: \"c3\", p: 1 }`, `{ kind: \"port\", port: \"in+\" }` or `{ kind: \"free\", x, y }` (an end on another wire). " +
     "`points` is the geometry of record, horizontal and vertical segments on the grid: its FIRST point must sit exactly where `a` is and its LAST exactly where `b` is, else `dangling_wire`. " +
     "Connectivity is read from `points` alone: a pin or a port joins a wire only when it sits exactly on one of the wire's two END points (a wire passing over a pin does not touch it); " +
     "a wire whose end lies anywhere on another wire joins it (a T-junction); two wires that merely cross do not connect; two pins on one point connect. " +
@@ -87,14 +107,6 @@ export const CIRCUIT_AUTHORING_RULES: readonly string[] = [
 // ---------------------------------------------------------------------------
 // The report
 // ---------------------------------------------------------------------------
-
-/** `R2.2`, `U1.+`, `in+`: a pin by its designator and library name, a port by its id. */
-function pinLabel(ref: PinRef, schematic: Schematic): string {
-  if ("port" in ref) return ref.port;
-  const component = schematic.components.find((c) => c.id === ref.c);
-  if (component === undefined) return `${ref.c}.${ref.p}`;
-  return `${component.name}.${LIBRARY[component.kind].pins[ref.p]?.name ?? ref.p}`;
-}
 
 /** `a (C1.1) is at (400,40) but points start at (380,40)`, per end that misses. */
 function wireMisses(schematic: Schematic, wireId: string): string {
@@ -175,4 +187,5 @@ export function circuitAuthoringReport(raw: unknown): AuthoringReport | null {
 export const circuitAuthoring: AuthoringAid = {
   rules: CIRCUIT_AUTHORING_RULES,
   report: circuitAuthoringReport,
+  normalize: normalizeCircuitConfig,
 };

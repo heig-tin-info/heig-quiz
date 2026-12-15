@@ -120,6 +120,14 @@ key they saved, `keyReport` (a circuit's nets in pin names and its wiring
 issues), which informs the model and refuses nothing. No tool joins the
 closed list of §C; no consent revision.
 
+**Amended 2026-12-15 by [ADR-156](ADR-156-reference-de-circuit-par-connexions.md)
+(#1287, the owner), scope: §C's `create_question` and `update_question`.**
+Both accept a circuit reference written by its connections (pin names per
+net), which the tool routes into the stored form and checks against the
+nets asked before any request, refusing in words when it cannot; the REST
+contract is unchanged. ADR-156 §4 and §5 decide two later tools (a preview
+image and a simulation of the reference) that will join the closed list.
+
 ## Context
 
 A teacher wants to ask an assistant — Claude Desktop, Claude Code, ChatGPT,
@@ -218,7 +226,10 @@ Writing: `create_course`, `create_classroom`, `create_pool`,
   (`QuestionTypeServer.authoring`, a circuit's pin table), and
   `create_question` and `update_question` answer with its reading of the
   saved key, `keyReport` (a circuit's nets in pin names and its wiring
-  issues). It informs the model; nothing is refused because of it.*
+  issues). It informs the model; nothing is refused because of it.
+  Amended 2026-12-15 by ADR-156: a type may also take an input-only form
+  (`AuthoringAid.normalize`), converted before anything is sent; a circuit
+  reference written by its connections is routed into wires.*
 - `create_question` validates the config with that same gate BEFORE creating
   anything, so a malformed config costs one round trip and leaves no
   half-written question. It then creates, saves the draft and publishes.

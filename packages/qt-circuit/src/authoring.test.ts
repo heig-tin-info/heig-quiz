@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { CIRCUIT_AUTHORING_RULES, ORIENTATION_NAMES, circuitAuthoringReport } from "./authoring.js";
+import { CIRCUIT_AUTHORING_RULES, CONNECTIONS_EXAMPLE, circuitAuthoringReport } from "./authoring.js";
+import { ORIENTATION_NAMES } from "./connections.js";
 import { ORIENTATIONS, pinPosition } from "./canvas/geometry.js";
 import { COMPONENT_KINDS, LIBRARY } from "./library.js";
 import { circuitServer } from "./server.js";
@@ -44,11 +45,17 @@ describe("the generated rules", () => {
     expect(rules).toContain("vertical with `[0,1,-1,0]`, pin 0 on top");
     // Mirrored top-bottom: the op-amp's + above its −.
     expect(orientationLine("[1,0,0,-1]")).toBe(
-      '[1,0,0,-1] mirrored top-bottom (an op-amp\'s + on top): 0 "-" (-40,20) left · 1 "+" (-40,-20) left · 2 "out" (40,0) right',
+      '[1,0,0,-1] `flip` mirrored top-bottom (an op-amp\'s + on top): 0 "-" (-40,20) left · 1 "+" (-40,-20) left · 2 "out" (40,0) right',
     );
     // Mirrored left-right: its output on the left.
     expect(orientationLine("[-1,0,0,1]")).toContain('2 "out" (-40,0) left');
     expect(rules).toContain("(a·x + c·y, b·x + d·y)");
+  });
+
+  it("recommend the connections form first, with the Sallen-Key a test converts", () => {
+    expect(CIRCUIT_AUTHORING_RULES[0]).toContain("by its CONNECTIONS (recommended)");
+    expect(CIRCUIT_AUTHORING_RULES[0]).toContain(JSON.stringify(CONNECTIONS_EXAMPLE));
+    expect(rules).toContain("The stored form, which get_question returns");
   });
 
   it("tell the connection rules of the extractor", () => {

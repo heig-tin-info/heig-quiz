@@ -73,6 +73,7 @@ import {
   scopeCovers,
   type LabelResolution,
 } from "@quiz/domain";
+import { questionType } from "@quiz/registry/server";
 
 import { SVG_MAX_BYTES } from "../pool/service.js";
 import { imageIssues } from "./images.js";
@@ -285,6 +286,20 @@ async function saveAndPublish(
 function refuseForeignImages(sent: { config?: unknown; explanation?: string | undefined }, nothing: "created" | "changed") {
   const issues = imageIssues(sent);
   if (issues) throw new ToolRefusal(`An image is not an uploaded asset; nothing was ${nothing}.`, issues);
+}
+
+/**
+ * The config the tool saves: its input-only form converted to the stored one
+ * (a circuit reference written by its connections, ADR-156 §1), before any
+ * request, so a refusal leaves nothing behind.
+ */
+function storedConfig(type: string, config: Record<string, unknown>, nothing: "created" | "changed"): Record<string, unknown> {
+  const normalized = questionType(type).authoring?.normalize?.(config);
+  if (normalized === undefined) return config;
+  if ("issues" in normalized) {
+    throw new ToolRefusal(`The config cannot be converted to the form it is stored in; nothing was ${nothing}.`, normalized.issues);
+  }
+  return normalized.config as Record<string, unknown>;
 }
 
 /** `alt` as Markdown image text: one line, no bracket nor backslash to end it early. */
@@ -822,7 +837,8 @@ export const TOOLS: Tool[] = [
       "writing a duplicate. Call `describe_question_types` for the type first. An invalid config is " +
       "refused with the list of issues and nothing is created. `explanation` is Markdown (formulas " +
       "in `$…$` or `$$…$$`) shown after grading when the evaluation allows it. The answer may carry " +
-      "`keyReport`, the type's reading of the key.",
+      "`keyReport`, the type's reading of the key. A circuit's `reference` may be written by its connections, " +
+      "routed by the server (see `describe_question_types`).",
     input: z.object({
       poolId: Id,
       type: QuestionCreate.shape.type,
@@ -840,9 +856,10 @@ export const TOOLS: Tool[] = [
     .strict(),
     annotations: WRITE,
     run: async (api, a) => {
-      refuseForeignImages(a, "created");
+      const config = storedConfig(a.type, a.config, "created");
+      refuseForeignImages({ config, explanation: a.explanation }, "created");
       if (a.publish) {
-        const issues = checkConfig(a.type, a.config, { explanation: a.explanation, variables: a.variables });
+        const issues = checkConfig(a.type, config, { explanation: a.explanation, variables: a.variables });
         if (issues) throw new ToolRefusal("The config does not satisfy the type's schema; nothing was created.", issues);
       }
       // The concepts are resolved in the creation's own transaction: a refusal creates nothing.
@@ -859,7 +876,7 @@ export const TOOLS: Tool[] = [
         api,
         id,
         a.type,
-        { config: a.config, explanation: a.explanation, variables: a.variables },
+        { config, explanation: a.explanation, variables: a.variables },
         a.publish,
       );
     },
@@ -873,7 +890,7 @@ export const TOOLS: Tool[] = [
       "version (unless `publish` is false). Evaluations and templates keep the version they were built with: " +
       "move their items with update_evaluation_item_versions or update_template_item_versions. A change " +
       "of metadata alone (a rename, the concepts) passes `publish: false`, or it publishes a new version " +
-      "of unchanged content.",
+      "of unchanged content. A circuit's `reference` may be written by its connections, as in create_question.",
     input: z.object({
       questionId: Id,
       config: z.record(z.string(), z.unknown()).optional(),
@@ -892,12 +909,13 @@ export const TOOLS: Tool[] = [
       // Before the metadata PATCH below: a refusal changes nothing at all.
       refuseForeignImages(a, "changed");
       const current = await api.get(`/questions/${a.questionId}`);
+      const sent = a.config === undefined ? undefined : storedConfig(current.meta.type, a.config, "changed");
       const meta = metaOf(a);
       if (Object.keys(meta).length > 0) await api.patch(`/questions/${a.questionId}`, meta);
       if (a.config === undefined && a.explanation === undefined && a.variables === undefined && !a.publish) {
         return { questionId: a.questionId, url: api.link(`/questions/${a.questionId}`) };
       }
-      const config = a.config ?? current.draft?.config;
+      const config = sent ?? current.draft?.config;
       if (a.publish) {
         const issues = checkConfig(current.meta.type, config, {
           explanation: a.explanation ?? current.draft?.explanation,
