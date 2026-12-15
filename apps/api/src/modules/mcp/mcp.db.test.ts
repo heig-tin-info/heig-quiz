@@ -13,6 +13,7 @@ import type { ApiTokenCreated } from "@quiz/contracts";
 import { questionType } from "@quiz/registry/server";
 
 import { auditLog, conceptTagSortings, courseConcepts, evaluations } from "../../db/schema.js";
+import { rcSimulationConfig } from "../../test/circuit.js";
 import { testServer, type TestServer } from "../../test/http.js";
 import { EXPLANATION, PARAMETERIZED, VARIABLES } from "../../test/parameterized.js";
 import { SVG_FIXTURES } from "../../test/svg.js";
@@ -530,6 +531,24 @@ describe("an authoring session", () => {
     expect(isError).toBe(true);
     expect(data.details.length).toBeGreaterThan(0);
     expect((await ok("list_questions", { poolId: pool.id })).total).toBe(0);
+  });
+
+  it("refuses to publish a simulated circuit whose reference floats, naming the pins and wires (#1287)", async () => {
+    const pool = await ok("create_pool", { name: "Filtres" });
+    const write = { poolId: pool.id, type: "circuit", internalName: "rc", config: rcSimulationConfig({ wired: false }) };
+    const refused = await call("create_question", write);
+    expect(refused.isError).toBe(true);
+    expect(refused.data.details).toEqual([
+      { path: "reference", message: "circuit.reference_floating_pin", params: { refs: "C1.1, C1.2" } },
+      { path: "reference", message: "circuit.reference_dangling_wire", params: { refs: "w3, w4" } },
+    ]);
+    expect((await ok("list_questions", { poolId: pool.id })).total).toBe(0);
+    // A draft is still saved, with the same names, and the wired reference publishes.
+    const saved = await ok("create_question", { ...write, publish: false });
+    expect(saved).toMatchObject({ valid: false, publishedVersion: null });
+    expect(saved.issues.map((i: { params: unknown }) => i.params)).toEqual([{ refs: "C1.1, C1.2" }, { refs: "w3, w4" }]);
+    const fixed = await ok("update_question", { questionId: saved.questionId, config: rcSimulationConfig({ wired: true }) });
+    expect(fixed.publishedVersion).toBe(1);
   });
 
   describe("images (ADR-134)", () => {

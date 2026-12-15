@@ -200,6 +200,8 @@ export const question: Record<keyof typeof en, string> = {
   "issue.short.number_range": "Il massimo è inferiore al minimo.",
   "issue.short.date_range": "L'ultimo giorno precede il primo.",
   "issue.circuit.llm_not_available": "Un circuito si corregge per simulazione o a mano: scegliere una di queste due modalità per pubblicare.",
+  "issue.circuit.reference_floating_pin": "Pin non collegati nel riferimento: {refs}. Collegarli per pubblicare.",
+  "issue.circuit.reference_dangling_wire": "Fili del riferimento che terminano nel vuoto: {refs}. Collegarli per pubblicare.",
   "issue.short.llm_not_available": "Un criterio IA non può ancora essere pubblicato: rimuoverlo per pubblicare.",
   "issue.parameters.bad_name": "Un nome di variabile è una lettera o _ seguita da lettere, cifre o _, e non nasconde né funzioni né costanti.",
   "issue.parameters.duplicate_name": "Due variabili hanno lo stesso nome.",

@@ -362,6 +362,12 @@ export function tallyKeys(keys: Iterable<string | Omit<TallyEntry, "count">>): T
 export interface PublicationIssue {
   path: (string | number)[];
   message: string;
+  /**
+   * What the message names, for the editor to put in its sentence
+   * (`{ refs: "C1.1, w3" }`): the key stays translatable, the names are
+   * the config's own.
+   */
+  params?: Record<string, string>;
 }
 
 /**

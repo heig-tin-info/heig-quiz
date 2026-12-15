@@ -25,6 +25,7 @@ import {
   interactiveRequest,
   studentDetails,
 } from "./grade.js";
+import { circuitPublicationIssues } from "./publication.js";
 import {
   CIRCUIT_CONFIG_VERSION,
   CircuitAnswer,
@@ -68,9 +69,10 @@ export const circuitServer: QuestionTypeServer<
    * The simulation is a circuit's grading, never a model (ADR-063): the
    * `llm` mode round-trips through a draft and an import, but publication
    * refuses it; a version published with it before is graded as `manual`.
+   * A `simulation` reference with a floating pin or a dangling wire is
+   * refused too, by name (ADR-019, amendment 2026-12-15).
    */
-  publicationIssues: (config) =>
-    config.grading.mode === "llm" ? [{ path: ["grading", "mode"], message: "circuit.llm_not_available" }] : [],
+  publicationIssues: circuitPublicationIssues,
 
   /** Nothing to shuffle: a schematic has no order and the stimuli are the teacher's. */
   shuffleable() {

@@ -81,6 +81,8 @@ export const ZodIssueLite = z.object({
   origin: z.string().optional(),
   /** The bound a `too_small` / `too_big` enforced, so the UI can say it in its own words. */
   limit: z.number().optional(),
+  /** What a publication issue names (`{ refs: "C1.1, w3" }`), for the sentence its key translates to. */
+  params: z.record(z.string(), z.string()).optional(),
 });
 export type ZodIssueLite = z.infer<typeof ZodIssueLite>;
 

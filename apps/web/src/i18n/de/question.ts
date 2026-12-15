@@ -204,6 +204,8 @@ export const question: Record<keyof typeof en, string> = {
   "issue.short.number_range": "Das Maximum liegt unter dem Minimum.",
   "issue.short.date_range": "Der letzte Tag liegt vor dem ersten.",
   "issue.circuit.llm_not_available": "Eine Schaltung wird per Simulation oder von Hand korrigiert: Wählen Sie einen dieser beiden Modi zum Veröffentlichen.",
+  "issue.circuit.reference_floating_pin": "Nicht verbundene Anschlüsse in der Referenz: {refs}. Verbinden Sie sie zum Veröffentlichen.",
+  "issue.circuit.reference_dangling_wire": "Leitungen der Referenz enden im Leeren: {refs}. Schliessen Sie sie zum Veröffentlichen an.",
   "issue.short.llm_not_available": "Ein KI-Vergleich kann noch nicht veröffentlicht werden: Entfernen Sie ihn zum Veröffentlichen.",
   "issue.parameters.bad_name": "Ein Variablenname ist ein Buchstabe oder _, gefolgt von Buchstaben, Ziffern oder _, und verdeckt keine Funktion und keine Konstante.",
   "issue.parameters.duplicate_name": "Zwei Variablen haben denselben Namen.",

@@ -29,6 +29,7 @@ export {
   asStatic,
   isParameterized,
   loadConfig,
+  publicationIssuesOf,
   saveConfig,
   typeOf,
   type StaticVersion,

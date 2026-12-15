@@ -15,7 +15,7 @@ import { PARAMETERIZED_TYPES } from "@quiz/domain";
 import { LOGIC_LIMITS } from "@quiz/domain/logic";
 import { questionType, registeredServerIds } from "@quiz/registry/server";
 
-import { isParameterized, parameterIssues } from "../pool/service.js";
+import { isParameterized, parameterIssues, publicationIssuesOf } from "../pool/service.js";
 
 /**
  * The rules of parameterized questions (ADR-056), told once and attached to
@@ -295,6 +295,7 @@ const GUIDES: Record<string, TypeGuide> = {
     summary: "Circuit: the student draws a schematic, graded by an ngspice simulation.",
     rules: [
       "Only write one when the teacher asks for an electronics question.",
+      'With `grading.mode: "simulation"`, publication refuses a reference with a floating pin (`circuit.reference_floating_pin`) or a wire whose points do not end on the pins or ports it names (`circuit.reference_dangling_wire`); `params.refs` names them (`C1.1`, `w3`).',
       "Read an existing circuit question with `get_question` for a complete, working example.",
       'Each stimulus has an `analysis`. `{ "kind": "tran", "stopMs", "skipMs", "points" }` (the default) compares the output WAVEFORM: it passes when the RMS distance to the reference is at most `grading.tolerance` of the reference\'s swing.',
       'For a frequency response write `{ "kind": "ac", "fStartHz", "fStopHz", "pointsPerDecade" }` (0.01 Hz to 1 GHz, 5 to 200 points per decade, default 20, at most 2000 points in all). Its `source` MUST be `{ "kind": "dc", "volts": <bias> }`: the circuit is linearised around that DC bias and driven by a unit AC source, and the Bode plot of v(out) is compared.',
@@ -390,7 +391,12 @@ export function checkConfig(
   }
   const t = questionType(type);
   const parsed = t.configSchema.safeParse(config);
-  // The schema, then what only publication asks (a regex RE2 refuses, ADR-099).
-  const issues = parsed.success ? (t.publicationIssues?.(parsed.data) ?? []) : parsed.error.issues;
-  return issues.length === 0 ? null : issues.map((i) => ({ path: i.path.join("."), message: i.message }));
+  if (!parsed.success) return parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
+  // Then what only publication asks (a regex RE2 refuses, ADR-099), with
+  // what each issue names (a circuit's floating pins) for the model to fix.
+  const issues = publicationIssuesOf(type, parsed.data).map(({ code: _code, path, ...rest }) => ({
+    path: path.join("."),
+    ...rest,
+  }));
+  return issues.length === 0 ? null : issues;
 }
