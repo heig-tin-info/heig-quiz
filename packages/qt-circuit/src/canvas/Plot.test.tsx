@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import type { AcSeries, SeriesSet } from "../schema.js";
 
-import { Plot, formatTick, logTicks, niceTicks, phaseTicks } from "./Plot.js";
+import { Plot, formatTick, phaseTicks } from "./Plot.js";
+import { logTicks, niceTicks } from "./plotScale.js";
 
 /** One millisecond of a 1 kHz sine into a resistive load. */
 function sine(points = 60, scale = 1): SeriesSet {

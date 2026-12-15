@@ -8,12 +8,17 @@
  * A reference whose wire ends miss the pins by 20 units extracts as another
  * circuit and validates all the same; the report is what makes that visible.
  */
-import type { AuthoringAid, AuthoringReport } from "@quiz/core/server";
+import type { DrawingItem } from "@quiz/docexport";
+import type { AuthoringAid, AuthoringPreview, AuthoringReport } from "@quiz/core/server";
 
+import { CIRCUIT_LIBRARY } from "./canvas/circuitLibrary.js";
+import { figureSizeMm, schematicFigure } from "./canvas/figure.js";
 import { pinPosition } from "./canvas/geometry.js";
-import { BOX, COMPONENT_KINDS, GRID, LIBRARY, PORT_IDS, PORTS, type ComponentKind } from "./library.js";
+import { BOX, COMPONENT_KINDS, GRID, LIBRARY, MAJOR, PORT_IDS, PORTS, type ComponentKind } from "./library.js";
+import { drawingLint } from "./lint.js";
+import { measureCircuit } from "./measure.js";
 import { extractNets, pinLabel, pinLocation, wireEndMisses, type Netlist, type NetlistIssue, type Point2 } from "./netlist.js";
-import { CircuitConfig, type Orientation, type Palette, type Schematic } from "./schema.js";
+import { CircuitConfig, isInputFree, type Orientation, type Palette, type Schematic } from "./schema.js";
 import { MAX_NET_MEMBERS, ORIENTATION_NAMES, normalizeCircuitConfig, type ConnectionsReference } from "./connections.js";
 import { opampRails } from "./spice.js";
 
@@ -102,6 +107,10 @@ export const CIRCUIT_AUTHORING_RULES: readonly string[] = [
     "Every pin of a part must share its net with another pin or a port, else `floating_pin`.",
   "After create_question or update_question, read `keyReport`: its `lines` are the reference's nets by pin name (`n2: R2.2, C2.1, U1.+`; `0` is ground, `in` and `out` the nets of in+ and out+) and its `issues` what is wrong in its wiring (`floating_pin C1.1 at (380,40)`, `dangling_wire w3: …`). " +
     "Compare the nets with the circuit you meant, and fix the reference until they match and no issue is left before telling the teacher it is done. An issue starting `palette:` means the student's palette cannot rebuild the reference.",
+  "Check before publishing, in this order: (1) create_question (or update_question) with `publish: false`; (2) read `keyReport` and fix the nets; " +
+    "(3) preview_reference: it draws the reference and lists `lint`, the drawing's warnings (a label crossed by a wire, parts on each other, nets crossing, a crossing beside a junction dot, a wire over a pin); move parts or add a `via` and update again until `lint` is empty and the image looks clean; " +
+    "(4) simulate_reference: it measures the reference under every stimulus (an `ac` sweep's gain, −3 dB frequencies and slopes; a `tran` run's minimum, maximum, final value and mean, and an oscillation's frequency and time high and low as a `periodic` grading measures them) and plots it; compare with what the teacher asked (a cutoff, a gain, a time constant, a frequency) and fix the values; " +
+    "(5) only then update_question with `publish: true`.",
 ];
 
 // ---------------------------------------------------------------------------
@@ -162,21 +171,31 @@ function issueLine(issue: NetlistIssue, { schematic, netlist, palette }: ReportC
   }
 }
 
+/** A RAW config's reference, when the schema accepts it, and whether its harness grounds both negative ports. */
+function rawReference(raw: unknown): { record: Record<string, unknown>; schematic: Schematic; commonGround: boolean } | null {
+  const record = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const reference = CircuitConfig.shape.reference.safeParse(record.reference);
+  if (!reference.success || reference.data === null) return null;
+  const commonGround = CircuitConfig.shape.commonGround.safeParse(record.commonGround).data ?? true;
+  return { record, schematic: reference.data, commonGround };
+}
+
 /**
  * The reference read back: one line per net (`n2: R2.2, C2.1, U1.+`, named
  * as the extractor names them), then its issues in words. `null` when the
  * config holds no reference the schema accepts: its own issues say why.
  */
 export function circuitAuthoringReport(raw: unknown): AuthoringReport | null {
-  const record = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-  const reference = CircuitConfig.shape.reference.safeParse(record.reference);
-  if (!reference.success || reference.data === null) return null;
-  const schematic = reference.data;
+  const read = rawReference(raw);
+  if (read === null) return null;
+  const { record, schematic, commonGround } = read;
   // The settings the extraction reads, each with its default when absent; a malformed palette is not checked.
-  const commonGround = CircuitConfig.shape.commonGround.safeParse(record.commonGround).data ?? true;
   const supplies = CircuitConfig.shape.supplies.safeParse(record.supplies).data ?? { vcc: null, vee: null };
   const palette = CircuitConfig.shape.palette.safeParse(record.palette).data;
-  const netlist = extractNets(schematic, { commonGround, supplies, ...(palette === undefined ? {} : { palette }) });
+  // A free input is no issue when every visible stimulus drives nothing, as the grader reads it (ADR-155 §3).
+  const stimuli = CircuitConfig.shape.stimuli.safeParse(record.stimuli).data ?? [];
+  const inputFree = isInputFree(stimuli.filter((s) => s.visible));
+  const netlist = extractNets(schematic, { commonGround, supplies, inputFree, ...(palette === undefined ? {} : { palette }) });
   const context: ReportContext = { schematic, netlist, palette };
   return {
     lines: netlist.nets.map((net) => `${net.name}: ${net.pins.map((p) => pinLabel(p, schematic)).join(", ")}`),
@@ -184,8 +203,59 @@ export function circuitAuthoringReport(raw: unknown): AuthoringReport | null {
   };
 }
 
+// ---------------------------------------------------------------------------
+// The preview and the simulation (ADR-156 §4–§5)
+// ---------------------------------------------------------------------------
+
+/** The coordinates of the major grid lines, around the box: what a model reads to move a part. */
+function coordinateItems(): DrawingItem[] {
+  const step = GRID * MAJOR;
+  const label = (x: number, y: number, text: string, anchor: "middle" | "end"): DrawingItem => ({
+    kind: "text",
+    x,
+    y,
+    text,
+    anchor,
+    baseline: "middle",
+    size: 9,
+    fill: "grey",
+  });
+  const items: DrawingItem[] = [];
+  for (let x = 0; x <= BOX.width; x += step) items.push(label(x, -GRID / 2, String(x), "middle"));
+  // Left of the ports' discs.
+  for (let y = step; y <= BOX.height; y += step) items.push(label(-7, y, String(y), "end"));
+  return items;
+}
+
+/**
+ * The reference as the paper copy draws it (`schematicFigure`, its grid on),
+ * the major grid lines numbered around the box, and the drawing's lint.
+ */
+export function circuitPreview(raw: unknown): AuthoringPreview | null {
+  const read = rawReference(raw);
+  if (read === null) return null;
+  const figure = schematicFigure(read.schematic, CIRCUIT_LIBRARY, { grid: true });
+  // One more cell on the left, for the rows' numbers.
+  const [x, y, w, h] = figure.viewBox;
+  return {
+    figure: {
+      drawing: { viewBox: [x - GRID, y, w + GRID, h], items: [...figure.items, ...coordinateItems()] },
+      widthMm: (figureSizeMm(CIRCUIT_LIBRARY).width * (w + GRID)) / w,
+    },
+    lint: drawingLint(read.schematic, read.commonGround),
+  };
+}
+
 export const circuitAuthoring: AuthoringAid = {
   rules: CIRCUIT_AUTHORING_RULES,
   report: circuitAuthoringReport,
   normalize: normalizeCircuitConfig,
+  preview: circuitPreview,
+  simulation: {
+    answer: (config) => {
+      const { reference } = config as CircuitConfig;
+      return reference === null ? null : { schematic: reference };
+    },
+    measure: (config, outcome) => measureCircuit(config as CircuitConfig, outcome),
+  },
 };

@@ -4,6 +4,7 @@ import {
   COMPONENT_KINDS,
   DEFAULT_PALETTE,
   LIBRARY,
+  eng,
   formatValue,
   parseValue,
   valueIssue,
@@ -91,5 +92,14 @@ describe("the library itself", () => {
     expect(DEFAULT_PALETTE).not.toContain("VCC");
     expect(DEFAULT_PALETTE).not.toContain("VEE");
     expect(DEFAULT_PALETTE).toContain("GND");
+  });
+});
+
+describe("eng", () => {
+  it("writes three significant digits with an SI prefix", () => {
+    expect(eng(4983.2, "Hz")).toBe("4.98 kHz");
+    expect(eng(-0.0012, "V")).toBe("-1.2 mV");
+    expect(eng(0, "V")).toBe("0 V");
+    expect(eng(2e-6, "s")).toBe("2 µs");
   });
 });

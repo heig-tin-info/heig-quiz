@@ -10,13 +10,19 @@ import {
   TryBody,
   issuesOf,
   type DraftInstances,
+  type DraftPreview,
+  type FigureImage,
+  type FigureMissing,
   type PreviewResult,
   type PreviewSolution,
+  type TryMeasurement,
   type TryResult,
 } from "@quiz/contracts";
 import {
   RunnerBusy,
   RunnerUnavailable,
+  type AuthoringFigure,
+  type AuthoringMeasurement,
   type FinalizeContext,
   type GradeContext,
   type GradedResult,
@@ -24,6 +30,7 @@ import {
 
 import { Budget, BUDGET_RETRY_AFTER_S } from "../../budget.js";
 import { questions } from "../../db/schema.js";
+import { PdfError } from "../../typst/service.js";
 import { rateLimited } from "../http.js";
 import { answerFromStudent, studentSolutionViewOf, studentViewOf, teacherPreviewView } from "../live/service.js";
 import { askGrader } from "../llm/service.js";
@@ -41,6 +48,13 @@ import { callerOf } from "../guards.js";
  * "Grade" does.
  */
 const TRIES_PER_MINUTE = 10;
+
+/** Why a figure has no image, by the PDF service's refusal. */
+const FIGURE_MISSING: Readonly<Record<PdfError["code"], FigureMissing>> = {
+  pdf_unavailable: "unavailable",
+  pdf_busy: "busy",
+  pdf_failed: "failed",
+};
 
 export function tryRoutes(app: FastifyInstance, ctx: PoolRouteContext): void {
   const { requireTeacher, teacher, onQuestion } = ctx;
@@ -178,6 +192,57 @@ export function tryRoutes(app: FastifyInstance, ctx: PoolRouteContext): void {
   );
 
   /**
+   * The PNG of `figure`, or why there is none: drawn by Typst through the
+   * PDF service's probe, gate and sandbox, stored nowhere (ADR-156 §4).
+   */
+  async function draw(figure: AuthoringFigure | null): Promise<{ image: FigureImage | null; figureMissing?: FigureMissing }> {
+    if (figure === null) return { image: null };
+    try {
+      return { image: { mimeType: "image/png", data: (await app.pdf.png(figure.drawing, figure.widthMm)).toString("base64") } };
+    } catch (error) {
+      if (!(error instanceof PdfError)) throw error;
+      return { image: null, figureMissing: FIGURE_MISSING[error.code] };
+    }
+  }
+
+  /**
+   * The key of the stored DRAFT as a figure (ADR-156 §4): the type's reading
+   * of it, the drawing's warnings and its PNG, for the author or the
+   * authoring assistant to look at before publishing. Read like the draft
+   * (`onQuestion`); the image costs a compile, so a token needs `quiz`, not
+   * `quiz:read` (ADR-113). A type with no figure answers `422 no_preview`;
+   * without Typst the text comes alone, `figureMissing` saying why.
+   */
+  app.get(
+    "/app/api/questions/:id/draft/preview",
+    { preHandler: requireTeacher, config: { tokenScope: "quiz" } },
+    teacher({ params: IdParam, load: onQuestion() }, async ({ reply, scope }) => {
+      const authoring = typeOf(scope.question.type).authoring;
+      if (authoring?.preview === undefined) return reply.code(422).send({ error: "no_preview" });
+      const { config } = await service.draftOf(app.db, scope.question.id);
+      const preview = authoring.preview(config);
+      const report = authoring.report(config);
+      return {
+        report: report === null ? null : { lines: [...report.lines], issues: [...report.issues] },
+        lint: [...(preview?.lint ?? [])],
+        ...(await draw(preview?.figure ?? null)),
+      } satisfies DraftPreview;
+    }),
+  );
+
+  /** A try's measurements with their plots drawn; `figureMissing` when one could not be (ADR-156 §5). */
+  async function measured(measurements: readonly AuthoringMeasurement[]) {
+    let figureMissing: FigureMissing | undefined;
+    const out: TryMeasurement[] = [];
+    for (const m of measurements) {
+      const drawn = await draw(m.plot);
+      figureMissing = drawn.figureMissing ?? figureMissing;
+      out.push({ name: m.name, lines: [...m.lines], values: { ...m.values }, plot: drawn.image });
+    }
+    return { measurements: out, ...(figureMissing === undefined ? {} : { figureMissing }) };
+  }
+
+  /**
    * Teacher rehearsal (F-QST-09): the answer is graded in process and
    * nothing is persisted, {@link TRIES_PER_MINUTE} a minute. A `pending: runner` grading is forwarded to the
    * runner when there is one, and degrades to `runner_unavailable`
@@ -202,12 +267,17 @@ export function tryRoutes(app: FastifyInstance, ctx: PoolRouteContext): void {
           if (!loaded) return reply;
           const t = typeOf(scope.question.type);
           const view = teacherPreviewView(scope.question.id);
+          // The key tried as its own answer, and its run measured (ADR-156
+          // §5): the same grading and runner path as any try.
+          const simulation = body.reference === true ? t.authoring?.simulation : undefined;
+          if (body.reference === true && simulation === undefined) return reply.code(422).send({ error: "no_simulation" });
+          const sent = simulation === undefined ? body.answer : simulation.answer(loaded.config);
           // Through the one answer entry (ADR-097), the identity under the
           // preview's unshuffled view: the editor's player shows that view.
           const entry =
-            body.answer === undefined || body.answer === null
+            sent === undefined || sent === null
               ? { answer: null }
-              : answerFromStudent(scope.question.type, loaded.config, view, body.answer);
+              : answerFromStudent(scope.question.type, loaded.config, view, sent);
           if ("issues" in entry) return reply.code(422).send({ error: "answer_invalid", details: entry.issues });
           const { answer } = entry;
           const base: FinalizeContext = {
@@ -229,7 +299,7 @@ export function tryRoutes(app: FastifyInstance, ctx: PoolRouteContext): void {
           const result = await t.grade(loaded.config, answer, ctx);
           const solution = t.toSolution(loaded.config, view);
 
-          if (result.kind === "graded") return graded(result, solution);
+          if (result.kind === "graded") return { ...graded(result, solution), ...(simulation === undefined ? {} : { measurements: [] }) };
           if (result.via === "llm") {
             // The teacher's own trial (ADR-063 §10): billed to them, within
             // their share (purpose `try`), nothing masked — the text leaves
@@ -258,7 +328,8 @@ export function tryRoutes(app: FastifyInstance, ctx: PoolRouteContext): void {
             { ...base, finalizeState: result.finalizeState },
             outcome,
           );
-          return graded(final, solution);
+          if (simulation === undefined) return graded(final, solution);
+          return { ...graded(final, solution), ...(await measured(simulation.measure(loaded.config, outcome))) } satisfies TryResult;
         } catch (error) {
           if (error instanceof RunnerUnavailable) {
             return { status: "runner_unavailable", reason: error.reason } satisfies TryResult;

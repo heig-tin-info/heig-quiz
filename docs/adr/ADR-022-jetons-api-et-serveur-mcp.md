@@ -128,6 +128,24 @@ nets asked before any request, refusing in words when it cannot; the REST
 contract is unchanged. ADR-156 §4 and §5 decide two later tools (a preview
 image and a simulation of the reference) that will join the closed list.
 
+**Amended 2026-12-15 by [ADR-156](ADR-156-reference-de-circuit-par-connexions.md)
+§4–§5 (#1287, the owner), scope: §C's closed list and §B's text-only
+answer.** The reading tools `preview_reference` and `simulate_reference`
+join the closed list, both of scope `quiz` although read-only (a Typst
+compile, the runner's shared budget: ADR-113): the first draws a question
+draft's key with the drawing's lint, the second tries it as its own answer
+through `POST /questions/:id/try` and measures the run. A tool's answer may
+carry MCP image contents (a PNG) after its JSON text, which stays the
+primary channel. No consent revision, by the rule revisions 2 and 3
+followed: a revision asks existing grants again when a tool reaches what
+the consent did not name, students' texts (ADR-139 §14) or the students
+themselves (ADR-153 §25). These two reach neither: the preview sends out
+the draft's key, which `get_question` already returns, drawn; the
+simulation is the teacher's own Try (F-QST-09) of that key, and its
+measurements are of the key alone. They are reading tools of the
+teacher's own content, as `get_classroom_insights`'s aggregates were
+(ADR-151 §2, no revision) and as the `keyReport` of the amendment above.
+
 ## Context
 
 A teacher wants to ask an assistant — Claude Desktop, Claude Code, ChatGPT,
@@ -204,7 +222,8 @@ Reading: `list_courses`, `get_course`, `list_pools`, `get_pool`,
 `get_journal_page`, `list_projects`, `list_project_sources`,
 `get_project_grading`, `list_contestations` (of scope `quiz`, ADR-139 §14),
 `get_classroom_insights` (ADR-151), `list_surveys`, `get_survey`
-(ADR-153 §25, with surveys on).
+(ADR-153 §25, with surveys on), `preview_reference`, `simulate_reference`
+(of scope `quiz`, ADR-156 §4–§5).
 
 Writing: `create_course`, `create_classroom`, `create_pool`,
 `link_pool_to_course`, `create_category`, `create_question`,

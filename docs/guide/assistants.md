@@ -171,3 +171,4 @@ Every read of the students' rows is recorded in the audit log, with the classroo
 - Say the language, the level and the mix of question types you want. The assistant reads how each type works (a fill-in-the-blanks text, a short answer with its accepted spellings) before writing one.
 - A question must come from a pool linked to the course to go into one of its evaluations. The assistant links the pool itself; you see the link on the course afterwards.
 - Review the questions before you open the evaluation: check the accepted answers of short-answer questions in particular (`question-types.md`).
+- For a circuit question, the assistant checks its reference before publishing: it looks at the schematic it drew, with warnings about a crossed label or wire, and simulates it to read the cutoff, the gain or the frequency against what you asked. A simulation counts in the ten tries a minute of your Try tab.

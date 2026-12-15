@@ -5,7 +5,7 @@
 Accepted (2026-12-15, the product owner's decisions on #1287).
 
 Scope: what the MCP server's question writers accept for a `circuit`
-reference, and two later tools that let an assistant check one.
+reference, and two tools that let an assistant check one.
 
 Relations: amends [ADR-022](ADR-022-jetons-api-et-serveur-mcp.md) §C (the
 input of `create_question` and `update_question`; §4 and §5 add two tools
@@ -99,23 +99,41 @@ extractor's T-junction rule, gave a clean drawing.
    the parts closer, or simplify it"), and drawn nets that differ from the
    asked ones (both listed).
 
-4. **Later: a preview.** A reading tool returns the reference of a question
-   as an image content (PNG), drawn by Typst, which the API container
-   already runs (`apps/api/src/typst/compile.ts`), from `schematicFigure`
-   as the paper copy draws it (ADR-126), from the STORED draft, through a
-   route the web app could call too. It stores nothing. The text
-   (`keyReport`) stays the primary channel; the image is for what text
-   cannot show, a crowded or unreadable layout.
+4. **A preview** (`preview_reference`). A reading tool returns the
+   reference of a question as an image content (PNG), drawn by Typst,
+   which the API container already runs (`apps/api/src/typst/compile.ts`,
+   its sandbox and gate, a PNG at 150 ppi), from `schematicFigure` as the
+   paper copy draws it (ADR-126), its major grid lines numbered, from the
+   STORED draft, through a route the web app could call too
+   (`GET /app/api/questions/:id/draft/preview`, read like the draft). It
+   stores nothing. The text stays the primary channel: `keyReport` and the
+   drawing's lint, warnings that refuse nothing, each saying what to move
+   (a label crossed by a wire, a wire through a body, two parts' bodies or
+   labels on each other, wires of different nets crossing, counted and
+   placed, a crossing within a grid step of a junction dot, a wire over a
+   pin it does not end on). Without Typst the text comes alone and says
+   so. The compile is a shared resource, so it needs the scope `quiz` too.
 
-5. **Later: a simulation.** A tool simulates the reference through the
-   existing `POST /questions/:id/try` route, under its limits (ADR-101 §6:
-   10 a minute per teacher, shared with the web app's Try tab), and needs
-   the scope `quiz`, not `quiz:read` (ADR-113), since it spends the
-   runner's budget. It returns measurements computed on the full table:
-   for `ac`, the passband gain, the −3 dB frequencies, the peak and the
-   slope; for `tran`, the minimum and maximum, the period or frequency and
-   the final value; and a PNG plot. Each of the two tools joins ADR-022
-   §C's closed list.
+5. **A simulation** (`simulate_reference`). A tool simulates the reference
+   through the existing `POST /questions/:id/try` route, its body's
+   `reference: true` trying the key as its own answer, under its limits
+   (ADR-101 §6: 10 a minute per teacher, shared with the web app's Try
+   tab; past them the tool says to retry in a minute), and needs the scope
+   `quiz`, not `quiz:read` (ADR-113), since it spends the runner's budget.
+   The try's run is the grading's, so each stimulus is simulated twice
+   (the answer's deck and the reference's, the same circuit): accepted,
+   rather than a flag in the grading contract for a few milliseconds of
+   ngspice. It returns measurements computed on the full table of the
+   answer's run: for `ac`, the passband gain (the peak) and its frequency,
+   the −3 dB frequencies below and above it (interpolated in log f), the
+   slopes over the first and the last decade; for `tran`, v(out)'s minimum,
+   maximum, final value and mean, and, when it oscillates, its frequency
+   and time high and low as a `periodic` grading measures them (ADR-155
+   §4's `measurePeriodic`, over the run after `skipMs`); and a PNG plot
+   per stimulus, on the scales of the student's chart, without v(in) when
+   the stimulus drives nothing (a `none` source, ADR-155 §3). A case that printed no table
+   fails by the grading's own rule, with its log. Each of the two tools
+   joins ADR-022 §C's closed list.
 
 6. **Out of scope.** An illustration asset drawn from a circuit reference
    (an image in a question's prompt) would show the key of a circuit
@@ -130,6 +148,12 @@ extractor's T-junction rule, gave a clean drawing.
   model's. A crowded placement may be refused (a member unreachable) or
   drawn with crossings; the guide tells the model how to lay a circuit out
   and how to steer a route with `via`, and §4 lets it see the result.
+- The check is steered, not gated: the guide and the tools' descriptions
+  give the model a loop (write with `publish: false`, read `keyReport`,
+  preview until the lint is empty, simulate and compare with what the
+  teacher asked, then publish), and `create_question` still publishes by
+  default. Nothing of either tool reaches a student: both are staff
+  routes, and the reference is the key.
 - The routing shares the editor's search (`@quiz/domain/gridRouter`),
   which gains three optional things: `forbidden` orientations, a leg's
   `cost` and `found`, and a budget of expansions; the editor and the

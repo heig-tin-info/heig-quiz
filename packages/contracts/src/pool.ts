@@ -744,8 +744,42 @@ export type DraftInstances = z.infer<typeof DraftInstances>;
 export const TryBody = z.object({
   source: VersionSource.default("draft"),
   answer: z.unknown(),
+  /**
+   * Try the question's own key as the answer (`answer` is ignored) and
+   * measure its run: the authoring assistant's simulation of a circuit's
+   * reference (ADR-156 §5). A type with nothing to simulate answers
+   * `422 no_simulation`.
+   */
+  reference: z.literal(true).optional(),
 });
 export type TryBody = z.infer<typeof TryBody>;
+
+/**
+ * A figure as an image (ADR-156 §4–§5): a PNG, base64, made on the server
+ * by Typst and stored nowhere.
+ */
+export const FigureImage = z.object({ mimeType: z.literal("image/png"), data: z.string() });
+export type FigureImage = z.infer<typeof FigureImage>;
+
+/**
+ * Why a figure came without its image: no Typst on this server
+ * (`unavailable`), too many compiles waiting (`busy`), or a compile that
+ * failed (`failed`).
+ */
+export const FigureMissing = z.enum(["unavailable", "busy", "failed"]);
+export type FigureMissing = z.infer<typeof FigureMissing>;
+
+/** One case of a {@link TryBody.reference} try, measured on the full output of its run. */
+export const TryMeasurement = z.object({
+  name: z.string(),
+  /** What was measured, in words (`−3 dB above it at 4.98 kHz`). */
+  lines: z.array(z.string()),
+  /** The same numbers by name; `null` when the run shows none. */
+  values: z.record(z.string(), z.number().nullable()),
+  /** Its curves; `null` when the case printed none or the image could not be made. */
+  plot: FigureImage.nullable(),
+});
+export type TryMeasurement = z.infer<typeof TryMeasurement>;
 
 export const TryResult = z.discriminatedUnion("status", [
   z.object({
@@ -772,11 +806,31 @@ export const TryResult = z.discriminatedUnion("status", [
      * pass writes them.
      */
     confidence: z.enum(LLM_CONFIDENCES).optional(),
+    /** With `reference`: each case of the key's run, measured (ADR-156 §5). */
+    measurements: z.array(TryMeasurement).optional(),
+    /** With `measurements`: why a plot is missing where a case printed curves. */
+    figureMissing: FigureMissing.optional(),
   }),
   /** No runner is configured or it refused the job (decision D14). */
   z.object({ status: z.literal("runner_unavailable"), reason: z.string() }),
 ]);
 export type TryResult = z.infer<typeof TryResult>;
+
+/**
+ * The key of a question's DRAFT as a figure, for its author or the
+ * authoring assistant to look at before publishing (ADR-156 §4): the type's
+ * reading of the key, the drawing's warnings and the image. Stored nowhere.
+ */
+export const DraftPreview = z.object({
+  /** The type's reading of the key (a circuit's nets), `null` when there is no key to read. */
+  report: z.object({ lines: z.array(z.string()), issues: z.array(z.string()) }).nullable(),
+  /** What makes the drawing hard to read, one line each; empty when nothing does. */
+  lint: z.array(z.string()),
+  /** `null` with `figureMissing`, or when there is no key to draw. */
+  image: FigureImage.nullable(),
+  figureMissing: FigureMissing.optional(),
+});
+export type DraftPreview = z.infer<typeof DraftPreview>;
 
 // --- Assets --------------------------------------------------------------
 

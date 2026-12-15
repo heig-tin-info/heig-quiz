@@ -215,7 +215,8 @@ function endCounts(routes: Iterable<ReadonlyArray<readonly [number, number]>>): 
   return count;
 }
 
-const endsAt = (points: ReadonlyArray<readonly [number, number]>, x: number, y: number): boolean => {
+/** Whether the polyline starts or ends at `(x, y)`. */
+export const endsAt = (points: ReadonlyArray<readonly [number, number]>, x: number, y: number): boolean => {
   const f = points[0];
   const l = points[points.length - 1];
   return (f !== undefined && f[0] === x && f[1] === y) || (l !== undefined && l[0] === x && l[1] === y);

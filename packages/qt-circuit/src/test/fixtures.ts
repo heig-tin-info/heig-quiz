@@ -211,3 +211,33 @@ export function sallenKeyReference(): Schematic {
     ],
   };
 }
+
+/**
+ * A layout the drawing's lint warns about (ADR-156 §4), one fault of each
+ * kind: R1 and R2 on each other, a wire through R3's label, two nets
+ * crossing beside a junction dot, a wire over R1's pin.
+ */
+export function messyReference(): Schematic {
+  const free = (x: number, y: number) => ({ kind: "free" as const, x, y });
+  const wire = (id: string, points: [number, number][]): Wire => ({
+    id,
+    a: free(...points[0]!),
+    b: free(...points[points.length - 1]!),
+    via: [],
+    points,
+  });
+  return {
+    components: [
+      { id: "c1", kind: "R", x: 200, y: 100, m: [1, 0, 0, 1], name: "R1", value: "1k" },
+      { id: "c2", kind: "R", x: 240, y: 100, m: [1, 0, 0, 1], name: "R2", value: "2k" },
+      { id: "c3", kind: "R", x: 400, y: 200, m: [1, 0, 0, 1], name: "R3", value: "1k" },
+    ],
+    wires: [
+      wire("w1", [[360, 180], [440, 180]]),
+      wire("w2", [[100, 300], [500, 300]]),
+      wire("w3", [[300, 240], [300, 300]]),
+      wire("w4", [[320, 260], [320, 340]]),
+      wire("w5", [[160, 40], [160, 160]]),
+    ],
+  };
+}

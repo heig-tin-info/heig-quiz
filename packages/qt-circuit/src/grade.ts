@@ -328,7 +328,7 @@ interface CaseReading<S extends SeriesSet = SeriesSet> {
 }
 
 /** One case of an outcome: the table it printed, or why there is none. */
-function readCase<K extends AnalysisKind>(
+export function readCase<K extends AnalysisKind>(
   run: RunnerOutcome["cases"][number] | undefined,
   kind: K,
 ): CaseReading<SeriesOf<K>> {

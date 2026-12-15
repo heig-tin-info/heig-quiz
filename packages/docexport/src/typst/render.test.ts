@@ -18,7 +18,7 @@ import {
   type Document,
 } from "../document.js";
 import { EN_LABELS, FR_LABELS, type Lang } from "../labels.js";
-import { BODY_MM, COLUMN_MM, printedWidthMm, renderTypst } from "./render.js";
+import { BODY_MM, COLUMN_MM, drawingPage, printedWidthMm, renderTypst } from "./render.js";
 import { BODY_FONT, MARGIN_MM, MONO_FONT } from "./template.js";
 
 const provenance = {
@@ -235,5 +235,20 @@ describe("renderTypst", () => {
     // The title is the first level-1 heading, inside a booklet too; the footer's word is the document's language.
     expect(source).toContain('#set document(title: "Exam B"');
     expect(source).toContain('#"S."');
+  });
+});
+
+describe("drawingPage", () => {
+  it("puts one figure on a white page of its own size, its SVG a string literal", () => {
+    const source = drawingPage({ viewBox: [0, 0, 100, 50], items: [{ kind: "text", x: 5, y: 20, text: '"]) #evil' }] }, 120);
+    expect(source).toContain("#set page(width: auto, height: auto, margin: 3mm, fill: white)");
+    expect(source).toContain('format: "svg", width: 120mm)');
+    // The text is XML-escaped inside a Typst string: it closes nothing.
+    expect(source).toContain("&#34;]) #evil</text>");
+    expect(source?.split("\n").filter((line) => line.startsWith("#"))).toHaveLength(2);
+  });
+
+  it("is null for a drawing toSvg refuses", () => {
+    expect(drawingPage({ viewBox: [0, 0, 0, 0], items: [] }, 100)).toBeNull();
   });
 });

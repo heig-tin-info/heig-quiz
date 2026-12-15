@@ -57,6 +57,11 @@ export interface CompileOptions {
   memory?: { prlimit: string; bytes: number } | null | undefined;
   /** Where the temporary directory is made: the system's by default, a test's own to watch it go. */
   parent?: string | undefined;
+  /**
+   * A PNG of the first page at `ppi` instead of a PDF (ADR-156 §4: the
+   * figure an authoring assistant looks at). Read back under the same cap.
+   */
+  png?: true | undefined;
 }
 
 /** Why a compile gave no PDF; `log` is the child's output, for the server's log only. */
@@ -97,18 +102,21 @@ export function typstEnv(dir: string): Record<string, string> {
   };
 }
 
-/** The argv of a compile of `main.typ` into `out.pdf`, rooted at `dir`. */
-export const compileArgs = (dir: string): string[] => [
+/**
+ * The resolution of a figure's PNG (ADR-156 §4): a 170 mm schematic is
+ * about a thousand pixels wide, what a model reads a drawing at.
+ */
+const FIGURE_PPI = 150;
+
+/** The argv of a compile of `main.typ` into `out.pdf`, or into `out.png` at {@link FIGURE_PPI}, rooted at `dir`. */
+export const compileArgs = (dir: string, png?: true): string[] => [
   "compile",
   "--root",
   dir,
   "--ignore-system-fonts",
   "--diagnostic-format",
   "short",
-  "--format",
-  "pdf",
-  "main.typ",
-  "out.pdf",
+  ...(png === undefined ? ["--format", "pdf", "main.typ", "out.pdf"] : ["--format", "png", "--ppi", String(FIGURE_PPI), "main.typ", "out.png"]),
 ];
 
 /** `relative` under `dir`, or a throw: a stored path is still an input. */
@@ -156,18 +164,18 @@ export async function inTempDir<T>(body: (dir: string) => Promise<T>, parent = t
   }
 }
 
-/** The PDF of `input`, or a {@link TypstFailure}. */
+/** The PDF of `input` (or its PNG, with `options.png`), or a {@link TypstFailure}. */
 export function compileTypst(input: TypstInput, options: CompileOptions): Promise<Buffer> {
   return inTempDir(async (dir) => {
     await writeFile(join(dir, "main.typ"), input.source, "utf8");
     if (input.assets.length > 0) await mkdir(join(dir, "assets"));
     for (const asset of input.assets) await writeFile(inside(dir, asset.path), asset.bytes);
-    const args = compileArgs(dir);
+    const args = compileArgs(dir, options.png);
     const { memory } = options;
     await (memory
       ? run(memory.prlimit, [`--as=${memory.bytes}`, `--fsize=${MAX_PDF_BYTES}`, "--", options.bin, ...args], dir, options.timeoutMs)
       : run(options.bin, args, dir, options.timeoutMs));
-    const out = join(dir, "out.pdf");
+    const out = join(dir, options.png === undefined ? "out.pdf" : "out.png");
     if ((await stat(out)).size > MAX_PDF_BYTES) throw new TypstFailure("too_large", "");
     return readFile(out);
   }, options.parent);
