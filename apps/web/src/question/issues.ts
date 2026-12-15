@@ -41,6 +41,8 @@ const KNOWN: Record<string, keyof Dict> = {
   "short.date_range": "issue.short.date_range",
   "short.llm_not_available": "issue.short.llm_not_available",
   "circuit.llm_not_available": "issue.circuit.llm_not_available",
+  "circuit.reference_floating_pin": "issue.circuit.reference_floating_pin",
+  "circuit.reference_dangling_wire": "issue.circuit.reference_dangling_wire",
   "short.unresolved_reference": "issue.short.unresolved_reference",
   "short.computed_text_key": "issue.short.computed_text_key",
   "short.tolerance_below_format": "issue.short.tolerance_below_format",
@@ -115,11 +117,12 @@ const SIZED: Record<string, Record<string, keyof Dict>> = {
   too_big: { string: "issue.zod.string_max", array: "issue.zod.array_max", number: "issue.zod.number_max" },
 };
 
-type IssueText = Pick<ZodIssueLite, "code" | "message" | "origin" | "limit">;
+type IssueText = Pick<ZodIssueLite, "code" | "message" | "origin" | "limit" | "params">;
 
 export function issueMessage(t: TFunction, issue: IssueText): string {
   const known = KNOWN[issue.message];
-  if (known) return t(known);
+  // What the issue names (a circuit's floating pins) goes into the sentence.
+  if (known) return t(known, issue.params);
   const sized = SIZED[issue.code]?.[issue.origin ?? ""];
   if (sized && issue.limit !== undefined) {
     // An empty field is the common case, and "at least 1 character" says it badly.

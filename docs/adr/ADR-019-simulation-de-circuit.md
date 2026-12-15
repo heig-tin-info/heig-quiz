@@ -9,6 +9,8 @@ Amended 2026-10-09: §5 names the runner's shared image, and rejected alternativ
 
 Amended 2026-10-11 (security audit L11), scope: §6 only — the Simulate route hands the outcome back raw for the student's own cases; reference cases are reduced by the type.
 
+Amended 2026-12-15 (#1287), scope: §7 only — a `simulation` reference with a floating pin or a dangling wire is refused at publication, by name.
+
 ## Context
 
 `docs/spec/04-types-de-questions.md` §4.11 described `circuit` as a phase-3
@@ -110,6 +112,21 @@ reads a netlist on the command line and writes a table on stdout.
    `proposed` with a machine reason, never `validated` (decision D14). A
    STUDENT circuit that does not simulate is an ordinary failed stimulus with
    its reason (`floating_pin`, `spice_failed`), which is information.
+
+   *Amended 2026-12-15 (#1287): a reference that is not the circuit drawn is
+   refused at publication.* A reference simulates even when it is wired
+   wrong: a capacitor whose pins miss the wire ends leaves a plain amplifier,
+   whose curve then refuses the correct answer, and nothing fails to tell the
+   teacher. Publication (`publicationIssues`, one gate for the editor and the
+   MCP server) therefore refuses a `simulation` reference for which
+   `extractNets` reports a `floating_pin` or a `dangling_wire`, with
+   `circuit.reference_floating_pin` and `circuit.reference_dangling_wire`,
+   each issue naming its pins or wires (`params.refs`: `C1.1, w3`). Those two
+   codes only: the palette limits (`kind_not_allowed`,
+   `too_many_components`) bind the student, not the reference. A draft still
+   saves and carries the same issues; a `manual` reference, which nothing
+   simulates, is not checked. A version published before is not migrated: it
+   is graded as it was, and only its next publication asks for the fix.
 
 ## Consequences
 

@@ -17,6 +17,11 @@ describe("issueMessage", () => {
     );
   });
 
+  it("puts what a publication issue names into its sentence", () => {
+    const issue = { code: "custom", message: "circuit.reference_floating_pin", params: { refs: "C1.1, C2.2" } };
+    expect(issueMessage(t, issue)).toBe("Unconnected pins in the reference: C1.1, C2.2. Wire them to publish.");
+  });
+
   it("says a generic zod issue from its code, never with zod's sentence", () => {
     const raw = "Too small: expected string to have >=1 characters";
     expect(issueMessage(t, { code: "too_small", message: raw, origin: "string", limit: 1 })).toBe(

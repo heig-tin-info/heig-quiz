@@ -217,6 +217,7 @@ export function publicationIssuesOf(type: string, config: unknown): ZodIssueLite
     path: issue.path.map(String),
     code: "custom",
     message: issue.message,
+    ...(issue.params === undefined ? {} : { params: issue.params }),
   }));
 }
 

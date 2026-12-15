@@ -202,6 +202,8 @@ export const question = {
   "issue.short.number_range": "The maximum is below the minimum.",
   "issue.short.date_range": "The last day is before the first one.",
   "issue.circuit.llm_not_available": "A circuit is graded by simulation or by hand: pick one of those two modes to publish.",
+  "issue.circuit.reference_floating_pin": "Unconnected pins in the reference: {refs}. Wire them to publish.",
+  "issue.circuit.reference_dangling_wire": "Wires of the reference end in the air: {refs}. Attach them to publish.",
   "issue.short.llm_not_available": "An AI matcher cannot be published yet: remove it to publish.",
   "issue.parameters.bad_name": "A variable name is a letter or _ followed by letters, digits or _, and shadows no function nor constant.",
   "issue.parameters.duplicate_name": "Two variables have the same name.",
