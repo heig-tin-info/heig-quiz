@@ -540,25 +540,39 @@ function endLocation(end: SchematicWire["a"], schematic: Schematic): Point2 | nu
   return component === undefined || pin === undefined ? null : pinLocation(component, pin);
 }
 
+/** One end of a wire whose polyline does not reach what it names. */
+export interface WireEndMiss {
+  side: "a" | "b";
+  /** Where the end claims to be attached; `null` for a pin that does not exist. */
+  at: Point2 | null;
+  /** The polyline's own end on that side. */
+  point: Point2;
+}
+
 /**
- * The polyline is the geometry of record; `a`/`b` only say what the editor
- * MEANT to attach. When the two disagree the wire is reported and the
- * connectivity above still stands.
+ * The ends of `wire` whose polyline end is not where `a`/`b` say: the
+ * polyline is the geometry of record, `a`/`b` only what the editor MEANT to
+ * attach.
  */
-function diagnoseWires(schematic: Schematic): NetlistIssue[] {
-  const issues: NetlistIssue[] = [];
-  for (const wire of schematic.wires) {
-    const ends = endsOf(wire);
-    const first = ends[0];
-    const last = ends[ends.length - 1];
-    const a = endLocation(wire.a, schematic);
-    const b = endLocation(wire.b, schematic);
-    const attached =
-      a !== null && b !== null && first !== undefined && last !== undefined &&
-      samePoint(a, first) && samePoint(b, last);
-    if (!attached) issues.push({ code: "dangling_wire", ref: wire.id });
+export function wireEndMisses(wire: SchematicWire, schematic: Schematic): WireEndMiss[] {
+  const ends = endsOf(wire);
+  const misses: WireEndMiss[] = [];
+  for (const [side, end, point] of [
+    ["a", wire.a, ends[0]],
+    ["b", wire.b, ends[ends.length - 1]],
+  ] as const) {
+    if (point === undefined) continue;
+    const at = endLocation(end, schematic);
+    if (at === null || !samePoint(at, point)) misses.push({ side, at, point });
   }
-  return issues;
+  return misses;
+}
+
+/** A wire whose polyline and named ends disagree; the connectivity above still stands. */
+function diagnoseWires(schematic: Schematic): NetlistIssue[] {
+  return schematic.wires
+    .filter((wire) => wireEndMisses(wire, schematic).length > 0)
+    .map((wire): NetlistIssue => ({ code: "dangling_wire", ref: wire.id }));
 }
 
 /**
