@@ -197,6 +197,8 @@ export const FLAG_NAMES = [
   "synthesis",
   "synthesisfail",
   "synthesisnever",
+  // ADR-155: the student's circuit item is an astable with no input, judged by its period and levels.
+  "oscillator",
 ] as const;
 type FlagName = (typeof FLAG_NAMES)[number];
 export const flags = {} as Record<FlagName, boolean>;

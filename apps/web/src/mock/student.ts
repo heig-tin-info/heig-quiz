@@ -56,6 +56,7 @@ import {
   RICH_CONFIG,
   ngspiceOutcome,
 } from "./pool";
+import { OSCILLATOR_PAYLOAD, ngspiceAstableOutcome } from "./oscillator";
 import { codeimageConfig, codeimageRunOutcome, codeimageStudentView } from "./codeimage";
 import type { AnyQuestionTypeServer, StudentView } from "@quiz/core/server";
 import { richServer } from "@quiz/qt-rich/server";
@@ -368,6 +369,7 @@ const studentPayloads: Record<number, unknown> = {
     canSimulate: true,
     showExpected: false,
     simulationsPerMinute: 10,
+    ...(flags.oscillator ? OSCILLATOR_PAYLOAD : {}),
   },
   /*
    * The `codeimage` item (ADR-021): the pool question's student view — the
@@ -1734,7 +1736,7 @@ on("POST", "/app/api/attempts/:id/simulate", (_m, body): unknown => {
   if ((body as { itemId?: string } | undefined)?.itemId === studentItem(6)) {
     return codeimageRunOutcome();
   }
-  return ngspiceOutcome(1);
+  return flags.oscillator ? ngspiceAstableOutcome() : ngspiceOutcome(1);
 });
 
 on("POST", "/app/api/attempts/:id/run", (m, body): unknown => {

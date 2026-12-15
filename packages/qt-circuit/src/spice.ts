@@ -24,6 +24,7 @@ import {
   DB_FLOOR,
   SERIES_MAX_POINTS,
   biasOf,
+  drivesNothing,
   type AcAnalysis,
   type AcSeries,
   type Load,
@@ -52,18 +53,22 @@ export interface Harness {
  */
 const DEFAULT_OPAMP_RAIL = 15;
 
-/** An "open" load is a very large resistor: ngspice has no floating node, and 1 TΩ draws nothing. */
-const OPEN_LOAD_OHMS = 1e12;
+/**
+ * Anything left "open", an open load or the input of a `none` source
+ * (ADR-155 §3), is a very large resistor: ngspice has no floating node, and
+ * 1 TΩ draws nothing.
+ */
+const OPEN_OHMS = 1e12;
 
 /** The fixed names of the harness; a student designator may never take one. */
-const RESERVED_NAMES = ["Vin", "Rs", "Rload", "Cload", "Vmeas", "Vcc", "Vee"] as const;
+const RESERVED_NAMES = ["Vin", "Rin", "Rinn", "Rs", "Rload", "Cload", "Vmeas", "Vcc", "Vee"] as const;
 
 /**
  * The SPICE element letter per kind.
  *
  * It is the library `prefix` everywhere but the op-amp: `U1` is what the
- * student reads on the canvas, while the device is emitted as a voltage
- * controlled source, so its element letter is `E`.
+ * student reads on the canvas, while the device is an instance of the
+ * generated `opamp_ideal` subcircuit, so its element letter is `X`.
  */
 const SPICE_PREFIX: Readonly<Record<ComponentKind, string>> = {
   R: "R",
@@ -78,7 +83,7 @@ const SPICE_PREFIX: Readonly<Record<ComponentKind, string>> = {
   PMOS: "M",
   NMOSD: "M",
   PMOSD: "M",
-  OPAMP: "E",
+  OPAMP: "X",
   GND: "",
   VCC: "",
   VEE: "",
@@ -146,6 +151,10 @@ export function elementName(kind: ComponentKind, designator: string, used: Set<s
 export function sourceSpec(source: Source): string {
   const n = spiceNumber;
   switch (source.kind) {
+    case "none":
+      // Computed with the other harness lines but never written: a `none`
+      // stimulus gets `Rin` instead of `Vin` (`buildNetlist`).
+      return "DC 0";
     case "dc":
       return `DC ${n(source.volts)}`;
     case "sine":
@@ -161,8 +170,12 @@ export function sourceSpec(source: Source): string {
       if (at <= 0) return `PWL(0 ${n(source.from)} 1e-9 ${n(source.to)})`;
       return `PWL(0 ${n(source.from)} ${n(at)} ${n(source.from)} ${n(at + 1e-9)} ${n(source.to)})`;
     }
-    default:
+    default: {
+      // Every kind is handled: a new one is a compile error here.
+      const unhandled: never = source;
+      void unhandled;
       return "DC 0";
+    }
   }
 }
 
@@ -182,13 +195,13 @@ export function acSourceSpec(source: Source): string {
 function loadLine(load: Load): string {
   switch (load.kind) {
     case "open":
-      return `Rload out outl ${spiceNumber(OPEN_LOAD_OHMS)}`;
+      return `Rload out outl ${spiceNumber(OPEN_OHMS)}`;
     case "resistor":
       return `Rload out outl ${spiceNumber(load.ohms)}`;
     case "capacitor":
       return `Cload out outl ${spiceNumber(load.farads)}`;
     default:
-      return `Rload out outl ${spiceNumber(OPEN_LOAD_OHMS)}`;
+      return `Rload out outl ${spiceNumber(OPEN_OHMS)}`;
   }
 }
 
@@ -321,13 +334,45 @@ const zener: Emitter = ({ component, name, at }) => {
   };
 };
 
-// An ideal op-amp with rails: a VCVS whose transfer table saturates.
-// The 100 µV knee is the open-loop gain (150 000 with ±15 V rails),
-// high enough for a virtual short and low enough to converge — both
-// an inverting amplifier and a comparator are in the integration
-// suite because of this line.
+/** The subcircuit every op-amp of a deck instantiates (ADR-155 §1). */
+const OPAMP_MODEL = "opamp_ideal";
+
+/**
+ * The ideal op-amp, as one subcircuit per deck (ADR-155 §1, amending ADR-019
+ * §4). A rail-clamped transfer with the 100 µV knee of ADR-019 (an open-loop
+ * gain of 150 000 with ±15 V rails), then three things it needs to switch
+ * and to oscillate, each measured on ngspice 42:
+ *
+ * - a pole of 0.1 ns behind the clamp (1 Ω, 100 pF, then a unity buffer),
+ *   which turns a regenerative switch (a Schmitt trigger, a monostable) into
+ *   a finite event the step control resolves instead of an abort;
+ * - a leak past the rails: beyond ±100 V of input the output still moves,
+ *   by 1 mV per 100 V, so the Jacobian is never exactly flat;
+ * - a kick of 1 mV on the input for 1 ns at t = 0, which seeds an oscillator
+ *   that would otherwise sit on its unstable operating point forever. It is
+ *   the same in every deck, so a run stays deterministic, and a stable
+ *   circuit keeps it as a few nanovolts. In AC the PWL has no AC part.
+ *
+ * Its names are local to the subcircuit, so no designator can collide with
+ * them; the rails are the question's, so one card serves every instance.
+ */
+function opampCard(rails: { vcc: number; vee: number }): string {
+  const n = spiceNumber;
+  return [
+    `.subckt ${OPAMP_MODEL} inm inp out`,
+    "Vkick kick 0 PWL(0 0 5e-10 1e-3 1e-9 0)",
+    `Eamp x 0 TABLE {V(inp,inm)+V(kick)} = (-100, ${n(rails.vee - 1e-3)}) (-1e-4, ${n(rails.vee)}) (1e-4, ${n(rails.vcc)}) (100, ${n(rails.vcc + 1e-3)})`,
+    "Rpole x y 1",
+    "Cpole y 0 1e-10",
+    "Eout out 0 y 0 1",
+    `.ends ${OPAMP_MODEL}`,
+  ].join("\n");
+}
+
+/** Inverting input, non-inverting input, output: the library's electrical order. */
 const opamp: Emitter = ({ name, at, rails }) => ({
-  line: `${name} ${at(2)} 0 TABLE {V(${at(1)},${at(0)})} = (-1e-4, ${spiceNumber(rails.vee)}) (1e-4, ${spiceNumber(rails.vcc)})`,
+  line: `${name} ${at(0)} ${at(1)} ${at(2)} ${OPAMP_MODEL}`,
+  model: { name: OPAMP_MODEL, card: opampCard(rails) },
 });
 
 /**
@@ -362,10 +407,11 @@ interface Devices {
 }
 
 /** The device lines and the model cards of a schematic: the part no stimulus changes. */
-function emitDevices(schematic: Schematic, harness: Harness): Devices {
+function emitDevices(schematic: Schematic, harness: Harness, inputFree: boolean): Devices {
   const netlist = extractNets(schematic, {
     commonGround: harness.commonGround,
     supplies: harness.supplies,
+    inputFree,
   });
 
   const netOf = (componentId: string, pin: number): string =>
@@ -417,7 +463,9 @@ export function buildNetlist(
   stimulus: Stimulus,
   harness: Harness,
 ): { text: string; issues: NetlistIssue[] } {
-  const devices = emitDevices(schematic, harness);
+  // A `none` source drives nothing, so a free input is no issue (ADR-155 §3).
+  const free = drivesNothing(stimulus);
+  const devices = emitDevices(schematic, harness, free);
   const lines: string[] = [...header(devices.issues), ...devices.elements, ...devices.models];
 
   if (harness.supplies.vcc !== null) lines.push(`Vcc vcc 0 DC ${spiceNumber(harness.supplies.vcc)}`);
@@ -427,7 +475,12 @@ export function buildNetlist(
   const outRef = harness.commonGround ? "0" : "outn";
   const analysis = analysisDeck(stimulus.analysis.kind, stimulus.analysis, stimulus.source);
   const spec = analysis.source;
-  if (stimulus.sourceOhms > 0) {
+  if (free) {
+    // No source: the input is tied to its reference through 1 TΩ, and, with
+    // no common ground, that reference to node 0 too, so neither floats.
+    lines.push(`Rin in ${inRef} ${spiceNumber(OPEN_OHMS)}`);
+    if (!harness.commonGround) lines.push(`Rinn ${inRef} 0 ${spiceNumber(OPEN_OHMS)}`);
+  } else if (stimulus.sourceOhms > 0) {
     lines.push(`Vin src ${inRef} ${spec}`);
     lines.push(`Rs src in ${spiceNumber(stimulus.sourceOhms)}`);
   } else {

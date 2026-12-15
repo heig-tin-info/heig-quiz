@@ -36,6 +36,29 @@ question ne se publie pas. Un étudiant dont le circuit ne peut pas être
 transformé en netlist — broche en l'air, valeur hors plage — n'obtient rien
 sur ce stimulus, et la raison lui est indiquée.
 
+## Oscillateurs, monostables et comparateurs
+
+La phase d'un oscillateur dépend de son démarrage : comparer son signal
+point par point refuserait un circuit juste. Réglez plutôt la
+**Comparaison** du stimulus sur **Période et niveaux** : la sortie est
+mesurée après la durée ignorée, puis sa fréquence, ses niveaux haut et bas et
+ses durées haute et basse sont comparés à ceux de votre référence. Les durées
+doivent rester dans la **tolérance sur les durées** des vôtres, et les
+niveaux dans la **tolérance sur les niveaux** rapportée à votre amplitude,
+5 % chacune par défaut. Choisissez-la pour un oscillateur, un monostable
+déclenché par une impulsion périodique, ou un comparateur ou un trigger de
+Schmitt attaqué par un signal périodique.
+
+Un oscillateur n'a pas d'entrée : choisissez la source **Aucune**. Il
+démarre seul, après environ 25 de ses constantes de temps. Réglez donc
+**Ignorer** au-delà, gardez au moins trois périodes ensuite, et assez
+d'**Échantillons** pour en avoir 50 par période. **Simuler la référence**
+montre ce que mesure votre circuit avant la publication. Si votre référence
+n'oscille pas dans la fenêtre, une correction vous est laissée à vérifier au
+lieu d'être validée. L'étudiant voit la fréquence, les niveaux et les durées
+mesurés sous son graphique, et les vôtres à côté seulement quand la question
+montre le signal attendu.
+
 ## Stimuli cachés
 
 Un stimulus caché est corrigé comme les autres, mais l'étudiant n'en voit

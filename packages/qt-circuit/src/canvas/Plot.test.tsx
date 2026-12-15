@@ -30,6 +30,30 @@ describe("Plot", () => {
     expect(paths(container)).toEqual(["vin", "vout"]);
   });
 
+  it("leaves v(in) out for a stimulus with no input (ADR-155 §3)", () => {
+    const { container } = render(<Plot series={sine()} hideInput />);
+    expect(paths(container)).toEqual(["vout"]);
+    expect(screen.queryByText("v(in)")).not.toBeInTheDocument();
+  });
+
+  it("tabulates a periodic stimulus's measures, the missed ones marked (ADR-155 §5)", () => {
+    const measured = { frequencyHz: 1980, high: 15, low: -15, highS: 252e-6, lowS: 253e-6 };
+    const expected = { frequencyHz: 2000, high: 15, low: -15, highS: 250e-6, lowS: 250e-6 };
+    render(<Plot series={sine()} periodic={{ measured, expected, failed: ["time"] }} />);
+    expect(screen.getByRole("columnheader", { name: "Frequency" })).toBeInTheDocument();
+    expect(screen.getByText("1.98kHz")).toHaveClass("text-danger");
+    expect(screen.getByText("2kHz")).not.toHaveClass("text-danger");
+    expect(screen.getAllByText("15V")[0]).not.toHaveClass("text-danger");
+    expect(screen.getByText("252µs")).toBeInTheDocument();
+    expect(screen.getByRole("rowheader", { name: "expected v(out)" })).toBeInTheDocument();
+  });
+
+  it("says why a periodic run has no measures", () => {
+    render(<Plot series={sine()} periodic={{ measured: "no_oscillation" }} />);
+    expect(screen.getByText("No oscillation after the skip.")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
   it("adds the reference's output, dashed, when there is one", () => {
     const { container } = render(<Plot series={sine()} expected={sine(60, 0.8)} />);
     expect(paths(container).sort()).toEqual(["expected", "vin", "vout"]);

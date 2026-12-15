@@ -65,8 +65,8 @@ describe("elementName", () => {
     expect(elementName("R", "foo", used)).toBe("Rfoo");
     expect(elementName("NPN", "Q3", used)).toBe("Q3");
     expect(elementName("NMOS", "M1", used)).toBe("M1");
-    // The op-amp reads `U1` on the canvas and is emitted as a VCVS.
-    expect(elementName("OPAMP", "U1", used)).toBe("EU1");
+    // The op-amp reads `U1` on the canvas and is an instance of a subcircuit.
+    expect(elementName("OPAMP", "U1", used)).toBe("XU1");
   });
 
   it("never lets a designator take a harness name", () => {
@@ -150,6 +150,29 @@ describe("buildNetlist: the RC low-pass", () => {
     const withRs = buildNetlist(rcLowPass().schematic, sine({ sourceOhms: 50 }), GROUNDED).text;
     expect(withRs).toContain("Vin src 0 SIN(0 1e+0 1e+3)");
     expect(withRs).toContain("Rs src in 5e+1");
+  });
+
+  it("ties a `none` input to its reference through a teraohm, with no source (ADR-155 §3)", () => {
+    const none = sine({ source: { kind: "none" }, sourceOhms: 50 });
+    const grounded = buildNetlist(rcLowPass().schematic, none, GROUNDED).text;
+    expect(grounded).toContain("Rin in 0 1e+12");
+    // No source line, and the source resistance means nothing without a source.
+    expect(grounded).not.toMatch(/^Vin /m);
+    expect(grounded).not.toMatch(/^Rs /m);
+    const floating = buildNetlist(rcLowPass().schematic, none, { supplies: NO_SUPPLIES, commonGround: false }).text;
+    expect(floating).toContain("Rin in inn 1e+12");
+    expect(floating).toContain("Rinn inn 0 1e+12");
+  });
+
+  it("keeps the free input out of a `none` deck's issues", () => {
+    resetIds();
+    const amp = component("OPAMP", "U1", 400, 200);
+    const schematic: Schematic = { components: [amp], wires: [] };
+    const driven = buildNetlist(schematic, sine(), GROUNDED);
+    const free = buildNetlist(schematic, sine({ source: { kind: "none" } }), GROUNDED);
+    expect(driven.issues).toContainEqual({ code: "unconnected_port", ref: "in+" });
+    expect(free.issues).not.toContainEqual({ code: "unconnected_port", ref: "in+" });
+    expect(free.issues).toContainEqual({ code: "unconnected_port", ref: "out+" });
   });
 
   it("references the negative ports when there is no common ground", () => {
@@ -275,12 +298,33 @@ describe("buildNetlist: the devices", () => {
     resetIds();
     const amp = component("OPAMP", "U1", 400, 200);
     const schematic: Schematic = { components: [amp], wires: [] };
-    expect(buildNetlist(schematic, sine(), GROUNDED).text).toMatch(
-      /^EU1 \S+ 0 TABLE \{V\(\S+,\S+\)\} = \(-1e-4, -1\.5e\+1\) \(1e-4, 1\.5e\+1\)$/m,
+    expect(buildNetlist(schematic, sine(), GROUNDED).text).toContain(
+      "(-100, -1.5001e+1) (-1e-4, -1.5e+1) (1e-4, 1.5e+1) (100, 1.5001e+1)",
     );
     expect(
       buildNetlist(schematic, sine(), { supplies: { vcc: 5, vee: null }, commonGround: true }).text,
-    ).toContain("(-1e-4, 0) (1e-4, 5e+0)");
+    ).toContain("(-100, -1e-3) (-1e-4, 0) (1e-4, 5e+0) (100, 5.001e+0)");
+  });
+
+  it("emits every op-amp as an instance of one subcircuit, with its pole and its kick (ADR-155 §1)", () => {
+    resetIds();
+    const u1 = component("OPAMP", "U1", 400, 200);
+    const u2 = component("OPAMP", "U2", 600, 200);
+    const text = buildNetlist({ components: [u1, u2], wires: [] }, sine(), GROUNDED).text;
+    // Inverting input, non-inverting input, output: the subcircuit's port order.
+    expect(text).toMatch(/^XU1 \S+ \S+ \S+ opamp_ideal$/m);
+    expect(text).toMatch(/^XU2 \S+ \S+ \S+ opamp_ideal$/m);
+    // One card for the deck, however many instances.
+    expect(text.match(/^\.subckt opamp_ideal inm inp out$/gm)).toHaveLength(1);
+    expect(lines(text)).toEqual(
+      expect.arrayContaining([
+        "Vkick kick 0 PWL(0 0 5e-10 1e-3 1e-9 0)",
+        "Rpole x y 1",
+        "Cpole y 0 1e-10",
+        "Eout out 0 y 0 1",
+        ".ends opamp_ideal",
+      ]),
+    );
   });
 
   it("falls back to the library default rather than emitting an unusable value", () => {

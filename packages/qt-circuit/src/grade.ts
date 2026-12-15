@@ -23,6 +23,7 @@ import { maskHiddenCases, RunnerRequest, zeroGrade, type RunnerOutcome } from "@
 import { round2 } from "@quiz/domain/round";
 
 import { extractNets, formatIssue, hasPaletteViolation } from "./netlist.js";
+import { comparePeriodic, measurePeriodic, measuresOnly } from "./periodic.js";
 import {
   buildNetlist,
   decimate,
@@ -33,14 +34,20 @@ import {
 } from "./spice.js";
 import {
   DB_FLOOR,
-  SeriesSet,
+  ReducedReference,
+  isInputFree,
+  isPeriodic,
   totalStimulusPoints,
+  type Analysis,
   type AcSeries,
   type BodeTolerance,
   type CircuitAnswer,
   type CircuitConfig,
   type CircuitDetails,
   type CircuitStudent,
+  type PeriodicMeasures,
+  type PeriodicReading,
+  type SeriesSet,
   type StimulusDetail,
   type TranSeries,
 } from "./schema.js";
@@ -297,6 +304,12 @@ export interface SimulationResult {
   name: string;
   series: SeriesSet | null;
   expected: SeriesSet | null;
+  /**
+   * A `periodic` stimulus (ADR-155 §5): the student's run measured on its
+   * full table, or why it could not be; the reference's measures when the
+   * question publishes the expected curve.
+   */
+  periodic?: { measured: PeriodicReading; expected: PeriodicMeasures | null };
   reason?: string;
   log?: string;
 }
@@ -335,11 +348,23 @@ function readCase<K extends AnalysisKind>(
 }
 
 /**
- * The server half of the Simulate button's answer (audit L11): the student's
- * decks go back RAW — their log is theirs to read — and each reference deck
- * is reduced to its decimated curve, `null` when it printed none. The
- * reference's own output never leaves: ngspice quotes the deck it refused,
- * and the deck is the key. Any case past the layout is dropped.
+ * The reading of a run under a `periodic` analysis, on its FULL table (the
+ * decimated curve aliases a fast oscillation); `undefined` for any other
+ * analysis, or a run that printed no table.
+ */
+function periodicOf(analysis: Analysis, run: Run<SeriesSet> | null): PeriodicReading | undefined {
+  if (!isPeriodic(analysis) || run === null || run.full.kind === "ac") return undefined;
+  return measurePeriodic(run.full);
+}
+
+/**
+ * The server half of the Simulate button's answer (audit L11, ADR-019 §6 as
+ * amended by ADR-155): the student's decks go back RAW — their log is theirs
+ * to read — and each reference deck is reduced to a {@link ReducedReference}:
+ * its decimated curve and, for a periodic stimulus, its measures read on the
+ * full table; `null` when it printed none. The reference's own output never
+ * leaves: ngspice quotes the deck it refused, and the deck is the key. Any
+ * case past the layout is dropped.
  */
 export function interactiveOutcome(
   config: CircuitConfig,
@@ -350,7 +375,14 @@ export function interactiveOutcome(
   const reference = layout.flatMap((entry, i) => {
     const stimulus = config.stimuli[entry.stimulusIndex];
     if (entry.role !== "reference" || stimulus === undefined) return [];
-    return [readCase(outcome.cases[i], stimulus.analysis.kind).run?.series ?? null];
+    const run = readCase(outcome.cases[i], stimulus.analysis.kind).run;
+    if (run === null) return [null];
+    const reading = periodicOf(stimulus.analysis, run);
+    const reduced: ReducedReference = {
+      series: run.series,
+      ...(reading === undefined ? {} : { periodic: measuresOnly(reading) }),
+    };
+    return [reduced];
   });
   return {
     compile: outcome.compile,
@@ -359,9 +391,9 @@ export function interactiveOutcome(
   };
 }
 
-/** A reduced reference curve, as the browser receives it; anything else is no curve. */
-const curveOf = (reduced: unknown): SeriesSet | null => {
-  const parsed = SeriesSet.safeParse(reduced);
+/** A reduced reference, as the browser receives it; anything else is no reference. */
+const referenceOf = (reduced: unknown): ReducedReference | null => {
+  const parsed = ReducedReference.safeParse(reduced);
   return parsed.success ? parsed.data : null;
 };
 
@@ -378,10 +410,13 @@ export function parseSimulation(
 ): SimulationResult[] {
   return student.visibleStimuli.map((stimulus, k) => {
     const read = readCase(outcome.cases[k], stimulus.analysis.kind);
+    const reference = referenceOf(outcome.reference?.[k]);
+    const measured = periodicOf(stimulus.analysis, read.run);
     return {
       name: stimulus.name,
       series: read.run?.series ?? null,
-      expected: curveOf(outcome.reference?.[k]),
+      expected: reference?.series ?? null,
+      ...(measured === undefined ? {} : { periodic: { measured, expected: reference?.periodic ?? null } }),
       ...(read.reason === undefined ? {} : { reason: read.reason }),
       ...(read.log === undefined ? {} : { log: read.log }),
     };
@@ -405,6 +440,8 @@ function diagnose(config: CircuitConfig, answer: CircuitAnswer | null): Diagnosi
     commonGround: config.commonGround,
     palette: config.palette,
     supplies: config.supplies,
+    // The visible stimuli, as the player decides: a hidden one never shows through a warning.
+    inputFree: isInputFree(config.stimuli.filter((s) => s.visible)),
   });
   return {
     netlist: {
@@ -487,25 +524,47 @@ interface Verdict {
   ok: boolean;
   error: number | null;
   envelope?: BodeEnvelope;
+  periodic?: NonNullable<StimulusDetail["periodic"]>;
   reason?: string;
+  /** The reference ran but could not be judged against (a periodic one that does not oscillate). */
+  referenceFailed?: boolean;
 }
 
-type Rule<K extends AnalysisKind> = (
-  student: Run<SeriesOf<K>>,
-  reference: Run<SeriesOf<K>>,
+/** How a stimulus is judged: a transient by waveform or by measurement (ADR-155 §4), or an AC sweep. */
+type Judgement = "tran" | "periodic" | "ac";
+
+const judgement = (analysis: Analysis): Judgement => (isPeriodic(analysis) ? "periodic" : analysis.kind);
+
+/** The series a judgement reads. */
+type JudgedSeries<J extends Judgement> = SeriesOf<J extends "ac" ? "ac" : "tran">;
+
+type Rule<J extends Judgement> = (
+  student: Run<JudgedSeries<J>>,
+  reference: Run<JudgedSeries<J>>,
   grading: CircuitConfig["grading"],
 ) => Verdict;
 
 /**
- * The pass rule of each analysis kind. A transient is compared on its stored
- * samples, as it always was (ADR-019); an AC sweep on the FULL tables, since
- * a resonance peak that decimation steps over is exactly what the envelope
- * is there to catch (ADR-083).
+ * The pass rule of each judgement. A transient is compared on its stored
+ * samples, as it always was (ADR-019); a periodic transient and an AC sweep
+ * on the FULL tables, since an oscillation or a resonance peak that
+ * decimation steps over is exactly what they are there to catch (ADR-083,
+ * ADR-155). A periodic reference that cannot be measured is the teacher's
+ * problem, as a reference that does not simulate is (ADR-019 §7).
  */
-const RULES: { [K in AnalysisKind]: Rule<K> } = {
+const RULES: { [J in Judgement]: Rule<J> } = {
   tran: (student, reference, grading) => {
     const error = compareSeries(student.series, reference.series);
     return { ok: error !== null && error <= grading.tolerance, error };
+  },
+  periodic: (student, reference, grading) => {
+    const measured = measurePeriodic(student.full);
+    const expected = measuresOnly(measurePeriodic(reference.full));
+    const periodic = { measured, expected, failed: [] };
+    if (expected === null) return { ok: false, error: null, periodic, reason: "reference_failed", referenceFailed: true };
+    if (typeof measured === "string") return { ok: false, error: null, periodic, reason: measured };
+    const verdict = comparePeriodic(measured, expected, grading.periodic);
+    return { ok: verdict.ok, error: verdict.error, periodic: { ...periodic, failed: verdict.failed } };
   },
   ac: (student, reference, grading) => {
     const envelope = compareBode(student.full, reference.full, grading.bode);
@@ -515,16 +574,16 @@ const RULES: { [K in AnalysisKind]: Rule<K> } = {
 };
 
 /** One stimulus's verdict. With no reference run (`manual` without a reference) a table is all it takes. */
-function judge<K extends AnalysisKind>(
-  kind: K,
-  student: CaseReading<SeriesOf<K>>,
-  reference: CaseReading<SeriesOf<K>> | null,
+function judge<J extends Judgement>(
+  how: J,
+  student: CaseReading<JudgedSeries<J>>,
+  reference: CaseReading<JudgedSeries<J>> | null,
   grading: CircuitConfig["grading"],
 ): Verdict {
   if (student.run === null) return { ok: false, error: null };
   if (reference === null) return { ok: true, error: null };
   if (reference.run === null) return { ok: false, error: null };
-  const rule: Rule<K> = RULES[kind];
+  const rule: Rule<J> = RULES[how];
   return rule(student.run, reference.run, grading);
 }
 
@@ -563,7 +622,8 @@ export function finalizeRunnerCircuit(
     const reference = expectedIndex < 0 ? null : readCase(outcome.cases[expectedIndex], kind);
     if (reference !== null && reference.run === null) referenceFailed = true;
 
-    const verdict = judge(kind, student, reference, config.grading);
+    const verdict = judge(judgement(stimulus.analysis), student, reference, config.grading);
+    if (verdict.referenceFailed === true) referenceFailed = true;
     const reason =
       student.reason ??
       (reference !== null && reference.run === null ? "reference_failed" : verdict.reason);
@@ -575,6 +635,7 @@ export function finalizeRunnerCircuit(
       ok: verdict.ok,
       error: verdict.error,
       ...(verdict.envelope === undefined ? {} : { envelope: verdict.envelope }),
+      ...(verdict.periodic === undefined ? {} : { periodic: verdict.periodic }),
       series: student.run?.series ?? null,
       expected: reference?.run?.series ?? null,
       ...(reason === undefined ? {} : { reason }),
@@ -650,8 +711,16 @@ export function studentDetails(
   }));
   return {
     ...details,
-    stimuli: masked.map((s) =>
-      !s.visible || policy.showKey ? s : { ...s, expected: details.showExpected === true ? s.expected : null },
-    ),
+    stimuli: masked.map((s) => {
+      if (!s.visible || policy.showKey || details.showExpected === true) return s;
+      // The reference's curve is not published, and its measures are the
+      // same knowledge in fewer numbers.
+      const periodic = "periodic" in s ? s.periodic : undefined;
+      return {
+        ...s,
+        expected: null,
+        ...(periodic === undefined ? {} : { periodic: { ...periodic, expected: null } }),
+      };
+    }),
   };
 }

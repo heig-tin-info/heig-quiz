@@ -126,6 +126,11 @@ export interface ExtractOptions {
   palette?: Palette;
   /** Given: a supply terminal the harness does not offer is refused. */
   supplies?: Supplies;
+  /**
+   * The question drives no input (every stimulus is `none`, ADR-155 §3):
+   * `in+` and `in-` are left free on purpose and are not reported.
+   */
+  inputFree?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -580,9 +585,10 @@ function diagnoseWires(schematic: Schematic): NetlistIssue[] {
  * harness itself, so they are never "unconnected": the pair always shares a
  * node.
  */
-function diagnosePorts(groupOf: GroupOf): NetlistIssue[] {
+function diagnosePorts(groupOf: GroupOf, inputFree: boolean): NetlistIssue[] {
   const issues: NetlistIssue[] = [];
   for (const port of PORT_IDS) {
+    if (inputFree && (port === "in+" || port === "in-")) continue;
     const group = groupOf(pinKey({ port }));
     if (group === undefined || (group.pins.length < 2 && group.wires === 0)) {
       issues.push({ code: "unconnected_port", ref: port });
@@ -633,7 +639,7 @@ export function extractNets(schematic: Schematic, options: ExtractOptions): Netl
   const issues = [
     ...diagnoseComponents(schematic, options, groupOf),
     ...diagnoseWires(schematic),
-    ...diagnosePorts(groupOf),
+    ...diagnosePorts(groupOf, options.inputFree === true),
     ...diagnoseSchematic(nets, counted, options.palette),
   ];
 

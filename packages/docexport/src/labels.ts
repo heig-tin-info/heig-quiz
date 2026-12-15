@@ -71,6 +71,10 @@ export interface Labels {
   circuitStep: string;
   circuitOpen: string;
   circuitBias: string;
+  /** A stimulus with no source: the circuit drives itself (ADR-155 §3). */
+  circuitNoInput: string;
+  /** A transient judged by its period and levels rather than point by point (ADR-155 §4). */
+  circuitPeriodic: string;
   circuitHidden: string;
   /** The head of a stimulus's name column. */
   circuitName: string;
@@ -211,6 +215,8 @@ export const EN_LABELS: Labels = {
   circuitStep: "Step",
   circuitOpen: "Open output",
   circuitBias: "Bias",
+  circuitNoInput: "No input",
+  circuitPeriodic: "period and levels compared",
   circuitHidden: "Hidden stimuli",
   circuitName: "Name",
   schematic: "Schematic",
@@ -327,6 +333,8 @@ export const FR_LABELS: Labels = {
   circuitStep: "Échelon",
   circuitOpen: "Sortie ouverte",
   circuitBias: "Polarisation",
+  circuitNoInput: "Sans entrée",
+  circuitPeriodic: "période et niveaux comparés",
   circuitHidden: "Stimuli cachés",
   circuitName: "Nom",
   schematic: "Schéma",
@@ -448,6 +456,8 @@ export const DE_LABELS: Labels = {
   circuitStep: "Sprung",
   circuitOpen: "Offener Ausgang",
   circuitBias: "Arbeitspunkt",
+  circuitNoInput: "Kein Eingang",
+  circuitPeriodic: "Periode und Pegel verglichen",
   circuitHidden: "Verborgene Stimuli",
   circuitName: "Name",
   schematic: "Schaltplan",
@@ -569,6 +579,8 @@ export const IT_LABELS: Labels = {
   circuitStep: "Gradino",
   circuitOpen: "Uscita a vuoto",
   circuitBias: "Polarizzazione",
+  circuitNoInput: "Nessun ingresso",
+  circuitPeriodic: "periodo e livelli confrontati",
   circuitHidden: "Stimoli nascosti",
   circuitName: "Nome",
   schematic: "Schema",

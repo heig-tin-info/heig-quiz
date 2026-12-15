@@ -11,6 +11,8 @@ Amended 2026-10-11 (security audit L11), scope: §6 only — the Simulate route 
 
 Amended 2026-12-15 (#1287), scope: §7 only — a `simulation` reference with a floating pin or a dangling wire is refused at publication, by name.
 
+Amended 2026-12-15 by [ADR-155 — Oscillators](ADR-155-oscillateurs-de-circuit.md) (accepted the same day), scope: §1 (a transient stimulus may be judged by measured frequency, levels and durations), §4 (the op-amp gains a fast pole, a leak beyond the rails and a start-up kick) and §6 (the Simulate route's reduced reference is `{ series, periodic }`: a periodic stimulus's measures, read on the reference's full table, travel beside its decimated curve).
+
 ## Context
 
 `docs/spec/04-types-de-questions.md` §4.11 described `circuit` as a phase-3

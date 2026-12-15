@@ -123,8 +123,12 @@ export const EMPTY_SCHEMATIC: Schematic = { components: [], wires: [] };
 // Harness: what the teacher wraps around the box
 // ---------------------------------------------------------------------------
 
-/** What drives `in+` against `in-`. Volts, hertz, milliseconds. */
+/**
+ * What drives `in+` against `in-`. Volts, hertz, milliseconds. `none` drives
+ * nothing: the circuit is its own source, an oscillator (ADR-155 §3).
+ */
 export const Source = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("none") }),
   z.object({ kind: z.literal("dc"), volts: z.number().min(-100).max(100) }),
   z.object({
     kind: z.literal("sine"),
@@ -159,6 +163,15 @@ export type Load = z.infer<typeof Load>;
 /** The ceiling of ADR-019 on one simulation, which an AC sweep observes too. */
 export const MAX_ANALYSIS_POINTS = 2000;
 
+/**
+ * How a transient is judged (ADR-155 §4): `waveform`, sample by sample
+ * (ADR-019 §1), or `periodic`, by the period, the levels and the time spent
+ * high and low. Absent means `waveform`, so every config written before
+ * parses unchanged and `canonical.ts` leaves it out.
+ */
+export const CompareMode = z.enum(["waveform", "periodic"]);
+export type CompareMode = z.infer<typeof CompareMode>;
+
 /** A transient: the time-domain window a waveform is compared over. */
 export const TranAnalysis = z.object({
   kind: z.literal("tran"),
@@ -168,8 +181,13 @@ export const TranAnalysis = z.object({
   skipMs: z.number().min(0).max(1000).default(0),
   /** Samples kept between `skipMs` and `stopMs`. */
   points: z.number().int().min(50).max(MAX_ANALYSIS_POINTS).default(500),
+  compare: CompareMode.optional(),
 });
 export type TranAnalysis = z.infer<typeof TranAnalysis>;
+
+/** Whether a stimulus's analysis is judged by measurement (ADR-155 §4). */
+export const isPeriodic = (analysis: Analysis): boolean =>
+  analysis.kind === "tran" && analysis.compare === "periodic";
 
 /**
  * A small-signal AC sweep (ADR-083): the Bode plot of `v(out)` against the
@@ -252,6 +270,24 @@ export type Stimulus = z.infer<typeof Stimulus>;
  */
 export const biasOf = (source: Source): number => (source.kind === "dc" ? source.volts : 0);
 
+/**
+ * Whether a stimulus drives nothing (ADR-155 §3): a `none` source, which only
+ * a transient may have. Its deck leaves the input open, and its plot has no
+ * `v(in)` to draw.
+ */
+export const drivesNothing = (stimulus: { source: Source; analysis: Analysis }): boolean =>
+  stimulus.source.kind === "none" && stimulus.analysis.kind === "tran";
+
+/**
+ * Whether the question drives no input the student can see: there is a
+ * visible stimulus, and every VISIBLE one drives nothing (ADR-155 §3). Then
+ * `in+` and `in-` are free on purpose, and neither the student's strip nor the
+ * graded diagnosis reports them. Callers pass the visible stimuli only, on
+ * both sides, so a hidden stimulus never shows through a warning.
+ */
+export const isInputFree = (visible: readonly { source: Source; analysis: Analysis }[]): boolean =>
+  visible.length > 0 && visible.every(drivesNothing);
+
 export const Supplies = z.object({
   /** The `VCC` rail the palette offers, in volts; `null` hides the symbol. */
   vcc: z.number().min(0).max(100).nullable().default(null),
@@ -287,6 +323,20 @@ export type BodeTolerance = z.infer<typeof BodeTolerance>;
 
 export const DEFAULT_BODE: BodeTolerance = BodeTolerance.parse({});
 
+/**
+ * The tolerances of a `periodic` transient (ADR-155 §4). Like the Bode
+ * envelope they live in the grading block, which never reaches a student.
+ */
+export const PeriodicTolerance = z.object({
+  /** The time spent high and the time spent low, each relative to the reference's. */
+  time: z.number().min(0.001).max(1).default(0.05),
+  /** The high and the low level, each as a share of the reference's swing. */
+  level: z.number().min(0.001).max(1).default(0.05),
+});
+export type PeriodicTolerance = z.infer<typeof PeriodicTolerance>;
+
+export const DEFAULT_PERIODIC: PeriodicTolerance = PeriodicTolerance.parse({});
+
 export const Grading = z.object({
   mode: GradingMode.default("manual"),
   /**
@@ -298,6 +348,8 @@ export const Grading = z.object({
   tolerance: z.number().min(0.001).max(1).default(0.05),
   /** `simulation`, AC stimuli: the envelope around the reference's Bode plot. */
   bode: BodeTolerance.default(() => BodeTolerance.parse({})),
+  /** `simulation`, `periodic` transients: how far the measures may be from the reference's. */
+  periodic: PeriodicTolerance.default(() => PeriodicTolerance.parse({})),
   /** `manual`: the criteria, for the teacher's own eyes. */
   rubric: z.string().max(8000).default(""),
 });
@@ -478,12 +530,54 @@ export type SeriesSet = z.infer<typeof SeriesSet>;
 
 export const SERIES_MAX_POINTS = 250;
 
+/**
+ * What a `periodic` transient measures on a run (ADR-155 §4): volts, hertz,
+ * seconds. `high` and `low` are the extremes of `v(out)`; `highS` and `lowS`
+ * the mean time spent above and below their middle, per period.
+ */
+export const PeriodicMeasures = z.object({
+  frequencyHz: z.number(),
+  high: z.number(),
+  low: z.number(),
+  highS: z.number(),
+  lowS: z.number(),
+});
+export type PeriodicMeasures = z.infer<typeof PeriodicMeasures>;
+
+/** Why a run has no measures: no swing at all, or not two whole periods in the window. */
+export const PeriodicFailure = z.enum(["no_oscillation", "too_few_periods"]);
+export type PeriodicFailure = z.infer<typeof PeriodicFailure>;
+
+/** A run's reading: its measures, or why there are none. */
+export const PeriodicReading = z.union([PeriodicMeasures, PeriodicFailure]);
+export type PeriodicReading = z.infer<typeof PeriodicReading>;
+
+/** Which measures of a `periodic` transient missed their tolerance. */
+export const PeriodicQuantity = z.enum(["time", "level"]);
+export type PeriodicQuantity = z.infer<typeof PeriodicQuantity>;
+
+/**
+ * One reference deck of a Simulate run as the browser receives it (audit
+ * L11, ADR-155 §5): its decimated curve and, for a `periodic` stimulus, the
+ * measures read on its FULL table (`null` when it has none), since the
+ * decimated curve aliases a fast oscillation.
+ */
+export const ReducedReference = z.object({
+  series: SeriesSet,
+  periodic: PeriodicMeasures.nullable().optional(),
+});
+export type ReducedReference = z.infer<typeof ReducedReference>;
+
 export const StimulusDetail = z.object({
   name: z.string(),
   visible: z.boolean(),
   points: z.number(),
   ok: z.boolean(),
-  /** Transient: normalised RMS distance to the reference; `null` when nothing could be compared, and always under AC. */
+  /**
+   * Transient: normalised RMS distance to the reference, or for a `periodic`
+   * one the worst relative deviation of its measures; `null` when nothing
+   * could be compared, and always under AC.
+   */
   error: z.number().nullable(),
   /** AC: how the student's Bode plot sat in the reference's envelope (`compareBode`). */
   envelope: z
@@ -494,6 +588,18 @@ export const StimulusDetail = z.object({
       worstDeg: z.number().nullable(),
       /** How many frequencies fell outside the envelope. */
       outside: z.number().int(),
+    })
+    .optional(),
+  /**
+   * A `periodic` transient: the student's reading (its measures, or why there
+   * are none), the reference's measures under the rule that publishes the
+   * expected curve, and which measures missed.
+   */
+  periodic: z
+    .object({
+      measured: PeriodicReading,
+      expected: PeriodicMeasures.nullable(),
+      failed: z.array(PeriodicQuantity),
     })
     .optional(),
   /** Machine reason when `ok` is false for a cause other than the distance: `floating_pin`, `spice_failed`… */

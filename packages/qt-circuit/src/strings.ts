@@ -81,6 +81,9 @@ export const EDITOR_STRINGS = {
   "totalPoints.one": "1 point in total",
 
   source: "Source",
+  sourceNone: "None",
+  sourceNoneHint:
+    "No signal drives the input: the circuit runs by itself. An oscillator starts after about 25 time constants. Skip at least that long.",
   sourceDc: "DC",
   sourceSine: "Sine",
   sourcePulse: "Pulse",
@@ -114,6 +117,11 @@ export const EDITOR_STRINGS = {
   stopMs: "Stop (ms)",
   skipMs: "Skip (ms)",
   samples: "Samples",
+  compare: "Comparison",
+  compareWaveform: "Point by point",
+  comparePeriodic: "Period and levels",
+  comparePeriodicHint:
+    "Compares the frequency, the levels and the time high and low after the skip. Keep three periods or more.",
   sweep: "Frequency sweep",
   fStartHz: "From (Hz)",
   fStopHz: "To (Hz)",
@@ -140,8 +148,7 @@ export const EDITOR_STRINGS = {
   modeManual: "You",
   modeSimulation: "Simulation",
   modeManualHint: "You look at the circuit and give the marks yourself.",
-  modeSimulationHint:
-    "Every stimulus is simulated on both circuits and the output waveforms are compared.",
+  modeSimulationHint: "Every stimulus is simulated on both circuits and their outputs are compared.",
   tolerance: "Tolerance",
   toleranceHint:
     "A stimulus passes when the distance to the reference output stays under this share of its swing.",
@@ -151,6 +158,9 @@ export const EDITOR_STRINGS = {
   bodePhaseDeg: "Phase tolerance (°)",
   bodeHint:
     "A Bode plot passes when the gain stays within the tolerance of the reference at every frequency, and the phase too when it is compared. Below the floor the output only has to stay low.",
+  periodicTime: "Time tolerance",
+  periodicLevel: "Level tolerance",
+  periodicHint: "A period-and-levels stimulus passes when its times and levels stay within these shares of the reference.",
   rubric: "Criteria",
   rubricHint: "What you are looking for, in your own words.",
   showExpected: "Show the expected waveform",
@@ -193,6 +203,7 @@ export const PLAYER_STRINGS = {
   noStimuli: "Your teacher did not publish any stimulus.",
   hiddenStimuli: "{count} hidden stimuli, worth {points} point(s) in total.",
   "hiddenStimuli.one": "1 hidden stimulus, worth {points} point(s).",
+  srcNone: "No input",
   srcDc: "DC {volts} V",
   srcSine: "Sine {amplitude} V @ {frequency}",
   srcPulse: "Pulse {low} → {high} V @ {frequency}",
@@ -203,6 +214,7 @@ export const PLAYER_STRINGS = {
   window: "{ms} ms",
   sweep: "Bode {from} → {to}",
   srcBias: "bias {volts} V",
+  comparedPeriodic: "period and levels compared",
 
   simulate: "Simulate",
   simulating: "Simulating…",
@@ -268,6 +280,8 @@ export const REVIEW_STRINGS = {
   reasonSpiceFailed: "The simulator refused this circuit",
   reasonTimeout: "The simulation ran out of time",
   reasonNetlist: "The circuit could not be turned into a netlist",
+  reasonNoOscillation: "No oscillation",
+  reasonTooFewPeriods: "Too few periods",
   reasonOther: "Not comparable",
   log: "Simulator output",
 

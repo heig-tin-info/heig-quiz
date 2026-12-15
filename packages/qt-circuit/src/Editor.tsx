@@ -21,12 +21,16 @@ import { CIRCUIT_LIBRARY, Plot, SchematicEditor, type CanvasStrings } from "./ca
 import { COMPONENT_KINDS, offeredKinds, type ComponentKind } from "./library.js";
 import {
   DEFAULT_BODE,
+  DEFAULT_PERIODIC,
+  drivesNothing,
   emptyStimulus,
+  isPeriodic,
   totalStimulusPoints,
   type BodeTolerance,
   type CircuitConfig,
   type CircuitDetails,
   type GradingMode,
+  type PeriodicTolerance,
   type Schematic,
   type Stimulus,
   type Supplies,
@@ -125,6 +129,12 @@ const KIND_GROUPS: ReadonlyArray<{
   { title: "groupTransistors", kinds: ["NPN", "PNP", "NMOS", "PMOS", "NMOSD", "PMOSD"] },
   { title: "groupOpamp", kinds: ["OPAMP"] },
   { title: "groupTerminals", kinds: ["GND", "VCC", "VEE"] },
+];
+
+/** The two tolerances of a period-and-levels stimulus (ADR-155 §4). */
+const PERIODIC: readonly NumberFieldSpec<PeriodicTolerance>[] = [
+  { key: "time", id: "ptime", label: "periodicTime", min: 0.001, max: 1, step: 0.01, width: "w-24" },
+  { key: "level", id: "plevel", label: "periodicLevel", min: 0.001, max: 1, step: 0.01, width: "w-24" },
 ];
 
 const SUPPLIES: readonly NumberFieldSpec<Supplies>[] = [
@@ -375,7 +385,11 @@ export function CircuitEditor({
           />
         )}
         {tryState.status === "done" ? (
-          <TryPlots details={tryState.details} canvasStrings={canvasStrings} />
+          <TryPlots
+            details={tryState.details}
+            stimuli={config.stimuli}
+            canvasStrings={canvasStrings}
+          />
         ) : null}
       </EditorSection>
 
@@ -417,9 +431,12 @@ export function CircuitEditor({
 /** One plot per stimulus that produced a waveform, two abreast when there are several. */
 function TryPlots({
   details,
+  stimuli,
   canvasStrings,
 }: {
   details: CircuitDetails;
+  /** The config's stimuli: the details are laid out in their order. */
+  stimuli: readonly Stimulus[];
   canvasStrings: Partial<CanvasStrings> | undefined;
 }): ReactNode {
   return (
@@ -436,6 +453,10 @@ function TryPlots({
             title={detail.name}
             series={detail.series}
             height={160}
+            hideInput={stimuli[i] !== undefined && drivesNothing(stimuli[i])}
+            // The reference graded as an answer: what it measures is what an
+            // answer will be compared with, or why it cannot be.
+            periodic={detail.periodic === undefined ? undefined : { measured: detail.periodic.measured }}
             {...canvasProps(canvasStrings)}
           />
         ),
@@ -482,10 +503,12 @@ function GradingSection({
   // Every read parses the config; only an invalid draft reaches this screen as
   // stored, and one saved before the AC sweep has no `bode` yet.
   const hasAc = config.stimuli.some((st) => st.analysis.kind === "ac");
-  const hasTran = config.stimuli.some((st) => st.analysis.kind === "tran");
+  const hasPeriodic = config.stimuli.some((st) => isPeriodic(st.analysis));
+  const hasWaveform = config.stimuli.some((st) => st.analysis.kind === "tran" && !isPeriodic(st.analysis));
   const bode = config.grading.bode ?? DEFAULT_BODE;
   const patchBode = (next: Partial<BodeTolerance>) =>
     patch({ grading: { ...config.grading, bode: { ...bode, ...next } } });
+  const periodic = config.grading.periodic ?? DEFAULT_PERIODIC;
   return (
     <AsideSection aside={aside}>
       {/*
@@ -515,9 +538,10 @@ function GradingSection({
       {config.grading.mode === "simulation" ? (
         <>
           {/* Each rule where a stimulus reads it: the RMS tolerance for a
-              transient, the envelope for a sweep. With no stimulus yet the
-              tolerance stays, as it always did. */}
-          {hasTran || !hasAc ? (
+              transient compared point by point, the two tolerances of a
+              period-and-levels one, the envelope for a sweep. With no
+              stimulus yet the tolerance stays, as it always did. */}
+          {hasWaveform || (!hasAc && !hasPeriodic) ? (
             <>
               <NumberField
                 id={`${ids}-tolerance`}
@@ -530,6 +554,21 @@ function GradingSection({
                 onChange={(tolerance) => patch({ grading: { ...config.grading, tolerance } })}
               />
               <p className={hint}>{s.toleranceHint}</p>
+            </>
+          ) : null}
+          {hasPeriodic ? (
+            <>
+              <div className="flex flex-wrap items-end gap-3">
+                <NumberFields
+                  fields={PERIODIC}
+                  idPrefix={ids}
+                  value={periodic}
+                  s={s}
+                  disabled={disabled}
+                  onChange={(next) => patch({ grading: { ...config.grading, periodic: { ...periodic, ...next } } })}
+                />
+              </div>
+              <p className={hint}>{s.periodicHint}</p>
             </>
           ) : null}
           {hasAc ? (

@@ -106,6 +106,22 @@ describe("the circuit statement", () => {
     expect(text).toContain("Hidden stimuli: 1 (2 pt)");
   });
 
+  it("prints a stimulus with no input, judged by its period and levels (ADR-155)", () => {
+    const config = circuitConfig({
+      stimuli: [
+        {
+          name: "Free run",
+          source: { kind: "none" },
+          sourceOhms: 50,
+          load: { kind: "open" },
+          analysis: { stopMs: 10, skipMs: 2, points: 2000, compare: "periodic" },
+        },
+      ],
+    });
+    const text = markdownBody({ lang: "en", blocks: circuitServer.statementDoc!(circuitServer.toStudent(config, view), LABELS.en) });
+    expect(text).toContain("| Free run | No input | Open output | 10 ms, period and levels compared | 1 |");
+  });
+
   it("frames a squared zone of the box's size, its ruling on the editor's grid", () => {
     const [zone] = circuitServer.answerZone!(circuitServer.toStudent(circuitConfig(), view));
     // The starter is the empty box and its ports, from the library's constants alone.

@@ -87,6 +87,31 @@ describe("circuitServer.toStudent", () => {
     expect(findStudentLeaks(sweep, circuitLeakFixture)).toEqual([]);
   });
 
+  it("publishes how a stimulus is judged and that it has no input, never the periodic tolerances (ADR-155)", () => {
+    const oscillator = circuitConfig({
+      stimuli: [
+        {
+          name: "Free run",
+          source: { kind: "none" },
+          load: { kind: "open" },
+          analysis: { stopMs: 10, skipMs: 2, points: 2000, compare: "periodic" },
+        },
+      ],
+      grading: { mode: "simulation", tolerance: 0.05, periodic: { time: 0.0371, level: 0.0429 }, rubric: SECRET_RUBRIC },
+    });
+    const free = circuitServer.toStudent(oscillator, view);
+    expect(free.visibleStimuli[0]?.source).toEqual({ kind: "none" });
+    expect(free.visibleStimuli[0]?.analysis).toEqual({ kind: "tran", stopMs: 10, skipMs: 2, points: 2000, compare: "periodic" });
+    // `compare` reaches the student on purpose: the rest of the fixture's floor holds.
+    const fixture = {
+      ...circuitLeakFixture,
+      config: oscillator,
+      forbiddenKeys: [...circuitLeakFixture.forbiddenKeys.filter((k) => k !== "compare"), "time", "level"],
+      secrets: [...circuitLeakFixture.secrets.filter((x) => x !== '"step"' && x !== SECRET_HIDDEN_STIMULUS), "0.0371", "0.0429"],
+    };
+    expect(findStudentLeaks(free, fixture)).toEqual([]);
+  });
+
   it("is stable: the same config gives the same view whatever the seed", () => {
     expect(JSON.stringify(circuitServer.toStudent(config, { ...view, seed: 99 }))).toBe(serialized);
   });

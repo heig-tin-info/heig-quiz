@@ -34,6 +34,27 @@ question will not publish without them. A student whose circuit cannot be
 turned into a netlist — a floating pin, a value out of range — scores nothing
 on that stimulus, and the reason is shown to them.
 
+## Oscillators, monostables and comparators
+
+An oscillator's phase depends on how it started, so comparing its waveform
+point by point would fail a correct circuit. Set the stimulus's
+**Comparison** to **Period and levels** instead: the output is measured after
+the skip, and its frequency, its high and low levels and the time it spends
+high and low are compared with your reference's. The times must stay within
+the **time tolerance** of yours, and the levels within the **level
+tolerance** of your swing, 5 % each by default. Choose it for an oscillator,
+a monostable triggered by a periodic pulse, or a comparator or Schmitt
+trigger driven by a periodic signal.
+
+An oscillator has no input: choose the **None** source. It starts by
+itself, after about 25 of its time constants, so set **Skip** past that,
+keep at least three periods after it, and enough **Samples** for 50 per
+period. **Simulate the reference** shows what your circuit measures before
+you publish. If your reference does not oscillate in the window, a grading
+is left for you to check instead of being validated. The student sees the
+measured frequency, levels and times under their plot, and yours beside them
+only when the question shows the expected waveform.
+
 ## Hidden stimuli
 
 A hidden stimulus is graded like any other, but a student does not see its

@@ -203,6 +203,11 @@ describe("diagnostics", () => {
     expect(refs).toEqual(["in+", "out+"]);
   });
 
+  it("leaves the input ports alone when the question drives no input (ADR-155 §3)", () => {
+    const free = extractNets({ components: [], wires: [] }, { ...common, inputFree: true }).issues;
+    expect(free.filter((i) => i.code === "unconnected_port").map((i) => i.ref)).toEqual(["out+"]);
+  });
+
   it("reports a wire whose polyline left its ends behind", () => {
     resetIds();
     const r = component("R", "R1", 400, RAIL, { value: "1k" });
