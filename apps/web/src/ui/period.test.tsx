@@ -1,10 +1,10 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "../test/render";
-import { InstantField, minuteOptions, PeriodField, type PeriodValue } from "./period";
+import { InstantField, minuteOptions, PeriodField, usePeriodDraft, type PeriodPatch, type PeriodValue } from "./period";
 
 /*
  * What the inline period promises: one end set at a time, the next click
@@ -240,5 +240,61 @@ describe("InstantField", () => {
     expect(screen.getByRole("grid", { name: /november 2026/i })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^deadline mon, 19 oct 2026$/i }));
     expect(screen.getByRole("grid", { name: /october 2026/i })).toBeInTheDocument();
+  });
+});
+
+/** A write held until the test answers it: `ok` stores the patch, `refuse` calls the refusal. */
+interface HeldWrite {
+  patch: PeriodPatch;
+  ok: () => void;
+  refuse: () => void;
+}
+
+/** The Schedule card's use of the draft: a stored period, every write held until answered. */
+function DraftHarness({ initial, held, onRefused }: { initial: PeriodValue; held: HeldWrite[]; onRefused: (e: unknown) => void }) {
+  const [stored, setStored] = useState(initial);
+  const { draft, change } = usePeriodDraft(
+    stored,
+    (patch, refused) =>
+      held.push({
+        patch,
+        ok: () =>
+          setStored((s) => ({
+            start: patch.opensAt === undefined ? s.start : patch.opensAt,
+            end: patch.closesAt === undefined ? s.end : patch.closesAt,
+          })),
+        refuse: () => refused(new Error("refused")),
+      }),
+    { onRefused },
+  );
+  return (
+    <PeriodField
+      onChange={change}
+      start={{ id: "opens", label: "Opens at", value: draft.start, emptyLabel: "Not set", defaultTime: "08:00" }}
+      end={{ id: "closes", label: "Closes at", value: draft.end, emptyLabel: "None", defaultTime: "23:55" }}
+    />
+  );
+}
+
+describe("usePeriodDraft", () => {
+  it("puts back what is stored when a refusal comes, a write answered meanwhile included", async () => {
+    const user = userEvent.setup();
+    const held: HeldWrite[] = [];
+    const onRefused = vi.fn();
+    renderWithProviders(<DraftHarness initial={{ start: OPENS, end: CLOSES }} held={held} onRefused={onRefused} />);
+    // Two quick clicks: the first day (write A), then the last (write B), both sent before A's answer.
+    await user.click(day(14));
+    await user.click(day(21));
+    // B carries both ends: it is read against the period stored before A's answer.
+    expect(held.map((w) => w.patch)).toEqual([
+      { opensAt: local(2026, 10, 14, 8, 0) },
+      { opensAt: local(2026, 10, 14, 8, 0), closesAt: local(2026, 10, 21, 18, 30) },
+    ]);
+    act(() => held[0]!.ok());
+    act(() => held[1]!.refuse());
+    expect(onRefused).toHaveBeenCalledOnce();
+    // A's start, which the server now holds; the end it still stores.
+    expect(screen.getByRole("button", { name: /^opens at wed, 14 oct 2026$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^closes at mon, 19 oct 2026$/i })).toBeInTheDocument();
   });
 });
