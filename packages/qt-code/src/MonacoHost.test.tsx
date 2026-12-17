@@ -8,7 +8,11 @@ import { CodeArea, LINE_PX } from "./MonacoHost.js";
 
 /** What the editors handed Monaco, and a stand-in that reports a content height. */
 const seen = vi.hoisted(() => ({
-  props: [] as Array<{ height: string; options: { scrollbar?: object; editContext?: boolean } }>,
+  props: [] as Array<{
+    height: string;
+    theme?: string;
+    options: { scrollbar?: object; editContext?: boolean };
+  }>,
   contentPx: 0,
   resize: null as (() => void) | null,
   mount: true,
@@ -107,6 +111,49 @@ describe("LockedEditor (Monaco path)", () => {
 
   it("uses the textarea input, not EditContext", async () => {
     expect((await renderLocked()).editContext).toBe(false);
+  });
+});
+
+// Monaco paints its own colours: an editor that missed the switch stayed light
+// beside a dark page, its locked lines dark around a white region (#1293).
+describe("the page's theme, followed while the editor is open", () => {
+  afterEach(() => document.documentElement.classList.remove("dark"));
+
+  const lastTheme = () => seen.props.at(-1)!.theme;
+  async function toggleDark() {
+    await act(async () => {
+      document.documentElement.classList.toggle("dark");
+    });
+  }
+
+  it("switches the code area's theme both ways", async () => {
+    render(<CodeArea value="x" language="c" label="Code" onChange={() => {}} monaco />);
+    await screen.findByTestId("monaco");
+    expect(lastTheme()).toBe("light");
+    await toggleDark();
+    expect(lastTheme()).toBe("vs-dark");
+    await toggleDark();
+    expect(lastTheme()).toBe("light");
+  });
+
+  it("switches the locked editor's theme", async () => {
+    seen.mount = false;
+    render(
+      <LockedEditor
+        segments={splitTemplate("int x;\n", "c")}
+        regions={[]}
+        onChange={() => {}}
+        language="c"
+        label="Program"
+        regionLabel="Region {n}"
+        lockedLabel="Locked"
+        monaco
+      />,
+    );
+    await screen.findByTestId("monaco");
+    expect(lastTheme()).toBe("light");
+    await toggleDark();
+    expect(lastTheme()).toBe("vs-dark");
   });
 });
 

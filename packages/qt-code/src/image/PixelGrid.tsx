@@ -15,6 +15,8 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
+import { usePageDark } from "@quiz/ui";
+
 import { INVALID, pixelColor } from "./pixels.js";
 import type { Palette } from "./schema.js";
 
@@ -55,21 +57,6 @@ function canvasAvailable(): boolean {
   return typeof navigator !== "undefined" && !navigator.userAgent.includes("jsdom");
 }
 
-/**
- * A counter bumped whenever the theme class of `<html>` changes, so a grid
- * repaints with the other theme's tokens without a reload.
- */
-function useThemeVersion(): number {
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
-    if (typeof MutationObserver === "undefined" || typeof document === "undefined") return;
-    const observer = new MutationObserver(() => setVersion((v) => v + 1));
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    return () => observer.disconnect();
-  }, []);
-  return version;
-}
-
 export interface PixelGridProps {
   width: number;
   height: number;
@@ -96,7 +83,8 @@ export function PixelGrid({
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [cssWidth, setCssWidth] = useState(0);
-  const theme = useThemeVersion();
+  // The canvas paints with the tokens of the theme on screen: repaint when it changes.
+  const dark = usePageDark();
 
   useLayoutEffect(() => {
     const el = frame.current;
@@ -139,7 +127,7 @@ export function PixelGrid({
         ctx.fillRect(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
       }
     }
-  }, [cssWidth, width, height, palette, pixels, diffAgainst, theme]);
+  }, [cssWidth, width, height, palette, pixels, diffAgainst, dark]);
 
   return (
     <div

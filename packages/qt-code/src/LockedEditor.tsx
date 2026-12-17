@@ -58,7 +58,7 @@ import type { ReactNode } from "react";
 import type { OnMount } from "@monaco-editor/react";
 
 import { fmt } from "@quiz/core/client";
-import { lockedBlock } from "@quiz/ui";
+import { lockedBlock, usePageDark } from "@quiz/ui";
 
 import type { Diagnostic } from "./diagnostics.js";
 import {
@@ -559,6 +559,7 @@ export function LockedEditor(props: LockedEditorProps): ReactNode {
   const latest = useRef(props);
   latest.current = props;
   const [height, setHeight] = useState<number | null>(null);
+  const dark = usePageDark();
 
   const readOnly = onChange === undefined;
   // Memoised: the wrapper re-applies its options whenever the object changes,
@@ -592,8 +593,6 @@ export function LockedEditor(props: LockedEditorProps): ReactNode {
   const stack = <Stack {...props} />;
   if (!(monaco ?? monacoAvailable())) return stack;
 
-  const dark =
-    typeof document !== "undefined" && document.documentElement.classList.contains("dark");
   const initial = layoutProgram(segments, regions);
 
   const mount: OnMount = (editor, api) => {
