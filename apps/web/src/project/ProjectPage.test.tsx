@@ -113,6 +113,17 @@ function renderPage(locale: "en" | "fr" = "en", tab?: "repositories" | "grading"
 }
 
 const status = () => screen.getByTestId("project-status").textContent;
+/** An end of a draft's dates, by its label: its day button on the calendar's row (`PeriodField`, `InstantField`). */
+const endButton = (label: string) =>
+  within(screen.getByRole("group", { name: label })).getByRole("button", { name: new RegExp(`^${label} `) });
+/** A day of the calendar's month, by its number. */
+const calendarDay = (day: number) =>
+  within(screen.getByRole("grid")).getByRole("button", { name: new RegExp(`\\b${day} \\p{L}+ \\d{4}`, "u") });
+/** The instant at `day`, `hour:minute`, of the month after this one, in the browser's zone. */
+const nextMonth = (day: number, hour: number, minute: number) => {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth() + 1, day, hour, minute).toISOString();
+};
 const writes = (calls: { method: string; url: string; body: unknown }[]) => calls.filter((c) => c.method !== "GET");
 
 describe("the page's states", () => {
@@ -446,7 +457,7 @@ describe("a start choice and a scheduled project (ADR-127)", () => {
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Schedule" }));
     expect(await screen.findByText("The start must be in the future.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Start")).toHaveAttribute("aria-invalid", "true");
+    expect(endButton("Start")).toHaveAttribute("aria-invalid", "true");
   });
 
   it("lists the students in no group when Schedule is refused, as Publish does", async () => {
@@ -472,7 +483,7 @@ describe("a start choice and a scheduled project (ADR-127)", () => {
     expect(screen.getByRole("radio", { name: "At a date" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Now" })).toBeDisabled();
     // The start and deadline stay editable while scheduled.
-    expect(screen.getByLabelText("Start")).toBeEnabled();
+    expect(endButton("Start")).toBeEnabled();
     expect(screen.queryByText("Schedule announces it to the class. It opens at the start date.")).toBeNull();
     expect(screen.getByRole("button", { name: "Publish now" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel schedule" })).toBeInTheDocument();
@@ -1628,7 +1639,6 @@ describe("a draft's form (F-PROJ-01, F-PROJ-03, docs/spec/08 §8.2)", () => {
   const WORKSPACE = `GET ${BASE}/workspace`;
   const workspace = (mode: "free" | "online") =>
     ok({ mode, allowed: mode === "free" ? ["free", "online"] : ["free"], refusal: null, syncedAt: null, syncError: null });
-  const whenAt = (local: string) => new Date(local).toISOString();
   const fill = (label: string, value: string) => {
     const field = screen.getByLabelText(label);
     fireEvent.change(field, { target: { value } });
@@ -1661,7 +1671,8 @@ describe("a draft's form (F-PROJ-01, F-PROJ-03, docs/spec/08 §8.2)", () => {
     expect(screen.queryByText(/Counted from the publication/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "End of week" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(screen.getByLabelText("Deadline")).not.toHaveValue("");
+    expect(writes(calls)[0]!.body).toMatchObject({ deadlineAt: expect.stringMatching(/T/), durationMinutes: null });
+    expect(endButton("Deadline")).not.toHaveTextContent("Not set");
   });
 
   it("says the distribution repository is missing, and that the draft must be created again", async () => {
@@ -1684,31 +1695,148 @@ describe("a draft's form (F-PROJ-01, F-PROJ-03, docs/spec/08 §8.2)", () => {
     renderPage();
     await userEvent.click(await screen.findByRole("radio", { name: "At a date" }));
     expect(writes(calls)).toHaveLength(0);
-    fill("Start", "2099-06-01T08:00");
+    // The calendar sets the start, then the deadline: one click each.
+    await userEvent.click(screen.getByRole("button", { name: "Next month" }));
+    await userEvent.click(calendarDay(1));
     expect(writes(calls)).toHaveLength(0);
-    fill("Deadline", "2099-06-08T23:59");
+    await userEvent.click(calendarDay(8));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0]!.body).toEqual({
       publishMode: "scheduled",
-      startAt: whenAt("2099-06-01T08:00"),
-      deadlineAt: whenAt("2099-06-08T23:59"),
+      startAt: nextMonth(1, 8, 0),
+      deadlineAt: nextMonth(8, 23, 55),
       durationMinutes: null,
     });
   });
 
-  it("says a start already past under the start field and keeps the pair on screen", async () => {
-    routes(makeDraft({ durationMinutes: 7 * 1440 }), {
-      [`PATCH ${BASE}`]: fail(422, { error: "start_past", message: "The start has passed" }),
+  describe("the dates on the calendar (ADR-086, amendment 2026-12-17)", () => {
+    const at = (day: number, hour: number, minute: number) => new Date(2099, 5, day, hour, minute).toISOString();
+    const pair = (over: Partial<ProjectDetail> = {}) =>
+      makeDraft({ publishMode: "scheduled", startAt: at(1, 8, 0), deadlineAt: at(20, 23, 55), primaryAction: "schedule", ...over });
+
+    it("keeps the end it sets across a written click: the start, then the deadline", async () => {
+      // The server's copy follows each write, as the page reads it again.
+      let stored = pair();
+      const { calls } = routes(() => ok(stored), {
+        [`PATCH ${BASE}`]: (call) => {
+          stored = { ...stored, ...(call.body as Partial<ProjectDetail>) };
+          return ok({});
+        },
+      });
+      renderPage();
+      await screen.findByTestId("project-draft-form");
+      const reads = () => calls.filter((c) => c.method === "GET" && c.url === BASE).length;
+      const before = reads();
+      await userEvent.click(calendarDay(3));
+      await waitFor(() => expect(reads()).toBeGreaterThan(before));
+      await waitFor(() => expect(endButton("Start")).toHaveTextContent(/3 Jun/));
+      await userEvent.click(calendarDay(25));
+      await waitFor(() => expect(writes(calls)).toHaveLength(2));
+      expect(writes(calls).map((c) => c.body)).toEqual([
+        { publishMode: "scheduled", startAt: at(3, 8, 0), deadlineAt: at(20, 23, 55), durationMinutes: null },
+        { publishMode: "scheduled", startAt: at(3, 8, 0), deadlineAt: at(25, 23, 55), durationMinutes: null },
+      ]);
     });
-    renderPage();
-    await userEvent.click(await screen.findByRole("radio", { name: "At a date" }));
-    fill("Start", "2020-01-01T08:00");
-    fill("Deadline", "2099-06-08T23:59");
-    const start = screen.getByLabelText("Start");
-    expect(await screen.findByText("The start must be in the future.")).toBeInTheDocument();
-    expect(start).toHaveAttribute("aria-invalid", "true");
-    expect(start).toHaveValue("2020-01-01T08:00");
-    expect(screen.getByLabelText("Deadline")).toHaveValue("2099-06-08T23:59");
+
+    it("puts back what is stored when the refusal lands, a write answered meanwhile included", async () => {
+      // Two quick clicks: the first written, the second refused once the first's answer is read.
+      let stored = pair();
+      let patches = 0;
+      const { fetchMock } = routes(() => ok(stored), {
+        [`PATCH ${BASE}`]: (call) => {
+          if (++patches === 2) return fail(422, { error: "deadline_past", message: "The deadline has passed" });
+          stored = { ...stored, ...(call.body as Partial<ProjectDetail>) };
+          return ok({});
+        },
+      });
+      const answer = fetchMock.getMockImplementation()!;
+      const gates: (() => void)[] = [];
+      fetchMock.mockImplementation(async (input, init) => {
+        if (init?.method === "PATCH") await new Promise<void>((release) => gates.push(release));
+        return answer(input, init);
+      });
+      renderPage();
+      await screen.findByTestId("project-draft-form");
+      await userEvent.click(calendarDay(3));
+      await userEvent.click(calendarDay(25));
+      await waitFor(() => expect(gates).toHaveLength(2));
+      gates[0]!();
+      // The first write's answer read again: the stored pair, the second click not yet answered.
+      await waitFor(() => expect(endButton("Deadline")).toHaveTextContent(/20 Jun/));
+      gates[1]!();
+      expect(await screen.findByText("This deadline has already passed.")).toBeInTheDocument();
+      expect(endButton("Start")).toHaveTextContent(/3 Jun/);
+      expect(endButton("Deadline")).toHaveTextContent(/20 Jun/);
+    });
+
+    it("drops its refusal when the stored dates change from elsewhere", async () => {
+      let stored = pair();
+      const { calls } = routes(() => ok(stored), {
+        [`PATCH ${BASE}`]: fail(422, { error: "start_past", message: "The start has passed" }),
+      });
+      const { queryClient } = renderPage();
+      await screen.findByTestId("project-draft-form");
+      await userEvent.click(calendarDay(3));
+      expect(await screen.findByText("The start must be in the future.")).toBeInTheDocument();
+      stored = pair({ startAt: at(5, 8, 0) });
+      const reads = calls.length;
+      await act(() => queryClient.invalidateQueries());
+      await waitFor(() => expect(calls.length).toBeGreaterThan(reads));
+      await waitFor(() => expect(endButton("Start")).toHaveTextContent(/5 Jun/));
+      expect(screen.queryByText("The start must be in the future.")).toBeNull();
+    });
+
+    it("says a deadline that does not follow the start, and sends nothing for it", async () => {
+      const { calls } = routes(pair({ deadlineAt: at(1, 23, 55) }), { [`PATCH ${BASE}`]: ok({}) });
+      renderPage();
+      await screen.findByTestId("project-draft-form");
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: "Start, hour" }), "23");
+      await waitFor(() => expect(writes(calls)).toHaveLength(1));
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: "Start, minutes" }), "55");
+      expect(await screen.findByText("The deadline must come after the start.")).toBeInTheDocument();
+      expect(endButton("Deadline")).toHaveAttribute("aria-invalid", "true");
+      expect(writes(calls)).toHaveLength(1);
+    });
+
+    it("says a refused start under the start field and puts the stored dates back", async () => {
+      routes(pair({ state: "scheduled", primaryAction: "none" }), {
+        [`PATCH ${BASE}`]: fail(422, { error: "start_past", message: "The start has passed" }),
+      });
+      renderPage();
+      await screen.findByTestId("project-draft-form");
+      await userEvent.click(calendarDay(3));
+      expect(await screen.findByText("The start must be in the future.")).toBeInTheDocument();
+      expect(endButton("Start")).toHaveAttribute("aria-invalid", "true");
+      expect(endButton("Start")).toHaveTextContent(/1 Jun/);
+    });
+
+    it("puts a manual deadline refused back, said under it", async () => {
+      routes(makeDraft({ deadlineAt: at(20, 23, 55) }), {
+        [`PATCH ${BASE}`]: fail(422, { error: "deadline_past", message: "The deadline has passed" }),
+      });
+      renderPage();
+      await screen.findByTestId("project-draft-form");
+      // One instant: every click sets the deadline, its time kept.
+      expect(screen.queryByRole("group", { name: "Start" })).toBeNull();
+      await userEvent.click(calendarDay(25));
+      expect(await screen.findByText("This deadline has already passed.")).toBeInTheDocument();
+      expect(endButton("Deadline")).toHaveTextContent(/20 Jun/);
+    });
+
+    it("leaves a refusal of a field no longer shown to the page", async () => {
+      routes(makeDraft({ durationMinutes: 7 * 1440 }), {
+        [`PATCH ${BASE}`]: fail(422, { error: "deadline_past", message: "The deadline has passed" }),
+      });
+      renderPage();
+      await userEvent.click(await screen.findByRole("radio", { name: "At a date" }));
+      await userEvent.click(screen.getByRole("button", { name: "Next month" }));
+      await userEvent.click(calendarDay(1));
+      await userEvent.click(calendarDay(8));
+      // Back to what the server stores, a duration: the refusal is the page's toast.
+      expect(await screen.findByLabelText("Duration in days")).toHaveValue(7);
+      expect(await screen.findByText("This deadline has already passed.")).toBeInTheDocument();
+      expect(screen.queryByRole("group", { name: "Deadline" })).toBeNull();
+    });
   });
 
   it("writes nothing for days out of bounds, and says so", async () => {
@@ -1727,7 +1855,7 @@ describe("a draft's form (F-PROJ-01, F-PROJ-03, docs/spec/08 §8.2)", () => {
     await userEvent.click(await screen.findByRole("radio", { name: "Now" }));
     expect(await screen.findByText("This deadline has already passed.")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "At a date" })).toBeChecked();
-    expect(screen.getByLabelText("Start")).toBeInTheDocument();
+    expect(endButton("Start")).toBeInTheDocument();
   });
 
   it("writes nothing when the mode chosen is the stored one again, and shows the stored deadline", async () => {

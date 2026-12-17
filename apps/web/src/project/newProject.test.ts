@@ -19,7 +19,7 @@ const draft = (over: Partial<ProjectDraft> = {}): ProjectDraft => ({
   ...emptyDraft(),
   name: "Labo",
   sourceRepo: "labo",
-  deadlineLocal: "2099-06-01T12:00",
+  deadlineAt: "2099-06-01T10:00:00.000Z",
   ...over,
 });
 
@@ -49,12 +49,35 @@ describe("the new project's body", () => {
   });
 
   it("names every missing field at once, dates included", () => {
-    const { missing } = projectBody(draft({ name: " ", sourceRepo: "", deadlineLocal: "" }), undefined);
+    const { missing } = projectBody(draft({ name: " ", sourceRepo: "", deadlineAt: null }), undefined);
     expect(missing).toEqual({
       name: "project.missing.name",
       source: "project.missing.source",
       deadline: "project.missing.deadline",
     });
+  });
+
+  it("says a past deadline before sending, never a past start (ADR-127 §10)", () => {
+    const now = new Date("2026-12-17T10:00:00.000Z");
+    expect(projectBody(draft({ deadlineAt: "2026-12-17T09:55:00.000Z" }), DETAIL, now).missing).toEqual({
+      deadline: "project.refusal.deadlinePast",
+    });
+    expect(projectBody(draft({ deadlineAt: now.toISOString() }), DETAIL, now).missing).toEqual({
+      deadline: "project.refusal.deadlinePast",
+    });
+    const scheduled = draft({ publishMode: "scheduled", startAt: "2026-12-01T08:00:00.000Z", deadlineAt: "2026-12-20T22:55:00.000Z" });
+    expect(projectBody(scheduled, DETAIL, now).body).toMatchObject({
+      startAt: "2026-12-01T08:00:00.000Z",
+      deadlineAt: "2026-12-20T22:55:00.000Z",
+    });
+  });
+
+  it("says a deadline before the start as an order, not as missing", () => {
+    const { missing } = projectBody(
+      draft({ publishMode: "scheduled", startAt: "2099-06-10T08:00:00.000Z", deadlineAt: "2099-06-01T10:00:00.000Z" }),
+      DETAIL,
+    );
+    expect(missing).toEqual({ deadline: "project.missing.deadlineOrder" });
   });
 
   it("refuses a name without a letter and a bad grace", () => {

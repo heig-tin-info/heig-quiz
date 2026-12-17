@@ -3,13 +3,12 @@ import { useState } from "react";
 import type { ProjectDetail } from "@quiz/contracts";
 
 import { refusalCodeOf, refusedWith } from "../api";
-import { DateField } from "../evaluation/TimingStep";
 import { useT, type TFunction } from "../i18n";
-import { Card, fieldErrorProps, useNumberDraft } from "../ui";
-import { applyChange, draftPatch, draftView, validDays, type DraftChange } from "./draftPatch";
-import { FIELD_ID, foreignZone } from "./newProject";
+import { Card, useNumberDraft } from "../ui";
+import { applyChange, datesShown, deadlineProblem, draftPatch, draftView, validDays, type DraftChange } from "./draftPatch";
+import { FIELD_ID } from "./newProject";
 import type { WriteProject } from "./projectPage";
-import { DeadlineKindRow, DurationDaysField, FieldRow, PublishModeRow } from "./ProjectSettingRows";
+import { DeadlineKindRow, DurationDaysField, FieldRow, ProjectDates, PublishModeRow } from "./ProjectSettingRows";
 
 type Place = "start" | "deadline";
 
@@ -60,12 +59,21 @@ function DaysRow({
  * the three things a novice reads. A manual publication is a button the
  * teacher presses, its deadline a date or a number of days counted from it; a
  * scheduled one has a start and a deadline, written TOGETHER as one patch
- * once both are filled (`draftPatch`). Nothing is written by the switch of a
- * mode or a kind alone; what the server refuses is said under the field it
- * concerns, and the dates typed stay on screen — except a refused switch of
- * the mode, which puts the screen back to what the server stores. The block
- * is keyed by its caller on the stored values, so a write from elsewhere
- * replaces them.
+ * once both are filled and in order (`draftPatch`). The dates are picked on
+ * the inline calendar of an evaluation's Schedule card (ADR-086, amendment
+ * 2026-12-17): the pair as a period (`PeriodField`), a manual deadline as one
+ * instant (`InstantField`); every click is written at once, as there, and a
+ * deadline already past, or not after the start, is said, never sent
+ * (`deadlineProblem`); a past start is the server's to judge (ADR-127 §10).
+ *
+ * Nothing is written by the switch of a mode or a kind alone. A refused
+ * write puts the block back to what the server stores and says why under
+ * the field it concerns (as #254 for an evaluation), or leaves it to the
+ * page when that field is no longer shown; what is stored then is read at
+ * that moment, a write answered meanwhile included. The block follows the
+ * stored values itself rather than being remounted on them: the calendar
+ * keeps the end it sets and the month it shows from one written click to
+ * the next.
  *
  * The start choice (now / a date, ADR-127) says what the header's one button
  * will do; a scheduled project keeps its form, the choice held on "a date"
@@ -87,24 +95,27 @@ export function ProjectDraftPublication({
   const t = useT();
   const [view, setView] = useState(() => draftView(project));
   const [said, setSaid] = useState<PlacedRefusal | null>(null);
+  // A write from elsewhere, or the answer to ours, replaces what the block
+  // shows, and an old refusal with it. `null`: our write was refused, show
+  // what is stored now (a write answered meanwhile included), its refusal kept.
+  const stored = publicationKey(project);
+  const [shownKey, setShownKey] = useState<string | null>(stored);
+  if (shownKey !== stored) {
+    if (shownKey !== null) setSaid(null);
+    setShownKey(stored);
+    setView(draftView(project));
+  }
   /** What the block said itself, else the header's refusal (cleared by the page on the next successful patch). */
   const shown = said ?? refused;
   const isScheduled = project.state === "scheduled";
   const can = (field: "publishMode" | "startAt" | "deadlineAt" | "durationMinutes") => project.editable.includes(field);
-  const held = pending || project.archivedAt !== null;
-  const zone = foreignZone();
+  const archived = project.archivedAt !== null;
+  const held = pending || archived;
   const scheduled = view.publishMode === "scheduled";
-
-  /** Under the field a refusal is about; false for the others, which the page says. */
-  const sayRefusal = (error: unknown): boolean => {
-    const placed = publicationRefusal(error, t);
-    if (placed) setSaid(placed);
-    return placed !== null;
-  };
 
   const change = (c: DraftChange) => {
     setSaid(null);
-    // Back to the mode the server stores: nothing to write, and what was typed meanwhile is dropped.
+    // Back to the mode the server stores: nothing to write, and what was picked meanwhile is dropped.
     if (c.type === "mode" && c.mode === project.publishMode) {
       setView(draftView(project));
       return;
@@ -113,12 +124,20 @@ export function ProjectDraftPublication({
     setView(applyChange(view, c));
     if (!body) return;
     write(body, (error) => {
-      // A refused mode must not stay on screen while the row says otherwise.
-      if (c.type === "mode") setView(draftView(project));
-      return sayRefusal(error);
+      setShownKey(null);
+      // Said under its field when the stored block shows that field; else the page says it.
+      const placed = publicationRefusal(error, t);
+      if (!placed || !datesShown(draftView(project)).includes(placed.place)) return false;
+      setSaid(placed);
+      return true;
     });
   };
-  const at = (place: Place) => (shown?.place === place ? shown.message : undefined);
+  /** Under its end: the refusal it earned, else why the deadline on screen is not sent. */
+  const problem = deadlineProblem(view);
+  const message = (place: Place) =>
+    shown?.place === place ? shown.message : place === "deadline" && problem ? t(problem) : undefined;
+  // The calendars write at once, as the Schedule card's: not held while a write is under way.
+  const datesHeld = archived || !can("deadlineAt") || (scheduled && !can("startAt"));
 
   return (
     <Card className="divide-y divide-line px-4">
@@ -137,50 +156,32 @@ export function ProjectDraftPublication({
         />
       )}
 
-      {scheduled ? (
-        <FieldRow id={FIELD_ID.start} title={t("project.start")} message={at("start")}>
-          <DateField
-            key="start"
-            id={FIELD_ID.start}
-            label={t("project.start")}
-            labelHidden
-            disabled={held || !can("startAt")}
-            value={view.startAt}
-            onCommit={(value) => change({ type: "start", at: value })}
-            {...fieldErrorProps(FIELD_ID.start, at("start"))}
-          />
-        </FieldRow>
-      ) : null}
       {view.kind === "duration" && !scheduled ? (
         <DaysRow
+          // Shows the days the block holds: typed, or the stored ones put back.
+          key={view.days ?? ""}
           days={view.days}
           disabled={held || !can("durationMinutes")}
           message={view.days !== null && !validDays(view.days) ? t("project.missing.duration") : undefined}
           onCommit={(days) => change({ type: "days", days })}
         />
       ) : (
-        <FieldRow id={FIELD_ID.deadline} title={t("project.deadline")} message={at("deadline")}>
-          <DateField
-            key={scheduled ? "scheduled-deadline" : "manual-deadline"}
-            id={FIELD_ID.deadline}
-            label={t("project.deadline")}
-            labelHidden
-            endOfWeek
-            disabled={held || !can("deadlineAt")}
-            value={view.deadlineAt}
-            onCommit={(value) => change({ type: "deadline", at: value })}
-            {...fieldErrorProps(FIELD_ID.deadline, at("deadline"))}
+        <div className="py-4">
+          <ProjectDates
+            scheduled={scheduled}
+            startAt={view.startAt}
+            deadlineAt={view.deadlineAt}
+            message={message}
+            disabled={datesHeld}
+            onPeriod={(startAt, deadlineAt) => change({ type: "period", startAt, deadlineAt })}
+            onDeadline={(at) => change({ type: "deadline", at })}
           />
-        </FieldRow>
+        </div>
       )}
-      {zone ? <p className="py-3 text-[13px] text-fg-muted">{t("project.zone", { zone })}</p> : null}
     </Card>
   );
 }
 
-/**
- * The key the block is remounted on: the stored values it shows. A refused
- * write changes none of them, so the dates typed stay.
- */
-export const publicationKey = (p: Pick<ProjectDetail, "publishMode" | "startAt" | "deadlineAt" | "durationMinutes">): string =>
+/** The stored values the block shows: when they change, it shows them again. */
+const publicationKey = (p: Pick<ProjectDetail, "publishMode" | "startAt" | "deadlineAt" | "durationMinutes">): string =>
   [p.publishMode, p.startAt, p.deadlineAt, p.durationMinutes].join("|");

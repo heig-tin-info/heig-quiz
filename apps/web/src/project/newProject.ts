@@ -23,9 +23,10 @@ import { SCHOOL_TIME_ZONE, withForcedProtected } from "@quiz/domain";
 import { api, ApiError } from "../api";
 import type { Dict } from "../i18n";
 import { projectSourceKey } from "../queryKeys";
-import { fromLocalInput, humanize, localTimeZone } from "../ui";
+import { humanize, localTimeZone } from "../ui";
+import { deadlineProblem } from "./draftPatch";
 
-/** What the teacher fills in. Strings where an input holds one: the form keeps what was typed. */
+/** What the teacher fills in. Strings where an input holds one: the form keeps what was typed. The dates are picked whole, on the calendar. */
 export interface ProjectDraft {
   name: string;
   sourceRepo: string;
@@ -34,9 +35,9 @@ export interface ProjectDraft {
   publishMode: PublishMode;
   /** A manual publication's deadline: a date, or a number of days counted from the publication. */
   deadlineKind: "date" | "duration";
-  /** `datetime-local` values, in the browser's zone. */
-  startLocal: string;
-  deadlineLocal: string;
+  /** Instants (ISO), null while not picked. */
+  startAt: string | null;
+  deadlineAt: string | null;
   durationDays: string;
   graceMinutes: string;
   sourceStrategy: SourceStrategy;
@@ -56,8 +57,8 @@ export const emptyDraft = (): ProjectDraft => ({
   branches: null,
   publishMode: PROJECT_DEFAULTS.publishMode,
   deadlineKind: "date",
-  startLocal: "",
-  deadlineLocal: "",
+  startAt: null,
+  deadlineAt: null,
   durationDays: "",
   graceMinutes: String(PROJECT_DEFAULTS.graceMinutes),
   sourceStrategy: PROJECT_DEFAULTS.sourceStrategy,
@@ -145,10 +146,10 @@ function rawBody(draft: ProjectDraft, detail: ProjectSourceDetail | undefined): 
     sourceRepo: draft.sourceRepo,
     ...(detail ? { branches: chosenBranches(draft, detail), protectedFiles: chosenProtected(draft, detail) } : {}),
     publishMode: draft.publishMode,
-    ...(draft.publishMode === "scheduled" ? { startAt: fromLocalInput(draft.startLocal) ?? undefined } : {}),
+    ...(draft.publishMode === "scheduled" ? { startAt: draft.startAt ?? undefined } : {}),
     ...(byDuration(draft)
       ? { durationMinutes: days === undefined ? Number.NaN : days * MINUTES_PER_DAY }
-      : { deadlineAt: fromLocalInput(draft.deadlineLocal) ?? undefined }),
+      : { deadlineAt: draft.deadlineAt ?? undefined }),
     graceMinutes: count(draft.graceMinutes) ?? Number.NaN,
     sourceStrategy: draft.sourceStrategy,
     deadlineStrategy: draft.deadlineStrategy,
@@ -176,36 +177,36 @@ const FIELD_OF: Record<string, ProjectField> = {
   groupSetId: "groupSet",
 };
 
-/** What a field says when the schema refuses it, in the teacher's words. */
-function fieldMessage(field: ProjectField, draft: ProjectDraft): keyof Dict {
-  return field === "deadline" && fromLocalInput(draft.deadlineLocal) !== null
-    ? "project.missing.deadlineOrder"
-    : `project.missing.${field}`;
-}
-
 /**
  * The body `POST …/projects` takes, or the fields still to fix. With a
  * source picked, the caller passes its detail (the branches and the
  * protected files sent by default); it refuses to send without it.
+ *
+ * A deadline already past at `now`, or not after the start, is said before
+ * sending (`deadlineProblem`); a past start is not: a draft may hold one
+ * (ADR-127 §10), Schedule refuses it.
  */
 export function projectBody(
   draft: ProjectDraft,
   detail: ProjectSourceDetail | undefined,
+  now: Date = new Date(),
 ): { body: ProjectCreate; missing: null } | { body: null; missing: Partial<Record<ProjectField, keyof Dict>> } {
   const parsed = ProjectCreate.safeParse(rawBody(draft, detail));
   const missing: Partial<Record<ProjectField, keyof Dict>> = {};
   // The dates the schema's cross-field rule checks, said at once: that rule
   // only runs once every field of the body parses.
-  if (draft.publishMode === "scheduled" && fromLocalInput(draft.startLocal) === null) missing.start = "project.missing.start";
+  if (draft.publishMode === "scheduled" && draft.startAt === null) missing.start = "project.missing.start";
   if (byDuration(draft)) {
     if (count(draft.durationDays) === undefined) missing.duration = "project.missing.duration";
-  } else if (fromLocalInput(draft.deadlineLocal) === null) {
-    missing.deadline = "project.missing.deadline";
+  } else {
+    const start = draft.publishMode === "scheduled" ? draft.startAt : null;
+    const problem = draft.deadlineAt === null ? "project.missing.deadline" : deadlineProblem({ startAt: start, deadlineAt: draft.deadlineAt }, now);
+    if (problem) missing.deadline = problem;
   }
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
       const field = FIELD_OF[String(issue.path[0])];
-      if (field && !missing[field]) missing[field] = fieldMessage(field, draft);
+      if (field && !missing[field]) missing[field] = `project.missing.${field}`;
     }
   }
   if (parsed.success && Object.keys(missing).length === 0) return { body: parsed.data, missing: null };

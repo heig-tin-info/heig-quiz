@@ -1016,9 +1016,11 @@ live in `ui/state.ts`, each written once.
   pointer brushes past. A hover popover is still clickable, because a touch
   screen has no hover at all. A bare label is a `Tip`, not this.
 - Period on an inline calendar (`PeriodField`, `ui/period.tsx`, on the
-  `MonthGrid` of `ui/monthGrid.tsx`): the evaluation's Schedule card only
-  (ADR-086, amendment 2026-12-12). The month is always shown, never in a
-  popover, because the dates ARE that card's content, not a detail behind a
+  `MonthGrid` of `ui/monthGrid.tsx`): the evaluation's Schedule card
+  (ADR-086, amendment 2026-12-12), a survey's dates, and a project's start
+  and deadline on the new project page and in a draft's publication block
+  (amendment 2026-12-17). The month is always shown, never in a popover,
+  because the dates ARE that block's content, not a detail behind a
   trigger: the grid on the left (at most `max-w-sm`), the two ends beside it,
   stacked under it once the card is narrower than the two side by side.
   Each end is a day button in the field's pill chrome, then its time; the
@@ -1030,9 +1032,12 @@ live in `ui/state.ts`, each written once.
   format) then the minutes every five, 00 to 55: a choice in steps reads
   faster than a typed time and cannot be half-typed; a stored minute off
   the step is one more option, shown as it is. Every pick is a whole value
-  the caller writes at once. The project pages keep `DateField` and its
-  free time, a deadline being one instant with no window around it. The
-  card's "What students get" block and its window warning are a planning
+  the caller writes at once. One instant without a window around it (a
+  manual project's deadline) is `InstantField`: the same grid and the same
+  end row, one end, every click setting it, no end to choose so no ink ring
+  and no "Click the day for" line. A published project's deadline (the
+  Summary, a repository's own) keeps `DateField` and its free time. The
+  Schedule card's "What students get" block and its window warning are a planning
   aid: shown only while the configuration is editable; a locked card shows
   its stored values disabled and nothing computed, the live dashboard being
   the truth once students sit it.

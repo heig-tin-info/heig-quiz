@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   closeRefusal,
+  deadlineFollowsStart,
   editableProjectFields,
   gradingModeRefusal,
   patchedDraftDates,
@@ -86,6 +87,14 @@ describe("gradingModeRefusal (ADR-106 §1)", () => {
   it("refuses a published project and a released one", () => {
     expect(gradingModeRefusal(project(), "criteria")).toBe("not_draft");
     expect(gradingModeRefusal(project({ state: "locked", released: true }), "criteria")).toBe("released");
+  });
+});
+
+describe("deadlineFollowsStart", () => {
+  it("wants the deadline strictly after the start", () => {
+    expect(deadlineFollowsStart(EARLIER, LATER)).toBe(true);
+    expect(deadlineFollowsStart(LATER, LATER)).toBe(false);
+    expect(deadlineFollowsStart(LATER, EARLIER)).toBe(false);
   });
 });
 

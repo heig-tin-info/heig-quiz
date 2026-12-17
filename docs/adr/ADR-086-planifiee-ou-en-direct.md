@@ -25,6 +25,12 @@ Amended 2026-12-12 (product owner), presentation only: the time fields of
 "What students get" and a one-click margin
 ([amendment](#amendment-2026-12-12-the-schedule-card)). §3 is unchanged.
 
+Amended 2026-12-17 (product owner), presentation only, scope §2 of the
+2026-12-12 amendment: a project's start and deadline on the new project
+page and in a draft's publication block use the same inline calendar; a
+published project's deadline keeps `DateField`
+([amendment](#amendment-2026-12-17-a-projects-dates-on-the-calendar)).
+
 Scope: the time part of the configuration screen of an evaluation and of a
 template (step 2, "Format"), the action of the launch step, the
 stored `timing` × `lobby` × `opensAt` / `closesAt` / `durationS` they map
@@ -274,7 +280,9 @@ would do to the class. Presentation only: the stored fields, the rule of
    opening; Live: anything but a reversed pair); otherwise nothing is sent
    and the card says what is missing or reversed. A refused write puts the
    stored values back (#254). The project pages keep the popover-less
-   `DateField` with free minutes.
+   `DateField` with free minutes. *(Amended 2026-12-17: only a published
+   project's deadline does; see
+   [the amendment](#amendment-2026-12-17-a-projects-dates-on-the-calendar).)*
 3. **A five-minute step, on screen only.** A time is picked as an hour and
    a minute among 00 to 55. The server accepts any minute, as before: a
    stored time off the step (old rows, 23:59, the live controls, the MCP)
@@ -311,3 +319,35 @@ would do to the class. Presentation only: the stored fields, the rule of
    opening + the limit + 5 minutes, rounded up to the next multiple of 5
    minutes (`marginClosesAt`). There is no option for lateness not to cut
    the limit: §3 stands.
+
+## Amendment 2026-12-17: a project's dates on the calendar
+
+Decided by the product owner on 2026-12-17: the new project page asked for
+its dates in a `datetime-local` field, unlike the evaluations' and the
+surveys' Schedule card. Presentation only: the stored fields, the API and
+the project's lifecycle (ADR-127) are unchanged. Scope: §2 of the
+2026-12-12 amendment, its last sentence.
+
+1. **The same calendar.** A scheduled publication's start and deadline,
+   on the new project page and in a draft's (or a scheduled project's)
+   publication block, are a period on the inline calendar (`PeriodField`).
+   A manual publication's deadline by date, one instant with no window
+   around it, is `InstantField`: the same month grid and the same end row,
+   one end, which every click sets. A deadline counted in days is
+   unchanged.
+2. **The same step and defaults.** A first day gets 08:00, a freshly
+   picked deadline day and "End of week" 23:55; a stored 23:59 is shown
+   as it is (§3 of the 2026-12-12 amendment).
+3. **What is refused before sending.** A deadline already past is said
+   under it and not sent, in the words of the server's `deadline_past`;
+   so is a scheduled pair whose deadline does not come after its start. A
+   past start is not: a creation or a draft may hold one (ADR-127 §10),
+   the server judges a scheduled project's.
+4. **Written at once in a draft.** Each click of the draft's block is
+   written at once, the pair whole (`draftPatch`), as the Schedule card's;
+   a refused write puts the stored values back and says why under the
+   field it concerns (#254), or leaves it to the page's message when that
+   field is no longer shown.
+5. **Out of scope.** A published project's deadline (its Summary, a
+   repository's own deadline), the checkpoints and the group sets keep
+   `DateField`.

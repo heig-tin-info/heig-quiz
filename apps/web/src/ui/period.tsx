@@ -10,7 +10,10 @@ import { cx } from "./layers";
 
 /**
  * A period on an INLINE month calendar, each end a day and a time (the
- * timing step's Schedule card, ADR-086 amendment 2026-12-12).
+ * timing step's Schedule card, ADR-086 amendment 2026-12-12; a survey's
+ * dates; a project's start and deadline, amendment 2026-12-17). Its
+ * one-end sibling, `InstantField`, picks a single instant on the same
+ * calendar and the same end row (a project's deadline alone).
  *
  * The calendar sets one end at a time: the one whose day was clicked last,
  * the start at first. Picking the first day moves on to the last; a first
@@ -97,6 +100,8 @@ export interface PeriodValue {
 type Local = string;
 
 const withDay = (local: Local, day: Day, fallbackTime: string): Local => `${day}T${local.slice(11) || fallbackTime}`;
+/** `local`'s day at another time. */
+const withTime = (local: Local, hour: number, minute: number): Local => `${local.slice(0, 10)}T${pad2(hour)}:${pad2(minute)}`;
 
 /** The value a click on `day` makes, `active` being the end it sets; the next click always sets the end. */
 function pickDay(
@@ -167,42 +172,106 @@ export function PeriodField({
     const day = local[which].slice(0, 10);
     if (day) setFocus(day);
   };
-  const setTime = (which: PeriodEndName, hour: number, minute: number) => {
-    const day = local[which].slice(0, 10);
-    emit({ ...local, [which]: `${day}T${pad2(hour)}:${pad2(minute)}` });
-  };
+  const setTime = (which: PeriodEndName, hour: number, minute: number) => emit({ ...local, [which]: withTime(local[which], hour, minute) });
 
   const current = active === "start" ? start : end;
   return (
-    <div className="flex flex-wrap gap-x-8 gap-y-5">
-      <div className="min-w-0 max-w-sm flex-[1_1_18rem] space-y-1">
+    <CalendarBeside
+      calendar={
+        <>
+          <MonthGrid
+            focus={focus}
+            onFocusChange={setFocus}
+            start={local.start.slice(0, 10) || null}
+            end={local.end.slice(0, 10) || null}
+            startLabel={start.label}
+            endLabel={end.label}
+            onPick={pick}
+            disabled={disabled}
+          />
+          {disabled ? null : (
+            <p role="status" className="text-xs text-fg-muted">
+              {t("ui.range.pick", { label: current.label })}
+            </p>
+          )}
+        </>
+      }
+    >
+      <EndRow end={start} local={local.start} active={active === "start"} disabled={disabled} onEnter={() => enter("start")} onTime={(h, m) => setTime("start", h, m)} />
+      <EndRow end={end} local={local.end} active={active === "end"} disabled={disabled} onEnter={() => enter("end")} onTime={(h, m) => setTime("end", h, m)} />
+      {children}
+    </CalendarBeside>
+  );
+}
+
+/**
+ * One instant on the same inline calendar, for a value that has no window
+ * around it (a manual project's deadline): every click on a day sets it,
+ * keeping its time (or `end.defaultTime` while it has none), and its row
+ * is the period's end row — its day button brings its month into view.
+ * Controlled like `PeriodField`: each change is handed to `onChange` whole.
+ */
+export function InstantField({
+  end,
+  disabled = false,
+  onChange,
+  children,
+}: {
+  end: PeriodEnd;
+  disabled?: boolean;
+  /** Every change: the day clicked, a time chosen. */
+  onChange: (next: string | null) => void;
+  /** Under the end, in its column. */
+  children?: ReactNode;
+}) {
+  const local = toLocalInput(end.value);
+  const day = local.slice(0, 10);
+  const [focus, setFocus] = useState<Day>(() => day || dayOf(new Date()));
+  const emit = (next: Local) => {
+    if (next !== local) onChange(fromLocalInput(next));
+  };
+  return (
+    <CalendarBeside
+      calendar={
         <MonthGrid
           focus={focus}
           onFocusChange={setFocus}
-          start={local.start.slice(0, 10) || null}
-          end={local.end.slice(0, 10) || null}
-          startLabel={start.label}
+          start={null}
+          end={day || null}
+          startLabel=""
           endLabel={end.label}
-          onPick={pick}
+          onPick={(picked) => emit(withDay(local, picked, end.defaultTime))}
           disabled={disabled}
         />
-        {disabled ? null : (
-          <p role="status" className="text-xs text-fg-muted">
-            {t("ui.range.pick", { label: current.label })}
-          </p>
-        )}
-      </div>
+      }
+    >
+      <EndRow
+        end={end}
+        local={local}
+        disabled={disabled}
+        onEnter={() => day && setFocus(day)}
+        onTime={(h, m) => emit(withTime(local, h, m))}
+      />
+      {children}
+    </CalendarBeside>
+  );
+}
 
-      <div className="min-w-0 flex-[999_1_20rem] space-y-4">
-        <EndRow end={start} local={local.start} active={active === "start"} disabled={disabled} onEnter={() => enter("start")} onTime={(h, m) => setTime("start", h, m)} />
-        <EndRow end={end} local={local.end} active={active === "end"} disabled={disabled} onEnter={() => enter("end")} onTime={(h, m) => setTime("end", h, m)} />
-        {children}
-      </div>
+/** The calendar beside its ends: the month on the left, the rows on the right, under it on a narrow column. */
+function CalendarBeside({ calendar, children }: { calendar: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap gap-x-8 gap-y-5">
+      <div className="min-w-0 max-w-sm flex-[1_1_18rem] space-y-1">{calendar}</div>
+      <div className="min-w-0 flex-[999_1_20rem] space-y-4">{children}</div>
     </div>
   );
 }
 
-/** One end: its label, its day (a button that hands the calendar to it), its time, then its hint. */
+/**
+ * One end: its label, its day (a button that hands the calendar to it), its
+ * time, then its hint. `active` says which end of a period the calendar
+ * sets, pressed and ringed; a lone instant has no other end, so none.
+ */
 function EndRow({
   end,
   local,
@@ -213,7 +282,7 @@ function EndRow({
 }: {
   end: PeriodEnd;
   local: Local;
-  active: boolean;
+  active?: boolean;
   disabled: boolean;
   onEnter: () => void;
   onTime: (hour: number, minute: number) => void;
@@ -240,7 +309,7 @@ function EndRow({
           type="button"
           id={end.id}
           disabled={disabled}
-          aria-pressed={disabled ? undefined : active}
+          aria-pressed={disabled || active === undefined ? undefined : active}
           aria-labelledby={`${labelId} ${end.id}`}
           aria-invalid={end["aria-invalid"]}
           aria-describedby={describedBy}

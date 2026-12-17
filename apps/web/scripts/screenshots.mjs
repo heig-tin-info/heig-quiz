@@ -144,12 +144,14 @@ const KIOSK_PAIRING = {
 async function fillProject(p) {
   await p.getByLabel(/^(name|nom)$/i).fill("Labo 4 — arbres binaires");
   await p.getByLabel(/^(source repository|dépôt source)$/i).selectOption("prg1-labo-04-arbres");
-  const deadline = new Date(Date.now() + 14 * 86_400_000);
-  deadline.setHours(23, 59, 0, 0);
-  const local = new Date(deadline.getTime() - deadline.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-  await p.getByLabel(/^(deadline|échéance)$/i).fill(local);
+  // The deadline on the inline calendar (ADR-086, amendment 2026-12-17): the 15th of next month.
+  await p.getByRole("button", { name: /^(next month|mois suivant)$/i }).click();
+  await calendarDay(p, 15).click();
   await p.getByText(/^(Default branch|Branche par défaut)/).waitFor();
 }
+
+/** A day of the inline calendar's month, by its number. */
+const calendarDay = (p, day) => p.getByRole("grid").getByRole("button", { name: new RegExp(`\\b${day} \\p{L}+\\.? \\d{4}`, "u") });
 
 /** A new multiple-choice question of the pool on view, its editor open (ADR-082 scenes). */
 async function newMcq(p) {
@@ -586,6 +588,18 @@ const scenes = [
       await p.getByRole("button", { name: /^(advanced options|options avancées)$/i }).click();
     },
   },
+  // A scheduled publication: the start and the deadline on one calendar.
+  {
+    name: "project-new-scheduled",
+    role: "teacher",
+    path: "/classrooms/r1/projects/new?projects=1",
+    act: async (p) => {
+      await fillProject(p);
+      await p.getByRole("button", { name: /^(advanced options|options avancées)$/i }).click();
+      await p.getByText(/^(At a date|À une date)$/).click();
+      await calendarDay(p, 8).click();
+    },
+  },
   {
     name: "project-new-refusal",
     role: "teacher",
@@ -682,6 +696,8 @@ const scenes = [
   },
   // ADR-127: the draft holds a date to come, so its one button is Schedule.
   { name: "project-draft", role: "teacher", path: "/projects/pj-draft?projects=1" },
+  // A manual publication's deadline alone, one instant on the same calendar.
+  { name: "project-draft-manual", role: "teacher", path: "/projects/pj-draft?projects=1", act: (p) => p.getByText(/^(Now|Maintenant)$/).click() },
   // ADR-131 §13: the draft's Gradebook row on a course with components, and its dialog.
   { name: "project-draft-gradebook-edit", role: "teacher", path: "/projects/pj-draft?projects=1&components=1", fold: true, act: (p) => p.getByRole("button", { name: /^(edit|modifier)$/i }).first().click() },
   // ADR-127: the scheduled project, its form kept, no primary, Publish now and Cancel schedule beside the title.
