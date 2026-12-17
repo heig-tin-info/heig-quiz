@@ -3,7 +3,7 @@ import { useId, useState, type ReactNode } from "react";
 import { useHold } from "../build";
 import { useT } from "../i18n";
 import { Button, Field, FieldError, fieldErrorProps } from "./controls";
-import { EndOfWeek, isoDateTime, toLocalInput } from "./dates";
+import { EndOfWeek, toLocalInput } from "./dates";
 import { Modal } from "./layers";
 import { InstantField, PERIOD_END_TIME } from "./period";
 
@@ -160,11 +160,11 @@ export function TextFieldDialog({
  * before its submit: a click on the grid only changes what it shows.
  *
  * It opens on `initial` (a minute off the step stays as it is, one more
- * option) and keeps the submit off while `refusal` words the chosen instant,
- * or while it falls outside `min`..`max` — said under the field once it
- * changed from what it opened on, so the value it opens on is never a
- * mistake. The grid disables no day: a bound is a refusal, in words. The
- * server decides again: its refusal is `error`.
+ * option) and keeps the submit off while `refusal` words the chosen instant
+ * — said under the field once it changed from what it opened on, so the
+ * value it opens on is never a mistake. The grid disables no day: a bound
+ * is the caller's `refusal`, in words. The server decides again: its
+ * refusal is `error`.
  */
 export function InstantDialog({
   title,
@@ -172,8 +172,6 @@ export function InstantDialog({
   fieldLabel,
   description,
   initial,
-  min,
-  max,
   refusal,
   endOfWeek = false,
   pending,
@@ -187,11 +185,9 @@ export function InstantDialog({
   fieldLabel: string;
   /** Under the time: what stands now ("Current end: …"), or what a move does. */
   description?: ReactNode;
-  /** ISO instants; outside `min`..`max` is refused in words, after `refusal`. */
+  /** ISO instant. */
   initial: string;
-  min?: string;
-  max?: string;
-  /** Why the chosen instant cannot be taken, in the reader's words; null when it can. */
+  /** Why the chosen instant cannot be taken, in the reader's words (a bound included); null when it can. */
   refusal: (iso: string) => string | null;
   /** A deadline: the "End of week" shortcut beside the time. */
   endOfWeek?: boolean;
@@ -203,14 +199,7 @@ export function InstantDialog({
   const t = useT();
   const id = useId();
   const [chosen, setChosen] = useState(initial);
-  const at = Date.parse(chosen);
-  const refused =
-    refusal(chosen) ??
-    (min !== undefined && at < Date.parse(min)
-      ? t("ui.instant.min", { when: isoDateTime(min) })
-      : max !== undefined && at > Date.parse(max)
-        ? t("ui.instant.max", { when: isoDateTime(max) })
-        : null);
+  const refused = refusal(chosen);
   const shown = toLocalInput(chosen) === toLocalInput(initial) ? null : refused;
   return (
     <FormDialog

@@ -30,8 +30,6 @@ export const common: Record<keyof typeof en, string> = {
   "ui.range.pick": "Klicken Sie auf den Tag für «{label}».",
   "ui.period.hour": "{label}, Stunde",
   "ui.period.minute": "{label}, Minuten",
-  "ui.instant.min": "Wählen Sie eine Zeit nach {when}.",
-  "ui.instant.max": "Wählen Sie eine Zeit bis spätestens {when}.",
   "ui.points.max": "Punkte von {n}",
   "ui.points.penalty": "Strafpunkte, höchstens {n}",
   "ui.points.bonus": "Bonuspunkte, höchstens {n}",

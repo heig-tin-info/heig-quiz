@@ -36,7 +36,7 @@ import { isoDateTime } from "../ui";
 import { makeCourseSummary } from "../test/fixtures";
 import { fail, makeQueryClient, mockFetch, noContent, ok, renderWithProviders, type RouteHandler } from "../test/render";
 import { TOURS } from "../coach/catalog";
-import { daysLater, pickDay, pickTime } from "../test/calendar";
+import { calendarDay, daysLater, nextMonth, pickDay, pickTime } from "../test/calendar";
 import { ProjectPage } from "./ProjectPage";
 
 /*
@@ -118,14 +118,6 @@ const status = () => screen.getByTestId("project-status").textContent;
 /** An end of a draft's dates, by its label: its day button on the calendar's row (`PeriodField`, `InstantField`). */
 const endButton = (label: string) =>
   within(screen.getByRole("group", { name: label })).getByRole("button", { name: new RegExp(`^${label} `) });
-/** A day of the calendar's month, by its number. */
-const calendarDay = (day: number) =>
-  within(screen.getByRole("grid")).getByRole("button", { name: new RegExp(`\\b${day} \\p{L}+ \\d{4}`, "u") });
-/** The instant at `day`, `hour:minute`, of the month after this one, in the browser's zone. */
-const nextMonth = (day: number, hour: number, minute: number) => {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth() + 1, day, hour, minute).toISOString();
-};
 const writes = (calls: { method: string; url: string; body: unknown }[]) => calls.filter((c) => c.method !== "GET");
 
 describe("the page's states", () => {
@@ -790,7 +782,9 @@ describe("the settings", () => {
     renderPage();
     await user.click(await screen.findByRole("button", { name: "Change the deadline" }));
     const dialog = await screen.findByRole("dialog", { name: "Change the deadline" });
-    expect(within(dialog).getByText("Moving it later reopens the project.")).toBeInTheDocument();
+    // It opens on the deadline gone by: why Apply waits is said from the start.
+    expect(within(dialog).getByText("This deadline has already passed. Moving it later reopens the project.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Apply" })).toBeDisabled();
     const target = daysLater(new Date(), 10);
     await pickDay(user, dialog, target);
     expect(writes(calls)).toHaveLength(0);

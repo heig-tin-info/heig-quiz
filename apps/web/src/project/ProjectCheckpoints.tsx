@@ -22,6 +22,7 @@ import {
   FormDialog,
   FormError,
   InstantField,
+  isPast,
   PERIOD_END_TIME,
   Segmented,
 } from "../ui";
@@ -76,7 +77,7 @@ function AddCheckpoint({
   const dueId = useId();
   const tag = checkpointTag(name);
   const parsed = CheckpointName.safeParse(tag);
-  const duePast = kind === "date" && dueAt !== null && Date.parse(dueAt) <= Date.now() ? t("project.refusal.duePast") : null;
+  const duePast = kind === "date" && dueAt !== null && isPast(dueAt) ? t("project.refusal.duePast") : null;
   const body = parsed.success && duePast === null ? checkpointBody(parsed.data, kind, dueAt, days) : null;
   const serverRefusedName = refusesName(error);
   const nameError =

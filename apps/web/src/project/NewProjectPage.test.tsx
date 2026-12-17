@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ProjectSourceDetail, ProjectSourceRepo, ProjectSummary } from "@quiz/contracts";
 
 import { makeQueryClient, mockFetch, fail, ok, renderWithProviders, type RouteHandler } from "../test/render";
+import { calendarDay, nextMonth } from "../test/calendar";
 import { NewProjectPage } from "./NewProjectPage";
 
 /*
@@ -57,16 +58,6 @@ function renderPage(locale: "en" | "fr" = "en") {
   renderWithProviders(<NewProjectPage classroomId={ROOM} navigate={navigate} />, { locale, queryClient });
   return { navigate, queryClient };
 }
-
-/** The instant at `day` of the month after this one, `hour:minute` in the browser's zone. */
-function nextMonth(day: number, hour: number, minute: number): string {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth() + 1, day, hour, minute).toISOString();
-}
-
-/** A day of the calendar's month, by its number. */
-const calendarDay = (day: number) =>
-  within(screen.getByRole("grid")).getByRole("button", { name: new RegExp(`\\b${day} \\p{L}+ \\d{4}`, "u") });
 
 /** The deadline picked on the calendar: the 15th of next month, at the day's default end (23:55). */
 async function pickDeadline() {

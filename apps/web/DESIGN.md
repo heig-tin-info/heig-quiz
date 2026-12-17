@@ -1044,9 +1044,10 @@ live in `ui/state.ts`, each written once.
   field. A LIVE value (a published project's deadline, a repository's own)
   is never written on a click: it reads as a date with **Change** (secondary
   sm) beside it, which opens `InstantDialog`, and nothing is sent before its
-  **Apply**; a confirmation it needs (a reopen) comes after Apply. A day is
-  never disabled on the grid: a day gone by, or one outside a dialog's
-  bounds, is a refusal in words under the field. The
+  **Apply**, which waits for a value other than the one it opened on; a
+  confirmation it needs (a reopen) comes after Apply (`DeadlineChange`). A
+  day is never disabled on the grid: a day gone by, or one past a bound, is
+  a refusal in words under the field. The
   Schedule card's "What students get" block and its window warning are a planning
   aid: shown only while the configuration is editable; a locked card shows
   its stored values disabled and nothing computed, the live dashboard being

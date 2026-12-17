@@ -65,8 +65,6 @@ export function ExtendUntilDialog({
       fieldLabel={t("live.extendUntil.field")}
       description={t("live.extendUntil.desc", { when: isoDateTime(closesAt) })}
       initial={closesAt}
-      min={after.toISOString()}
-      max={latest.toISOString()}
       refusal={(until) => {
         const reason = untilRefusal(new Date(until), end, now);
         return reason === null ? null : refused(reason);

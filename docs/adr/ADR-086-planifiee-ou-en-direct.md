@@ -381,18 +381,27 @@ is.
    opens a dialog holding `InstantField`; nothing is written before its
    **Apply**. The reopen confirmation of a passed deadline moved later
    (`isReopen`, `reopenedRepos`) comes after Apply, as it came after the
-   field before; declined, the dialog stays open on the chosen date. Follow
-   the project's (a repository's own deadline removed) is unchanged. No
-   popover: the dialog is the existing one-instant dialog (§2).
+   field before; declined, the dialog stays open on the chosen date. Apply
+   waits for a value other than the one the dialog opened on (a repository
+   without its own deadline opens on the project's, which a click must not
+   pin), refuses a date gone by in the words of `deadline_past`, and a
+   deadline already passed says so as the dialog opens. The dialog shows
+   every refusal of its write; Follow the project's (a repository's own
+   deadline removed) is unchanged, its refusal a toast. No popover: the
+   dialog is the existing one-instant dialog (§2), in one component for
+   both (`DeadlineChange`).
 2. **The one-instant dialog on the calendar.** `InstantDialog`, the live
    "Until a date" (amendment 2026-11-19), a survey's close moved (ADR-153)
    and a contestation window's end (ADR-139), holds `InstantField` instead
    of a `datetime-local` field, with the same contract: it opens on
    `initial` (a minute off the step, 14:37, is shown as one more option),
    keeps its submit off while `refusal` words the chosen instant, and says
-   it under the field once it changed. `min` and `max` no longer disable
-   anything: no day of the grid is disabled, an instant outside them is a
-   refusal in words, after the caller's own. The dialog is 760 px wide
+   it under the field once it changed. Its `min` and `max` are removed: no
+   day of the grid is disabled, and a bound is the caller's `refusal`, in
+   words (the live end's and the contestation window's already refused
+   both; a survey's close keeps only its own "in the future", the 366 days
+   having been an attribute of the field, never a rule of the server). The
+   dialog is 760 px wide
    (`FormDialog`'s `wide`), so the month sits beside its time as on a page;
    on a phone they stack.
 3. **Checkpoints and group sets.** A dated checkpoint and a group set's

@@ -205,8 +205,6 @@ const scenes = [
   } },
   { name: "survey-open", role: "teacher", ls: SURVEYS, path: "/surveys/s3" },
   { name: "survey-close-confirm", role: "teacher", ls: SURVEYS, path: "/surveys/s3", fold: true, act: (p) => p.getByRole("button", { name: /^(close survey|clôturer)$/i }).click() },
-  // ADR-086 amendment 2026-12-17b: the one-instant dialog on the calendar.
-  { name: "survey-move-close", role: "teacher", ls: SURVEYS, path: "/surveys/s3", fold: true, act: (p) => p.getByRole("button", { name: /^(move the close date|déplacer la clôture)$/i }).click() },
   { name: "survey-closed", role: "teacher", ls: SURVEYS, path: "/surveys/s4" },
   // ADR-153 §8 (amended 2026-12-13): the staff's Preview, the student's open face under the preview's banner,
   // a scheduled survey's (a point picked) and a draft's with no close date yet (the notice without its date).
@@ -704,17 +702,6 @@ const scenes = [
     settle: 2500,
     fold: true,
     act: (p) => p.getByRole("button", { name: /^(change the deadline|changer l'échéance)$/i }).click(),
-  },
-  {
-    name: "project-repo-deadline-dialog",
-    role: "teacher",
-    path: "/projects/pj-published?projects=1&tab=repositories",
-    settle: 2500,
-    fold: true,
-    act: async (p) => {
-      await p.locator("tbody tr").filter({ hasText: /\d{4}/ }).first().locator("td").first().click();
-      await p.getByRole("button", { name: /^(change this repository's deadline|changer l'échéance de ce dépôt)$/i }).click();
-    },
   },
   {
     name: "project-checkpoint-date",

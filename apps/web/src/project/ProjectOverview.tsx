@@ -1,5 +1,5 @@
 import type { UseMutationResult } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import type { ProjectDetail, ProjectPatch, ProjectSummary } from "@quiz/contracts";
 
@@ -7,10 +7,7 @@ import { useConfirm } from "../confirm";
 import { useT, type TFunction } from "../i18n";
 import {
   Badge,
-  Button,
   cx,
-  FormError,
-  InstantDialog,
   isoDateTime,
   RepoLink,
   RingChart,
@@ -19,15 +16,14 @@ import {
 } from "../ui";
 import { foreignZone } from "./newProject";
 import { SyncButton } from "./parts";
+import { DeadlineChange } from "./DeadlineChange";
 import { DistributionRepo } from "./DistributionRepo";
 import {
   deadlineDesc,
-  deadlineRefusal,
   deadlinePassed,
   isReopen,
   offersSync,
   projectTally,
-  refusalMessage,
   reopenedRepos,
   type ProjectTally,
   type RepoFilter,
@@ -158,7 +154,7 @@ function AcceptanceTile({
  * amendment 2026-12-17b). Moving it later once it has passed REOPENS the
  * project, which is asked after Apply with the number of repositories it
  * reaches; a date already past is refused, here and by the server
- * (`deadline_past`). What `editable` does not name, and an archived
+ * (`deadline_past`, `DeadlineChange`). What `editable` does not name, and an archived
  * project, leave Change disabled. "Passed" is the server's word (`state`,
  * `deadlineAppliedAt`), never this browser's clock.
  */
@@ -173,17 +169,11 @@ function DeadlineTile({
 }) {
   const t = useT();
   const confirm = useConfirm();
-  const [changing, setChanging] = useState(false);
   const busy = patch.isPending || project.archivedAt !== null;
   /** The page's one PATCH carries other writes too: only a deadline's refusal is this dialog's. */
   const ours = patch.variables?.deadlineAt !== undefined;
-  const close = () => {
-    if (ours) patch.reset();
-    setChanging(false);
-  };
 
-  const apply = async (deadlineAt: string) => {
-    if (deadlineAt === project.deadlineAt) return close();
+  const apply = async (deadlineAt: string, done: () => void) => {
     const now = Date.now();
     if (isReopen(project, deadlineAt, now)) {
       const ok = await confirm({
@@ -194,10 +184,7 @@ function DeadlineTile({
       if (!ok) return;
     }
     // A manual deadline counted as a duration becomes a date once set by hand.
-    patch.mutate(
-      { deadlineAt, ...(project.durationMinutes !== null ? { durationMinutes: null } : {}) },
-      { onSuccess: () => setChanging(false) },
-    );
+    patch.mutate({ deadlineAt, ...(project.durationMinutes !== null ? { durationMinutes: null } : {}) }, { onSuccess: done });
   };
 
   const rows: [string, ReactNode][] = [
@@ -215,31 +202,18 @@ function DeadlineTile({
       </p>
       <Facts rows={rows} />
       <div className="pt-1">
-        <Button
-          variant="secondary"
-          size="sm"
-          aria-label={t("project.deadline.change")}
-          disabled={busy || !project.editable.includes("deadlineAt")}
-          onClick={() => setChanging(true)}
-        >
-          {t("common.change")}
-        </Button>
-      </div>
-      {changing ? (
-        <InstantDialog
+        <DeadlineChange
           title={t("project.deadline.change")}
-          submitLabel={t("common.apply")}
           fieldLabel={t("project.deadline")}
           description={deadlineDesc(project, foreignZone(), t)}
           initial={project.deadlineAt}
-          refusal={(at) => (Date.parse(at) <= Date.now() ? t("project.refusal.deadlinePast") : null)}
-          endOfWeek
+          disabled={busy || !project.editable.includes("deadlineAt")}
           pending={patch.isPending}
-          error={<FormError error={ours ? patch.error : null} describe={(e) => deadlineRefusal(e, t) ?? refusalMessage(e, t)} />}
-          onSubmit={(at) => void apply(at)}
-          onClose={close}
+          error={ours ? patch.error : null}
+          onApply={(at, done) => void apply(at, done)}
+          onDismiss={() => ours && patch.reset()}
         />
-      ) : null}
+      </div>
     </Stat>
   );
 }

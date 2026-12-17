@@ -288,6 +288,8 @@ describe("the writes the former sheet held (M3-12b)", () => {
     const user = userEvent.setup();
     await user.click(rail.getByRole("button", { name: "Change this repository's deadline" }));
     const dialog = await screen.findByRole("dialog", { name: "Change this repository's deadline" });
+    // Opened on the project's deadline, which Apply does not pin until another is picked.
+    expect(within(dialog).getByRole("button", { name: "Apply" })).toBeDisabled();
     const target = daysLater(repo.effectiveDeadlineAt, 2);
     await pickDay(user, dialog, target);
     await pickTime(user, dialog, "Own deadline", 23, 55);
@@ -301,6 +303,25 @@ describe("the writes the former sheet held (M3-12b)", () => {
     await waitFor(() => expect(write(calls)).toHaveLength(2));
     expect(write(calls)[1]).toMatchObject({ method: "POST", url: `${BASE}/repos/${repo.id}/lock` });
     expect(await rail.findByRole("button", { name: /Unlock/ })).toBeInTheDocument();
+  });
+
+  it("says a refused Follow the project's (the repositories open, ADR-145 §8), and a refused date in its dialog", async () => {
+    const repo = makeRepo(1, { deadlineAt: AHEAD, effectiveDeadlineAt: AHEAD });
+    routes(makeProject({ rows: [row(1, repo)] }), {
+      ...runs(repo),
+      [`PUT ${BASE}/repos/${repo.id}/deadline`]: fail(409, { error: "repos_open", message: "" }),
+    });
+    renderPage(repo.id);
+    const user = userEvent.setup();
+    const rail = within(await screen.findByTestId("repo-deadline"));
+    await user.click(rail.getByRole("button", { name: "Follow the project's" }));
+    expect(await screen.findByText("Close the access to the repositories first.")).toBeInTheDocument();
+
+    await user.click(rail.getByRole("button", { name: "Change this repository's deadline" }));
+    const dialog = await screen.findByRole("dialog", { name: "Change this repository's deadline" });
+    await pickDay(user, dialog, daysLater(AHEAD, 2));
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    expect(await within(dialog).findByText("Close the access to the repositories first.")).toBeInTheDocument();
   });
 
   it("offers no deadline nor lock on a deleted repository, and says why", async () => {

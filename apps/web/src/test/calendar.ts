@@ -12,6 +12,16 @@ const monthOnly = new Intl.DateTimeFormat("en", { month: "long" });
 /** The calendar's name for `at`'s month: "October 2026". */
 export const monthYear = (at: Date): string => monthYearFormat.format(at);
 
+/** A day of the month the calendar shows, by its number (any language), inside `scope`. */
+export const calendarDay = (day: number, scope: HTMLElement = document.body): HTMLElement =>
+  within(within(scope).getByRole("grid")).getByRole("button", { name: new RegExp(`\\b${day} \\p{L}+ \\d{4}`, "u") });
+
+/** The instant at `day`, `hour:minute`, of the month after this one, in the browser's zone (ISO). */
+export function nextMonth(day: number, hour: number, minute: number): string {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth() + 1, day, hour, minute).toISOString();
+}
+
 /** Clicks `at`'s day (in the browser's zone) on the calendar inside `scope`, turning its months to it first. */
 export async function pickDay(user: UserEvent, scope: HTMLElement, at: Date): Promise<void> {
   const wanted = monthYear(at);

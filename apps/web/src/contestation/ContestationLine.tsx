@@ -152,8 +152,6 @@ export function ContestationLine({
             new Date(Math.max(now.getTime(), closesAt === null ? 0 : Date.parse(closesAt))),
             CONTESTATION_DAYS_DEFAULT,
           )!.toISOString()}
-          min={now.toISOString()}
-          max={windowExtendLatest(now).toISOString()}
           refusal={(until) => {
             const reason = windowExtendRefusal(new Date(until), now);
             return reason === null ? null : instantWords(reason, now, t);

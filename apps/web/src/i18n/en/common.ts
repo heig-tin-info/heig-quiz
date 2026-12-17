@@ -28,8 +28,6 @@ export const common = {
   "ui.range.pick": "Click the day for “{label}”.",
   "ui.period.hour": "{label}, hour",
   "ui.period.minute": "{label}, minutes",
-  "ui.instant.min": "Pick a time after {when}.",
-  "ui.instant.max": "Pick a time no later than {when}.",
   "ui.points.max": "points out of {n}",
   "ui.points.penalty": "penalty points, at most {n}",
   "ui.points.bonus": "bonus points, at most {n}",

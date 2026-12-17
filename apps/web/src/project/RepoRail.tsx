@@ -1,12 +1,13 @@
 import { Lock, LockOpen } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import type { ProjectDetail, ProjectRepoView } from "@quiz/contracts";
 
 import { useI18n, useT } from "../i18n";
-import { Button, Card, Dash, Fact, FormError, InstantDialog, isoDateTime, percent, RelativeTime } from "../ui";
+import { Button, Card, Dash, Fact, isoDateTime, percent, RelativeTime } from "../ui";
 import { CollectionFacts, SyncBadge } from "./parts";
-import { classPosition, deadlineRefusal, teacherScoreBlock, type RepoEntry, type RepoPrimary } from "./projectPage";
+import { DeadlineChange } from "./DeadlineChange";
+import { classPosition, teacherScoreBlock, type RepoEntry, type RepoPrimary } from "./projectPage";
 import { ScoreFacts, TeacherScoreButton } from "./TeacherScoreForm";
 import type { RepoWrites } from "./useRepoWrites";
 
@@ -31,13 +32,7 @@ function RailSection({ title, children, testId }: { title: ReactNode; children: 
 function DeadlineSection({ repo, writes, can }: { repo: ProjectRepoView; writes: RepoWrites; can: boolean }) {
   const t = useT();
   const { deadline, lock } = writes;
-  const [changing, setChanging] = useState(false);
   const busy = deadline.isPending || lock.isPending;
-  const refused = deadlineRefusal(deadline.error, t);
-  const close = () => {
-    deadline.reset();
-    setChanging(false);
-  };
   return (
     <RailSection title={t("project.sheet.deadline")} testId="repo-deadline">
       {!can ? <p className="text-[13px] text-fg-muted">{t("project.sheet.unavailable")}</p> : null}
@@ -65,17 +60,21 @@ function DeadlineSection({ repo, writes, can }: { repo: ProjectRepoView; writes:
       {repo.degraded ? <p className="text-[13px] text-fg-muted">{t("project.sheet.degraded")}</p> : null}
       <p className="text-[13px] text-fg-muted">{t("project.sheet.ownDeadline.desc")}</p>
       <div className="flex flex-wrap gap-2">
-        <Button
-          variant="secondary"
-          size="sm"
-          aria-label={t("project.sheet.ownDeadline.change")}
+        <DeadlineChange
+          title={t("project.sheet.ownDeadline.change")}
+          fieldLabel={t("project.sheet.ownDeadline")}
+          description={t("project.sheet.ownDeadline.desc")}
+          // Without its own, the deadline in force: Apply waits for another.
+          initial={repo.deadlineAt ?? repo.effectiveDeadlineAt}
           disabled={!can || busy}
-          onClick={() => setChanging(true)}
-        >
-          {t("common.change")}
-        </Button>
+          pending={deadline.isPending}
+          // Follow the project's (a null) is toasted (`useRepoWrites`): only a date set is this dialog's.
+          error={deadline.variables?.deadlineAt != null ? deadline.error : null}
+          onApply={(deadlineAt, done) => deadline.mutate({ deadlineAt }, { onSuccess: done })}
+          onDismiss={() => deadline.reset()}
+        />
         {repo.deadlineAt !== null ? (
-          <Button variant="secondary" size="sm" disabled={!can} loading={deadline.isPending && !changing} onClick={() => deadline.mutate({ deadlineAt: null })}>
+          <Button variant="secondary" size="sm" disabled={!can} loading={deadline.isPending} onClick={() => deadline.mutate({ deadlineAt: null })}>
             {t("project.sheet.clearDeadline")}
           </Button>
         ) : null}
@@ -83,22 +82,6 @@ function DeadlineSection({ repo, writes, can }: { repo: ProjectRepoView; writes:
           {repo.locked ? <LockOpen /> : <Lock />} {t(repo.locked ? "project.sheet.unlock" : "project.sheet.lock")}
         </Button>
       </div>
-      {changing ? (
-        <InstantDialog
-          title={t("project.sheet.ownDeadline.change")}
-          submitLabel={t("common.apply")}
-          fieldLabel={t("project.sheet.ownDeadline")}
-          description={t("project.sheet.ownDeadline.desc")}
-          initial={repo.deadlineAt ?? repo.effectiveDeadlineAt}
-          refusal={(at) => (Date.parse(at) <= Date.now() ? t("project.refusal.deadlinePast") : null)}
-          endOfWeek
-          pending={deadline.isPending}
-          // Any other refusal is the write's toast (`useRepoWrites`).
-          error={<FormError error={refused ? deadline.error : null} describe={() => refused!} />}
-          onSubmit={(deadlineAt) => deadline.mutate({ deadlineAt }, { onSuccess: () => setChanging(false) })}
-          onClose={close}
-        />
-      ) : null}
     </RailSection>
   );
 }

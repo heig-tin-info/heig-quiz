@@ -24,6 +24,7 @@ import {
   fieldErrorProps,
   FormDialog,
   InstantField,
+  isPast,
   isoDateTime,
   Menu,
   PageError,
@@ -548,7 +549,7 @@ function OpenDialog({
   const toast = useToast();
   const [until, setUntil] = useState(openUntil ?? inAWeek());
   const max = useMaxSize(maxSize, true);
-  const dateOk = Date.parse(until) > Date.now();
+  const dateOk = !isPast(until);
   const dateError = dateOk ? undefined : t("groups.open.dateInvalid");
   const size = max.parsed;
   const submit = useMutation({

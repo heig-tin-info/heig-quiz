@@ -25,7 +25,6 @@ import {
   advancedCount,
   railSteps,
   deadlineDesc,
-  deadlineRefusal,
   isReopen,
   offersClose,
   offersResync,
@@ -310,13 +309,11 @@ describe("the refusals", () => {
     expect(refusalKey(new Error("boom"))).toBeNull();
   });
 
-  it("words the opening's refusals, and says a deadline refused under its field (ADR-145)", () => {
+  it("words the opening's refusals, and a deadline refused while the repositories are open (ADR-145)", () => {
     const refused = (error: string) => new ApiError(409, { error, message: "" });
     expect(refusalKey(refused("not_released"))).toBe("project.refusal.notReleased");
     expect(refusalKey(refused("nothing_to_open"))).toBe("project.refusal.nothingToOpen");
-    expect(deadlineRefusal(refused("repos_open"), t)).toBe("project.refusal.reposOpen");
-    expect(deadlineRefusal(new ApiError(422, { error: "deadline_past", message: "" }), t)).toBe("project.refusal.deadlinePast");
-    expect(deadlineRefusal(refused("repo_unavailable"), t)).toBeUndefined();
+    expect(refusalKey(refused("repos_open"))).toBe("project.refusal.reposOpen");
   });
 
   it("words the staff's writes' refusals (M3-08b): the score's, the resend's, the release's", () => {

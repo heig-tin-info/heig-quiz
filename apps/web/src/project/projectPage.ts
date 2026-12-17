@@ -155,18 +155,6 @@ export function deadlineDesc(p: ProjectDetail, zone: string | null, t: TFunction
   return zone ? t("project.zone", { zone }) : undefined;
 }
 
-/**
- * What a deadline field says under itself of a refused move (F-PROJ-09) —
- * the project's or a repository's own: a date already past, or the
- * repositories open to their students (`repos_open`, ADR-145 §8); undefined
- * for any other refusal, which the caller words as it does.
- */
-export function deadlineRefusal(error: unknown, t: TFunction): string | undefined {
-  const code = refusalCodeOf(error);
-  if (code === "deadline_past") return t("project.refusal.deadlinePast");
-  return code === "repos_open" ? t("project.refusal.reposOpen") : undefined;
-}
-
 /** A repository's flag, as a tag of the table: its word and its tone (danger red, to look at amber, a fact zinc). */
 export interface RepoFlag {
   key: keyof Dict;

@@ -78,33 +78,4 @@ describe("InstantDialog", () => {
     await user.click(within(dialog).getByRole("button", { name: "Move" }));
     expect(onSubmit).toHaveBeenCalledWith(local(2099, 10, 21, 9, 5));
   });
-
-  it("refuses an instant outside min..max in words under the field, no day disabled", async () => {
-    const user = userEvent.setup();
-    renderWithProviders(
-      <InstantDialog
-        title="Move the close date"
-        submitLabel="Move"
-        fieldLabel="Closes at"
-        initial={local(2099, 10, 19, 12, 0)}
-        min={local(2099, 10, 10, 0, 0)}
-        max={local(2099, 10, 25, 0, 0)}
-        refusal={() => null}
-        pending={false}
-        error={null}
-        onSubmit={() => {}}
-        onClose={() => {}}
-      />,
-    );
-    const dialog = screen.getByRole("dialog", { name: "Move the close date" });
-    const move = within(dialog).getByRole("button", { name: "Move" });
-    await pickDay(user, dialog, new Date(2099, 9, 28));
-    expect(within(dialog).getByText(/^Pick a time no later than/)).toBeInTheDocument();
-    expect(move).toBeDisabled();
-    await pickDay(user, dialog, new Date(2099, 9, 2));
-    expect(within(dialog).getByText(/^Pick a time after/)).toBeInTheDocument();
-    await pickDay(user, dialog, new Date(2099, 9, 20));
-    expect(within(dialog).queryByText(/^Pick a time/)).toBeNull();
-    expect(move).toBeEnabled();
-  });
 });

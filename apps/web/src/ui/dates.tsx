@@ -82,6 +82,9 @@ export function fromLocalInput(value: string): string | null {
  */
 export const PERIOD_END_MINUTE = 55;
 
+/** Whether an instant has come, on this browser's clock: a date picked in the past, said before it is sent (the server decides again). */
+export const isPast = (iso: string, now: number = Date.now()): boolean => Date.parse(iso) <= now;
+
 /**
  * The coming Sunday at 23:55 in the browser's zone, as an ISO instant:
  * today on a Sunday, next week once it has passed.
