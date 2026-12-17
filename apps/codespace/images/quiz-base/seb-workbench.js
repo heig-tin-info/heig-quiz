@@ -55,10 +55,25 @@
  * Battery (#1151), only inside SEB (its user agent carries `SEB/<version>`,
  * the rule of apps/web's `inSebBrowser`) and when the browser has
  * `navigator.getBattery`: SEB hides Windows' taskbar, so a laptop's charge is
- * out of sight during an exam. A small button in the middle of the status
- * bar (`#workbench.parts.statusbar`, the part's id; the page's body when it
- * is missing) shows the charge and whether it charges; a click shows or hides
- * the local time and the remaining time.
+ * out of sight during an exam. A small button, the last item of the status
+ * bar's left side, shows the charge and whether it charges; a click shows or
+ * hides the battery's estimate and the local time.
+ *
+ * Where it sits: inside `.left-items` of `#workbench.parts.statusbar` (the
+ * part's id; VS Code builds its two `.items-container`s there, and
+ * `.right-items` wraps, hiding its leftmost items, when the bar is too
+ * narrow), shown last (`order:1` in that flex container), in the layout's
+ * flow: the other items move aside instead of passing beneath it, and it
+ * stays at the opposite end of the bar from the deadline's countdown (a right
+ * item of the status bar extension). VS Code may empty the container and
+ * refill it (a full refresh of its entries), so a MutationObserver puts it
+ * back once it is out of the page; the renders re-attach it to a container
+ * VS Code re-created. Only one button exists, even if the page loads this
+ * file twice (`install` runs once per window). Until the
+ * workbench has built its bar, it is fixed at the page's bottom left, on the
+ * bar's opaque colour. Its estimate is worded as the battery's own
+ * ("battery life 1 h 55 min"), never as a time left, which is the
+ * countdown's wording ("1 h 52 min left").
  *
  * Plain JavaScript, no dependency, no build step. Tested by
  * `src/seb/sebWorkbench.test.ts`, which loads this file with a `module`
@@ -84,40 +99,45 @@
       percent: (n) => `${n}%`,
       charging: "charging",
       full: (d) => `full in ${d}`,
-      left: (d) => `${d} left`,
+      life: (d) => `battery life ${d}`,
       label: (n, charging) => `Battery ${n}%${charging ? ", charging" : ""}`,
-      tooltip: "Battery. Click to show or hide the time.",
+      tooltip: "Battery. Click to show or hide the battery life and the time.",
     },
     fr: {
       tag: "fr-CH",
       percent: (n) => `${n} %`,
       charging: "en charge",
       full: (d) => `pleine dans ${d}`,
-      left: (d) => `${d} restantes`,
+      life: (d) => `autonomie ${d}`,
       label: (n, charging) => `Batterie ${n} %${charging ? ", en charge" : ""}`,
-      tooltip: "Batterie. Cliquez pour afficher ou masquer l'heure.",
+      tooltip: "Batterie. Cliquez pour afficher ou masquer l'autonomie et l'heure.",
     },
     de: {
       tag: "de-CH",
       percent: (n) => `${n} %`,
       charging: "wird geladen",
       full: (d) => `voll in ${d}`,
-      left: (d) => `noch ${d}`,
+      life: (d) => `Akkulaufzeit ${d}`,
       label: (n, charging) => `Akku ${n} %${charging ? ", wird geladen" : ""}`,
-      tooltip: "Akku. Klicken Sie, um die Uhrzeit ein- oder auszublenden.",
+      tooltip: "Akku. Klicken Sie, um Akkulaufzeit und Uhrzeit ein- oder auszublenden.",
     },
     it: {
       tag: "it-CH",
       percent: (n) => `${n}%`,
       charging: "in carica",
       full: (d) => `carica completa tra ${d}`,
-      left: (d) => `${d} rimanenti`,
+      life: (d) => `autonomia ${d}`,
       label: (n, charging) => `Batteria ${n}%${charging ? ", in carica" : ""}`,
-      tooltip: "Batteria. Fare clic per mostrare o nascondere l'ora.",
+      tooltip: "Batteria. Fare clic per mostrare o nascondere l'autonomia e l'ora.",
     },
   };
 
+  /** Marks a window this file is installed in: a second copy would re-dispatch the first one's pastes forever. */
+  const INSTALLED = Symbol.for("heig.seb-workbench");
+
   function install(win) {
+    if (win[INSTALLED]) return;
+    win[INSTALLED] = true;
     const sebClipboard = () => win.SafeExamBrowser?.clipboard;
     // The paste events this file dispatches, let through untouched.
     const ours = new WeakSet();
@@ -232,6 +252,8 @@
     win.navigator
       .getBattery()
       .then((battery) => {
+        // A second copy of this script (an image adding the tag again) leaves the first one's button alone.
+        if (doc.getElementById("heig-seb-battery")) return;
         let expanded = false;
         const button = doc.createElement("button");
         button.type = "button";
@@ -243,16 +265,16 @@
           expanded = !expanded;
           render();
         });
+        // A status bar item's metrics (VS Code's `.statusbar-item-label`),
+        // in the bar's flow; `place` adds the fixed placement of the fallback.
+        // `order` keeps it last on screen whatever VS Code inserts after it.
         button.style.cssText = [
-          "position:fixed",
-          "bottom:0",
-          "left:50%",
-          "transform:translateX(-50%)",
-          "z-index:10",
+          "order:1",
+          "flex:none",
           "height:22px",
           "line-height:22px",
-          "margin:0",
-          "padding:0 8px",
+          "margin:0 3px",
+          "padding:0 5px",
           "border:0",
           "border-radius:0",
           "font:inherit",
@@ -261,47 +283,87 @@
           "cursor:pointer",
         ].join(";");
 
+        /** The status bar's left items, once the workbench has built them. */
+        const leftItems = () =>
+          doc.getElementById("workbench.parts.statusbar")?.querySelector(":scope > .left-items") ?? null;
+        // VS Code empties and refills the container on a full refresh of its
+        // entries: put the button back. Nothing else is moved, so no two
+        // observers can ever answer each other's moves.
+        const observer = new win.MutationObserver(() => {
+          if (!button.isConnected) place();
+        });
+        let observed = null;
+
+        /**
+         * The button among the status bar's left items, shown last, or fixed at
+         * the page's bottom left while there is no status bar. True in the bar.
+         */
+        function place() {
+          const items = leftItems();
+          const parent = items ?? doc.body;
+          if (parent && button.parentElement !== parent) parent.appendChild(button);
+          if (items !== observed) {
+            observer.disconnect();
+            if (items) observer.observe(items, { childList: true });
+            observed = items;
+          }
+          button.style.position = items ? "" : "fixed";
+          button.style.bottom = items ? "" : "0";
+          button.style.left = items ? "" : "0";
+          button.style.zIndex = items ? "" : "10";
+          return items !== null;
+        }
+
         function render() {
           const base = String(win._VSCODE_NLS_LANGUAGE || "en").toLowerCase().split("-")[0];
           const t = { ...STRINGS.en, ...(Object.prototype.hasOwnProperty.call(STRINGS, base) ? STRINGS[base] : {}) };
           const pct = Math.round(battery.level * 100);
           const level = battery.charging ? "ok" : pct <= 10 ? "error" : pct <= 20 ? "warning" : "ok";
+          // The battery's own estimate, never worded as a time left (the
+          // deadline's countdown says "… left").
+          const estimate = battery.charging
+            ? Number.isFinite(battery.chargingTime) && battery.chargingTime > 0
+              ? t.full(duration(battery.chargingTime))
+              : ""
+            : Number.isFinite(battery.dischargingTime)
+              ? t.life(duration(battery.dischargingTime))
+              : "";
           let text = `\u{1F50B} ${t.percent(pct)}${battery.charging ? " ⚡" : ""}`;
           if (expanded) {
             const time = new Date().toLocaleTimeString(t.tag, {
               hour: "2-digit",
               minute: "2-digit",
             });
-            const rest = battery.charging
-              ? Number.isFinite(battery.chargingTime) && battery.chargingTime > 0
-                ? t.full(duration(battery.chargingTime))
-                : t.charging
-              : Number.isFinite(battery.dischargingTime)
-                ? t.left(duration(battery.dischargingTime))
-                : "";
-            text += ` · ${time}${rest ? ` · ${rest}` : ""}`;
+            const state = estimate || (battery.charging ? t.charging : "");
+            text += `${state ? ` · ${state}` : ""} · ${time}`;
           }
           button.textContent = text;
           button.title = t.tooltip;
-          button.setAttribute("aria-label", t.label(pct, battery.charging));
+          button.setAttribute("aria-label", `${t.label(pct, battery.charging)}${estimate ? `, ${estimate}` : ""}`);
           button.setAttribute("aria-expanded", String(expanded));
           button.dataset.level = level;
+          const inBar = place();
+          // In the bar, the bar's own colours (debugging, no folder…) show
+          // through; fixed over the page, the button carries them, never
+          // transparent over what lies beneath.
           button.style.color =
-            level === "ok"
-              ? "var(--vscode-statusBar-foreground, inherit)"
-              : `var(--vscode-statusBarItem-${level}Foreground, #fff)`;
+            level !== "ok"
+              ? `var(--vscode-statusBarItem-${level}Foreground, #fff)`
+              : inBar
+                ? "inherit"
+                : "var(--vscode-statusBar-foreground, #cccccc)";
           button.style.background =
-            level === "ok"
-              ? "transparent"
-              : `var(--vscode-statusBarItem-${level}Background, ${level === "error" ? "#c72e0f" : "#b27c00"})`;
-          // The status bar holds the theme's colours.
-          const parent = doc.getElementById("workbench.parts.statusbar") ?? doc.body;
-          if (parent && button.parentElement !== parent) parent.appendChild(button);
+            level !== "ok"
+              ? `var(--vscode-statusBarItem-${level}Background, ${level === "error" ? "#c72e0f" : "#b27c00"})`
+              : inBar
+                ? "transparent"
+                : "var(--vscode-statusBar-background, #181818)";
         }
 
         render();
         // The workbench builds its status bar after this script runs: a few
-        // early renders move the button into it without waiting for the tick.
+        // early renders move the button into it without waiting for the tick,
+        // and every render re-attaches it to a container VS Code re-created.
         for (const ms of [500, 2000, 5000]) win.setTimeout(render, ms);
         for (const type of ["levelchange", "chargingchange", "chargingtimechange", "dischargingtimechange"]) {
           battery.addEventListener(type, render);
