@@ -681,6 +681,7 @@ export const project: Record<keyof typeof en, string> = {
   "project.sheet.effective": "Scadenza effettiva",
   "project.sheet.ownDeadline": "Scadenza propria",
   "project.sheet.ownDeadline.desc": "Proroga individuale, altrimenti vale la scadenza del progetto. Posticiparla riapre solo questo repository.",
+  "project.sheet.ownDeadline.change": "Cambia la scadenza di questo repository",
   "project.sheet.clearDeadline": "Segui quella del progetto",
   "project.sheet.lock": "Blocca ora",
   "project.sheet.unlock": "Sblocca",

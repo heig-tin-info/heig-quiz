@@ -16,7 +16,6 @@ import {
   FieldError,
   fieldErrorProps,
   InstantField,
-  PERIOD_END_MINUTE,
   PERIOD_END_TIME,
   PERIOD_START_TIME,
   PeriodField,
@@ -246,7 +245,6 @@ export function ProjectDates({
     defaultTime: PERIOD_END_TIME,
     action: (
       <EndOfWeek
-        minute={PERIOD_END_MINUTE}
         disabled={disabled}
         onPick={(at) => (scheduled ? onPeriod(startAt, at) : onDeadline(at))}
       />

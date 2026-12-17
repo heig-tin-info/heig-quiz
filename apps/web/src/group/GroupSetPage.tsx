@@ -13,8 +13,6 @@ import { classroomGroupSetsKey, groupSetKey } from "../queryKeys";
 import { useSearchParam, type Navigate } from "../router";
 import { Trail, useClassroomCrumbs } from "../Trail";
 import {
-  fromLocalInput,
-  toLocalInput,
   Alert,
   Button,
   Card,
@@ -25,11 +23,14 @@ import {
   FieldError,
   fieldErrorProps,
   FormDialog,
+  InstantField,
   isoDateTime,
   Menu,
   PageError,
   PageHeader,
   PageSkeleton,
+  PERIOD_END_MINUTE,
+  PERIOD_END_TIME,
   QueryError,
   Skeleton,
   textLink,
@@ -515,18 +516,19 @@ function MaxSizeDialog({
 const OPEN_UNTIL_ID = "group-set-open-until";
 const OPEN_MAX_ID = "group-set-open-max";
 
-/** A week from now at 23:59, in the browser's zone: where the opening's date starts. */
+/** A week from now at 23:55, in the browser's zone: where the opening's date starts (the calendar's day end, `PERIOD_END_MINUTE`). */
 function inAWeek(): string {
   const at = new Date();
   at.setDate(at.getDate() + 7);
-  at.setHours(23, 59, 0, 0);
+  at.setHours(23, PERIOD_END_MINUTE, 0, 0);
   return at.toISOString();
 }
 
 /**
  * Opening the set to its students (F-PROJ-22), or moving its closing: the
- * date (the browser's zone, `datetime-local`; the server's clock decides)
- * and the maximum size, required while it is open and binding for the
+ * date, on the inline calendar (the browser's zone; the server's clock
+ * decides; a date past is said under it, no day is disabled), and the
+ * maximum size beside it, required while it is open and binding for the
  * students. Says what an open set risks: a published project on it can be
  * accepted once everyone is placed, and its first repository freezes the
  * groups for the students.
@@ -544,15 +546,15 @@ function OpenDialog({
 }) {
   const t = useT();
   const toast = useToast();
-  const [until, setUntil] = useState(toLocalInput(openUntil ?? inAWeek()));
+  const [until, setUntil] = useState(openUntil ?? inAWeek());
   const max = useMaxSize(maxSize, true);
-  const at = fromLocalInput(until);
-  const dateOk = at !== null && Date.parse(at) > Date.now();
+  const dateOk = Date.parse(until) > Date.now();
+  const dateError = dateOk ? undefined : t("groups.open.dateInvalid");
   const size = max.parsed;
   const submit = useMutation({
     mutationFn: (body: { openUntil: string; maxSize: number }) => save(body),
     onSuccess: (detail) => {
-      toast(t("groups.open.opened", { when: isoDateTime(detail.set.openUntil ?? at!) }), "success");
+      toast(t("groups.open.opened", { when: isoDateTime(detail.set.openUntil ?? until) }), "success");
       onClose();
     },
   });
@@ -560,30 +562,29 @@ function OpenDialog({
     <FormDialog
       title={t("groups.open.title")}
       onClose={onClose}
-      onSubmit={() => dateOk && size.success && size.data !== null && submit.mutate({ openUntil: at!, maxSize: size.data })}
+      onSubmit={() => dateOk && size.success && size.data !== null && submit.mutate({ openUntil: until, maxSize: size.data })}
       submitLabel={t("groups.open.submit")}
       submitting={submit.isPending}
       canSubmit={dateOk && size.success}
       error={submit.isError ? <p className="text-[13px] text-danger">{groupRefusalMessage(submit.error, t)}</p> : null}
+      wide
     >
       <p className="text-sm text-fg-muted">{t("groups.open.desc")}</p>
-      <div className="flex flex-wrap items-start gap-4">
-        <div className="flex flex-col gap-1">
-          <Field
-            id={OPEN_UNTIL_ID}
-            label={t("groups.open.until")}
-            action={<EndOfWeek onPick={(iso) => setUntil(toLocalInput(iso))} />}
-            type="datetime-local"
-            width="w-56"
-            min={toLocalInput(new Date().toISOString())}
-            value={until}
-            onChange={(e) => setUntil(e.target.value)}
-            {...fieldErrorProps(OPEN_UNTIL_ID, dateOk ? undefined : t("groups.open.dateInvalid"))}
-          />
-          <FieldError id={OPEN_UNTIL_ID}>{dateOk ? undefined : t("groups.open.dateInvalid")}</FieldError>
-        </div>
+      <InstantField
+        end={{
+          id: OPEN_UNTIL_ID,
+          label: t("groups.open.until"),
+          value: until,
+          emptyLabel: t("ui.range.empty"),
+          defaultTime: PERIOD_END_TIME,
+          action: <EndOfWeek onPick={setUntil} />,
+          note: <FieldError id={OPEN_UNTIL_ID}>{dateError}</FieldError>,
+          ...fieldErrorProps(OPEN_UNTIL_ID, dateError),
+        }}
+        onChange={(next) => next !== null && setUntil(next)}
+      >
         <MaxSizeField id={OPEN_MAX_ID} state={max} />
-      </div>
+      </InstantField>
       <Alert tone="warning" icon={TriangleAlert}>
         <p>{t("groups.open.risk")}</p>
       </Alert>

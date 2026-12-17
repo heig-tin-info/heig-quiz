@@ -6,6 +6,7 @@ import type { GroupConsequence, GroupSetDetail } from "@quiz/contracts";
 
 import { GROUP_1, GROUP_2, makeSet, ROOM_ID, SET_BASE, SET_ID, student } from "../test/group-fixtures";
 import { fail, makeQueryClient, mockFetch, ok, renderWithProviders, type RecordedCall, type RouteHandler } from "../test/render";
+import { daysLater, monthYear, pickDay, pickTime } from "../test/calendar";
 import { GroupSetPage } from "./GroupSetPage";
 import { withMove } from "./groupRules";
 
@@ -296,9 +297,20 @@ describe("opening the set to its students (F-PROJ-22, M3-17)", () => {
     const submit = within(dialog).getByRole("button", { name: "Open" });
     // No maximum yet: it is required.
     expect(submit).toBeDisabled();
-    const until = within(dialog).getByLabelText("Open until");
-    await userEvent.clear(until);
-    await userEvent.type(until, "2099-06-01T12:00");
+    // A week from now at 23:55, the calendar's day end.
+    const user = userEvent.setup();
+    const inAWeek = new Date();
+    inAWeek.setDate(inAWeek.getDate() + 7);
+    expect(within(dialog).getByRole("grid", { name: monthYear(inAWeek) })).toBeInTheDocument();
+    expect(within(dialog).getByRole("combobox", { name: "Open until, hour" })).toHaveValue("23");
+    expect(within(dialog).getByRole("combobox", { name: "Open until, minutes" })).toHaveValue("55");
+    // A day gone by is said under the field, and not sent.
+    await pickDay(user, dialog, daysLater(new Date(), -1));
+    expect(within(dialog).getByText("Choose a date in the future.")).toBeInTheDocument();
+    const target = daysLater(inAWeek, 7);
+    await pickDay(user, dialog, target);
+    await pickTime(user, dialog, "Open until", 12, 0);
+    expect(within(dialog).queryByText("Choose a date in the future.")).toBeNull();
     const max = within(dialog).getByLabelText("Maximum size");
     await userEvent.type(max, "50");
     await userEvent.click(submit);
@@ -308,7 +320,8 @@ describe("opening the set to its students (F-PROJ-22, M3-17)", () => {
     await userEvent.click(submit);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     const patch = writes(calls).at(-1)!;
-    expect(patch.body).toEqual({ openUntil: new Date("2099-06-01T12:00").toISOString(), maxSize: 3 });
+    const noon = new Date(target.getFullYear(), target.getMonth(), target.getDate(), 12, 0);
+    expect(patch.body).toEqual({ openUntil: noon.toISOString(), maxSize: 3 });
     expect(await screen.findByText(/^Open to students until/, { selector: "p.font-semibold" })).toBeInTheDocument();
   });
 

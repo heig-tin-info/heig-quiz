@@ -31,6 +31,14 @@ page and in a draft's publication block use the same inline calendar; a
 published project's deadline keeps `DateField`
 ([amendment](#amendment-2026-12-17-a-projects-dates-on-the-calendar)).
 
+Amended 2026-12-17b (product owner), presentation only, replacing §5 of the
+2026-12-17 amendment: every other date the staff pick (a published
+project's deadline, a repository's own, the checkpoints, a group set's
+opening, the live "Until a date", a survey's close moved, a contestation
+window) is on the same calendar, a live value in a dialog written on Apply;
+`DateField` is removed, the journal's `visible_from` stays a native field
+([amendment](#amendment-2026-12-17b-the-remaining-dates-on-the-calendar)).
+
 Scope: the time part of the configuration screen of an evaluation and of a
 template (step 2, "Format"), the action of the launch step, the
 stored `timing` × `lobby` × `opensAt` / `closesAt` / `durationS` they map
@@ -282,7 +290,9 @@ would do to the class. Presentation only: the stored fields, the rule of
    stored values back (#254). The project pages keep the popover-less
    `DateField` with free minutes. *(Amended 2026-12-17: only a published
    project's deadline does; see
-   [the amendment](#amendment-2026-12-17-a-projects-dates-on-the-calendar).)*
+   [the amendment](#amendment-2026-12-17-a-projects-dates-on-the-calendar).
+   Amended 2026-12-17b: none does any more; see
+   [the amendment](#amendment-2026-12-17b-the-remaining-dates-on-the-calendar).)*
 3. **A five-minute step, on screen only.** A time is picked as an hour and
    a minute among 00 to 55. The server accepts any minute, as before: a
    stored time off the step (old rows, 23:59, the live controls, the MCP)
@@ -350,4 +360,56 @@ the project's lifecycle (ADR-127) are unchanged. Scope: §2 of the
    field is no longer shown.
 5. **Out of scope.** A published project's deadline (its Summary, a
    repository's own deadline), the checkpoints and the group sets keep
-   `DateField`.
+   `DateField`. *(Replaced by
+   [the amendment 2026-12-17b](#amendment-2026-12-17b-the-remaining-dates-on-the-calendar).)*
+
+## Amendment 2026-12-17b: the remaining dates on the calendar
+
+Decided by the product owner on 2026-12-17, the same day as the amendment
+above, whose §5 it replaces: the dates left out of it, and the shared
+one-instant dialog, were still `datetime-local` fields, so a teacher met two
+ways of picking a date. Presentation only: the stored fields, the routes,
+their refusals and the rules that compute a date (`contestationClosesAt`,
+a checkpoint's J−n) are unchanged, and a computed instant is shown as it
+is.
+
+1. **A live value is never written on a click.** A published project's
+   deadline (the Summary's tile) and a repository's own deadline (its
+   page's rail) are live: the locks, the collection and the eve reminder
+   hang on them, so an intermediate click on the grid could lock the
+   repositories. They are shown as a date with **Change** beside it, which
+   opens a dialog holding `InstantField`; nothing is written before its
+   **Apply**. The reopen confirmation of a passed deadline moved later
+   (`isReopen`, `reopenedRepos`) comes after Apply, as it came after the
+   field before; declined, the dialog stays open on the chosen date. Follow
+   the project's (a repository's own deadline removed) is unchanged. No
+   popover: the dialog is the existing one-instant dialog (§2).
+2. **The one-instant dialog on the calendar.** `InstantDialog`, the live
+   "Until a date" (amendment 2026-11-19), a survey's close moved (ADR-153)
+   and a contestation window's end (ADR-139), holds `InstantField` instead
+   of a `datetime-local` field, with the same contract: it opens on
+   `initial` (a minute off the step, 14:37, is shown as one more option),
+   keeps its submit off while `refusal` words the chosen instant, and says
+   it under the field once it changed. `min` and `max` no longer disable
+   anything: no day of the grid is disabled, an instant outside them is a
+   refusal in words, after the caller's own. The dialog is 760 px wide
+   (`FormDialog`'s `wide`), so the month sits beside its time as on a page;
+   on a phone they stack.
+3. **Checkpoints and group sets.** A dated checkpoint and a group set's
+   opening, already in a `FormDialog`, put `InstantField` in it directly. A
+   day gone by is not disabled either: it is said under the field and not
+   sent (`due_past`'s words for a checkpoint, the opening's own for a group
+   set); the server judges the rest (`due_after_deadline`).
+4. **23:55 for every default the screen makes.** "End of week", a week
+   from now (a group set's opening) and a freshly picked day give 23:55,
+   on the five-minute step (`PERIOD_END_MINUTE`); 23:59 is no longer a
+   default anywhere.
+5. **What stays native.** A journal page's `visible_from` keeps its
+   `datetime-local` field: it is front-matter text that keeps its offset,
+   may hold something other than a date (it then falls back to a text
+   field), and decides what students see; the calendar would rewrite it.
+6. **`DateField` removed.** Its reason (#178: a `datetime-local` reports a
+   complete value at each keystroke of the year, each one a past time the
+   server refuses) no longer applies: the calendar has no half-typed state,
+   every pick is a whole value (`ui/period.tsx`), and a live value waits for
+   Apply.

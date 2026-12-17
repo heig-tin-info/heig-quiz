@@ -29,22 +29,15 @@ describe("hourLabel", () => {
 });
 
 describe("endOfWeek", () => {
-  it("is the coming Sunday at 23:59", () => {
-    expect(local(endOfWeek(at(2, 9, 0)))).toEqual([8, 23, 59, 0]); // Monday
-    expect(local(endOfWeek(at(4, 15, 30)))).toEqual([8, 23, 59, 0]); // Wednesday
-    expect(local(endOfWeek(at(7, 23, 59)))).toEqual([8, 23, 59, 0]); // Saturday night
+  it("is the coming Sunday at 23:55, on the calendar's five-minute step", () => {
+    expect(local(endOfWeek(at(2, 9, 0)))).toEqual([8, 23, 55, 0]); // Monday
+    expect(local(endOfWeek(at(4, 15, 30)))).toEqual([8, 23, 55, 0]); // Wednesday
+    expect(local(endOfWeek(at(7, 23, 59)))).toEqual([8, 23, 55, 0]); // Saturday night
   });
 
-  it("is today on a Sunday, the next Sunday once 23:59 has passed", () => {
-    expect(local(endOfWeek(at(8, 8, 0)))).toEqual([8, 23, 59, 0]);
-    expect(local(endOfWeek(at(8, 23, 58, 59)))).toEqual([8, 23, 59, 0]);
-    expect(local(endOfWeek(at(8, 23, 59, 30)))).toEqual([15, 23, 59, 0]);
-  });
-});
-
-describe("endOfWeek on the Schedule card's five-minute step", () => {
-  it("is the coming Sunday at 23:55, and the next one once that has passed", () => {
-    expect(local(endOfWeek(at(4, 15, 30), 55))).toEqual([8, 23, 55, 0]);
-    expect(local(endOfWeek(at(8, 23, 56), 55))).toEqual([15, 23, 55, 0]);
+  it("is today on a Sunday, the next Sunday once 23:55 has passed", () => {
+    expect(local(endOfWeek(at(8, 8, 0)))).toEqual([8, 23, 55, 0]);
+    expect(local(endOfWeek(at(8, 23, 54, 59)))).toEqual([8, 23, 55, 0]);
+    expect(local(endOfWeek(at(8, 23, 56)))).toEqual([15, 23, 55, 0]);
   });
 });

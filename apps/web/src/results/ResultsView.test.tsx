@@ -7,6 +7,7 @@ import type { ResultsView as ResultsPayload } from "@quiz/contracts";
 import { makeClassroomDetail, makeCourseSummary } from "../test/fixtures";
 import { makeEvaluationDetail, makeFeedback, makeResultsView } from "../test/grading-fixtures";
 import { fail, mockFetch, ok, renderWithProviders } from "../test/render";
+import { pickDay } from "../test/calendar";
 import { ResultsView } from "./ResultsView";
 
 /*
@@ -501,16 +502,14 @@ describe("ResultsView — contestations", () => {
     renderWithProviders(<ResultsView evaluationId="e1" navigate={vi.fn()} />);
     await userEvent.click(await screen.findByRole("button", { name: "Extend" }));
     const dialog = await screen.findByRole("dialog", { name: "Extend contestations" });
-    const field = within(dialog).getByLabelText("New end");
-    await userEvent.clear(field);
-    await userEvent.type(field, "2020-01-01T08:00");
+    const user = userEvent.setup();
+    await pickDay(user, dialog, new Date(Date.now() - DAY));
     expect(within(dialog).getByText(/^Pick a time after/)).toBeVisible();
     expect(within(dialog).getByRole("button", { name: "Extend" })).toBeDisabled();
     expect(calls.some((c) => c.method === "PUT")).toBe(false);
 
-    await userEvent.clear(field);
-    await userEvent.type(field, new Date(Date.now() + 10 * DAY).toISOString().slice(0, 16));
-    await userEvent.click(within(dialog).getByRole("button", { name: "Extend" }));
+    await pickDay(user, dialog, new Date(Date.now() + 10 * DAY));
+    await user.click(within(dialog).getByRole("button", { name: "Extend" }));
     expect(await within(dialog).findByText(/^Pick a time no later than/)).toBeVisible();
   });
 

@@ -38,17 +38,12 @@ import {
   Button,
   Card,
   cx,
-  EndOfWeek,
-  FieldError,
-  fromLocalInput,
-  fieldErrorProps,
   Field,
   FormError,
   isoDateTime,
   SectionHeading,
   SettingRow,
   Switch,
-  toLocalInput,
   type IconType,
 } from "../ui";
 import { AdvancedDisclosure } from "./AdvancedDisclosure";
@@ -135,68 +130,6 @@ function ModeCard({
         {active ? summary : t(`eval.clock.desc.${mode}`)}
       </span>
     </button>
-  );
-}
-
-/**
- * A date of the timing, written when the teacher leaves the field (#178).
- * A `datetime-local` reports a complete value at every keystroke of the year
- * — 0002, 0020, 0202 — each one a past time the server refuses on a
- * scheduled evaluation. Keyed on the stored value by its caller, so a write
- * from elsewhere replaces what the field shows; a refused write puts the
- * stored value back (#254), so no field shows a time the server never took.
- * A project's deadline and a repository's own deadline (M3-12) are written
- * the same way.
- */
-export function DateField({
-  value,
-  onCommit,
-  endOfWeek = false,
-  ...field
-}: {
-  id: string;
-  label: string;
-  disabled: boolean;
-  "aria-invalid"?: boolean;
-  "aria-describedby"?: string;
-  /** What the date means, one line under the input (the project page's deadline). */
-  description?: ReactNode;
-  /** The label read, not shown: the field at the right of a `SettingRow` that titles it. */
-  labelHidden?: boolean;
-  /** A deadline: the "End of week" shortcut beside the input, committed at once. */
-  endOfWeek?: boolean;
-  value: string | null;
-  /** Writes the value; `reset` is for a refusal, to show the stored value again. */
-  onCommit: (value: string | null, reset: () => void) => void;
-}) {
-  const [local, setLocal] = useState(() => toLocalInput(value));
-  const commit = (next: string) => {
-    if (next !== toLocalInput(value)) {
-      onCommit(fromLocalInput(next), () => setLocal(toLocalInput(value)));
-    }
-  };
-  return (
-    <Field
-      {...field}
-      action={
-        endOfWeek ? (
-          <EndOfWeek
-            disabled={field.disabled}
-            onPick={(iso) => {
-              const next = toLocalInput(iso);
-              setLocal(next);
-              commit(next);
-            }}
-          />
-        ) : undefined
-      }
-      type="datetime-local"
-      size="sm"
-      width="w-52"
-      value={local}
-      onChange={(e) => setLocal(e.target.value)}
-      onBlur={() => commit(local)}
-    />
   );
 }
 

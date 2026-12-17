@@ -32,9 +32,11 @@ import {
   row,
 } from "../test/project-fixtures";
 import { coursesKey } from "../queryKeys";
+import { isoDateTime } from "../ui";
 import { makeCourseSummary } from "../test/fixtures";
 import { fail, makeQueryClient, mockFetch, noContent, ok, renderWithProviders, type RouteHandler } from "../test/render";
 import { TOURS } from "../coach/catalog";
+import { daysLater, pickDay, pickTime } from "../test/calendar";
 import { ProjectPage } from "./ProjectPage";
 
 /*
@@ -714,14 +716,23 @@ describe("the settings", () => {
     );
   });
 
-  it("writes the deadline when the field is left, the strategy on change, the protected files on a tick", async () => {
-    const { calls } = routes(makeProject(), { [`PATCH ${BASE}`]: ok({}) });
+  it("writes the deadline on Apply only, the strategy on change, the protected files on a tick", async () => {
+    const user = userEvent.setup();
+    const stored = makeProject();
+    const { calls } = routes(stored, { [`PATCH ${BASE}`]: ok({}) });
     renderPage();
-    const deadline = await screen.findByLabelText("Change the deadline");
-    fireEvent.change(deadline, { target: { value: "2099-06-01T23:59" } });
-    fireEvent.blur(deadline);
+    await user.click(await screen.findByRole("button", { name: "Change the deadline" }));
+    const dialog = await screen.findByRole("dialog", { name: "Change the deadline" });
+    const target = daysLater(stored.deadlineAt!, 3);
+    await pickDay(user, dialog, target);
+    await pickTime(user, dialog, "Deadline", 18, 0);
+    // A click on the calendar writes nothing: the deadline is live.
+    expect(writes(calls)).toHaveLength(0);
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0]!.body).toEqual({ deadlineAt: new Date("2099-06-01T23:59").toISOString() });
+    const at = new Date(target.getFullYear(), target.getMonth(), target.getDate(), 18, 0);
+    expect(writes(calls)[0]!.body).toEqual({ deadlineAt: at.toISOString() });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     await userEvent.click(screen.getByRole("tab", { name: "Settings" }));
     await userEvent.click(screen.getByRole("radio", { name: "Mark with a commit" }));
@@ -740,23 +751,31 @@ describe("the settings", () => {
     routes(makeProject({ state: "locked", editable: ["name", "deadlineAt", "protectedFiles"] }));
     renderPage();
     await screen.findByRole("heading", { level: 1 });
-    expect(screen.getByLabelText("Change the deadline")).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Change the deadline" })).toBeEnabled();
     await userEvent.click(screen.getByRole("tab", { name: "Settings" }));
     expect(screen.getByRole("radio", { name: "Lock" })).toBeDisabled();
   });
 
-  it("says a past deadline under the field, and puts the stored one back", async () => {
+  it("says a past deadline under the field before sending it, then the server's refusal, the stored one kept", async () => {
+    const user = userEvent.setup();
     const stored = makeProject();
-    routes(stored, { [`PATCH ${BASE}`]: fail(422, { error: "deadline_past", message: "The deadline has passed" }) });
+    const { calls } = routes(stored, { [`PATCH ${BASE}`]: fail(422, { error: "deadline_past", message: "The deadline has passed" }) });
     renderPage();
-    const deadline = await screen.findByLabelText("Change the deadline");
-    fireEvent.change(deadline, { target: { value: "2020-01-01T10:00" } });
-    fireEvent.blur(deadline);
-    expect(await screen.findByText("This deadline has already passed.")).toBeInTheDocument();
-    expect(deadline).not.toHaveValue("2020-01-01T10:00");
+    await user.click(await screen.findByRole("button", { name: "Change the deadline" }));
+    const dialog = await screen.findByRole("dialog", { name: "Change the deadline" });
+    await pickDay(user, dialog, daysLater(new Date(), -1));
+    expect(within(dialog).getByText("This deadline has already passed.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Apply" })).toBeDisabled();
+    expect(writes(calls)).toHaveLength(0);
+    // The server's clock decides again.
+    await pickDay(user, dialog, daysLater(stored.deadlineAt!, 3));
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    expect(await within(dialog).findByText("This deadline has already passed.")).toBeInTheDocument();
+    expect(screen.getAllByText(isoDateTime(stored.deadlineAt!)).length).toBeGreaterThan(0);
   });
 
-  it("asks before a deadline that reopens the project, naming the repositories it reaches", async () => {
+  it("asks after Apply before a deadline that reopens the project, naming the repositories it reaches", async () => {
+    const user = userEvent.setup();
     const applied = makeRepo(1, { deadlineAppliedAt: PAST, frozenAt: PAST, locked: true, effectiveDeadlineAt: PAST });
     const { calls } = routes(
       makeProject({
@@ -769,22 +788,26 @@ describe("the settings", () => {
       { [`PATCH ${BASE}`]: ok({}) },
     );
     renderPage();
-    const deadline = await screen.findByLabelText("Change the deadline");
-    fireEvent.change(deadline, { target: { value: "2099-06-01T23:59" } });
-    fireEvent.blur(deadline);
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Reopen the project?")).toBeInTheDocument();
-    expect(within(dialog).getByText(/unlocks 2 repositories/)).toBeInTheDocument();
-    // Declined: nothing written, the stored deadline back.
-    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await user.click(await screen.findByRole("button", { name: "Change the deadline" }));
+    const dialog = await screen.findByRole("dialog", { name: "Change the deadline" });
+    expect(within(dialog).getByText("Moving it later reopens the project.")).toBeInTheDocument();
+    const target = daysLater(new Date(), 10);
+    await pickDay(user, dialog, target);
     expect(writes(calls)).toHaveLength(0);
-    expect(deadline).not.toHaveValue("2099-06-01T23:59");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    const confirm = await screen.findByRole("dialog", { name: "Reopen the project?" });
+    expect(within(confirm).getByText(/unlocks 2 repositories/)).toBeInTheDocument();
+    // Declined: nothing written, the chosen date still in the dialog.
+    await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(writes(calls)).toHaveLength(0);
+    expect(screen.getByRole("dialog", { name: "Change the deadline" })).toBeInTheDocument();
     // Accepted: the one PATCH.
-    fireEvent.change(deadline, { target: { value: "2099-06-01T23:59" } });
-    fireEvent.blur(deadline);
-    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Reopen" }));
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Reopen the project?" })).getByRole("button", { name: "Reopen" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0]!.body).toEqual({ deadlineAt: new Date("2099-06-01T23:59").toISOString() });
+    const past = new Date(PAST);
+    const at = new Date(target.getFullYear(), target.getMonth(), target.getDate(), past.getHours(), past.getMinutes());
+    expect(writes(calls)[0]!.body).toEqual({ deadlineAt: at.toISOString() });
   });
 });
 
@@ -1197,6 +1220,30 @@ describe("the review checkpoints", () => {
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0]!.body).toEqual({ name: "milestone-1", offsetDays: -5 });
     expect(await screen.findByText("Checkpoint added")).toBeInTheDocument();
+  });
+
+  it("adds one at a date picked on the calendar, a past day said under it and not sent", async () => {
+    const user = userEvent.setup();
+    const { calls } = routes(makeProject(), { [`POST ${BASE}/checkpoints`]: ok(makeCheckpoint(1)) });
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: "Add" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "milestone-1");
+    await user.click(within(dialog).getByRole("radio", { name: "A date" }));
+    const create = within(dialog).getByRole("button", { name: "Create" });
+    // No day yet: nothing to create.
+    expect(create).toBeDisabled();
+    await pickDay(user, dialog, daysLater(new Date(), -1));
+    expect(within(dialog).getByText("This date has passed.")).toBeInTheDocument();
+    expect(create).toBeDisabled();
+    const target = daysLater(new Date(), 2);
+    await pickDay(user, dialog, target);
+    await pickTime(user, dialog, "Date", 10, 30);
+    expect(within(dialog).queryByText("This date has passed.")).toBeNull();
+    await user.click(create);
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    const at = new Date(target.getFullYear(), target.getMonth(), target.getDate(), 10, 30);
+    expect(writes(calls)[0]!.body).toEqual({ name: "milestone-1", dueAt: at.toISOString() });
   });
 
   it("takes a name typed freely and sends its tag, said under the field (#968)", async () => {

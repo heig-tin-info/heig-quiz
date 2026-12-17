@@ -681,6 +681,7 @@ export const project: Record<keyof typeof en, string> = {
   "project.sheet.effective": "Wirksame Frist",
   "project.sheet.ownDeadline": "Eigene Frist",
   "project.sheet.ownDeadline.desc": "Individuelle Verlängerung, sonst gilt die Projektfrist. Später gesetzt, öffnet sie nur dieses Repository.",
+  "project.sheet.ownDeadline.change": "Frist dieses Repositorys ändern",
   "project.sheet.clearDeadline": "Projektfrist übernehmen",
   "project.sheet.lock": "Jetzt sperren",
   "project.sheet.unlock": "Entsperren",

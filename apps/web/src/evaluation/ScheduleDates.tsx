@@ -41,7 +41,6 @@ import {
   cx,
   EndOfWeek,
   percent,
-  PERIOD_END_MINUTE,
   PERIOD_END_TIME,
   PERIOD_START_TIME,
   PeriodField,
@@ -172,7 +171,7 @@ export function ScheduleDates({
               : undefined,
           action: locked ? null : (
             <>
-              <EndOfWeek minute={PERIOD_END_MINUTE} onPick={(iso) => change({ ...draft, end: iso })} />
+              <EndOfWeek onPick={(iso) => change({ ...draft, end: iso })} />
               {choice.mode === "live" && draft.end !== null ? (
                 <Button variant="ghost" size="sm" className="touch-hit" onClick={() => change({ ...draft, end: null })}>
                   <X /> {t("eval.plan.remove")}

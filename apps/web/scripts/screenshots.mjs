@@ -205,6 +205,8 @@ const scenes = [
   } },
   { name: "survey-open", role: "teacher", ls: SURVEYS, path: "/surveys/s3" },
   { name: "survey-close-confirm", role: "teacher", ls: SURVEYS, path: "/surveys/s3", fold: true, act: (p) => p.getByRole("button", { name: /^(close survey|clôturer)$/i }).click() },
+  // ADR-086 amendment 2026-12-17b: the one-instant dialog on the calendar.
+  { name: "survey-move-close", role: "teacher", ls: SURVEYS, path: "/surveys/s3", fold: true, act: (p) => p.getByRole("button", { name: /^(move the close date|déplacer la clôture)$/i }).click() },
   { name: "survey-closed", role: "teacher", ls: SURVEYS, path: "/surveys/s4" },
   // ADR-153 §8 (amended 2026-12-13): the staff's Preview, the student's open face under the preview's banner,
   // a scheduled survey's (a point picked) and a draft's with no close date yet (the notice without its date).
@@ -694,6 +696,37 @@ const scenes = [
       await p.getByRole("region", { name: /^(Members|Membres)/ }).waitFor();
     },
   },
+  // ADR-086 amendment 2026-12-17b: a live deadline changes in a dialog, written on Apply.
+  {
+    name: "project-deadline-dialog",
+    role: "teacher",
+    path: "/projects/pj-published?projects=1",
+    settle: 2500,
+    fold: true,
+    act: (p) => p.getByRole("button", { name: /^(change the deadline|changer l'échéance)$/i }).click(),
+  },
+  {
+    name: "project-repo-deadline-dialog",
+    role: "teacher",
+    path: "/projects/pj-published?projects=1&tab=repositories",
+    settle: 2500,
+    fold: true,
+    act: async (p) => {
+      await p.locator("tbody tr").filter({ hasText: /\d{4}/ }).first().locator("td").first().click();
+      await p.getByRole("button", { name: /^(change this repository's deadline|changer l'échéance de ce dépôt)$/i }).click();
+    },
+  },
+  {
+    name: "project-checkpoint-date",
+    role: "teacher",
+    path: "/projects/pj-published?projects=1",
+    settle: 2500,
+    fold: true,
+    act: async (p) => {
+      await p.getByRole("region", { name: /^(lifecycle|cycle de vie)$/i }).getByRole("button", { name: /^(add|ajouter)$/i }).click();
+      await p.getByRole("dialog").getByText(/^(A date|Une date)$/).click();
+    },
+  },
   // ADR-127: the draft holds a date to come, so its one button is Schedule.
   { name: "project-draft", role: "teacher", path: "/projects/pj-draft?projects=1" },
   // A manual publication's deadline alone, one instant on the same calendar.
@@ -1061,6 +1094,18 @@ const scenes = [
   { name: "group-set-empty", role: "teacher", path: `${SET_EMPTY}?groups=1` },
   { name: "group-set-archived", role: "teacher", path: `${SET_ARCHIVED}?groups=1` },
   { name: "group-set-many", role: "teacher", path: `${SET_PAIRS}?groups=1&many=1` },
+  // ADR-086 amendment 2026-12-17b: the opening's date on the calendar, the maximum beside it.
+  {
+    name: "group-set-open-dialog",
+    role: "teacher",
+    path: `${SET_FINAL}?groups=1`,
+    fold: true,
+    act: async (p) => {
+      await p.getByRole("button", { name: /^(more actions|plus d'actions)$/i }).click();
+      // The set is open already: its opening is changed in the same dialog.
+      await p.getByRole("menuitem", { name: /^(change the opening|modifier l'ouverture)/i }).click();
+    },
+  },
   {
     name: "group-set-selected",
     role: "teacher",
@@ -1465,6 +1510,25 @@ const scenes = [
   { name: "view-switch-student", role: "teacher", path: "/", fold: true, settle: 3000, ss: { "quiz-view-as": "student", "quiz-view-as-return": "/evaluations/running/live" } },
   { name: "live-running", role: "teacher", ...liveAllOn("running"), path: "/evaluations/running/live" },
   { name: "live-running-many", role: "teacher", ...liveAllOn("running"), path: "/evaluations/running/live?many=1" },
+  // F-LIVE-11, ADR-086 amendment 2026-12-17b: "Until a date…" on the calendar.
+  {
+    name: "live-extend-until",
+    role: "teacher",
+    ...liveAllOn("running"),
+    // The mock's running weekly series closes at a date (`deadline` timing), where the item is offered.
+    path: "/classrooms/r3",
+    fold: true,
+    act: async (p) => {
+      const id = await p.evaluate(async () => {
+        const list = await (await fetch("/app/api/classrooms/r3/evaluations")).json();
+        return list.find((e) => e.state === "running").id;
+      });
+      await p.goto(new URL(`/evaluations/${id}/live`, p.url()).href);
+      await p.waitForTimeout(1500);
+      await p.getByRole("button", { name: /^(extend|prolonger)$/i }).click();
+      await p.getByRole("menuitem", { name: /^(until a date|jusqu'à une date)/i }).click();
+    },
+  },
   // ADR-051 §8: stations (one suspended, one not attested) and a SEB row, and the supervisor's fallback.
   { name: "live-kiosk", role: "teacher", ...liveAllOn("running"), path: "/evaluations/running/live?kiosk=1&seb=1" },
   { name: "live-kiosk-assign", role: "teacher", ...liveAllOn("running"), path: "/evaluations/running/live?kiosk=1&seb=1", fold: true, act: (p) => p.getByRole("button", { name: "Assign a station" }).first().dispatchEvent("click") },

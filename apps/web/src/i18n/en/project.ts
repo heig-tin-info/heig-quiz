@@ -679,6 +679,7 @@ export const project = {
   "project.sheet.effective": "Effective deadline",
   "project.sheet.ownDeadline": "Own deadline",
   "project.sheet.ownDeadline.desc": "An individual extension, else the project's deadline applies. Moving it later reopens this repository alone.",
+  "project.sheet.ownDeadline.change": "Change this repository's deadline",
   "project.sheet.clearDeadline": "Follow the project's",
   "project.sheet.lock": "Lock now",
   "project.sheet.unlock": "Unlock",
