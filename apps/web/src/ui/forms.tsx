@@ -187,7 +187,7 @@ export function InstantDialog({
   description?: ReactNode;
   /** ISO instant. */
   initial: string;
-  /** Why the chosen instant cannot be taken, in the reader's words (a bound included); null when it can. */
+  /** Why the chosen instant cannot be taken, in the reader's words; "" refuses it without words (Apply stays off); null when it can. */
   refusal: (iso: string) => string | null;
   /** A deadline: the "End of week" shortcut beside the time. */
   endOfWeek?: boolean;
