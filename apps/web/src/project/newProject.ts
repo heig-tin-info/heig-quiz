@@ -177,7 +177,6 @@ const FIELD_OF: Record<string, ProjectField> = {
   groupSetId: "groupSet",
 };
 
-
 /**
  * The body `POST …/projects` takes, or the fields still to fix. With a
  * source picked, the caller passes its detail (the branches and the
