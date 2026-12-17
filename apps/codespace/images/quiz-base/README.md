@@ -917,8 +917,13 @@ Limits:
 
 - Only plain text crosses SEB's clipboard (`text/plain`), as with SEB's own
   script.
-- The battery button sits in the middle of the status bar; a very narrow
-  window can make it cover an item.
+- The battery button is the last of the status bar's left items, in the
+  bar's flow (since 1.0.1; it floated over the middle of the bar before, and
+  covered the right items of a laptop's narrower window). The left side does
+  not wrap, so it stays visible; on a narrow window the right side, which
+  wraps, hides its leftmost items sooner by the button's width, as for any
+  left item. Its estimate reads "battery life 1 h 55 min", never "… left",
+  the deadline countdown's wording.
 - Text in French, German or Italian only once the image ships a language pack (as for the
   status bar extension).
 
