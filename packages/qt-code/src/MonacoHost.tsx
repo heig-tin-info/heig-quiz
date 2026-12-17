@@ -28,7 +28,7 @@ import type { ReactNode } from "react";
 import type { EditorProps, OnMount } from "@monaco-editor/react";
 
 import type { CodeLanguage } from "./schema.js";
-import { codeArea, cx } from "@quiz/ui";
+import { codeArea, cx, usePageDark } from "@quiz/ui";
 import { bridgeSebClipboard } from "./sebClipboard.js";
 
 /** The Monaco language ids, which differ from ours for JavaScript. */
@@ -189,6 +189,7 @@ export function CodeArea({
   onTextareaSelect,
 }: CodeAreaProps) {
   const lines = heightLines(value, minLines);
+  const dark = usePageDark();
   // Monaco's own content height once mounted; the line count estimates it until then.
   const [contentPx, setContentPx] = useState<number | null>(null);
   const mounted = useRef<{
@@ -243,9 +244,6 @@ export function CodeArea({
   );
 
   if (!(monaco ?? monacoAvailable())) return fallback;
-
-  const dark =
-    typeof document !== "undefined" && document.documentElement.classList.contains("dark");
 
   return (
     <div
