@@ -64,7 +64,9 @@ afterEach(() => {
  * `navigator.clipboard`, the given user agent and battery, SEB's
  * `Clipboard.js` when asked, then the script installed.
  */
-function page(options: { seb?: boolean; userAgent?: string; battery?: object; before?: (win: DomWindow) => void } = {}) {
+function page(
+  options: { seb?: boolean; userAgent?: string; battery?: object; before?: (win: DomWindow) => void; copies?: number } = {},
+) {
   const win = new JSDOM("<!doctype html><body></body>", { url: "https://workspace.test/" }).window;
   open = win;
   const doc = win.document;
@@ -82,9 +84,12 @@ function page(options: { seb?: boolean; userAgent?: string; battery?: object; be
   if (options.battery) Object.defineProperty(win.navigator, "getBattery", { value: async () => options.battery });
   const seb = options.seb ? startSeb(win) : undefined;
   options.before?.(win);
-  const mod = { exports: {} as { install: (target: Window) => void } };
-  new Function("module", source)(mod);
-  mod.exports.install(win);
+  // `copies`: the page loads the file that many times (an image adding the tag again).
+  for (let copy = 0; copy < (options.copies ?? 1); copy++) {
+    const mod = { exports: {} as { install: (target: Window) => void } };
+    new Function("module", source)(mod);
+    mod.exports.install(win);
+  }
 
   const clipboardEvent = (type: "copy" | "cut" | "paste", text?: string): ClipboardEventLike => {
     const data = new FakeDataTransfer();
@@ -335,7 +340,7 @@ describe("battery under SEB", () => {
     const button = doc.getElementById("heig-seb-battery");
     // In the bar's flow, not floating over its other items.
     expect(button?.parentElement).toBe(bar?.left);
-    expect(bar?.left.lastElementChild).toBe(button);
+    expect(button?.style.order).toBe("1");
     expect(button?.style.position).toBe("");
     expect(button?.style.transform).toBe("");
     expect(button?.style.height).toBe("22px");
@@ -359,19 +364,60 @@ describe("battery under SEB", () => {
     expect(button?.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("stays the last left item when VS Code adds an entry or refills the container", async () => {
+  it("stays shown last when VS Code adds an entry, and comes back when it refills the container", async () => {
     const battery = fakeBattery({ level: 0.5, charging: false, chargingTime: Infinity, dischargingTime: Infinity });
     let bar: ReturnType<typeof statusBar> | undefined;
     const { doc } = page({ seb: true, battery, before: (win) => (bar = statusBar(win)) });
     await nextTask();
     const button = doc.getElementById("heig-seb-battery");
     const { left, entry } = bar!;
+    // VS Code appends a new entry after it: `order` keeps it last on screen.
     left.append(entry("problems"));
-    await vi.waitFor(() => expect(left.lastElementChild).toBe(button));
+    await nextTask();
+    expect(button?.parentElement).toBe(left);
+    expect(button?.style.order).toBe("1");
     // A full refresh: VS Code clears the container, then appends its entries.
     left.replaceChildren(entry("main"), entry("problems"));
-    await vi.waitFor(() => expect(left.lastElementChild).toBe(button));
+    await vi.waitFor(() => expect(button?.parentElement).toBe(left));
     expect(left.children).toHaveLength(3);
+  });
+
+  it("makes one button, and nothing that moves forever, when the page loads the file twice", async () => {
+    const battery = fakeBattery({ level: 0.5, charging: false, chargingTime: Infinity, dischargingTime: Infinity });
+    let bar: ReturnType<typeof statusBar> | undefined;
+    const { win, doc, seb, clipboardEvent, editor } = page({
+      seb: true,
+      battery,
+      copies: 2,
+      before: (w) => (bar = statusBar(w)),
+    });
+    await nextTask();
+    expect(doc.querySelectorAll("#heig-seb-battery")).toHaveLength(1);
+    const { left, entry } = bar!;
+    let moves = 0;
+    new win.MutationObserver((records) => (moves += records.length)).observe(left, { childList: true });
+    left.append(entry("problems"));
+    left.replaceChildren(entry("main"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The two changes above, and the one move that puts the button back.
+    expect(moves).toBeLessThanOrEqual(3);
+    expect(doc.getElementById("heig-seb-battery")?.parentElement).toBe(left);
+    // One paste reaches the editor once, not re-dispatched by each copy.
+    seb!.clipboard.text = CODE;
+    const { node, pasted } = editor();
+    node.dispatchEvent(clipboardEvent("paste"));
+    expect(pasted).toHaveLength(1);
+  });
+
+  it("never takes the focus from the editor or the terminal", async () => {
+    const battery = fakeBattery({ level: 0.5, charging: false, chargingTime: Infinity, dischargingTime: Infinity });
+    const { win, doc } = page({ seb: true, battery, before: (w) => statusBar(w) });
+    await nextTask();
+    const button = doc.getElementById("heig-seb-battery");
+    expect(button?.tabIndex).toBe(-1);
+    const press = new win.MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    button?.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
   });
 
   it("is fixed on an opaque background until the workbench has built the status bar, then moves into it", async () => {
@@ -388,6 +434,8 @@ describe("battery under SEB", () => {
     await vi.waitFor(() => expect(doc.getElementById("heig-seb-battery")?.parentElement).toBe(left), { timeout: 2000 });
     expect(button?.style.position).toBe("");
     expect(button?.style.background).toBe("transparent");
+    // The bar's own colour, whatever state the workbench gives it.
+    expect(button?.style.color).toBe("inherit");
     expect(button?.textContent).toBe("\u{1F50B} 100% \u26A1");
   });
 

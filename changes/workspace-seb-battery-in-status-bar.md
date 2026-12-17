@@ -1,6 +1,6 @@
 ---
-audience: student
+audience: none
 kind: changed
-en: In the online workspace under Safe Exam Browser, the battery now sits at the left of the status bar instead of covering its middle, and its estimate reads "battery life", so it is not mistaken for the time left before the deadline.
-fr: Dans l'espace de travail en ligne sous Safe Exam Browser, la batterie se place à gauche de la barre d'état au lieu d'en couvrir le milieu, et son estimation indique « autonomie », pour ne plus être confondue avec le temps restant avant l'échéance.
+en: The workspace image's battery button under Safe Exam Browser sits at the left of the status bar instead of covering its middle, and its estimate no longer reads like the deadline's time left; students get it once a later release pins the image.
+fr: Sous Safe Exam Browser, le bouton de batterie de l'image de l'espace de travail se place à gauche de la barre d'état au lieu d'en couvrir le milieu, et son estimation ne ressemble plus au temps restant avant l'échéance ; les étudiants le verront quand une version ultérieure épinglera l'image.
 ---

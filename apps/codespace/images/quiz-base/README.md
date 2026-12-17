@@ -116,7 +116,7 @@ request's `quiz-base` check refuses it otherwise (§ Releasing).
 - **Add an extension**: one `ARG` for its identifier, one `--install-extension` in the same `RUN`, one `grep -qi "^<id>@"` against `/etc/code-server/extensions.lock` so that the build fails if it is missing, its id in `extensions.allowed` of `settings.json`, the exact expected list asserted in `test.sh` § 3 (three ids, sorted), and a row in the pinned-versions table.
 - **Bump Baygon**: the version in `baygon/baygon.in`, then the `uv pip compile` command in the header of `baygon/requirements.txt` (keep the header), the version asserted by `test-toolchain.sh` § 3, and the row above. A dependency that ships no wheel for CPython 3.13 on x86_64 fails the build (`--only-binary=:all:`): no compiler is ever brought in for it.
 - **Bump code-server**: `ARG CS_VERSION` in the `Containerfile` and the rows above; the release's version says it (a minor or a major `VERSION`, at least). Then re-check copy and paste in the editor, the terminal and the find widget under SEB 3.10.3's `Clipboard.js` (transcribed and injected after load, Windows user agent): `seb-workbench.js` relies on VS Code's EditContext editor, xterm's paste handler and `navigator.clipboard` (§ Safe Exam Browser in the workbench).
-- **Change the contract** (a file the manifest names, a check of `contract/check`): bump `CONTRACT` too, and say in the release's pull request what a course image must change.
+- **Change the contract** (a change to what `contract/check` checks, or one a course image must follow): bump `CONTRACT` too, and say in the release's pull request what a course image must change. A change to a file the manifest names that a course image need not follow (a fix of `seb-workbench.js`, say) bumps `VERSION` only: the manifest is recomputed at build time.
 - **Deploy**: § Releasing, then [deploy/RUNBOOK.md](../../deploy/RUNBOOK.md) §7.
 
 ## The contract
@@ -917,8 +917,8 @@ Limits:
 
 - Only plain text crosses SEB's clipboard (`text/plain`), as with SEB's own
   script.
-- The battery button is the last of the status bar's left items, in the
-  bar's flow (since 1.0.1; it floated over the middle of the bar before, and
+- The battery button is shown last among the status bar's left items
+  (`order:1`), in the bar's flow (since 1.0.1; it floated over the middle of the bar before, and
   covered the right items of a laptop's narrower window). The left side does
   not wrap, so it stays visible; on a narrow window the right side, which
   wraps, hides its leftmost items sooner by the button's width, as for any

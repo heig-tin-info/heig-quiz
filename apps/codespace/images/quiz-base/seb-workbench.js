@@ -62,12 +62,14 @@
  * Where it sits: inside `.left-items` of `#workbench.parts.statusbar` (the
  * part's id; VS Code builds its two `.items-container`s there, and
  * `.right-items` wraps, hiding its leftmost items, when the bar is too
- * narrow), as the container's last child, in the layout's flow: the other
- * items move aside instead of passing beneath it, and it stays at the
- * opposite end of the bar from the deadline's countdown (a right item of the
- * status bar extension). VS Code may empty the container and refill it (a
- * full refresh of its entries), so a MutationObserver puts it back at once;
- * the renders re-attach it to a container VS Code re-created. Until the
+ * narrow), shown last (`order:1` in that flex container), in the layout's
+ * flow: the other items move aside instead of passing beneath it, and it
+ * stays at the opposite end of the bar from the deadline's countdown (a right
+ * item of the status bar extension). VS Code may empty the container and
+ * refill it (a full refresh of its entries), so a MutationObserver puts it
+ * back once it is out of the page; the renders re-attach it to a container
+ * VS Code re-created. Only one button exists, even if the page loads this
+ * file twice (`install` runs once per window). Until the
  * workbench has built its bar, it is fixed at the page's bottom left, on the
  * bar's opaque colour. Its estimate is worded as the battery's own
  * ("battery life 1 h 55 min"), never as a time left, which is the
@@ -130,7 +132,12 @@
     },
   };
 
+  /** Marks a window this file is installed in: a second copy would re-dispatch the first one's pastes forever. */
+  const INSTALLED = Symbol.for("heig.seb-workbench");
+
   function install(win) {
+    if (win[INSTALLED]) return;
+    win[INSTALLED] = true;
     const sebClipboard = () => win.SafeExamBrowser?.clipboard;
     // The paste events this file dispatches, let through untouched.
     const ours = new WeakSet();
@@ -245,6 +252,8 @@
     win.navigator
       .getBattery()
       .then((battery) => {
+        // A second copy of this script (an image adding the tag again) leaves the first one's button alone.
+        if (doc.getElementById("heig-seb-battery")) return;
         let expanded = false;
         const button = doc.createElement("button");
         button.type = "button";
@@ -258,7 +267,9 @@
         });
         // A status bar item's metrics (VS Code's `.statusbar-item-label`),
         // in the bar's flow; `place` adds the fixed placement of the fallback.
+        // `order` keeps it last on screen whatever VS Code inserts after it.
         button.style.cssText = [
+          "order:1",
           "flex:none",
           "height:22px",
           "line-height:22px",
@@ -276,18 +287,21 @@
         const leftItems = () =>
           doc.getElementById("workbench.parts.statusbar")?.querySelector(":scope > .left-items") ?? null;
         // VS Code empties and refills the container on a full refresh of its
-        // entries, and appends a new entry after the button: put it back last.
-        const observer = new win.MutationObserver(() => place());
+        // entries: put the button back. Nothing else is moved, so no two
+        // observers can ever answer each other's moves.
+        const observer = new win.MutationObserver(() => {
+          if (!button.isConnected) place();
+        });
         let observed = null;
 
         /**
-         * The button as the last of the status bar's left items, or fixed at
+         * The button among the status bar's left items, shown last, or fixed at
          * the page's bottom left while there is no status bar. True in the bar.
          */
         function place() {
           const items = leftItems();
           const parent = items ?? doc.body;
-          if (parent && parent.lastElementChild !== button) parent.appendChild(button);
+          if (parent && button.parentElement !== parent) parent.appendChild(button);
           if (items !== observed) {
             observer.disconnect();
             if (items) observer.observe(items, { childList: true });
@@ -329,12 +343,15 @@
           button.setAttribute("aria-expanded", String(expanded));
           button.dataset.level = level;
           const inBar = place();
+          // In the bar, the bar's own colours (debugging, no folder…) show
+          // through; fixed over the page, the button carries them, never
+          // transparent over what lies beneath.
           button.style.color =
-            level === "ok"
-              ? "var(--vscode-statusBar-foreground, #cccccc)"
-              : `var(--vscode-statusBarItem-${level}Foreground, #fff)`;
-          // In the bar, the bar's own colour shows through; fixed over the
-          // page, the button carries it, never transparent over what lies beneath.
+            level !== "ok"
+              ? `var(--vscode-statusBarItem-${level}Foreground, #fff)`
+              : inBar
+                ? "inherit"
+                : "var(--vscode-statusBar-foreground, #cccccc)";
           button.style.background =
             level !== "ok"
               ? `var(--vscode-statusBarItem-${level}Background, ${level === "error" ? "#c72e0f" : "#b27c00"})`
