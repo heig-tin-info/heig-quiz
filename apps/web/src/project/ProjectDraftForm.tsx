@@ -14,7 +14,7 @@ import { useT } from "../i18n";
 import type { Navigate } from "../router";
 import { Alert, Badge, Card, Disclosure, RepoLink, SectionHeading, SettingRow, Switch, useNumberDraft } from "../ui";
 import { Facts } from "./ProjectOverview";
-import { ProjectDraftPublication, publicationKey, type PlacedRefusal } from "./ProjectDraftPublication";
+import { ProjectDraftPublication, type PlacedRefusal } from "./ProjectDraftPublication";
 import { GroupSetBody } from "./ProjectGroupSet";
 import { ContestationDaysSetting, CriteriaErrors, CriteriaRows, useGradingModeWrite } from "./ProjectCriteria";
 import { ProjectRail } from "./ProjectRail";
@@ -128,7 +128,6 @@ export function ProjectDraftForm({
       <section aria-labelledby="draft-publication" className="space-y-3">
         <SectionHeading icon={CalendarClock} title={<span id="draft-publication">{t("project.draft.publication")}</span>} />
         <ProjectDraftPublication
-          key={publicationKey(project)}
           project={project}
           pending={patch.isPending}
           write={write}

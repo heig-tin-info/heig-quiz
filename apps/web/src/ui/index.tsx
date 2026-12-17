@@ -31,7 +31,8 @@
 //   monthGrid the month calendar a period is picked on (MonthGrid) and its
 //             day arithmetic, on layers and dates.
 //   period    a period on an inline month calendar, each end a day and a
-//             time on a five-minute step (PeriodField), on monthGrid,
+//             time on a five-minute step (PeriodField), or one instant
+//             on the same calendar (InstantField), on monthGrid,
 //             controls and dates.
 //   people    a person as a disc, its card, and a row of them (PersonPill,
 //             PersonCard, PeopleStack), on actions, popover and identity.
@@ -88,6 +89,7 @@ export {
   PERIOD_END_MINUTE,
   PERIOD_END_TIME,
   PERIOD_START_TIME,
+  InstantField,
   PeriodField,
   usePeriodDraft,
   type PeriodEnd,

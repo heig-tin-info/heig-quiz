@@ -20,7 +20,6 @@ import { activitiesKey, classroomGroupSetsKey, classroomProjectsKey, projectSour
 import type { Navigate } from "../router";
 import { Trail, useClassroomCrumbs } from "../Trail";
 import {
-  toLocalInput,
   Alert,
   Button,
   Card,
@@ -31,7 +30,13 @@ import {
   FieldError,
   fieldErrorProps,
   GithubIcon,
+  InstantField,
   PageHeader,
+  PERIOD_END_MINUTE,
+  PERIOD_END_TIME,
+  PERIOD_START_TIME,
+  PeriodField,
+  type PeriodEnd,
   QueryError,
   RelativeTime,
   Select,
@@ -72,8 +77,13 @@ const ADVANCED_FIELDS: readonly ProjectField[] = ["grace", "groupSet"];
  * the source holds are sent even while it stays folded, read from the
  * source's detail as soon as one is picked.
  *
- * Times are the browser's zone (`datetime-local`, as for an evaluation),
- * named under the dates when it is not the school's (`SCHOOL_TIME_ZONE`).
+ * The dates are picked on the inline calendar of an evaluation's Schedule
+ * card (ADR-086, amendment 2026-12-17): the start and the deadline of a
+ * scheduled publication as a period (`PeriodField`), a manual one's deadline
+ * as one instant (`InstantField`). Times are the browser's zone, named
+ * under the dates when it is not the school's (`SCHOOL_TIME_ZONE`). A
+ * deadline already past is said before sending, a past start never (ADR-127
+ * §10).
  *
  * A refusal is said where it belongs: the source, the deadline, the name; a
  * classroom that is not (or no longer) connected replaces the form with the
@@ -234,13 +244,28 @@ export function NewProjectPage({ classroomId, navigate }: { classroomId: string;
   };
 
   const zone = foreignZone();
+  const zoneNote = zone ? <p className="text-[13px] text-fg-muted">{t("project.zone", { zone })}</p> : null;
   const picked = sources.data?.find((s) => s.name === draft.sourceRepo);
   const scheduled = draft.publishMode === "scheduled";
+  /** An end of the dates: its day button the field's focus target, the message under it. */
+  const dateEnd = (field: "start" | "deadline") => ({
+    id: FIELD_ID[field],
+    label: t(field === "start" ? "project.start" : "project.deadline"),
+    emptyLabel: t("ui.range.empty"),
+    note: <FieldError id={FIELD_ID[field]}>{message(field)}</FieldError>,
+    ...fieldErrorProps(FIELD_ID[field], message(field)),
+  });
+  const deadlineEnd: PeriodEnd = {
+    ...dateEnd("deadline"),
+    value: draft.deadlineAt,
+    defaultTime: PERIOD_END_TIME,
+    action: <EndOfWeek minute={PERIOD_END_MINUTE} onPick={(deadlineAt) => update({ deadlineAt })} />,
+  };
 
   return (
     <div className="space-y-6">
       {header}
-      <form onSubmit={(e) => void submit(e)} noValidate className="max-w-2xl">
+      <form onSubmit={(e) => void submit(e)} noValidate className="max-w-3xl">
         {/* Disabled as one while the repository is built: no second create. */}
         <fieldset disabled={create.isPending} className="min-w-0 space-y-6">
           {refusal?.at === "form" ? (
@@ -335,37 +360,29 @@ export function NewProjectPage({ classroomId, navigate }: { classroomId: string;
               />
             ) : null}
 
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-start gap-4">
-                {scheduled ? (
-                  <DateInput
-                    field="start"
-                    label={t("project.start")}
-                    value={draft.startLocal}
-                    message={message("start")}
-                    onChange={(startLocal) => update({ startLocal })}
+            <div className="border-t border-line pt-5">
+              {byDuration(draft) ? (
+                <div className="flex flex-col gap-1">
+                  <DurationDaysField
+                    value={draft.durationDays}
+                    onChange={(e) => update({ durationDays: e.target.value })}
+                    message={message("duration")}
                   />
-                ) : null}
-                {byDuration(draft) ? (
-                  <div className="flex flex-col gap-1">
-                    <DurationDaysField
-                      value={draft.durationDays}
-                      onChange={(e) => update({ durationDays: e.target.value })}
-                      message={message("duration")}
-                    />
-                    <FieldError id={FIELD_ID.duration}>{message("duration")}</FieldError>
-                  </div>
-                ) : (
-                  <DateInput
-                    field="deadline"
-                    label={t("project.deadline")}
-                    value={draft.deadlineLocal}
-                    message={message("deadline")}
-                    onChange={(deadlineLocal) => update({ deadlineLocal })}
-                  />
-                )}
-              </div>
-              {zone ? <p className="text-[13px] text-fg-muted">{t("project.zone", { zone })}</p> : null}
+                  <FieldError id={FIELD_ID.duration}>{message("duration")}</FieldError>
+                </div>
+              ) : scheduled ? (
+                <PeriodField
+                  start={{ ...dateEnd("start"), value: draft.startAt, defaultTime: PERIOD_START_TIME }}
+                  end={deadlineEnd}
+                  onChange={({ start, end }) => update({ startAt: start, deadlineAt: end })}
+                >
+                  {zoneNote}
+                </PeriodField>
+              ) : (
+                <InstantField end={deadlineEnd} onChange={(deadlineAt) => update({ deadlineAt })}>
+                  {zoneNote}
+                </InstantField>
+              )}
             </div>
           </Card>
 
@@ -432,38 +449,6 @@ function SourceCriteria({
       </SettingRow>
       {criteria.ok ? <CriteriaTable leaves={criteria.leaves} /> : <CriteriaErrors errors={criteria.errors} />}
       {refused && criteria.ok ? <CriteriaErrors errors={refused} /> : null}
-    </div>
-  );
-}
-
-/** A date of the form, held as typed (`datetime-local`, the browser's zone). */
-function DateInput({
-  field,
-  label,
-  value,
-  message,
-  onChange,
-}: {
-  field: "start" | "deadline";
-  label: string;
-  value: string;
-  message: string | undefined;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <Field
-        id={FIELD_ID[field]}
-        label={label}
-        type="datetime-local"
-        width="w-56"
-        action={field === "deadline" ? <EndOfWeek onPick={(iso) => onChange(toLocalInput(iso))} /> : undefined}
-        min={toLocalInput(new Date().toISOString())}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        {...fieldErrorProps(FIELD_ID[field], message)}
-      />
-      <FieldError id={FIELD_ID[field]}>{message}</FieldError>
     </div>
   );
 }

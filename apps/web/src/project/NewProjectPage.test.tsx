@@ -58,11 +58,30 @@ function renderPage(locale: "en" | "fr" = "en") {
   return { navigate, queryClient };
 }
 
-/** The novice's three fields, filled; the deadline a week ahead, in the browser's zone. */
+/** The instant at `day` of the month after this one, `hour:minute` in the browser's zone. */
+function nextMonth(day: number, hour: number, minute: number): string {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth() + 1, day, hour, minute).toISOString();
+}
+
+/** A day of the calendar's month, by its number. */
+const calendarDay = (day: number) =>
+  within(screen.getByRole("grid")).getByRole("button", { name: new RegExp(`\\b${day} \\p{L}+ \\d{4}`, "u") });
+
+/** The deadline picked on the calendar: the 15th of next month, at the day's default end (23:55). */
+async function pickDeadline() {
+  await userEvent.click(screen.getByRole("button", { name: "Next month" }));
+  await userEvent.click(calendarDay(15));
+}
+
+/** An end's day button, by its label: the one control a refusal of that end describes. */
+const endButton = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label} `) });
+
+/** The novice's three fields, filled; the deadline next month, in the browser's zone. */
 async function fillNovice() {
   await userEvent.type(await screen.findByLabelText("Name"), "Labo 4");
   await userEvent.selectOptions(await screen.findByLabelText("Source repository"), "prg1-labo-04");
-  fireEvent.change(screen.getByLabelText("Deadline"), { target: { value: "2099-06-01T23:59" } });
+  await pickDeadline();
   // The source's detail is read as soon as it is picked.
   await screen.findByText(/Default branch main/);
 }
@@ -93,7 +112,7 @@ describe("the new project form", () => {
       gradingMode: "auto",
       groupMode: false,
     });
-    expect(body.deadlineAt).toBe(new Date("2099-06-01T23:59").toISOString());
+    expect(body.deadlineAt).toBe(nextMonth(15, 23, 55));
     expect(body).not.toHaveProperty("startAt");
     expect(body).not.toHaveProperty("durationMinutes");
   });
@@ -120,6 +139,7 @@ describe("the new project form", () => {
     expect(await screen.findByText("Give the project a name, with at least one letter or digit.")).toBeInTheDocument();
     expect(screen.getByText("Choose the repository to hand out.")).toBeInTheDocument();
     expect(screen.getByText("Enter the deadline.")).toBeInTheDocument();
+    expect(endButton("Deadline")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByLabelText("Name")).toHaveFocus();
     expect(posted(calls)).toHaveLength(0);
   });
@@ -162,7 +182,7 @@ describe("the new project form", () => {
     await fillNovice();
     await userEvent.click(screen.getByRole("button", { name: "Advanced options" }));
     await userEvent.click(screen.getByRole("radio", { name: "A duration" }));
-    expect(screen.queryByLabelText("Deadline")).not.toBeInTheDocument();
+    expect(screen.queryByRole("grid")).not.toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Duration in days"), "14");
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(posted(calls)).toHaveLength(1));
@@ -179,18 +199,53 @@ describe("the new project form", () => {
     await userEvent.click(screen.getByRole("radio", { name: "At a date" }));
     expect(screen.queryByRole("radiogroup", { name: "Deadline as" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Duration in days")).not.toBeInTheDocument();
+    // The deadline picked by hand stays, on the period's calendar.
+    expect(endButton("Deadline")).toHaveTextContent(/15/);
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
     expect(await screen.findByText("Enter the start.")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Start"), { target: { value: "2099-06-10T08:00" } });
+    expect(endButton("Start")).toHaveFocus();
+    // The calendar sets the start first: the deadline's own day, at 23:55 too, is no deadline after it.
+    await userEvent.click(calendarDay(15));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Start, hour" }), "23");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Start, minutes" }), "55");
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
     expect(await screen.findByText("The deadline must come after the start.")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Start"), { target: { value: "2099-05-01T08:00" } });
+    expect(posted(calls)).toHaveLength(0);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Start, hour" }), "8");
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(posted(calls)).toHaveLength(1));
     const body = posted(calls)[0]!;
-    expect(body).toMatchObject({ publishMode: "scheduled", startAt: new Date("2099-05-01T08:00").toISOString() });
-    expect(body.deadlineAt).toBe(new Date("2099-06-01T23:59").toISOString());
+    expect(body).toMatchObject({ publishMode: "scheduled", startAt: nextMonth(15, 8, 55), deadlineAt: nextMonth(15, 23, 55) });
     expect(body).not.toHaveProperty("durationMinutes");
+  });
+
+  it("says a deadline already past before sending, and takes a past start (ADR-127 §10)", async () => {
+    const { calls } = routes();
+    renderPage();
+    await userEvent.type(await screen.findByLabelText("Name"), "Labo 4");
+    await userEvent.selectOptions(await screen.findByLabelText("Source repository"), "prg1-labo-04");
+    await screen.findByText(/Default branch main/);
+    await userEvent.click(screen.getByRole("button", { name: "Previous month" }));
+    await userEvent.click(calendarDay(1));
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(await screen.findByText("This deadline has already passed.")).toBeInTheDocument();
+    expect(endButton("Deadline")).toHaveFocus();
+    expect(posted(calls)).toHaveLength(0);
+    // Scheduled from a past start to a deadline to come: sent as is.
+    await userEvent.click(screen.getByRole("button", { name: "Advanced options" }));
+    await userEvent.click(screen.getByRole("radio", { name: "At a date" }));
+    await userEvent.click(calendarDay(1));
+    await userEvent.click(screen.getByRole("button", { name: "Next month" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next month" }));
+    await userEvent.click(calendarDay(15));
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(posted(calls)).toHaveLength(1));
+    const now = new Date();
+    expect(posted(calls)[0]).toMatchObject({
+      publishMode: "scheduled",
+      startAt: new Date(now.getFullYear(), now.getMonth() - 1, 1, 8, 0).toISOString(),
+      deadlineAt: nextMonth(15, 23, 55),
+    });
   });
 
   it.each([
@@ -214,7 +269,9 @@ describe("the new project form", () => {
     await fillNovice();
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
     const message = await screen.findByText(text);
-    expect(screen.getByLabelText(label)).toHaveAttribute("aria-describedby", message.closest("[id]")!.id);
+    // A date's control is its day button.
+    const control = label === "Deadline" ? endButton(label) : screen.getByLabelText(label);
+    expect(control).toHaveAttribute("aria-describedby", message.closest("[id]")!.id);
   });
 
   it("unfolds the branches when the source lacks one", async () => {
@@ -305,7 +362,7 @@ describe("the new project form", () => {
     renderPage();
     await userEvent.type(await screen.findByLabelText("Name"), "Labo 4");
     await userEvent.selectOptions(await screen.findByLabelText("Source repository"), "prg1-labo-04");
-    fireEvent.change(screen.getByLabelText("Deadline"), { target: { value: "2099-06-01T23:59" } });
+    await pickDeadline();
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
     expect(posted(calls)).toHaveLength(0);
     expect(screen.queryByText("Could not read this repository.")).not.toBeInTheDocument();
@@ -319,7 +376,7 @@ describe("the new project form", () => {
     renderPage();
     await userEvent.type(await screen.findByLabelText("Name"), "Labo 4");
     await userEvent.selectOptions(await screen.findByLabelText("Source repository"), "prg1-labo-04");
-    fireEvent.change(screen.getByLabelText("Deadline"), { target: { value: "2099-06-01T23:59" } });
+    await pickDeadline();
     expect(await screen.findByText("Could not read this repository.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
     // No body without the source's detail: its protected files would be lost.

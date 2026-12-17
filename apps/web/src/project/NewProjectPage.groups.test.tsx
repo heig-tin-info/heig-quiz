@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -45,7 +45,7 @@ async function fillWithGroups() {
   renderWithProviders(<NewProjectPage classroomId={ROOM} navigate={vi.fn()} />, { queryClient: makeQueryClient() });
   await userEvent.type(await screen.findByLabelText("Name"), "Labo 4");
   await userEvent.selectOptions(await screen.findByLabelText("Source repository"), "prg1-labo-04");
-  fireEvent.change(screen.getByLabelText("Deadline"), { target: { value: "2099-06-01T23:59" } });
+  await userEvent.click(screen.getByRole("button", { name: "End of week" }));
   await screen.findByText(/Default branch main/);
   await userEvent.click(screen.getByRole("button", { name: "Advanced options" }));
   await userEvent.click(screen.getByRole("switch", { name: "Groups" }));

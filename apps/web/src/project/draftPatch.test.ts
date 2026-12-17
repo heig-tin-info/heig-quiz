@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { applyChange, draftPatch, draftView, type DraftView } from "./draftPatch";
+import { applyChange, deadlineProblem, draftPatch, draftView, type DraftView } from "./draftPatch";
 
 const START = "2026-10-20T08:00:00.000Z";
 const DEADLINE = "2026-10-27T22:00:00.000Z";
+/** Before every date of the file but the past ones a test picks. */
+const NOW = new Date("2026-10-10T10:00:00.000Z");
 
 const manualDate: DraftView = { publishMode: "manual", kind: "date", startAt: null, deadlineAt: DEADLINE, days: null };
 const manualDays: DraftView = { publishMode: "manual", kind: "duration", startAt: null, deadlineAt: null, days: 7 };
@@ -35,9 +37,9 @@ describe("switching the mode", () => {
 describe("a scheduled publication", () => {
   it("needs the pair: nothing while one date is missing, then all three fields at once", () => {
     const fresh = applyChange(manualDays, { type: "mode", mode: "scheduled" });
-    expect(draftPatch(fresh, { type: "start", at: START })).toBeNull();
-    const withStart = applyChange(fresh, { type: "start", at: START });
-    expect(draftPatch(withStart, { type: "deadline", at: DEADLINE })).toEqual({
+    expect(draftPatch(fresh, { type: "period", startAt: START, deadlineAt: null })).toBeNull();
+    const withStart = applyChange(fresh, { type: "period", startAt: START, deadlineAt: null });
+    expect(draftPatch(withStart, { type: "period", startAt: START, deadlineAt: DEADLINE }, NOW)).toEqual({
       publishMode: "scheduled",
       startAt: START,
       deadlineAt: DEADLINE,
@@ -46,13 +48,27 @@ describe("a scheduled publication", () => {
   });
 
   it("sends the whole pair when one of its dates moves, and nothing when one is cleared", () => {
-    expect(draftPatch(scheduled, { type: "start", at: "2026-10-21T08:00:00.000Z" })).toEqual({
+    expect(draftPatch(scheduled, { type: "period", startAt: "2026-10-21T08:00:00.000Z", deadlineAt: DEADLINE }, NOW)).toEqual({
       publishMode: "scheduled",
       startAt: "2026-10-21T08:00:00.000Z",
       deadlineAt: DEADLINE,
       durationMinutes: null,
     });
-    expect(draftPatch(scheduled, { type: "deadline", at: null })).toBeNull();
+    expect(draftPatch(scheduled, { type: "period", startAt: START, deadlineAt: null })).toBeNull();
+  });
+
+  it("never sends a deadline that does not come after the start, and says why", () => {
+    const change = { type: "period", startAt: DEADLINE, deadlineAt: DEADLINE } as const;
+    expect(draftPatch(scheduled, change, NOW)).toBeNull();
+    expect(deadlineProblem(applyChange(scheduled, change), NOW)).toBe("project.missing.deadlineOrder");
+    expect(deadlineProblem(scheduled, NOW)).toBeNull();
+  });
+
+  it("never sends a deadline already past, and takes a past start (ADR-127 §10)", () => {
+    const change = { type: "period", startAt: "2026-10-01T08:00:00.000Z", deadlineAt: "2026-10-09T22:00:00.000Z" } as const;
+    expect(draftPatch(scheduled, change, NOW)).toBeNull();
+    expect(deadlineProblem(applyChange(scheduled, change), NOW)).toBe("project.refusal.deadlinePast");
+    expect(draftPatch(scheduled, { ...change, deadlineAt: DEADLINE }, NOW)).toMatchObject({ startAt: "2026-10-01T08:00:00.000Z" });
   });
 });
 
@@ -73,9 +89,12 @@ describe("a manual publication", () => {
     expect(draftPatch(toDuration, { type: "days", days: 1.5 })).toBeNull();
   });
 
-  it("duration to date: the date and no duration", () => {
+  it("duration to date: the date and no duration; nothing for a date already past", () => {
     const toDate = applyChange(manualDays, { type: "kind", kind: "date" });
-    expect(draftPatch(toDate, { type: "deadline", at: DEADLINE })).toEqual({ deadlineAt: DEADLINE, durationMinutes: null });
-    expect(draftPatch(toDate, { type: "deadline", at: null })).toBeNull();
+    expect(draftPatch(toDate, { type: "deadline", at: DEADLINE }, NOW)).toEqual({ deadlineAt: DEADLINE, durationMinutes: null });
+    expect(draftPatch(toDate, { type: "deadline", at: null }, NOW)).toBeNull();
+    expect(draftPatch(toDate, { type: "deadline", at: "2026-10-09T22:00:00.000Z" }, NOW)).toBeNull();
+    // A deadline by duration is provisional: never judged here.
+    expect(deadlineProblem({ ...manualDays, deadlineAt: "2026-10-09T22:00:00.000Z" }, NOW)).toBeNull();
   });
 });

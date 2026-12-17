@@ -2,12 +2,14 @@
  * The publication and deadline block of a draft (F-PROJ-03, docs/spec/08
  * §8.2), pure: what the block holds while the teacher fills it, and the one
  * `PATCH` a change amounts to — or none while it is incomplete. A scheduled
- * publication needs its start AND its deadline, so the pair is committed
- * together; a manual one counts its deadline as a date or as a number of
+ * publication needs its start AND its deadline, in order, so the pair is
+ * committed together; a manual one counts its deadline as a date or as a number of
  * days from the publication, and moving from one kind to the other writes
  * nothing until the new value is given. `ProjectDraftPublication.tsx` draws it.
  */
 import { MINUTES_PER_DAY, ProjectPatch, type PublishMode, type ProjectDetail } from "@quiz/contracts";
+
+import type { Dict } from "../i18n";
 
 /** A manual publication's deadline: a date, or a number of days counted from the publication. */
 export type DeadlineKind = "date" | "duration";
@@ -26,7 +28,9 @@ export interface DraftView {
 export type DraftChange =
   | { type: "mode"; mode: PublishMode }
   | { type: "kind"; kind: DeadlineKind }
-  | { type: "start"; at: string | null }
+  /** A scheduled publication's pair, as the calendar hands it over: whole. */
+  | { type: "period"; startAt: string | null; deadlineAt: string | null }
+  /** A manual publication's deadline by date. */
   | { type: "deadline"; at: string | null }
   | { type: "days"; days: number | null };
 
@@ -59,14 +63,35 @@ export function applyChange(view: DraftView, change: DraftChange): DraftView {
     case "kind":
       // The date and the duration exclude each other: the other one starts empty.
       return change.kind === view.kind ? view : { ...view, kind: change.kind, deadlineAt: null, days: null };
-    case "start":
-      return { ...view, startAt: change.at };
+    case "period":
+      return { ...view, startAt: change.startAt, deadlineAt: change.deadlineAt };
     case "deadline":
       return { ...view, deadlineAt: change.at };
     case "days":
       return { ...view, days: change.days };
   }
 }
+
+/** The date fields the block shows for `view`: the pair when scheduled, a manual deadline by date, none by duration. */
+export const datesShown = (view: DraftView): ("start" | "deadline")[] =>
+  view.publishMode === "scheduled" ? ["start", "deadline"] : view.kind === "date" ? ["deadline"] : [];
+
+/**
+ * Why the deadline on screen is not sent, said under it, or null: one
+ * already past at `now` (the server's `deadline_past`), or a scheduled
+ * pair whose deadline does not come after its start. A past start is not
+ * refused here: a draft may hold one (ADR-127 §10).
+ */
+export function deadlineProblem(view: DraftView, now: Date = new Date()): DeadlineProblem | null {
+  if (view.deadlineAt === null || !datesShown(view).includes("deadline")) return null;
+  const deadline = Date.parse(view.deadlineAt);
+  if (deadline <= now.getTime()) return "project.refusal.deadlinePast";
+  if (view.publishMode === "scheduled" && view.startAt !== null && deadline <= Date.parse(view.startAt)) {
+    return "project.missing.deadlineOrder";
+  }
+  return null;
+}
+export type DeadlineProblem = Extract<keyof Dict, "project.refusal.deadlinePast" | "project.missing.deadlineOrder">;
 
 /** Whole days the schema takes as a duration (`ProjectPatch`'s own bounds), or not. */
 export const validDays = (days: number | null): days is number =>
@@ -77,26 +102,29 @@ export const validDays = (days: number | null): days is number =>
  * (or writes nothing by itself: a kind switch).
  *
  * - scheduled: the pair, whole — `publishMode`, `startAt`, `deadlineAt` and
- *   no duration — once both dates are filled;
+ *   no duration — once both dates are filled, the deadline to come and
+ *   after the start (`deadlineProblem`);
  * - back to manual: `publishMode` alone, the server resets the start and
  *   keeps the deadline;
- * - manual by date: the deadline, and no duration (a duration given before
- *   becomes a date set by hand);
+ * - manual by date: the deadline, to come, and no duration (a duration given
+ *   before becomes a date set by hand);
  * - manual by duration: the duration in minutes, the server recomputes the
  *   provisional deadline.
  */
-export function draftPatch(view: DraftView, change: DraftChange): ProjectPatch | null {
+export function draftPatch(view: DraftView, change: DraftChange, now: Date = new Date()): ProjectPatch | null {
   if (change.type === "kind") return null;
   const next = applyChange(view, change);
   if (next.publishMode === "scheduled") {
     // A switch to scheduled has no start yet, and `days` is not a scheduled field.
     if (change.type === "days" || change.type === "mode") return null;
-    return next.startAt && next.deadlineAt
+    return next.startAt && next.deadlineAt && !deadlineProblem(next, now)
       ? { publishMode: "scheduled", startAt: next.startAt, deadlineAt: next.deadlineAt, durationMinutes: null }
       : null;
   }
   // Back to manual: the caller has already settled that the stored mode is scheduled.
   if (change.type === "mode") return { publishMode: "manual" };
   if (next.kind === "duration") return change.type === "days" && validDays(next.days) ? { durationMinutes: next.days * MINUTES_PER_DAY } : null;
-  return change.type === "deadline" && next.deadlineAt ? { deadlineAt: next.deadlineAt, durationMinutes: null } : null;
+  return change.type === "deadline" && next.deadlineAt && !deadlineProblem(next, now)
+    ? { deadlineAt: next.deadlineAt, durationMinutes: null }
+    : null;
 }

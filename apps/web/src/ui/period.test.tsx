@@ -4,13 +4,14 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "../test/render";
-import { minuteOptions, PeriodField, type PeriodValue } from "./period";
+import { InstantField, minuteOptions, PeriodField, type PeriodValue } from "./period";
 
 /*
  * What the inline period promises: one end set at a time, the next click
  * moving on to the last day, a first day past the last dragging it along,
  * times on a five-minute step with an off-step stored minute kept and
- * offered, every change handed over whole and at once, and a keyboard grid.
+ * offered, every change handed over whole and at once, and a keyboard grid;
+ * and its one-end sibling, an instant on the same calendar and end row.
  */
 
 const local = (y: number, m: number, d: number, h = 8, min = 0) => new Date(y, m - 1, d, h, min).toISOString();
@@ -178,5 +179,66 @@ describe("PeriodField", () => {
     expect(screen.queryByRole("status")).toBeNull();
     await user.click(day(14));
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+/** A caller of the lone instant that keeps what it is handed. */
+function InstantHarness({ initial, onChange }: { initial: string | null; onChange: (v: string | null) => void }) {
+  const [value, setValue] = useState(initial);
+  return (
+    <InstantField
+      onChange={(next) => {
+        setValue(next);
+        onChange(next);
+      }}
+      end={{ id: "deadline", label: "Deadline", value, emptyLabel: "Not set", defaultTime: "23:55" }}
+    />
+  );
+}
+
+function setupInstant(initial: string | null) {
+  const onChange = vi.fn<(v: string | null) => void>();
+  renderWithProviders(<InstantHarness initial={initial} onChange={onChange} />);
+  return { onChange };
+}
+
+describe("InstantField", () => {
+  it("sets its one end on every click, 23:55 on a fresh day, its time kept after", async () => {
+    const user = userEvent.setup();
+    const { onChange } = setupInstant(null);
+    expect(screen.getByRole("button", { name: /^deadline not set$/i })).not.toHaveAttribute("aria-pressed");
+    expect(select("Deadline, hour")).toBeDisabled();
+    // No "which end" line: there is one.
+    expect(screen.queryByRole("status")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Next month" }));
+    const next = new Date();
+    next.setDate(1);
+    next.setMonth(next.getMonth() + 1);
+    const at = (d: number, h: number, m: number) => new Date(next.getFullYear(), next.getMonth(), d, h, m).toISOString();
+    const dayOfNext = (d: number) =>
+      within(screen.getByRole("grid")).getByRole("button", { name: new RegExp(`\\b${d} \\w+ ${next.getFullYear()}`) });
+    await user.click(dayOfNext(10));
+    expect(onChange).toHaveBeenLastCalledWith(at(10, 23, 55));
+    await user.selectOptions(select("Deadline, hour"), "18");
+    expect(onChange).toHaveBeenLastCalledWith(at(10, 18, 55));
+    await user.click(dayOfNext(12));
+    expect(onChange).toHaveBeenLastCalledWith(at(12, 18, 55));
+    expect(dayOfNext(12)).toHaveAccessibleName(/, Deadline$/);
+  });
+
+  it("shows a stored 23:59 exactly, and its month", () => {
+    setupInstant(local(2026, 10, 19, 23, 59));
+    expect(screen.getByRole("grid", { name: /october 2026/i })).toBeInTheDocument();
+    expect(select("Deadline, minutes")).toHaveValue("59");
+    expect(day(19)).toHaveAccessibleName(/19 October 2026, Deadline$/);
+  });
+
+  it("brings the month of its day back into view from its day button", async () => {
+    const user = userEvent.setup();
+    setupInstant(local(2026, 10, 19, 23, 55));
+    await user.click(screen.getByRole("button", { name: "Next month" }));
+    expect(screen.getByRole("grid", { name: /november 2026/i })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^deadline mon, 19 oct 2026$/i }));
+    expect(screen.getByRole("grid", { name: /october 2026/i })).toBeInTheDocument();
   });
 });
