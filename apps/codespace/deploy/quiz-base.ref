@@ -8,4 +8,4 @@
 # and switches both instances only on a pass (deploy/base-image.sh,
 # RUNBOOK.md §7), then the CI moves the `latest` tag to it.
 
-ghcr.io/heig-tin-info/quiz-base:1.0.0@sha256:22eb2f951f903979e1602c4d0a6a572eaad60bb3b00cfa25a425c64ea0b6d81b
+ghcr.io/heig-tin-info/quiz-base:1.0.1@sha256:279a60afe784a102f5967ffe64e788ddf4ec8ee2e1c06a1f954a3f720d33376f
