@@ -28,6 +28,7 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { COMMAND_SETTINGS, criterionConflict, defaultProjectGradingScale, type ProjectCreate, type ProjectPatch } from "@quiz/contracts";
 import {
   commandNeedsNetwork,
+  deadlinePassed,
   draftStartsLater,
   patchedDraftDates,
   projectBeforePublication,
@@ -208,7 +209,7 @@ export async function createProject(db: Db, config: AppConfig, input: CreateInpu
   const { body, now } = input;
   const dates = draftDates(body, now);
   // A past start is no refusal here: a draft may hold one (ADR-127 §10), Schedule refuses it.
-  if (dates.deadlineAt.getTime() <= now.getTime()) throw new ProjectError("deadline_past", "The deadline has passed");
+  if (deadlinePassed(dates, now)) throw new ProjectError("deadline_past", "The deadline has passed");
   const groupSetId = body.groupSetId ?? null;
   const { org, client } = await classroomClient(db, config, input.classroomId);
   const { source, branches } = await readSource(db, client, org, body.sourceRepo, body.branches, input.caller);

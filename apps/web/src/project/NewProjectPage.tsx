@@ -25,18 +25,11 @@ import {
   Card,
   Disclosure,
   EmptyState,
-  EndOfWeek,
   Field,
   FieldError,
   fieldErrorProps,
   GithubIcon,
-  InstantField,
   PageHeader,
-  PERIOD_END_MINUTE,
-  PERIOD_END_TIME,
-  PERIOD_START_TIME,
-  PeriodField,
-  type PeriodEnd,
   QueryError,
   RelativeTime,
   Select,
@@ -49,7 +42,6 @@ import {
   chosenGradingMode,
   emptyDraft,
   FIELD_ID,
-  foreignZone,
   pickSource,
   projectBody,
   refusalPlace,
@@ -59,7 +51,7 @@ import {
 } from "./newProject";
 import { ProjectAdvanced } from "./ProjectAdvanced";
 import { CriteriaErrors, CriteriaTable } from "./ProjectCriteria";
-import { DurationDaysField } from "./ProjectSettingRows";
+import { DurationDaysField, ProjectDates } from "./ProjectSettingRows";
 
 /** The fields under "Advanced options": a message there unfolds it. */
 const ADVANCED_FIELDS: readonly ProjectField[] = ["grace", "groupSet"];
@@ -243,25 +235,7 @@ export function NewProjectPage({ classroomId, navigate }: { classroomId: string;
     if (first) setTimeout(() => document.getElementById(FIELD_ID[first])?.focus(), 0);
   };
 
-  const zone = foreignZone();
-  const zoneNote = zone ? <p className="text-[13px] text-fg-muted">{t("project.zone", { zone })}</p> : null;
   const picked = sources.data?.find((s) => s.name === draft.sourceRepo);
-  const scheduled = draft.publishMode === "scheduled";
-  /** An end of the dates: its day button the field's focus target, the message under it. */
-  const dateEnd = (field: "start" | "deadline") => ({
-    id: FIELD_ID[field],
-    label: t(field === "start" ? "project.start" : "project.deadline"),
-    emptyLabel: t("ui.range.empty"),
-    note: <FieldError id={FIELD_ID[field]}>{message(field)}</FieldError>,
-    ...fieldErrorProps(FIELD_ID[field], message(field)),
-  });
-  const deadlineEnd: PeriodEnd = {
-    ...dateEnd("deadline"),
-    value: draft.deadlineAt,
-    defaultTime: PERIOD_END_TIME,
-    action: <EndOfWeek minute={PERIOD_END_MINUTE} onPick={(deadlineAt) => update({ deadlineAt })} />,
-  };
-
   return (
     <div className="space-y-6">
       {header}
@@ -370,18 +344,15 @@ export function NewProjectPage({ classroomId, navigate }: { classroomId: string;
                   />
                   <FieldError id={FIELD_ID.duration}>{message("duration")}</FieldError>
                 </div>
-              ) : scheduled ? (
-                <PeriodField
-                  start={{ ...dateEnd("start"), value: draft.startAt, defaultTime: PERIOD_START_TIME }}
-                  end={deadlineEnd}
-                  onChange={({ start, end }) => update({ startAt: start, deadlineAt: end })}
-                >
-                  {zoneNote}
-                </PeriodField>
               ) : (
-                <InstantField end={deadlineEnd} onChange={(deadlineAt) => update({ deadlineAt })}>
-                  {zoneNote}
-                </InstantField>
+                <ProjectDates
+                  scheduled={draft.publishMode === "scheduled"}
+                  startAt={draft.startAt}
+                  deadlineAt={draft.deadlineAt}
+                  message={message}
+                  onPeriod={(startAt, deadlineAt) => update({ startAt, deadlineAt })}
+                  onDeadline={(deadlineAt) => update({ deadlineAt })}
+                />
               )}
             </div>
           </Card>

@@ -1738,6 +1738,54 @@ describe("a draft's form (F-PROJ-01, F-PROJ-03, docs/spec/08 §8.2)", () => {
       ]);
     });
 
+    it("puts back what is stored when the refusal lands, a write answered meanwhile included", async () => {
+      // Two quick clicks: the first written, the second refused once the first's answer is read.
+      let stored = pair();
+      let patches = 0;
+      const { fetchMock } = routes(() => ok(stored), {
+        [`PATCH ${BASE}`]: (call) => {
+          if (++patches === 2) return fail(422, { error: "deadline_past", message: "The deadline has passed" });
+          stored = { ...stored, ...(call.body as Partial<ProjectDetail>) };
+          return ok({});
+        },
+      });
+      const answer = fetchMock.getMockImplementation()!;
+      const gates: (() => void)[] = [];
+      fetchMock.mockImplementation(async (input, init) => {
+        if (init?.method === "PATCH") await new Promise<void>((release) => gates.push(release));
+        return answer(input, init);
+      });
+      renderPage();
+      await screen.findByTestId("project-draft-form");
+      await userEvent.click(calendarDay(3));
+      await userEvent.click(calendarDay(25));
+      await waitFor(() => expect(gates).toHaveLength(2));
+      gates[0]!();
+      // The first write's answer read again: the stored pair, the second click not yet answered.
+      await waitFor(() => expect(endButton("Deadline")).toHaveTextContent(/20 Jun/));
+      gates[1]!();
+      expect(await screen.findByText("This deadline has already passed.")).toBeInTheDocument();
+      expect(endButton("Start")).toHaveTextContent(/3 Jun/);
+      expect(endButton("Deadline")).toHaveTextContent(/20 Jun/);
+    });
+
+    it("drops its refusal when the stored dates change from elsewhere", async () => {
+      let stored = pair();
+      const { calls } = routes(() => ok(stored), {
+        [`PATCH ${BASE}`]: fail(422, { error: "start_past", message: "The start has passed" }),
+      });
+      const { queryClient } = renderPage();
+      await screen.findByTestId("project-draft-form");
+      await userEvent.click(calendarDay(3));
+      expect(await screen.findByText("The start must be in the future.")).toBeInTheDocument();
+      stored = pair({ startAt: at(5, 8, 0) });
+      const reads = calls.length;
+      await act(() => queryClient.invalidateQueries());
+      await waitFor(() => expect(calls.length).toBeGreaterThan(reads));
+      await waitFor(() => expect(endButton("Start")).toHaveTextContent(/5 Jun/));
+      expect(screen.queryByText("The start must be in the future.")).toBeNull();
+    });
+
     it("says a deadline that does not follow the start, and sends nothing for it", async () => {
       const { calls } = routes(pair({ deadlineAt: at(1, 23, 55) }), { [`PATCH ${BASE}`]: ok({}) });
       renderPage();

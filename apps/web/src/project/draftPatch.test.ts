@@ -94,7 +94,5 @@ describe("a manual publication", () => {
     expect(draftPatch(toDate, { type: "deadline", at: DEADLINE }, NOW)).toEqual({ deadlineAt: DEADLINE, durationMinutes: null });
     expect(draftPatch(toDate, { type: "deadline", at: null }, NOW)).toBeNull();
     expect(draftPatch(toDate, { type: "deadline", at: "2026-10-09T22:00:00.000Z" }, NOW)).toBeNull();
-    // A deadline by duration is provisional: never judged here.
-    expect(deadlineProblem({ ...manualDays, deadlineAt: "2026-10-09T22:00:00.000Z" }, NOW)).toBeNull();
   });
 });

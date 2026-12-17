@@ -10,8 +10,22 @@ import {
 } from "@quiz/contracts";
 
 import { useT } from "../i18n";
-import { Field, FieldError, fieldErrorProps, Segmented, SettingRow, TextInput } from "../ui";
-import { FIELD_ID } from "./newProject";
+import {
+  EndOfWeek,
+  Field,
+  FieldError,
+  fieldErrorProps,
+  InstantField,
+  PERIOD_END_MINUTE,
+  PERIOD_END_TIME,
+  PERIOD_START_TIME,
+  PeriodField,
+  Segmented,
+  SettingRow,
+  TextInput,
+  type PeriodEnd,
+} from "../ui";
+import { FIELD_ID, foreignZone } from "./newProject";
 import type { DeadlineKind } from "./draftPatch";
 
 /*
@@ -184,5 +198,73 @@ export function DurationDaysField({
       {...input}
       {...fieldErrorProps(FIELD_ID.duration, message)}
     />
+  );
+}
+
+/**
+ * A project's dates on the inline calendar of an evaluation's Schedule card
+ * (ADR-086, amendment 2026-12-17), on the creation form and a draft's block
+ * alike: a scheduled publication's start and deadline as a period
+ * (`PeriodField`), a manual one's deadline as one instant (`InstantField`).
+ * Each end's day button carries its field's DOM id (the focus of a missing
+ * field) and its message under it; the browser's zone is named under the
+ * ends when it is not the school's. A deadline counted in days is not a
+ * date: the caller draws it instead. What a change does is the caller's.
+ */
+export function ProjectDates({
+  scheduled,
+  startAt,
+  deadlineAt,
+  message,
+  disabled = false,
+  onPeriod,
+  onDeadline,
+}: {
+  scheduled: boolean;
+  startAt: string | null;
+  deadlineAt: string | null;
+  /** The words under an end: a refusal, what is missing or wrong. */
+  message: (place: "start" | "deadline") => string | undefined;
+  disabled?: boolean;
+  /** A scheduled publication's pair, whole. */
+  onPeriod: (startAt: string | null, deadlineAt: string | null) => void;
+  /** A manual publication's deadline. */
+  onDeadline: (deadlineAt: string | null) => void;
+}) {
+  const t = useT();
+  const zone = foreignZone();
+  const endOf = (place: "start" | "deadline") => ({
+    id: FIELD_ID[place],
+    label: t(place === "start" ? "project.start" : "project.deadline"),
+    emptyLabel: t("ui.range.empty"),
+    note: <FieldError id={FIELD_ID[place]}>{message(place)}</FieldError>,
+    ...fieldErrorProps(FIELD_ID[place], message(place)),
+  });
+  const deadline: PeriodEnd = {
+    ...endOf("deadline"),
+    value: deadlineAt,
+    defaultTime: PERIOD_END_TIME,
+    action: (
+      <EndOfWeek
+        minute={PERIOD_END_MINUTE}
+        disabled={disabled}
+        onPick={(at) => (scheduled ? onPeriod(startAt, at) : onDeadline(at))}
+      />
+    ),
+  };
+  const zoneNote = zone ? <p className="text-[13px] text-fg-muted">{t("project.zone", { zone })}</p> : null;
+  return scheduled ? (
+    <PeriodField
+      disabled={disabled}
+      start={{ ...endOf("start"), value: startAt, defaultTime: PERIOD_START_TIME }}
+      end={deadline}
+      onChange={(next) => onPeriod(next.start, next.end)}
+    >
+      {zoneNote}
+    </PeriodField>
+  ) : (
+    <InstantField disabled={disabled} end={deadline} onChange={onDeadline}>
+      {zoneNote}
+    </InstantField>
   );
 }

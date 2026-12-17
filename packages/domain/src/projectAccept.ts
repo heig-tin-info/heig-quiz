@@ -22,7 +22,11 @@ export interface ProjectAcceptLike {
   distributionFullName: string | null;
 }
 
-/** Whether the project's deadline has passed at `now` (no grace): Accept is closed — also a resync's R3 (ADR-070, M3-15b-2b). */
+/**
+ * Whether the project's deadline has passed at `now` (no grace): Accept is
+ * closed — also a resync's R3 (ADR-070, M3-15b-2b) — and a deadline set or
+ * moved there is refused (`deadline_past`, `patchedDraftDates`).
+ */
 export const deadlinePassed = (project: { deadlineAt: Date }, now: Date): boolean => now.getTime() >= project.deadlineAt.getTime();
 
 /** Why `project` cannot be accepted at `now`, or null when it may. */

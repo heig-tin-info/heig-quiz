@@ -24,6 +24,7 @@
  *
  * `now` is the server's clock (invariant 5), never read here.
  */
+import { deadlinePassed } from "./projectAccept.js";
 import { projectBeforePublication, type ProjectGradingModeName, type ProjectStateName } from "./projectView.js";
 
 /** The fields `ProjectPatch` may carry, in the form's order. */
@@ -144,6 +145,9 @@ export function editableProjectFields(project: ProjectLifeLike, now: Date): Proj
 /** Why a patch leaves the dates incoherent: the first two are 422s, the others 400s. */
 export type PatchedDatesRefusal = "deadline_past" | "start_past" | "duration_needs_manual" | "deadline_before_start";
 
+/** A deadline comes strictly after its start (`deadline_before_start` otherwise). */
+export const deadlineFollowsStart = (startAt: Date, deadlineAt: Date): boolean => deadlineAt.getTime() > startAt.getTime();
+
 /** The dates and the publication of a project, as stored. */
 export interface ProjectDatesLike {
   state: ProjectStateName;
@@ -189,11 +193,11 @@ export function patchedDraftDates(
   }
   if (toManual) startAt = now;
   const deadlineMoved = changed.deadlineAt !== undefined || toManual;
-  if (deadlineMoved && deadlineAt.getTime() <= now.getTime()) return { ok: false, refusal: "deadline_past" };
+  if (deadlineMoved && deadlinePassed({ deadlineAt }, now)) return { ok: false, refusal: "deadline_past" };
   if (publishMode === "scheduled" && durationMinutes !== null) return { ok: false, refusal: "duration_needs_manual" };
   if (project.state === "scheduled" && changed.startAt !== undefined && startAt.getTime() <= now.getTime()) {
     return { ok: false, refusal: "start_past" };
   }
-  if (deadlineAt.getTime() <= startAt.getTime()) return { ok: false, refusal: "deadline_before_start" };
+  if (!deadlineFollowsStart(startAt, deadlineAt)) return { ok: false, refusal: "deadline_before_start" };
   return { ok: true, startAt, deadlineAt };
 }

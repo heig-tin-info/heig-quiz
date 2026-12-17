@@ -4,23 +4,11 @@ import type { ProjectDetail } from "@quiz/contracts";
 
 import { refusalCodeOf, refusedWith } from "../api";
 import { useT, type TFunction } from "../i18n";
-import {
-  Card,
-  EndOfWeek,
-  FieldError,
-  fieldErrorProps,
-  InstantField,
-  PERIOD_END_MINUTE,
-  PERIOD_END_TIME,
-  PERIOD_START_TIME,
-  PeriodField,
-  useNumberDraft,
-  type PeriodEnd,
-} from "../ui";
+import { Card, useNumberDraft } from "../ui";
 import { applyChange, datesShown, deadlineProblem, draftPatch, draftView, validDays, type DraftChange } from "./draftPatch";
-import { FIELD_ID, foreignZone } from "./newProject";
+import { FIELD_ID } from "./newProject";
 import type { WriteProject } from "./projectPage";
-import { DeadlineKindRow, DurationDaysField, FieldRow, PublishModeRow } from "./ProjectSettingRows";
+import { DeadlineKindRow, DurationDaysField, FieldRow, ProjectDates, PublishModeRow } from "./ProjectSettingRows";
 
 type Place = "start" | "deadline";
 
@@ -81,7 +69,8 @@ function DaysRow({
  * Nothing is written by the switch of a mode or a kind alone. A refused
  * write puts the block back to what the server stores and says why under
  * the field it concerns (as #254 for an evaluation), or leaves it to the
- * page when that field is no longer shown. The block follows the
+ * page when that field is no longer shown; what is stored then is read at
+ * that moment, a write answered meanwhile included. The block follows the
  * stored values itself rather than being remounted on them: the calendar
  * keeps the end it sets and the month it shows from one written click to
  * the next.
@@ -105,21 +94,23 @@ export function ProjectDraftPublication({
 }) {
   const t = useT();
   const [view, setView] = useState(() => draftView(project));
-  // A write from elsewhere, or the answer to ours, replaces what the block shows.
+  const [said, setSaid] = useState<PlacedRefusal | null>(null);
+  // A write from elsewhere, or the answer to ours, replaces what the block
+  // shows, and an old refusal with it. `null`: our write was refused, show
+  // what is stored now (a write answered meanwhile included), its refusal kept.
   const stored = publicationKey(project);
-  const [shownKey, setShownKey] = useState(stored);
+  const [shownKey, setShownKey] = useState<string | null>(stored);
   if (shownKey !== stored) {
+    if (shownKey !== null) setSaid(null);
     setShownKey(stored);
     setView(draftView(project));
   }
-  const [said, setSaid] = useState<PlacedRefusal | null>(null);
   /** What the block said itself, else the header's refusal (cleared by the page on the next successful patch). */
   const shown = said ?? refused;
   const isScheduled = project.state === "scheduled";
   const can = (field: "publishMode" | "startAt" | "deadlineAt" | "durationMinutes") => project.editable.includes(field);
   const archived = project.archivedAt !== null;
   const held = pending || archived;
-  const zone = foreignZone();
   const scheduled = view.publishMode === "scheduled";
 
   const change = (c: DraftChange) => {
@@ -133,10 +124,10 @@ export function ProjectDraftPublication({
     setView(applyChange(view, c));
     if (!body) return;
     write(body, (error) => {
-      const back = draftView(project);
-      setView(back);
+      setShownKey(null);
+      // Said under its field when the stored block shows that field; else the page says it.
       const placed = publicationRefusal(error, t);
-      if (!placed || !datesShown(back).includes(placed.place)) return false;
+      if (!placed || !datesShown(draftView(project)).includes(placed.place)) return false;
       setSaid(placed);
       return true;
     });
@@ -145,23 +136,8 @@ export function ProjectDraftPublication({
   const problem = deadlineProblem(view);
   const message = (place: Place) =>
     shown?.place === place ? shown.message : place === "deadline" && problem ? t(problem) : undefined;
-  const dateEnd = (place: Place, label: string) => ({
-    id: FIELD_ID[place],
-    label,
-    emptyLabel: t("ui.range.empty"),
-    note: <FieldError id={FIELD_ID[place]}>{message(place)}</FieldError>,
-    ...fieldErrorProps(FIELD_ID[place], message(place)),
-  });
-  const deadline = (disabled: boolean, onPick: (at: string) => void): PeriodEnd => ({
-    ...dateEnd("deadline", t("project.deadline")),
-    value: view.deadlineAt,
-    defaultTime: PERIOD_END_TIME,
-    action: disabled ? null : <EndOfWeek minute={PERIOD_END_MINUTE} onPick={onPick} />,
-  });
-  const zoneNote = zone ? <p className="text-[13px] text-fg-muted">{t("project.zone", { zone })}</p> : null;
   // The calendars write at once, as the Schedule card's: not held while a write is under way.
-  const dateHeld = archived || !can("deadlineAt");
-  const pairHeld = dateHeld || !can("startAt");
+  const datesHeld = archived || !can("deadlineAt") || (scheduled && !can("startAt"));
 
   return (
     <Card className="divide-y divide-line px-4">
@@ -180,18 +156,7 @@ export function ProjectDraftPublication({
         />
       )}
 
-      {scheduled ? (
-        <div className="py-4">
-          <PeriodField
-            disabled={pairHeld}
-            start={{ ...dateEnd("start", t("project.start")), value: view.startAt, defaultTime: PERIOD_START_TIME }}
-            end={deadline(pairHeld, (at) => change({ type: "period", startAt: view.startAt, deadlineAt: at }))}
-            onChange={({ start, end }) => change({ type: "period", startAt: start, deadlineAt: end })}
-          >
-            {zoneNote}
-          </PeriodField>
-        </div>
-      ) : view.kind === "duration" ? (
+      {view.kind === "duration" && !scheduled ? (
         <DaysRow
           // Shows the days the block holds: typed, or the stored ones put back.
           key={view.days ?? ""}
@@ -202,13 +167,15 @@ export function ProjectDraftPublication({
         />
       ) : (
         <div className="py-4">
-          <InstantField
-            disabled={dateHeld}
-            end={deadline(dateHeld, (at) => change({ type: "deadline", at }))}
-            onChange={(at) => change({ type: "deadline", at })}
-          >
-            {zoneNote}
-          </InstantField>
+          <ProjectDates
+            scheduled={scheduled}
+            startAt={view.startAt}
+            deadlineAt={view.deadlineAt}
+            message={message}
+            disabled={datesHeld}
+            onPeriod={(startAt, deadlineAt) => change({ type: "period", startAt, deadlineAt })}
+            onDeadline={(at) => change({ type: "deadline", at })}
+          />
         </div>
       )}
     </Card>

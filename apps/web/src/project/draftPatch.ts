@@ -8,6 +8,7 @@
  * nothing until the new value is given. `ProjectDraftPublication.tsx` draws it.
  */
 import { MINUTES_PER_DAY, ProjectPatch, type PublishMode, type ProjectDetail } from "@quiz/contracts";
+import { deadlineFollowsStart, deadlinePassed } from "@quiz/domain";
 
 import type { Dict } from "../i18n";
 
@@ -77,18 +78,21 @@ export const datesShown = (view: DraftView): ("start" | "deadline")[] =>
   view.publishMode === "scheduled" ? ["start", "deadline"] : view.kind === "date" ? ["deadline"] : [];
 
 /**
- * Why the deadline on screen is not sent, said under it, or null: one
- * already past at `now` (the server's `deadline_past`), or a scheduled
- * pair whose deadline does not come after its start. A past start is not
- * refused here: a draft may hold one (ADR-127 §10).
+ * Why a deadline is not sent, said under it, or null: one already past at
+ * `now` (the server's `deadline_past`), or one that does not come after its
+ * start, when there is one (`deadline_before_start`); the rules are
+ * `@quiz/domain`'s. A past start is not refused here: a creation or a draft
+ * may hold one (ADR-127 §10). A `DraftView` is read as is: a manual one has
+ * no start, one by duration no deadline.
  */
-export function deadlineProblem(view: DraftView, now: Date = new Date()): DeadlineProblem | null {
-  if (view.deadlineAt === null || !datesShown(view).includes("deadline")) return null;
-  const deadline = Date.parse(view.deadlineAt);
-  if (deadline <= now.getTime()) return "project.refusal.deadlinePast";
-  if (view.publishMode === "scheduled" && view.startAt !== null && deadline <= Date.parse(view.startAt)) {
-    return "project.missing.deadlineOrder";
-  }
+export function deadlineProblem(
+  dates: { startAt: string | null; deadlineAt: string | null },
+  now: Date = new Date(),
+): DeadlineProblem | null {
+  if (dates.deadlineAt === null) return null;
+  const deadline = new Date(dates.deadlineAt);
+  if (deadlinePassed({ deadlineAt: deadline }, now)) return "project.refusal.deadlinePast";
+  if (dates.startAt !== null && !deadlineFollowsStart(new Date(dates.startAt), deadline)) return "project.missing.deadlineOrder";
   return null;
 }
 export type DeadlineProblem = Extract<keyof Dict, "project.refusal.deadlinePast" | "project.missing.deadlineOrder">;

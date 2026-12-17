@@ -347,9 +347,7 @@ the project's lifecycle (ADR-127) are unchanged. Scope: §2 of the
    written at once, the pair whole (`draftPatch`), as the Schedule card's;
    a refused write puts the stored values back and says why under the
    field it concerns (#254), or leaves it to the page's message when that
-   field is no longer shown. The block follows the stored values rather
-   than being remounted on them, so the calendar keeps the end it sets
-   between two written clicks.
+   field is no longer shown.
 5. **Out of scope.** A published project's deadline (its Summary, a
    repository's own deadline), the checkpoints and the group sets keep
    `DateField`.
