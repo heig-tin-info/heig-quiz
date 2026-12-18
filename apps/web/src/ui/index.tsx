@@ -1,8 +1,10 @@
 // The `./ui` barrel: every screen imports its primitives from here, so where
 // one lives inside `ui/` is invisible to the app.
 //
-//   layers    the base: cx, Z, the layer stack (useLayer), Tip, IconButton,
-//             IconLink, HelpIcon, Modal, Sheet, useNow. Imports no sibling.
+//   layers    the base: cx, pressable, viewport hooks and useNow, plus
+//             layerStack (Z, useLayer, useScrollLock), tooltip (Tip,
+//             IconButton, IconLink), helpControls and dialogs (Modal, Sheet).
+//             These modules import each other directly, never via layers.
 //   menu      the overflow menu (Menu) and the list and strip keyboard
 //             arithmetic (listboxIndex, rovingIndex), on layers (and
 //             isPlainClick from controls, for its link items).
