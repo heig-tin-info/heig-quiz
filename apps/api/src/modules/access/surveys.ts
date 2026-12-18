@@ -5,7 +5,7 @@ import type { SessionAuth } from "../../auth/sessionAuth.js";
 import type { Db } from "../../db/client.js";
 import { classrooms, courses, surveys } from "../../db/schema.js";
 import { first } from "../../db/query.js";
-import { admits, callerOf, confinedSession, routeLoader, staffScoped, type Caller } from "./core.js";
+import { callerOf, routeLoader, staffScoped, type Caller, type StudentSession } from "./core.js";
 import { findReadableClassroom, type ReadableClassroom } from "./classrooms.js";
 
 // ---------------------------------------------------------------------------
@@ -43,15 +43,9 @@ export const assistantSurvey = routeLoader(
   { admit: "portalOrToken" },
 );
 
-/**
- * Who reads a student's surveys (§8), as their loaders admit them: a session,
- * never a token nor the help assistant (`admit: "session"`), and among
- * sessions the portal or an impersonation one — never a confined one
- * ({@link confinedSession}). What the Activities' survey cards need, since
- * they lead to those loaders.
- */
-export function surveyStudentSession(req: FastifyRequest): boolean {
-  return admits("session", req) && req.auth !== null && !confinedSession(req.auth);
+/** Survey cards lead to the student loaders, which admit only these sessions (§8). */
+export function surveyStudentSession(session: StudentSession): boolean {
+  return session === "portal" || session === "impersonation";
 }
 
 /** A classroom as a student reads its surveys, through a session only. */

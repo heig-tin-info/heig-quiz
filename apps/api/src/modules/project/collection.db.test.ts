@@ -640,7 +640,7 @@ describe("what the student reads of a collection (ADR-130 §7, invariant 4)", ()
       const roomCard = StudentClassroomPage.parse(page.json()).activities.past.find((c) => c.id === f.project.id);
       expect(roomCard?.kind === "project" ? roomCard.work?.collected : undefined, who).toBe(true);
     }
-    // Should a confined session ever reach the home's service, it lists no project at all (`StudentScope.confined`).
+    // Should a confined session ever reach the home's service, it lists no project at all (`StudentScope.session`).
     const caller = { id: f.student.id, role: "student" as const, reach: "seats" as const };
     for (const kind of ["seb", "kiosk"] as const) {
       const confinedHome = await activityHome(server.app.db, caller, { kind, actorUserId: null, projectId: f.project.id, evaluationId: null }, server.clock.now(), { codespace: true });

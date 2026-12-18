@@ -86,7 +86,7 @@ export async function notFound(reply: FastifyReply): Promise<null> {
  */
 type Admit = "any" | "session" | "portal" | "portalOrToken";
 
-export function admits(admit: Admit, req: FastifyRequest): boolean {
+function admits(admit: Admit, req: FastifyRequest): boolean {
   if (admit === "any") return true;
   if (admit === "session") return req.authVia === "session";
   return ownPortalSession(req.auth) || (admit === "portalOrToken" && req.authVia === "token");
@@ -266,15 +266,18 @@ export function accessWhere(user: Pick<Caller, "reach">, predicate: SQL): SQL | 
 }
 
 /**
- * A session confined to one sitting, fail closed: every kind that is neither
- * the portal nor a delegated (impersonation) session — `seb`, `kiosk`, and
- * any kind added later, not only the ones `confined()` lists. A null auth
- * is an API token, which is not a session at all: not confined here, and
- * refused by whoever admits sessions only. One rule for
- * `findReadableClassroom` and `surveyStudentSession`.
+ * How a caller reads a classroom and its activities (ADR-034, ADR-153 §8).
+ * A token may read projects but never surveys. Only portal sessions and
+ * impersonations are recognised here. A new kind stays confined, even if
+ * delegated, until its access is decided.
  */
-export function confinedSession(auth: Pick<SessionAuth, "kind" | "actorUserId"> | null): boolean {
-  return auth !== null && auth.kind !== "portal" && !delegated(auth);
+export type StudentSession = "portal" | "impersonation" | "token" | "confined";
+
+export function studentSession(auth: Pick<SessionAuth, "kind" | "actorUserId"> | null): StudentSession {
+  if (auth === null) return "token";
+  if (auth.kind === "portal") return delegated(auth) ? "impersonation" : "portal";
+  if (auth.kind === "impersonation" && delegated(auth)) return "impersonation";
+  return "confined";
 }
 
 /**

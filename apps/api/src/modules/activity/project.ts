@@ -59,7 +59,7 @@ export const projectActivity: GradedKind<"project"> = {
   listForTeacher: (db, caller) => teacherProjects(db, caller),
   studentCards: async (db, caller, now, scope) => ({
     polls: [],
-    ...(scope.confined ? { open: [], upcoming: [], past: [] } : await studentProjectCards(db, caller.id, now, { classroomId: scope.classroomId, codespace: scope.codespace })),
+    ...(scope.session === "confined" ? { open: [], upcoming: [], past: [] } : await studentProjectCards(db, caller.id, now, { classroomId: scope.classroomId, codespace: scope.codespace })),
   }),
   async gradebookEntries(db, classroomId) {
     return (await gradebookProjects(db, classroomId)).map((project) => ({

@@ -4,18 +4,19 @@ import { and, eq, sql } from "drizzle-orm";
 import type { CourseRole, StudentSeat } from "@quiz/contracts";
 import { courseRoleAllows, effectiveCourseRole } from "@quiz/domain";
 
-import { delegated, type SessionAuth } from "../../auth/sessionAuth.js";
+import type { SessionAuth } from "../../auth/sessionAuth.js";
 import type { Db } from "../../db/client.js";
 import { classrooms, courseStaff, courses, enrollments } from "../../db/schema.js";
 import { first } from "../../db/query.js";
 import {
   accessWhere,
   callerOf,
-  confinedSession,
   notFound,
   routeLoader,
   staffAccess,
   staffScoped,
+  studentSession,
+  type StudentSession,
   type Caller,
   withRoleStep,
 } from "./core.js";
@@ -223,8 +224,8 @@ export function classroomPayload(facts: ClassroomReadFacts): ClassroomPayload | 
  * and `none` is reachable only by the course's staff (anyone else without a
  * seat has the 404).
  */
-export function studentSeat(facts: { delegated: boolean; seat: { staff: boolean } | null }): StudentSeat {
-  if (facts.delegated) return "student";
+export function studentSeat(facts: { session: StudentSession; seat: { staff: boolean } | null }): StudentSeat {
+  if (facts.session === "impersonation") return "student";
   if (facts.seat === null) return "none";
   return facts.seat.staff ? "staff" : "student";
 }
@@ -235,8 +236,8 @@ export interface ReadableClassroom {
   course: typeof courses.$inferSelect;
   /** The caller's own claimed seat in it; null for a staff member without one. `staff`: a staff seat (ADR-018), never a student's. */
   seat: { id: string; timeBonusPercent: number; staff: boolean } | null;
-  /** An impersonation session (ADR-034) loaded it: {@link studentSeat} names its seat `student`. */
-  delegated: boolean;
+  /** Which reader the student views serve (ADR-034, ADR-153 §8). */
+  session: StudentSession;
   /**
    * The caller reached the room through the course's staff access (or Super
    * Powers), in their own name — never set for a delegated session, which
@@ -274,9 +275,10 @@ export async function findReadableClassroom(
     .where(eq(classrooms.id, classroomId))
     .limit(1);
   if (!row) return null;
-  const isDelegated = delegated(auth);
+  const session = studentSession(auth);
+  const isDelegated = session === "impersonation";
   const payload = classroomPayload({
-    confined: confinedSession(auth),
+    confined: session === "confined",
     delegated: isDelegated,
     staff: row.staff,
     seat: row.seat !== null,
@@ -284,7 +286,7 @@ export async function findReadableClassroom(
   });
   return payload === null
     ? null
-    : { room: row.room, course: row.course, seat: row.seat, delegated: isDelegated, staff: row.staff && !isDelegated, payload };
+    : { room: row.room, course: row.course, seat: row.seat, session, staff: row.staff && !isDelegated, payload };
 }
 
 /**

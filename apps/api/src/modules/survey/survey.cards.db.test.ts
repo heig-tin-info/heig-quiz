@@ -17,7 +17,6 @@ import { randomUUID } from "node:crypto";
 
 import { eq } from "drizzle-orm";
 
-import type { SessionAuth } from "../../auth/sessionAuth.js";
 import { createApiToken } from "../../auth/tokens.js";
 import { enrollments } from "../../db/schema.js";
 import { kioskStation } from "../../test/kiosk.js";
@@ -25,7 +24,6 @@ import { sessionOf, testServer, type TestServer } from "../../test/http.js";
 import { SYSTEM_ACTOR } from "../../audit.js";
 import { answer, answersOf, call, closedSurvey, inAnHour, ITEMS, openSurvey, surveyWorld, type SurveyWorld } from "../../test/survey.js";
 import * as evaluationService from "../evaluation/service.js";
-import { confinedSession } from "../guards.js";
 import { createSurvey, publishSurvey } from "./service.js";
 
 let server: TestServer;
@@ -168,19 +166,16 @@ describe("a survey's card on the student's Activities (ADR-153 §1, §7)", () =>
       statuses.push(res.statusCode);
       expect(res.body).not.toContain(id);
     }
-    // The home refuses both outright today (`requireSession`); should it ever
-    // serve one, the cards' gate still refuses it, fail closed (`confinedSession`).
     expect(statuses).toEqual([401, 401]);
-    for (const kind of ["seb", "kiosk", "a kind added later"]) expect(confinedSession({ kind: kind as SessionAuth["kind"], actorUserId: null })).toBe(true);
-    expect(confinedSession({ kind: "portal", actorUserId: null })).toBe(false);
-    expect(confinedSession({ kind: "impersonation" as SessionAuth["kind"], actorUserId: w.owner.id })).toBe(false);
   });
 
   it("gives a personal token no survey card, as no survey route serves one (§8)", async () => {
     const id = await openSurvey(server, w, { title: "Not to a token" });
     const student = w.students[0]!;
     const { token } = await createApiToken(server.app.db, student.id, { name: "MCP", expiresInDays: 7, scope: "api" }, server.clock.now());
-    const res = await call(server, "GET", "/app/api/student/home", { authorization: `Bearer ${token}` });
+    const headers = { authorization: `Bearer ${token}` };
+    expect(await pageCards(headers)).toEqual([]);
+    const res = await call(server, "GET", "/app/api/student/home", headers);
     expect(res.statusCode, res.body).toBe(200);
     const home = StudentHome.parse(res.json());
     expect([...home.open, ...home.upcoming, ...home.past].filter((c) => c.kind === "survey")).toEqual([]);

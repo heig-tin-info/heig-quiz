@@ -37,7 +37,8 @@ export {
   callerFor,
   superPowersGuard,
   accessWhere,
-  confinedSession,
+  studentSession,
+  type StudentSession,
   staffAccess,
 } from "./access/core.js";
 export * from "./access/classrooms.js";

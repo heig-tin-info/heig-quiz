@@ -7,14 +7,37 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
+import type { SessionKind } from "@quiz/contracts";
+
 import {
   accessWhere,
   classroomPayload,
   mayHoldSuperPowers,
   reachOf,
   studentSeat,
+  studentSession,
+  surveyStudentSession,
   type ClassroomReadFacts,
 } from "./guards.js";
+
+describe("studentSession", () => {
+  it("distinguishes tokens from sessions that may read surveys (ADR-153 §8)", () => {
+    expect(studentSession(null)).toBe("token");
+    expect(surveyStudentSession("token")).toBe(false);
+    expect(studentSession({ kind: "portal", actorUserId: null })).toBe("portal");
+    expect(studentSession({ kind: "impersonation", actorUserId: "admin" })).toBe("impersonation");
+  });
+
+  it("confines trusted clients and future kinds, even with an actor", () => {
+    for (const kind of ["seb", "kiosk", "a kind added later" as SessionKind] as const) {
+      for (const actorUserId of [null, "admin"]) {
+        const session = studentSession({ kind, actorUserId });
+        expect(session).toBe("confined");
+        expect(surveyStudentSession(session)).toBe(false);
+      }
+    }
+  });
+});
 
 const facts = (over: Partial<ClassroomReadFacts>): ClassroomReadFacts => ({
   confined: false,
@@ -74,16 +97,16 @@ describe("classroomPayload", () => {
 /** ADR-018, "A staff seat lives the student flow": the seat the student pages name. */
 describe("studentSeat", () => {
   it.each([
-    ["a student's line", { delegated: false, seat: { staff: false } }, "student"],
-    ["a teacher's staff seat", { delegated: false, seat: { staff: true } }, "staff"],
-    ["the staff without a seat", { delegated: false, seat: null }, "none"],
+    ["a student's line", { session: "portal", seat: { staff: false } }, "student"],
+    ["a teacher's staff seat", { session: "portal", seat: { staff: true } }, "staff"],
+    ["the staff without a seat", { session: "portal", seat: null }, "none"],
   ] as const)("%s", (_name, facts, expected) => {
     expect(studentSeat(facts)).toBe(expected);
   });
 
   it("names an impersonation session's seat `student`, whatever the line", () => {
     for (const seat of [null, { staff: false }, { staff: true }]) {
-      expect(studentSeat({ delegated: true, seat })).toBe("student");
+      expect(studentSeat({ session: "impersonation", seat })).toBe("student");
     }
   });
 });
