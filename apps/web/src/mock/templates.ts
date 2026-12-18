@@ -77,7 +77,7 @@ const templateSummary = (x: MockTemplate) => ({
  * `GET /templates/:id` (F-EVAL-25): the template with its configuration, and
  * its items flagged, like the server, when their pool left the course.
  */
-export const templateDetail = (x: MockTemplate) => {
+const templateDetail = (x: MockTemplate) => {
   const e = x.shell;
   return {
     template: {
