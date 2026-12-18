@@ -797,6 +797,32 @@ describe("the student's own cells (F-GBOOK-05, F-RES-04) and what must never rea
     expect("mean" in none.raw).toBe(false);
   });
 
+  it("shows counting rows' relative weights on Grades only while the classroom mean is published (#1323)", async () => {
+    const page = async () => {
+      const response = await call("GET", "/app/api/student/results", students[0]!.headers);
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.body).not.toContain('"mean"');
+      return response;
+    };
+    await call("PATCH", colUrl("evaluation", "E1"), teacher.headers, { weight: 10 });
+    await call("PATCH", colUrl("project", "P1"), teacher.headers, { weight: 0 });
+    try {
+      expect((await page()).body).not.toContain('"weight"');
+      await call("PATCH", base(), teacher.headers, { meanPublished: true });
+      const rows = StudentGrades.parse((await page()).json()).find((g) => g.classroom.id === seed.classroomId)!.rows;
+      const row = (name: string) => rows.find((r) => (r.kind === "evaluation" ? r.evaluationId : r.projectId) === col[name])!;
+      expect(row("E1")).toMatchObject({ weight: 10 });
+      expect(row("E2")).toMatchObject({ weight: 100 });
+      expect(row("P1")).toMatchObject({ weight: 0 });
+      expect(row("X1")).not.toHaveProperty("weight");
+    } finally {
+      await call("PATCH", base(), teacher.headers, { meanPublished: false });
+      await call("PATCH", colUrl("evaluation", "E1"), teacher.headers, { weight: 100 });
+      await call("PATCH", colUrl("project", "P1"), teacher.headers, { weight: 100 });
+    }
+    expect((await page()).body).not.toContain('"weight"');
+  });
+
   it("shows the mean only when the teacher publishes it, from the cells as displayed, with the weights then", async () => {
     await call("PATCH", base(), teacher.headers, { meanPublished: true });
     try {

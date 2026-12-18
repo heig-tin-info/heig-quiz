@@ -13,7 +13,7 @@
  * your average") come before the others ("Indicative"), whose grades are
  * indicative (`CountsGroups`, #803): the server's effective `counts` decides.
  * A row that counts in a component of the mean names it in its caption
- * (ADR-131 §11); no sub-group and no mean here.
+ * (ADR-131 §11), alongside its relative weight once published (#1323).
  *
  * The four decisions:
  *   - Type: the classroom's name is the 16 px title of its section, each
@@ -165,10 +165,7 @@ function GradeTable({ rows, open }: { rows: GradeRow[]; open: Opener }) {
             >
               <td className={T.td}>
                 <span className="font-semibold">{row.title}</span>
-                {/* Where the kind and the date columns have left, they ride
-                    under the title; the component it counts in always does. */}
-                <span className="mt-0.5 block text-fg-muted @2xl:hidden">{caption(row, t)}</span>
-                {row.component === null ? null : <span className="mt-0.5 hidden text-fg-muted @2xl:block">{row.component}</span>}
+                <GradeCaption row={row} />
               </td>
               <td className={cx(T.td, T.colMid, "text-fg-muted")}>{kindOf(row, t)}</td>
               <td className={cx(T.td, T.colHigh, "tabular-nums text-fg-muted")}>{dateOf(row)}</td>
@@ -195,7 +192,6 @@ function GradeTable({ rows, open }: { rows: GradeRow[]; open: Opener }) {
 
 /** The same rows on a phone: a small card each, the grade on the right. */
 function GradeList({ rows, open }: { rows: GradeRow[]; open: Opener }) {
-  const t = useT();
   return (
     <ul className="divide-y divide-line @lg:hidden">
       {rows.map((row) => {
@@ -211,7 +207,7 @@ function GradeList({ rows, open }: { rows: GradeRow[]; open: Opener }) {
           >
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold leading-snug">{row.title}</p>
-              <p className="mt-0.5 text-[13px] text-fg-muted">{caption(row, t)}</p>
+              <GradeCaption row={row} />
               <div className="mt-2">
                 <StatusBadge status={row.status} />
                 <Pending row={row} />
@@ -249,9 +245,18 @@ const keyOf = (row: GradeRow) => (row.kind === "evaluation" ? row.evaluationId :
 const kindOf = (row: GradeRow, t: TFunction) =>
   t(row.kind === "evaluation" ? MODE_KEY[row.mode] : "sgrades.kind.project");
 
-/** Kind and date, the line under the title where their columns are gone, and the component of the mean the row counts in (ADR-131 §11). */
-const caption = (row: GradeRow, t: TFunction) =>
-  [kindOf(row, t), dateOf(row), row.component].filter((part) => part !== null).join(" · ");
+/** Kind and date move below the title on narrow screens. Keep the published weight on its own line. */
+function GradeCaption({ row }: { row: GradeRow }) {
+  const t = useT();
+  const caption = [kindOf(row, t), dateOf(row), row.component].filter(Boolean).join(" · ");
+  return (
+    <div className="text-[13px] text-fg-muted">
+      <div className="mt-0.5 @2xl:hidden">{caption}</div>
+      {row.component && <div className="mt-0.5 hidden @2xl:block">{row.component}</div>}
+      {row.counts && row.weight !== undefined && <div>{t("gbook.weight", { weight: String(row.weight) })}</div>}
+    </div>
+  );
+}
 
 function Points({ row }: { row: GradeRow }) {
   return row.score ? (

@@ -161,6 +161,13 @@ describe("the student's Grades: a project row (F-PROJ-14, product owner 2026-10-
     expect(StudentGrades.parse(grades)).toEqual(grades);
   });
 
+  it("keeps a published weight only on released projects (#1323)", () => {
+    expect(GradeRow.parse({ ...row, weight: 0 })).toEqual({ ...row, weight: 0 });
+    expect(GradeRow.safeParse({ ...row, weight: 101 }).success).toBe(false);
+    const excused = { ...row, status: "excused", counts: false, score: null };
+    expect(GradeRow.parse({ ...excused, weight: 10 })).toEqual(excused);
+  });
+
   it("exists only released, with a grade, or excused (product owner, 2026-11-06)", () => {
     expect(GradeRow.safeParse({ ...row, status: "available" }).success).toBe(false);
     expect(GradeRow.safeParse({ ...row, status: "pending" }).success).toBe(false);
@@ -175,9 +182,9 @@ describe("the student's Grades: a project row (F-PROJ-14, product owner 2026-10-
 
   it("carries neither the score's source, the teacher's comment nor the repository (N-SEC-20)", () => {
     const [released, excused] = ProjectGradeRow.options;
-    for (const shape of [released.shape, excused.shape]) {
-      expect(Object.keys(shape).sort()).toEqual(["component", "counts", "date", "kind", "projectId", "score", "status", "title"]);
-    }
+    const common = ["component", "counts", "date", "kind", "projectId", "score", "status", "title"];
+    expect(Object.keys(excused.shape).sort()).toEqual(common);
+    expect(Object.keys(released.shape).sort()).toEqual([...common, "weight"]);
     expect(Object.keys(released.shape.score.shape).sort()).toEqual(["grade", "points", "totalPoints"]);
     const leaky = {
       ...row,

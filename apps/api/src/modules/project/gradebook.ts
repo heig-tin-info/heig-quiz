@@ -32,6 +32,7 @@ import {
   gradebookColumns,
   gradebookComponents,
   gradebookMarks,
+  gradebookSettings,
   projects,
 } from "../../db/schema.js";
 import { liveProject } from "../guards.js";
@@ -133,6 +134,8 @@ export interface StudentProjectGrade {
   archivedAt: Date | null;
   /** The teacher's `counts` of the project's stored gradebook column, null without one. */
   storedCounts: boolean | null;
+  storedWeight: number | null;
+  meanPublished: boolean | null;
   /** That column's component of the mean, null without one; whether the course has any (ADR-131, `countsInMean`). */
   componentId: string | null;
   componentName: string | null;
@@ -163,6 +166,8 @@ export async function studentProjectGrades(db: Db, userId: string, classroomId?:
       courseCode: courses.code,
       courseName: courses.name,
       storedCounts: gradebookColumns.counts,
+      storedWeight: gradebookColumns.weight,
+      meanPublished: gradebookSettings.meanPublished,
       excusedMarkId: gradebookMarks.id,
       componentId: gradebookColumns.componentId,
       componentName: gradebookComponents.name,
@@ -173,6 +178,7 @@ export async function studentProjectGrades(db: Db, userId: string, classroomId?:
     .innerJoin(courses, eq(classrooms.courseId, courses.id))
     .innerJoin(projects, eq(projects.classroomId, classrooms.id))
     .leftJoin(gradebookColumns, eq(gradebookColumns.projectId, projects.id))
+    .leftJoin(gradebookSettings, eq(gradebookSettings.classroomId, classrooms.id))
     .leftJoin(gradebookMarks, excusedMarkOfSeat())
     .leftJoin(gradebookComponents, eq(gradebookComponents.id, gradebookColumns.componentId))
     .where(

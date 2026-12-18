@@ -237,6 +237,20 @@ describe("the student's Grades", () => {
     expect(screen.queryByText("Mean")).toBeNull();
   });
 
+  it("shows the published weight with the component on desktop and phone, including zero (#1323)", async () => {
+    const rows = [
+      row({ evaluationId: "a", title: "Quiz A", component: "Cours", weight: 10 }),
+      row({ evaluationId: "b", title: "Quiz B", weight: 0 }),
+      row({ evaluationId: "c", title: "Quiz C" }),
+    ];
+    mockFetch({ [URL]: ok([{ ...groups[0]!, rows }]) });
+    render();
+    expect((await tableRow("Quiz A")).getByText("Weight 10 %")).toBeInTheDocument();
+    expect(screen.getAllByText("Weight 10 %")).toHaveLength(2);
+    expect((await tableRow("Quiz B")).getByText("Weight 0 %")).toBeInTheDocument();
+    expect((await tableRow("Quiz C")).queryByText(/Weight/)).toBeNull();
+  });
+
   it("draws no empty group", async () => {
     mockFetch({ [URL]: ok([groups[1]!]) });
     render();

@@ -1044,7 +1044,9 @@ on("GET", "/app/api/student/results", (): StudentGrades => {
         ...series,
         ...projectRows,
         // Newest first, as the server sorts them.
-      ].sort((a, b) => b.date.localeCompare(a.date)),
+      ].sort((a, b) => b.date.localeCompare(a.date)).map((entry) =>
+        entry.counts && !flags.unpublished ? { ...entry, weight: entry.kind === "evaluation" && entry.mode === "exercise" ? 10 : 100 } : entry,
+      ),
     },
     {
       classroom: header({ id: "r6", name: "PRG1-2024", period: "2024-A", archived: true }),

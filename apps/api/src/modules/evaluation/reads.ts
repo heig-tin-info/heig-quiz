@@ -61,6 +61,7 @@ import {
   gradebookColumns,
   gradebookComponents,
   gradebookMarks,
+  gradebookSettings,
   isStaffAttempt,
   officialAttempt,
   paperVariants,
@@ -504,6 +505,8 @@ export function studentEvaluationRows(db: Db, userId: string, classroomId?: stri
       timeBonusPercent: enrollments.timeBonusPercent,
       attempt: attempts,
       storedCounts: gradebookColumns.counts,
+      storedWeight: gradebookColumns.weight,
+      meanPublished: gradebookSettings.meanPublished,
       excusedMarkId: gradebookMarks.id,
       componentId: gradebookColumns.componentId,
       componentName: gradebookComponents.name,
@@ -518,6 +521,7 @@ export function studentEvaluationRows(db: Db, userId: string, classroomId?: stri
       and(eq(attempts.evaluationId, evaluations.id), eq(attempts.userId, userId), isLatestAttempt),
     )
     .leftJoin(gradebookColumns, eq(gradebookColumns.evaluationId, evaluations.id))
+    .leftJoin(gradebookSettings, eq(gradebookSettings.classroomId, classrooms.id))
     .leftJoin(gradebookMarks, excusedMarkOfSeat())
     .leftJoin(gradebookComponents, eq(gradebookComponents.id, gradebookColumns.componentId))
     .where(
