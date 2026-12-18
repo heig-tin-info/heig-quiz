@@ -1,17 +1,15 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Info, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { CONCEPT_LANGS, ConceptCreate, ConceptExists, type Concept, type ConceptList, type NewConceptName } from "@quiz/contracts";
-import { CONCEPT_LABEL_MAX, CONCEPT_QUALIFIER_MAX, qualifiedConceptKey, splitQualifiedLabel } from "@quiz/domain";
+import { ConceptCreate, type Concept, type NewConceptName } from "@quiz/contracts";
+import { CONCEPT_LABEL_MAX, CONCEPT_QUALIFIER_MAX, splitQualifiedLabel } from "@quiz/domain";
 
-import { api, ApiError, wordedRefusal } from "../api";
 import { useI18n, useT, type Locale } from "../i18n";
-import { conceptsKey } from "../queryKeys";
 import { Button, ComboboxList, ComboboxOption, cx, ErrorText, Field, Tip, useCombobox } from "../ui";
 import { namesAConcept, rankConcepts } from "./ranking";
 import { conceptSide } from "./names";
 import { BroaderPath } from "./refs";
+import { useCreateConcept } from "./useCreateConcept";
 import { useConcepts } from "./useConcepts";
 
 /**
@@ -29,9 +27,6 @@ import { useConcepts } from "./useConcepts";
  * form that names the label and an optional qualifier: a deliberate step,
  * never a side effect of Enter.
  */
-
-/** The refusal of a creation this field words itself; any other reads as the server says. */
-const REFUSALS = { concept_dropped: "concepts.picker.dropped" } as const;
 
 /** No pool, no concept to put first. */
 const NO_POOL: readonly string[] = [];
@@ -79,7 +74,6 @@ export function ConceptPicker({
 }) {
   const t = useT();
   const { locale } = useI18n();
-  const qc = useQueryClient();
   const concepts = useConcepts();
   const all = useMemo(() => concepts.data?.concepts ?? [], [concepts.data]);
   const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all]);
@@ -117,55 +111,14 @@ export function ConceptPicker({
     if (!latest.current.includes(id)) onChange([...latest.current, id]);
   };
 
-  /** A concept the server just named, in the shared list before the refetch confirms it. */
-  const remember = (c: Concept) => {
-    qc.setQueryData<ConceptList>(conceptsKey, (old) =>
-      old && !old.concepts.some((o) => o.id === c.id) ? { concepts: [...old.concepts, c] } : old,
-    );
-    void qc.invalidateQueries({ queryKey: conceptsKey });
-  };
-
-  const create = useMutation({
-    mutationFn: (body: ConceptCreate) =>
-      api<Concept>("/app/api/concepts", {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-    onSuccess: (c) => {
-      remember(c);
-      add(c.id);
+  const create = useCreateConcept({
+    onPick: (id, notice) => {
+      add(id);
       setDraft(null);
+      if (notice) setNotice(notice);
       input.current?.focus();
     },
-    onError: (error, body) => {
-      // Someone named it first (or a spelling of it): the existing concept is
-      // what the teacher meant, so it is picked, and the notice says so. A
-      // holder that does not carry the typed name is one that answers to it
-      // as an alias: a different concept, never attached silently.
-      const existing = error instanceof ApiError ? ConceptExists.safeParse(error.body) : null;
-      if (existing?.success) {
-        const { concept } = existing.data;
-        const typedKey = qualifiedConceptKey(body.label, body.qualifier ?? "");
-        const named = CONCEPT_LANGS.some(
-          (lang) => concept.labels[lang] !== null && qualifiedConceptKey(concept.labels[lang], concept.qualifiers[lang]) === typedKey,
-        );
-        if (!named) {
-          setCreateError(t("concepts.picker.aliasTaken"));
-          return;
-        }
-        remember(concept);
-        add(concept.id);
-        setDraft(null);
-        setNotice(
-          t("concepts.picker.existed", {
-            name: conceptSide(concept, locale).label,
-          }),
-        );
-        input.current?.focus();
-      } else {
-        setCreateError(wordedRefusal(error, REFUSALS, t));
-      }
-    },
+    onRefusal: setCreateError,
   });
 
   useEffect(() => {

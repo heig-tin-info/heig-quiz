@@ -25,7 +25,6 @@ import {
 } from "../ui";
 import { useAnswerAcceptance, type Acceptance } from "./AcceptAnswer";
 import { AnswerPanel } from "./AnswerPanel";
-import { gradingColumns, sortColumns } from "./columns";
 import { whoOf } from "./labels";
 import { GradingTable } from "./GradingTable";
 import { AnswersExport } from "./AnswersExport";
@@ -34,11 +33,9 @@ import { QuestionBar } from "./QuestionBar";
 import { RegradeSheet } from "./RegradeSheet";
 import {
   ANY,
-  byName,
   canBatch,
   entryKey,
   EXPECTED,
-  filterRows,
   isContested,
   moveSelection,
   needsPass,
@@ -46,8 +43,6 @@ import {
   panelTarget,
   primaryAction,
   rowAction,
-  shuffled,
-  sortRows,
   type Sort,
   type StateFilter,
 } from "./rows";
@@ -56,9 +51,10 @@ import { useGradingData } from "./useGradingData";
 import { useItemCounting } from "./useItemCounting";
 import { examContestationPath } from "./Contestation";
 import { useGradingInvalidate } from "./useGradingInvalidate";
+import { useGradingRows } from "./useGradingRows";
 import { useGradingKeys } from "./useGradingKeys";
 import { useGradingView, type GradingView } from "./view";
-import { StaffRowsSwitch, useStaffRows } from "../staffRows";
+import { StaffRowsSwitch } from "../staffRows";
 
 /**
  * The grading screen (F-GRADE-03 to 06, ADR-044): ONE QUESTION AT A TIME,
@@ -104,8 +100,6 @@ export function GradingPanel({
     setView(next === "contested" ? rest : patch);
   };
   const [anonymise, setAnonymise] = useState(true);
-  /** The visit's shuffle: drawn once, so no row moves until the page is left. */
-  const [seed] = useState(() => Math.floor(Math.random() * 0x100000000));
   const [sort, setSort] = useState<Sort | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   /** The panel is keyed on an entry (or on the key), never on a row index. */
@@ -171,46 +165,8 @@ export function GradingPanel({
     [data.acceptance, entries, released, countingAct.offered, readOnly, changeAcceptance],
   );
 
-  const first = entries[0];
-  // A parameterized question's columns come from the question AS WRITTEN,
-  // never from one student's instance: the expected row would otherwise
-  // pin that student's numbers as everybody's key (ADR-056 §9).
-  const shown = parameters?.template ?? first;
-  const columns = useMemo(
-    () => (item && shown ? gradingColumns(t, item.type, shown.student, shown.solution) : []),
-    [t, item, shown],
-  );
-  const base = useMemo(
-    () => (anonymise ? shuffled(entries, seed) : byName(entries)),
-    [entries, anonymise, seed],
-  );
-  // A parameterized question's answers each have their own key: its rows
-  // stand by verdict until the teacher sorts otherwise (ADR-056 §9).
-  const shownSort = sort ?? (parameters ? BY_VERDICT : null);
-  const visible = useMemo(
-    () =>
-      filterRows(base, {
-        state: stateFilter,
-        source: view.source,
-        confidence: view.confidence,
-      }),
-    [base, view, stateFilter],
-  );
-  /*
-   * A teacher's own walk is drawn while the switch shows it, shown by
-   * default (ADR-018, amended 2026-11-17). It draws rows only: the batch
-   * the primary action sends is the server's scope, staff answers included,
-   * so its count reads `visible`, never what the switch leaves on screen.
-   */
-  const staffRows = useStaffRows("grading", visible);
-  const sortable = useMemo(
-    () => sortColumns(t, columns, !anonymise, (e) => whoOf(t, e), parameters !== null),
-    [t, columns, anonymise, parameters],
-  );
-  const rows = useMemo(() => {
-    const byKey = new Map(sortable.map((c) => [c.key, c]));
-    return sortRows(staffRows.visible, shownSort, (e, key) => byKey.get(key)?.sortValue(e) ?? "");
-  }, [staffRows.visible, shownSort, sortable]);
+  const { shown, columns, shownSort, visible, staffRows, sortable, rows } =
+    useGradingRows(data, view, stateFilter, anonymise, sort);
 
   useEffect(() => {
     const at = rows.findIndex((e) => entryKey(e) === selected);
@@ -501,9 +457,6 @@ export function GradingPanel({
     </Page>
   );
 }
-
-/** The base order of a parameterized question's rows (ADR-056 §9). */
-const BY_VERDICT: Sort = { key: "verdict", dir: 1 };
 
 /** The docked answer pane's width, which the page widens by (`pageBox`). */
 const ANSWER_PANE_WIDTH = "36rem";

@@ -27,7 +27,7 @@ import type {
 } from "@quiz/contracts";
 import { projectBeforePublication } from "@quiz/domain";
 
-import { api, isNotFound, refusedWith } from "../api";
+import { api, isNotFound } from "../api";
 import { AppLink } from "../AppLink";
 import { useConfirm } from "../confirm";
 import { useClassroomOwner } from "../course/parts";
@@ -58,7 +58,6 @@ import {
 import { projectPhaseLabel, projectPhaseStyle } from "./common";
 import { FIELD_ID } from "./newProject";
 import { ProjectDraftForm } from "./ProjectDraftForm";
-import { publicationRefusal, type PlacedRefusal } from "./ProjectDraftPublication";
 import { GradingTab } from "./grading/GradingTab";
 import { ProjectGroupSet } from "./ProjectGroupSet";
 import { projectNotices, projectNoticeToast } from "./projectNotices";
@@ -78,12 +77,10 @@ import {
   repoFilterOf,
   releaseRefusal,
   groupSetPageOf,
-  unassignedStudents,
   type RepoFilter,
-  type WriteProject,
-  type UnassignedStudent,
 } from "./projectPage";
-import { useProjectPatch, useProjectRefresh, useRenameProject } from "./useProjectPatch";
+import { useProjectRefresh, useRenameProject } from "./useProjectPatch";
+import { useProjectPublication } from "./useProjectPublication";
 
 /**
  * The staff's project page (F-PROJ-13, M3-12), `/projects/:id`, in two
@@ -152,11 +149,6 @@ export function ProjectPage({ id, navigate }: { id: string; navigate: Navigate }
   const [filterParam, setFilterParam] = useSearchParam("filter", "");
   const filter = repoFilterOf(filterParam);
   const setFilter = (next: RepoFilter | null) => setFilterParam(next ?? "");
-  const [unassigned, setUnassigned] = useState<UnassignedStudent[] | null>(null);
-  /** Publish refused `409 no_group_set`: said above the page, pointing at the picker, until a set is chosen. */
-  const [noSet, setNoSet] = useState(false);
-  /** Schedule or Publish refused over a date (`start_past`, `deadline_past`): said under that field of the form. */
-  const [dateRefused, setDateRefused] = useState<PlacedRefusal | null>(null);
   /** Why the last release was refused, said above the page until the next attempt succeeds. */
   const [releaseRefused, setReleaseRefused] = useState<string | null>(null);
 
@@ -177,54 +169,9 @@ export function ProjectPage({ id, navigate }: { id: string; navigate: Navigate }
   const refresh = useProjectRefresh(id, classroomId);
   const failed = (error: unknown) => toast(refusalMessage(error, t), "error");
 
-  const patch = useProjectPatch(id, classroomId, (body) => {
-    if (body.groupSetId) setNoSet(false);
-    setDateRefused(null);
-  });
   const renaming = useRenameProject(id, classroomId);
-  /** The page's one write: a refusal is a toast, unless the caller said it in place (`WriteProject`). */
-  const write: WriteProject = (body, onError) =>
-    patch.mutate(body, {
-      onError: (error) => {
-        if (onError?.(error) !== true) failed(error);
-      },
-    });
-  /**
-   * Publish (from a draft or a scheduled project, F-PROJ-03) and Schedule
-   * (ADR-127) refuse alike: the students in no group and the missing set
-   * above the page, a date under its field, the rest as a toast.
-   */
-  const opening = (move: "publish" | "schedule", done: "project.published" | "project.scheduledToast") => ({
-    mutationFn: () => api<ProjectSummary>(`/app/api/projects/${id}/${move}`, { method: "POST" }),
-    onSuccess: async () => {
-      setUnassigned(null);
-      setNoSet(false);
-      setDateRefused(null);
-      await refresh();
-      toast(t(done), "success");
-    },
-    onError: (error: unknown) => {
-      const students = unassignedStudents(error);
-      const placed = publicationRefusal(error, t);
-      if (students) setUnassigned(students);
-      else if (refusedWith(error, "no_group_set")) setNoSet(true);
-      else if (placed) {
-        setDateRefused(placed);
-        document.getElementById(placed.place === "start" ? FIELD_ID.start : FIELD_ID.deadline)?.focus();
-      } else failed(error);
-    },
-  });
-  const publish = useMutation(opening("publish", "project.published"));
-  const schedule = useMutation(opening("schedule", "project.scheduledToast"));
-  /** Back to a draft (ADR-127): reversible by Schedule, so nothing is confirmed. */
-  const unschedule = useMutation({
-    mutationFn: () => api<ProjectSummary>(`/app/api/projects/${id}/unschedule`, { method: "POST" }),
-    onSuccess: async () => {
-      await refresh();
-      toast(t("project.unscheduledToast"), "success");
-    },
-    onError: failed,
-  });
+  const { patch, write, publish, schedule, unschedule, unassigned, noSet, dateRefused } =
+    useProjectPublication(id, classroomId, failed);
   const release = useMutation({
     mutationFn: () => api<ProjectReleaseResult>(`/app/api/projects/${id}/release`, { method: "POST" }),
     onSuccess: async (result) => {
