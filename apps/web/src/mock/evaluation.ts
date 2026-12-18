@@ -94,6 +94,7 @@ import {
   coursePools,
   frozenConfig,
   isKeyless,
+  itemDefaultPoints,
   poolOr404,
   poolSummary,
   questionOr404,
@@ -1116,8 +1117,11 @@ const templateRevisionOf = (e: MockEvaluation): number | null => templateOfInsta
  * pool left the course.
  */
 function inLinkedPool(item: MockItem, courseId: string): boolean {
-  const poolId = itemQuestion(item)?.poolId ?? null;
-  return poolId !== null && (coursePools[courseId] ?? []).includes(poolId);
+  return linkedQuestion(itemQuestion(item), courseId);
+}
+
+function linkedQuestion(q: MockQuestion | null, courseId: string): q is MockQuestion {
+  return q !== null && (coursePools[courseId] ?? []).includes(q.poolId);
 }
 
 /** Who drives its clock, read back from its settings as the server does (#857). */
@@ -2055,13 +2059,17 @@ function updateVersionsOf(e: MockEvaluation, ids: string[] | null): void {
   }
 }
 
-function addItemsTo(e: MockEvaluation, questionIds: string[]): void {
-  for (const questionId of questionIds) {
-    const q = questions.find((x) => x.id === questionId);
-    const latest = q?.versions.at(-1);
-    // A question that was never published cannot be added: the picker shows
-    // it disabled, and the API refuses it too (F-EVAL-03).
-    if (!q || !latest) continue;
+function addItemsTo(e: MockEvaluation, questionIds: string[], courseId: string): void {
+  // Validate the entire batch before changing the evaluation or template.
+  const additions = questionIds.map((questionId, index): MockItem => {
+    const q = itemQuestion({ questionId });
+    if (!linkedQuestion(q, courseId) || q.deletedAt !== null) {
+      throw new MockPayload(422, { error: "question_not_in_course", message: `question ${questionId} is not in a pool of this course` });
+    }
+    const latest = q.versions.at(-1);
+    if (!latest) {
+      throw new MockPayload(422, { error: "no_published_version", message: `question ${q.id} has no published version` });
+    }
     // A question kept after an opinion poll has no key: polls only.
     if (isKeyless(q)) {
       throw new MockPayload(422, {
@@ -2069,10 +2077,10 @@ function addItemsTo(e: MockEvaluation, questionIds: string[]): void {
         message: `question ${q.id} has no correct answer: polls only`,
       });
     }
-    e.items.push({
+    return {
       id: uuid(),
-      position: e.items.length,
-      points: q.type === "code" ? 3 : 1,
+      position: e.items.length + index,
+      points: itemDefaultPoints(q.type, latest.config),
       milestone: false,
       counting: "normal",
       intro: null,
@@ -2084,8 +2092,9 @@ function addItemsTo(e: MockEvaluation, questionIds: string[]): void {
       versionNumber: latest.number,
       latestVersionNumber: latest.number,
       deprecated: latest.deprecatedAt !== null,
-    });
-  }
+    };
+  });
+  e.items.push(...additions);
 }
 
 function patchItemOf(e: MockEvaluation, itemId: string, body: Record<string, unknown>) {
@@ -2132,8 +2141,8 @@ on("POST", "/app/api/evaluations/:id/items/update-versions", (m, body) => {
 on("POST", "/app/api/evaluations/:id/items", (m, body) => {
   const e = evaluationOr404(m.groups!.id!);
   assertItemListEditable(e);
-  addItemsTo(e, (body.questionIds as string[] | undefined) ?? []);
-  return e.items.map((i) => ({ ...i }));
+  addItemsTo(e, (body.questionIds as string[] | undefined) ?? [], roomOr404(e.classroomId).courseId);
+  return e.items.map(itemRow);
 });
 on("PATCH", "/app/api/evaluations/:id/items/:itemId", (m, body) => {
   const e = evaluationOr404(m.groups!.id!);
@@ -2176,10 +2185,10 @@ const contentOf = (e: MockEvaluation) =>
   ]);
 
 /** One write to a template, moving the revision once when the content moved. */
-function templateWrite(id: string, edit: (e: MockEvaluation) => void) {
+function templateWrite(id: string, edit: (e: MockEvaluation, courseId: string) => void) {
   const template = templateOr404(id);
   const before = contentOf(template.shell);
-  edit(template.shell);
+  edit(template.shell, template.courseId);
   if (contentOf(template.shell) !== before) template.revision += 1;
   return templateDetail(template);
 }
@@ -2223,8 +2232,8 @@ on("POST", "/app/api/templates/:id/items/update-versions", (m, body) =>
   ),
 );
 on("POST", "/app/api/templates/:id/items", (m, body) =>
-  templateWrite(m.groups!.id!, (e) =>
-    addItemsTo(e, (body.questionIds as string[] | undefined) ?? []),
+  templateWrite(m.groups!.id!, (e, courseId) =>
+    addItemsTo(e, (body.questionIds as string[] | undefined) ?? [], courseId),
   ),
 );
 on("PATCH", "/app/api/templates/:id/items/:itemId", (m, body) =>

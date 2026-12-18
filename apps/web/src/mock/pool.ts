@@ -47,6 +47,7 @@ import type {
  * the grading path stays out of the real app's initial chunk (P-07).
  */
 import {
+  circuitServer,
   extractNets,
   logicServer,
   parseSimulation,
@@ -93,6 +94,7 @@ import {
 import {
   me,
 } from "./session";
+import { CodeConfig, defaultCodePoints } from "@quiz/qt-code/client";
 import { codeimageConfig, codeimageStudentView, codeimageTryDetails } from "./codeimage";
 /*
  * The `rich` type's own server half: it has no formula to mirror, and its
@@ -2131,6 +2133,24 @@ export const questionDetail = (q: MockQuestion) => ({
   keyless: isKeyless(q),
   review: reviewOfLatest(q),
 });
+
+/** Only these types vary the default weight. Keep the hand-picked weights
+ * of seeded scenes separate from edits made through the mock API. */
+type WeightedType = Pick<AnyQuestionTypeServer, "configSchema" | "defaultPoints">;
+const weightedTypes: Partial<Record<MockQuestion["type"], WeightedType>> = {
+  code: { configSchema: CodeConfig, defaultPoints: defaultCodePoints },
+  blocks: blocksServer,
+  circuit: circuitServer,
+  cloze: clozeServer,
+  rich: richServer,
+};
+
+export function itemDefaultPoints(type: MockQuestion["type"], config: Record<string, unknown>): number {
+  const server = weightedTypes[type];
+  if (!server) return 1;
+  const parsed = server.configSchema.safeParse(config);
+  return parsed.success ? server.defaultPoints(parsed.data) : 1;
+}
 
 /** The types whose own schema and publication gate the mock runs as they stand. */
 const SCHEMA_CHECKED: Partial<Record<MockQuestion["type"], AnyQuestionTypeServer>> = {
