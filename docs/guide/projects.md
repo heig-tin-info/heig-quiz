@@ -65,14 +65,14 @@ Once published, only these change: the name, the deadline (never to a past date)
 
 ## The project page
 
-Once published, the page is a dashboard. Four tiles sit under the header: **Accepted** (a ring and "26 / 30"), **Deadline** (the date, how long is left, the strategy, the grace, how many repositories are frozen, and **Change**, which opens the deadline on the calendar in a dialog: nothing is written before **Apply**, and moving a passed deadline later then asks whether to reopen the project), **Progress** (how many students pushed, with the figures to look at: no commit, CI failing, to verify, alerts) and **Source** (the repositories, the history, the sync). A figure in a tile is a button: it narrows the table below to the repositories it counts, and **Show all** brings the others back. Under the tiles, the lifecycle rail shows the review checkpoints between the publication and the deadline, then the freeze and the release.
+Once published, the page is a dashboard in three tabs: **Summary**, **Repositories** and **Settings**. On the Summary, four tiles sit under the header: **Accepted** (a ring and "26 / 30"), **Deadline** (the date, how long is left, the strategy, the grace, how many repositories are frozen, and **Change**, which opens the deadline on the calendar in a dialog: nothing is written before **Apply**, and moving a passed deadline later then asks whether to reopen the project), **Progress** (how many students pushed, with the figures to look at: no commit, CI failing, to verify, alerts) and **Source** (the repositories, the history, the sync). A figure in a tile is a button: it opens the Repositories tab narrowed to the repositories it counts, and **Show all** brings the others back. Under the tiles, the lifecycle rail shows the review checkpoints between the publication and the deadline, then the freeze and the release.
 
-The table has one row per student (or group): the repository, the last commit with its count (**0 commits** is amber, and red once the deadline has passed with nothing received), the CI status, the score, and flags such as *locked*, *to verify*, *deleted on GitHub* or *access to revoke*. A repository with its own deadline says so in its State cell. A row opens the repository's own page (below). The page refreshes by itself and never waits for GitHub: the live state is cached and shown as stale when GitHub is slow.
+The Repositories tab has one row per student (or group): the repository, the last commit with its count (**0 commits** is amber, and red once the deadline has passed with nothing received), the CI status, the score, and flags such as *locked*, *to verify*, *deleted on GitHub* or *access to revoke*. A repository with its own deadline says so in its State cell. A row opens the repository's own page (below). The page refreshes by itself and never waits for GitHub: the live state is cached and shown as stale when GitHub is slow.
 
 <figure markdown="span">
-  ![The project page: four tiles, the lifecycle rail and one row per student](../assets/screenshots/mock-project-light.png#only-light)
-  ![The project page: four tiles, the lifecycle rail and one row per student](../assets/screenshots/mock-project-dark.png#only-dark)
-  <figcaption>A published project: tiles, lifecycle rail and repositories. (Mock data.)</figcaption>
+  ![The project page's Summary: four tiles and the lifecycle rail](../assets/screenshots/mock-project-light.png#only-light)
+  ![The project page's Summary: four tiles and the lifecycle rail](../assets/screenshots/mock-project-dark.png#only-dark)
+  <figcaption>A published project's Summary: tiles and lifecycle rail. (Mock data.)</figcaption>
 </figure>
 
 ### A repository's page
