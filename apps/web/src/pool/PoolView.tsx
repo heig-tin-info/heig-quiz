@@ -54,7 +54,6 @@ import {
   matchesStats,
   questionQuery,
   type QuestionFilters,
-  type QuestionSort,
 } from "./filters";
 import { FilterBar, type ListView } from "./FilterBar";
 import { pickerConceptIds } from "./pickerConceptIds";
@@ -75,20 +74,11 @@ import { PoolSettings } from "./PoolSettings";
 import { usePoolSubscription } from "./subscription";
 import { ReviewTab } from "./ReviewTab";
 import { ConceptsTab } from "./ConceptsTab";
+import { usePoolFilters } from "./usePoolFilters";
 import { useFilterVocabulary } from "./useFilterVocabulary";
 import { usePool } from "./api";
 
 type PoolTab = (typeof POOL_TABS)[number];
-
-/** The search box with an old `?tag=word` typed into it, as `#word` (quoted when it holds a space). */
-const withTagWord = (q: string, tag: string): string => {
-  if (tag === "") return q;
-  const word = /\s/.test(tag) ? `#"${tag}"` : `#${tag}`;
-  return q.trim() === "" ? word : `${q} ${word}`;
-};
-
-/** `?concept=a,b` → the ids it carries. */
-const idsOf = (param: string): string[] => (param === "" ? [] : param.split(",").filter((id) => id !== ""));
 
 /**
  * The pool screen: the questions across the full
@@ -225,50 +215,10 @@ const NO_CATEGORIES: readonly CategoryNode[] = [];
 export function PoolView({ id, navigate }: { id: string; navigate: (r: Route) => void }) {
   const t = useT();
   const qc = useQueryClient();
-  // Everything but the category is local to the screen; the category is the
-  // sidebar's selection, and "" means "all questions".
-  // `?concept=` seeds the concept chips, and the chips write it back.
-  // `seenConcept` exists for a `?concept=` that changes while this page
-  // stays mounted — an in-app link to `/pools/:id?concept=…` from this very
-  // pool (the router's `SEARCH_PARAM_EVENT`) — where the `useState` seed
-  // above would not run again: the chips follow the new value.
-  // `?q=` is the search box as typed (`searchSyntax.ts`), kept in the
-  // address the same way: a reload keeps it, and the assistant opens the
-  // pool already searched (`#printf`, ADR-080 P2b).
-  const [conceptParam, setConceptParam] = useSearchParam("concept", "");
-  const [tagParam, setTagParam] = useSearchParam("tag", "");
-  const [qParam, setQParam] = useSearchParam("q", "");
-  const [filters, setFilters] = useState<QuestionFilters>(() => ({
-    ...EMPTY_FILTERS,
-    concepts: idsOf(conceptParam),
-    q: withTagWord(qParam, tagParam),
-  }));
-  const [seenConcept, setSeenConcept] = useState(conceptParam);
-  const [seenTag, setSeenTag] = useState(tagParam);
-  const [seenQ, setSeenQ] = useState(qParam);
-  if (seenConcept !== conceptParam) {
-    setSeenConcept(conceptParam);
-    setFilters((f) => ({ ...f, concepts: idsOf(conceptParam) }));
-  }
-  if (seenQ !== qParam) {
-    setSeenQ(qParam);
-    setFilters((f) => ({ ...f, q: qParam }));
-  }
-  if (seenTag !== tagParam) {
-    setSeenTag(tagParam);
-    setFilters((f) => ({ ...f, q: withTagWord(f.q, tagParam) }));
-  }
-  const applyFilters = (next: QuestionFilters) => {
-    setFilters(next);
-    setConceptParam(next.concepts.join(","));
-    setQParam(next.q);
-    // The search box now carries the old tag as `#word`.
-    setTagParam("");
-  };
+  const { filters, applyFilters, categoryId, setCategory, sortBy } = usePoolFilters();
   // A ticked concept is named from the vocabulary when the pool's questions
   // do not carry it (a grouping concept opened from the concept map).
   const { vocabulary, waiting } = useFilterVocabulary(filters.q, filters.concepts.length > 0);
-  const [categoryParam, setCategory] = useSearchParam("category", "");
   // The "LLM review" tab (ADR-060), offered while the platform has a model.
   const [tabParam, setTab] = useSearchParam("tab", "questions");
   const llm = useLlmAvailability();
@@ -282,7 +232,6 @@ export function PoolView({ id, navigate }: { id: string; navigate: (r: Route) =>
       : tabParam === "review" && reviewTab
         ? "review"
         : "questions";
-  const categoryId = categoryParam === "" ? null : categoryParam;
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
   const [creating, setCreating] = useState<{ type: string | null } | null>(null);
   const [view, setView] = usePersistentChoice(VIEW_KEY, VIEWS, "list");
@@ -357,12 +306,6 @@ export function PoolView({ id, navigate }: { id: string; navigate: (r: Route) =>
   const checkedIds = rows.filter((r) => checked.has(r.id)).map((r) => r.id);
 
   /**
-   * A new column restarts the pagination — the cursor encodes the order it was
-   * cut in — and drops the selection, which was made on rows the reader is
-   * about to stop seeing in that place. The first click on a column takes the
-   * order a reader expects of it: a name ascends, a date starts at the newest.
-   */
-  /**
    * A concept of the Concepts tab: the whole pool's questions under it — its
    * counts are the pool's, so the category and every other filter go; the
    * sort stays, as it does when the filters are cleared.
@@ -372,15 +315,6 @@ export function PoolView({ id, navigate }: { id: string; navigate: (r: Route) =>
     applyFilters({ ...filters, ...NO_FILTERS, q: "", concepts: [conceptId] });
     setCategory("");
     setTab("questions");
-  };
-
-  const sortBy = (key: QuestionSort) => {
-    setChecked(new Set());
-    setFilters((f) =>
-      f.sort === key
-        ? { ...f, dir: f.dir === "asc" ? "desc" : "asc" }
-        : { ...f, sort: key, dir: key === "updated" || key === "version" ? "desc" : "asc" },
-    );
   };
 
   const toggleCheck = (questionId: string) =>
@@ -614,7 +548,10 @@ export function PoolView({ id, navigate }: { id: string; navigate: (r: Route) =>
                       onDelete={(row) => void askDelete(row)}
                       sort={filters.sort}
                       dir={filters.dir}
-                      onSort={sortBy}
+                      onSort={(key) => {
+                        setChecked(new Set());
+                        sortBy(key);
+                      }}
                       onDragStart={readOnly ? undefined : startDrag}
                       readOnly={readOnly}
                       statsFor={statsFor}
