@@ -18,8 +18,9 @@ function imports(path, content) {
     const spec = node.moduleSpecifier?.text;
     if (!spec?.startsWith(".")) continue;
     const clause = node.importClause ?? node;
-    const names = (clause.namedBindings ?? node.exportClause)?.elements;
-    if (clause.isTypeOnly || (!clause.name && names?.length && names.every((n) => n.isTypeOnly))) continue;
+    // verbatimModuleSyntax preserves the module load for inline type
+    // specifiers (import { type X }), even when the binding list empties.
+    if (clause.isTypeOnly) continue;
     edges.push(join(dirname(path), spec.replace(/\.js$/, ".ts")));
   }
   return edges;
