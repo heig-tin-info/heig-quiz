@@ -379,6 +379,12 @@ export function totalCasePoints(config: CodeConfig): number {
   return config.tests.cases.reduce((sum, c) => sum + c.points, 0);
 }
 
+/** An unweighted program still earns one point. */
+export function defaultCodePoints(config: CodeConfig): number {
+  const total = totalCasePoints(config);
+  return total > 0 ? total : 1;
+}
+
 /** The wall-clock budget of one case: its own, or the question's. */
 export function caseTimeMs(config: CodeConfig, testCase: CodeCase): number {
   return testCase.timeMs ?? config.limits.timeMs;

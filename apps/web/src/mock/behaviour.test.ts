@@ -920,6 +920,26 @@ describe("the mock's retake rule across creation and a change of mode", () => {
   });
 });
 
+it("adds a whole batch with published weights or leaves the template untouched", async () => {
+  const create = await fetch("/app/api/courses/c1/templates", {
+    method: "POST", body: JSON.stringify({ title: "Weights", mode: "exam" }),
+  });
+  const path = `/app/api/templates/${(await create.json()).id}`;
+  const add = (ids: string[]) => fetch(`${path}/items`, {
+    method: "POST", body: JSON.stringify({ questionIds: ids }),
+  });
+  const before = await get(path);
+  const refused = await add(["q-blocks", "q7"]);
+  expect(refused.status).toBe(422);
+  expect(await refused.json()).toMatchObject({ error: "no_published_version" });
+  expect(await get(path)).toEqual(before);
+  const added = await add(["q-blocks", "q1"]);
+  expect(await added.json()).toMatchObject({
+    template: { revision: 2 },
+    items: [{ position: 0, points: 5 }, { position: 1, points: 3 }],
+  });
+});
+
 // `?surveys=1` (ADR-153): one survey in each state on PRG1-2026, each read
 // parsed, and the page's writes answered as the server answers them.
 describe("the mock's surveys (?surveys=1)", () => {

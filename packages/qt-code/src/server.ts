@@ -25,7 +25,7 @@ import {
   CodeSolution,
   CodeStudent,
   emptyCodeConfig,
-  totalCasePoints,
+  defaultCodePoints,
 } from "./schema.js";
 import { isCodeAnswered } from "./schema.js";
 
@@ -51,10 +51,7 @@ export const codeServer: QuestionTypeServer<
   migrate: reparseMigrate("code", CodeConfig, CODE_CONFIG_VERSION),
 
   /** The cases carry the weight of the question; a teacher may still override it. */
-  defaultPoints(config) {
-    const total = totalCasePoints(config);
-    return total > 0 ? total : 1;
-  },
+  defaultPoints: defaultCodePoints,
 
   /** Nothing to shuffle: the cases are ordered by the teacher and the template is code. */
   shuffleable() {
