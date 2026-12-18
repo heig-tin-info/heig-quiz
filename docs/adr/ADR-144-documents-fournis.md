@@ -84,11 +84,12 @@ read. The staff list shows the warnings.
 
 The library never reuses the pool's `assets` table nor
 `/app/api/assets/:id`. Its files live at
-`ASSETS_DIR/documents/<sha256[0:2]>/<sha256>`, rebuilt from the hash,
-through the file primitives of `modules/pool/assets.ts`. An upload is
-streamed to a temporary file of the same file system while it is hashed,
-then renamed into place: a 50 MB upload never sits whole in the memory of
-the process that serves live exams. The same bytes uploaded twice in one
+`ASSETS_DIR/documents/<sha256[0:2]>/<sha256>`. The library derives the
+path from the hash with the helpers in `apps/api/src/assetFiles.ts`.
+`apps/api/src/modules/library/files.ts` streams the upload to a temporary
+file on the same file system while hashing it, then renames it into place.
+A 50 MB upload never sits whole in the memory of the process that serves
+live exams. The same bytes uploaded twice in one
 course answer `200` with the existing document; the reply never depends on
 whether another course holds the same bytes, so an upload learns nothing
 of other courses.
