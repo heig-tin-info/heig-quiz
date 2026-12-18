@@ -51,6 +51,7 @@ export function Tip({
 }) {
   const [tip, setTip] = useState<{
     x: number;
+    shift: number;
     top: number;
     bottom: number;
     below: boolean;
@@ -74,15 +75,23 @@ export function Tip({
     },
     [],
   );
-  // A bubble taller than the room above its anchor (a picture, a wrapped
-  // label) goes below instead, when there is more room there. Measured before
-  // the paint, so it never shows in the wrong place first.
+  // The anchor stays put. Move only the bubble, offsetting its arrow by
+  // the opposite amount. Measure the layout width, unaffected by tip-in.
   useLayoutEffect(() => {
     const el = bubble.current;
-    if (!tip || tip.below || right || !el) return;
-    if (tip.top - 7 - el.offsetHeight < 8 && window.innerHeight - tip.bottom > tip.top) {
-      setTip({ ...tip, below: true });
-    }
+    if (!tip || right || !el) return;
+    const clamp = () => {
+      const inset = 8 + el.offsetWidth / 2;
+      const center = Math.max(inset, Math.min(tip.x, window.innerWidth - inset));
+      const shift = center - tip.x;
+      // A tall bubble (a picture, a wrapped label) can need more room below.
+      const below = tip.below || (tip.top - 7 - el.offsetHeight < 8 && window.innerHeight - tip.bottom > tip.top);
+      if (shift !== tip.shift || below !== tip.below) setTip({ ...tip, shift, below });
+    };
+    clamp();
+    const observer = new ResizeObserver(clamp);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [tip, right]);
   if (!label && media === undefined) return <>{children}</>;
   const arm = (el: HTMLElement) => {
@@ -92,6 +101,7 @@ export function Tip({
       const r = el.getBoundingClientRect();
       setTip({
         x: right ? r.right : Math.min(Math.max(r.left + r.width / 2, 16), window.innerWidth - 16),
+        shift: 0,
         top: r.top,
         bottom: r.bottom,
         below: side === "bottom" || (!right && r.top < 44),
@@ -124,7 +134,9 @@ export function Tip({
                 right
                   ? { left: tip.x + 7, top: (tip.top + tip.bottom) / 2, transform: "translateY(-50%)" }
                   : {
-                      left: tip.x,
+                      left: tip.x + tip.shift,
+                      width: "max-content",
+                      maxWidth: "calc(100vw - 16px)",
                       top: tip.below ? tip.bottom + 7 : tip.top - 7,
                       transform: `translate(-50%, ${tip.below ? "0" : "-100%"})`,
                     }
@@ -136,12 +148,14 @@ export function Tip({
                   "tip-bubble relative block rounded-lg bg-fg text-xs font-medium leading-snug text-canvas",
                   media ? "p-1.5 text-center" : "px-2.5 py-1.5",
                   right ? "origin-left" : tip.below ? "origin-top" : "origin-bottom",
-                  label && label.length > 60 ? "max-w-xs whitespace-normal" : "whitespace-nowrap",
+                  !right && "wrap-anywhere",
+                  label && label.length > 60 ? "max-w-xs whitespace-normal" : right && "whitespace-nowrap",
                 )}
               >
                 {media}
                 {label && media ? <span className="block px-1 pb-0.5 pt-1.5">{label}</span> : label}
                 <span
+                  style={right ? undefined : { marginLeft: -tip.shift }}
                   className={cx(
                     "absolute size-2 rotate-45 bg-fg",
                     right
