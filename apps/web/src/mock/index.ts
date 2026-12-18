@@ -47,7 +47,8 @@
  *   runtime.ts     the persona, the scene flags, the frozen clock, the
  *                  deterministic RNG, the error types and the route table;
  *   session.ts     1a. who this browser is, and the public config;
- *   org.ts         1b. courses, classrooms, roster and administration;
+ *   org.ts         1b. courses, classrooms and roster;
+ *   admin.ts       accounts, grants, activity, scheduled tasks and system status;
  *   pool.ts        2.  pools, categories and question routes;
  *   questionFixtures.ts  example questions and their published versions;
  *   questionGrading.ts   student views, solutions and trial grading;
@@ -124,6 +125,7 @@ import {
 } from "./runtime";
 import "./session";
 import "./org";
+import "./admin";
 import "./pool";
 import { arriveNotification } from "./notifications";
 import {
