@@ -981,8 +981,11 @@ live in `ui/state.ts`, each written once.
   until `canSubmit`, and the failure under the fields.
   It deliberately has no `size`: a fourth field is
   the sign the form belongs in a `Sheet`, never a reason to widen the
-  dialog. `dense` (12 px between rows instead of 16) is for a body that is a
-  single row.
+  dialog. One field is wider than the others, the inline calendar
+  (`InstantField`): `wide` (760 px) lays its month beside its time as on a
+  page, and is for that field only (`InstantDialog`, a dated checkpoint, a
+  group set's opening); on a phone the two stack. `dense` (12 px between
+  rows instead of 16) is for a body that is a single row.
 - Menu: overflow for tertiary actions; destructive items last, separated. A
   list longer than the room left under (or above) its trigger scrolls inside
   the panel, capped at the viewport (a set's thirty groups to move a
@@ -1035,8 +1038,16 @@ live in `ui/state.ts`, each written once.
   the caller writes at once. One instant without a window around it (a
   manual project's deadline) is `InstantField`: the same grid and the same
   end row, one end, every click setting it, no end to choose so no ink ring
-  and no "Click the day for" line. A published project's deadline (the
-  Summary, a repository's own) keeps `DateField` and its free time. The
+  and no "Click the day for" line. Every other date the staff pick is on
+  the same calendar (amendment 2026-12-17b); only a journal page's
+  `visible_from`, front-matter text that keeps its offset, stays a native
+  field. A LIVE value (a published project's deadline, a repository's own)
+  is never written on a click: it reads as a date with **Change** (secondary
+  sm) beside it, which opens `InstantDialog`, and nothing is sent before its
+  **Apply**, which waits for a value other than the one it opened on; a
+  confirmation it needs (a reopen) comes after Apply (`DeadlineChange`). A
+  day is never disabled on the grid: a day gone by, or one past a bound, is
+  a refusal in words under the field. The
   Schedule card's "What students get" block and its window warning are a planning
   aid: shown only while the configuration is editable; a locked card shows
   its stored values disabled and nothing computed, the live dashboard being
@@ -2426,8 +2437,9 @@ header, whatever the tab.
   the server applied it (its word, never the browser's clock; while open the
   time left is the rail's, the page's one clock), the strategy
   as a zinc badge, grace, frozen k / n, how many have their own deadline, and
-  the field that edits it (the reopen confirmation and `deadline_past` are
-  unchanged). *Progress* — "n pushed". *Source* — the repositories, branches,
+  Change (secondary sm), which opens the deadline's `InstantDialog`, written
+  on Apply only (the reopen confirmation follows Apply; `deadline_past` is
+  said in the dialog). *Progress* — "n pushed". *Source* — the repositories, branches,
   history, publication, scoring, the sync state, the last sync and its
   message to the students (12 px muted, four lines at most), and Sync
   (secondary) when `offersSync`.
@@ -2603,7 +2615,8 @@ finds its row; it never waits for GitHub.
 - **Runs**: `RunHistory` in a card, its time on one line.
 - **The rail** is one `Card` of sections parted by hairlines, each a 14 px
   semibold heading: the deadline and the lock (the effective deadline, the
-  freeze, the state, the own deadline's `DateField`, Follow the project's
+  freeze, the state, the own deadline as a date with Change (its
+  `InstantDialog`), Follow the project's
   and Lock / Unlock, secondary sm — their one place on the page), the
   scores (the slots as `Fact`s; the teacher's score as a secondary sm
   button where it is not the header's primary), the class (the rank, a

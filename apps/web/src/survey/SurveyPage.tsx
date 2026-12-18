@@ -19,6 +19,7 @@ import {
   EditableTitle,
   HeldButton,
   InstantDialog,
+  isPast,
   isoDateTime,
   Menu,
   type MenuItem,
@@ -307,9 +308,7 @@ function SurveyScreen({ survey, navigate }: { survey: SurveyDetail; navigate: Na
           fieldLabel={t("survey.closesAt")}
           description={t("survey.move.current", { date: isoDateTime(survey.closesAt) })}
           initial={survey.closesAt}
-          min={new Date(now).toISOString()}
-          max={new Date(now + 366 * 86_400_000).toISOString()}
-          refusal={(iso) => (new Date(iso).getTime() <= now ? t("survey.refusal.closesPast") : null)}
+          refusal={(iso) => (isPast(iso, now) ? t("survey.refusal.closesPast") : null)}
           pending={patch.isPending}
           error={patch.isError ? worded(patch.error) : null}
           onSubmit={(closesAt) => patch.mutate({ closesAt }, { onSuccess: () => setMoving(false) })}

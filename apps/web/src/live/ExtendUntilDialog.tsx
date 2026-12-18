@@ -4,10 +4,12 @@
  * configuration being locked (#86). Opened from the live header's Extend
  * menu, only where `@quiz/domain#extendUntilRefusal` lets it.
  *
- * The shared `InstantDialog`, prefilled with the current end in the
- * reader's own time; `untilRefusal` decides on the server's clock (later
- * than the current end and than now, within the horizon). The server
- * decides again on the row it writes: its refusal is said here.
+ * The shared `InstantDialog`, its calendar opened on the current end in
+ * the reader's own time (ADR-086, amendment 2026-12-17b), a minute off
+ * the five-minute step shown as it is; `untilRefusal` decides on the
+ * server's clock (later than the current end and than now, within the
+ * horizon). The server decides again on the row it writes: its refusal
+ * is said here.
  */
 import { useMutation } from "@tanstack/react-query";
 
@@ -63,8 +65,6 @@ export function ExtendUntilDialog({
       fieldLabel={t("live.extendUntil.field")}
       description={t("live.extendUntil.desc", { when: isoDateTime(closesAt) })}
       initial={closesAt}
-      min={after.toISOString()}
-      max={latest.toISOString()}
       refusal={(until) => {
         const reason = untilRefusal(new Date(until), end, now);
         return reason === null ? null : refused(reason);

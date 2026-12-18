@@ -4,13 +4,10 @@ import type { ReactNode } from "react";
 import type { ProjectDetail, ProjectPatch, ProjectSummary } from "@quiz/contracts";
 
 import { useConfirm } from "../confirm";
-import { DateField } from "../evaluation/TimingStep";
 import { useT, type TFunction } from "../i18n";
 import {
   Badge,
   cx,
-  FieldError,
-  fieldErrorProps,
   isoDateTime,
   RepoLink,
   RingChart,
@@ -19,10 +16,10 @@ import {
 } from "../ui";
 import { foreignZone } from "./newProject";
 import { SyncButton } from "./parts";
+import { DeadlineChange } from "./DeadlineChange";
 import { DistributionRepo } from "./DistributionRepo";
 import {
   deadlineDesc,
-  deadlineRefusal,
   deadlinePassed,
   isReopen,
   offersSync,
@@ -31,8 +28,6 @@ import {
   type ProjectTally,
   type RepoFilter,
 } from "./projectPage";
-
-const DEADLINE_ID = "project-deadline";
 
 /** A tile's row of facts: a muted name on the left, its value on the right. */
 export function Facts({ rows }: { rows: [label: string, value: ReactNode][] }) {
@@ -152,12 +147,16 @@ function AcceptanceTile({
 }
 
 /**
- * The deadline, edited where it is shown (F-PROJ-03, F-PROJ-09): moving it
- * later once it has passed REOPENS the project, which is asked first with
- * the number of repositories it reaches; a date already past is refused by
- * the server (`deadline_past`). What `editable` does not name, and an
- * archived project, are drawn disabled. "Passed" is the server's word
- * (`state`, `deadlineAppliedAt`), never this browser's clock.
+ * The deadline, shown as a date with Change beside it (F-PROJ-03, F-PROJ-09):
+ * the new one is picked on the calendar of a dialog and written on Apply
+ * only, as the deadline is live — locks, collection and the eve reminder
+ * hang on it, so no intermediate click may reach the server (ADR-086,
+ * amendment 2026-12-17b). Moving it later once it has passed REOPENS the
+ * project, which is asked after Apply with the number of repositories it
+ * reaches; a date already past is refused, here and by the server
+ * (`deadline_past`, `DeadlineChange`). What `editable` does not name, and an archived
+ * project, leave Change disabled. "Passed" is the server's word (`state`,
+ * `deadlineAppliedAt`), never this browser's clock.
  */
 function DeadlineTile({
   project,
@@ -171,13 +170,10 @@ function DeadlineTile({
   const t = useT();
   const confirm = useConfirm();
   const busy = patch.isPending || project.archivedAt !== null;
-  const deadlineRefused = patch.variables?.deadlineAt !== undefined ? deadlineRefusal(patch.error, t) : undefined;
+  /** The page's one PATCH carries other writes too: only a deadline's refusal is this dialog's. */
+  const ours = patch.variables?.deadlineAt !== undefined;
 
-  const commitDeadline = async (deadlineAt: string | null, reset: () => void) => {
-    if (deadlineAt === null) {
-      reset();
-      return;
-    }
+  const apply = async (deadlineAt: string, done: () => void) => {
     const now = Date.now();
     if (isReopen(project, deadlineAt, now)) {
       const ok = await confirm({
@@ -185,16 +181,10 @@ function DeadlineTile({
         message: t("project.reopen.body", { n: reopenedRepos(project, deadlineAt, now) }),
         confirmLabel: t("project.reopen.confirm"),
       });
-      if (!ok) {
-        reset();
-        return;
-      }
+      if (!ok) return;
     }
     // A manual deadline counted as a duration becomes a date once set by hand.
-    patch.mutate(
-      { deadlineAt, ...(project.durationMinutes !== null ? { durationMinutes: null } : {}) },
-      { onError: reset },
-    );
+    patch.mutate({ deadlineAt, ...(project.durationMinutes !== null ? { durationMinutes: null } : {}) }, { onSuccess: done });
   };
 
   const rows: [string, ReactNode][] = [
@@ -211,19 +201,18 @@ function DeadlineTile({
         <Badge tone="zinc">{t(`project.deadlineStrategy.${project.deadlineStrategy}`)}</Badge>
       </p>
       <Facts rows={rows} />
-      <div className="flex flex-col gap-1 pt-1">
-        <DateField
-          key={project.deadlineAt}
-          id={DEADLINE_ID}
-          label={t("project.deadline.change")}
+      <div className="pt-1">
+        <DeadlineChange
+          title={t("project.deadline.change")}
+          fieldLabel={t("project.deadline")}
           description={deadlineDesc(project, foreignZone(), t)}
-          endOfWeek
+          initial={project.deadlineAt}
           disabled={busy || !project.editable.includes("deadlineAt")}
-          value={project.deadlineAt}
-          onCommit={(value, reset) => void commitDeadline(value, reset)}
-          {...fieldErrorProps(DEADLINE_ID, deadlineRefused)}
+          pending={patch.isPending}
+          error={ours ? patch.error : null}
+          onApply={(at, done) => void apply(at, done)}
+          onDismiss={() => ours && patch.reset()}
         />
-        <FieldError id={DEADLINE_ID}>{deadlineRefused}</FieldError>
       </div>
     </Stat>
   );

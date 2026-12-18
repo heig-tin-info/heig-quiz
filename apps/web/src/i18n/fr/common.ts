@@ -20,6 +20,8 @@ export const common: Record<keyof typeof en, string> = {
   "common.delete": "Supprimer",
   "common.edit": "Modifier",
   "common.done": "Terminé",
+  "common.change": "Changer",
+  "common.apply": "Appliquer",
   "ui.range.empty": "À définir",
   "ui.range.prev": "Mois précédent",
   "ui.range.next": "Mois suivant",

@@ -2,8 +2,9 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { pickDay, pickTime } from "../test/calendar";
 import { renderWithProviders } from "../test/render";
-import { Field, FormDialog } from ".";
+import { Field, FormDialog, InstantDialog } from ".";
 
 describe("FormDialog", () => {
   const renderForm = (props: Partial<React.ComponentProps<typeof FormDialog>> = {}) => {
@@ -46,5 +47,35 @@ describe("FormDialog", () => {
     const field = within(dialog).getByLabelText("Name");
     const error = within(dialog).getByText("Code already taken");
     expect(field.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("InstantDialog", () => {
+  const local = (y: number, m: number, d: number, h: number, min: number) => new Date(y, m - 1, d, h, min).toISOString();
+
+  it("opens on its instant, a minute off the step shown as it is, and sends nothing before its submit", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    renderWithProviders(
+      <InstantDialog
+        title="Move the close date"
+        submitLabel="Move"
+        fieldLabel="Closes at"
+        initial={local(2099, 10, 19, 14, 37)}
+        refusal={() => null}
+        pending={false}
+        error={null}
+        onSubmit={onSubmit}
+        onClose={() => {}}
+      />,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Move the close date" });
+    expect(within(dialog).getByRole("grid", { name: "October 2099" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("combobox", { name: "Closes at, minutes" })).toHaveValue("37");
+    await pickDay(user, dialog, new Date(2099, 9, 21));
+    await pickTime(user, dialog, "Closes at", 9, 5);
+    expect(onSubmit).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Move" }));
+    expect(onSubmit).toHaveBeenCalledWith(local(2099, 10, 21, 9, 5));
   });
 });

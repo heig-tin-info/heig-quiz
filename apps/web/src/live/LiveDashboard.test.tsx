@@ -25,6 +25,7 @@ import {
   rememberLiveToggles,
 } from "../test/live-fixtures";
 import { fail, makeQueryClient, mockFetch, ok, renderWithProviders } from "../test/render";
+import { daysLater, pickDay } from "../test/calendar";
 import { LiveDashboard } from "./LiveDashboard";
 import { examTogglesKey, LIVE_TOGGLES_KEY, type LiveToggles } from "./toggles";
 import { dashboardKey } from "../queryKeys";
@@ -686,7 +687,7 @@ describe("LiveDashboard — extend until a date", () => {
     expect(await offered()).toBe(false);
   });
 
-  it("asks for a later time, then sends it as an instant", async () => {
+  it("asks for a later time on the calendar, refuses one not later than the current end, then sends it as an instant", async () => {
     const user = userEvent.setup();
     const view = makeDashboard(2, 2);
     const { calls } = setup(view, {
@@ -696,31 +697,28 @@ describe("LiveDashboard — extend until a date", () => {
     expect(await offered()).toBe(true);
     await user.click(screen.getByRole("menuitem", { name: /until a date/i }));
     const dialog = await screen.findByRole("dialog", { name: /extend until a date/i });
-    const field = within(dialog).getByLabelText(/new end/i);
+    const day = () => within(dialog).getByRole("button", { name: /^new end /i });
     const submit = within(dialog).getByRole("button", { name: /^extend$/i });
     // It opens on the current end, which is no extension, and is no error either.
     expect(submit).toBeDisabled();
-    expect(field).not.toHaveAttribute("aria-invalid");
+    expect(day()).not.toHaveAttribute("aria-invalid");
+    expect(within(dialog).getByText(/^Current end:/)).toBeInTheDocument();
 
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const local = (ms: number) => {
-      const d = new Date(ms);
-      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    };
-    const end = Date.parse(view.evaluation.closesAt!);
-    await user.clear(field);
-    await user.type(field, local(end - 60 * 60_000));
+    const end = view.evaluation.closesAt!;
+    await pickDay(user, dialog, daysLater(end, -1));
     expect(within(dialog).getByText(/pick a time after/i)).toBeInTheDocument();
+    expect(day()).toHaveAttribute("aria-invalid", "true");
     expect(submit).toBeDisabled();
 
-    const target = local(end + 60 * 60_000);
-    await user.clear(field);
-    await user.type(field, target);
+    const target = daysLater(end, 1);
+    await pickDay(user, dialog, target);
     expect(within(dialog).queryByText(/pick a time after/i)).toBeNull();
+    // Nothing is sent before Extend.
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
     await user.click(submit);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     const sent = calls.find((c) => c.method === "POST" && c.url.endsWith("/extend"));
-    expect(sent?.body).toEqual({ until: new Date(target).toISOString() });
+    expect(sent?.body).toEqual({ until: target.toISOString() });
   });
 
   it("says the server's refusal in the dialog", async () => {
@@ -737,11 +735,7 @@ describe("LiveDashboard — extend until a date", () => {
     expect(await offered()).toBe(true);
     await user.click(screen.getByRole("menuitem", { name: /until a date/i }));
     const dialog = await screen.findByRole("dialog", { name: /extend until a date/i });
-    const field = within(dialog).getByLabelText(/new end/i);
-    const later = new Date(Date.parse(view.evaluation.closesAt!) + 60 * 60_000);
-    later.setMinutes(later.getMinutes() - later.getTimezoneOffset());
-    await user.clear(field);
-    await user.type(field, later.toISOString().slice(0, 16));
+    await pickDay(user, dialog, daysLater(view.evaluation.closesAt!, 1));
     await user.click(within(dialog).getByRole("button", { name: /^extend$/i }));
     expect(await within(dialog).findByText(/can no longer be extended to a date/i)).toBeInTheDocument();
   });

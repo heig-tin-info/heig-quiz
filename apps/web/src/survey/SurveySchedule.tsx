@@ -9,7 +9,6 @@ import {
   EndOfWeek,
   FieldError,
   IconButton,
-  PERIOD_END_MINUTE,
   PERIOD_END_TIME,
   PERIOD_START_TIME,
   PeriodField,
@@ -79,7 +78,7 @@ export function SurveySchedule({
           value: draft.end,
           emptyLabel: t("survey.closesAt.empty"),
           defaultTime: PERIOD_END_TIME,
-          action: <EndOfWeek minute={PERIOD_END_MINUTE} onPick={(end) => change({ ...draft, end })} />,
+          action: <EndOfWeek onPick={(end) => change({ ...draft, end })} />,
         }}
         onChange={change}
       >

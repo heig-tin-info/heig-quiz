@@ -3,8 +3,9 @@ import { useId, useState, type ReactNode } from "react";
 import { useHold } from "../build";
 import { useT } from "../i18n";
 import { Button, Field, FieldError, fieldErrorProps } from "./controls";
-import { fromLocalInput, toLocalInput } from "./dates";
+import { EndOfWeek, toLocalInput } from "./dates";
 import { Modal } from "./layers";
+import { InstantField, PERIOD_END_TIME } from "./period";
 
 /**
  * The short form in a dialog: a title, one to three fields, Cancel and the
@@ -18,7 +19,9 @@ import { Modal } from "./layers";
  * It is NOT the way a longer form gets a dialog: DESIGN.md › Sheet/Dialog
  * sends everything past three fields to a `Sheet`, and this component has no
  * `size` on purpose. A fourth field is the sign to move the form, not to
- * widen the dialog.
+ * widen the dialog. One field is wider than the others, the inline calendar
+ * (`InstantField`): `wide` gives it the room to lay its month beside its
+ * time, as on a page.
  */
 export function FormDialog({
   title,
@@ -30,6 +33,7 @@ export function FormDialog({
   danger,
   error,
   dense,
+  wide,
   children,
 }: {
   title: string;
@@ -47,6 +51,8 @@ export function FormDialog({
   error?: ReactNode;
   /** 12 px between the rows instead of 16, for a body that is one row. */
   dense?: boolean;
+  /** A field is the inline calendar (`InstantField`): 760 px, its month beside its time. */
+  wide?: boolean;
   children: ReactNode;
 }) {
   const t = useT();
@@ -55,6 +61,7 @@ export function FormDialog({
   return (
     <Modal
       title={title}
+      size={wide ? "lg" : "md"}
       onClose={onClose}
       footer={
         <>
@@ -145,13 +152,19 @@ export function TextFieldDialog({
 }
 
 /**
- * A dialog of ONE instant to choose (a `datetime-local` field in the
- * reader's own time): the live "Extend until a date" (F-LIVE-11) and a
- * contestation window's end (ADR-139). It opens on `initial`, bounds the
- * field with `min` and `max`, and keeps the submit off while `refusal`
- * words the typed instant — said under the field once it changed from what
- * it opened on, so the value it opens on is never a mistake. The server
- * decides again: its refusal is `error`.
+ * A dialog of ONE instant to choose, on the inline calendar
+ * (`InstantField`, in the reader's own time, its minutes every five): the
+ * live "Extend until a date" (F-LIVE-11), a survey's close moved, a
+ * contestation window's end (ADR-139), a published project's deadline and a
+ * repository's own (ADR-086, amendment 2026-12-17b). Nothing is written
+ * before its submit: a click on the grid only changes what it shows.
+ *
+ * It opens on `initial` (a minute off the step stays as it is, one more
+ * option) and keeps the submit off while `refusal` words the chosen instant
+ * — said under the field once it changed from what it opened on, so the
+ * value it opens on is never a mistake. The grid disables no day: a bound
+ * is the caller's `refusal`, in words. The server decides again: its
+ * refusal is `error`.
  */
 export function InstantDialog({
   title,
@@ -159,62 +172,60 @@ export function InstantDialog({
   fieldLabel,
   description,
   initial,
-  min,
-  max,
   refusal,
+  endOfWeek = false,
   pending,
   error,
   onSubmit,
   onClose,
 }: {
   title: string;
-  /** The verb of the action ("Extend"). */
+  /** The verb of the action ("Extend", "Apply"). */
   submitLabel: string;
   fieldLabel: string;
-  /** Under the label: what stands now ("Current end: …"). */
-  description: string;
-  /** ISO instants. */
+  /** Under the time: what stands now ("Current end: …"), or what a move does. */
+  description?: ReactNode;
+  /** ISO instant. */
   initial: string;
-  min: string;
-  max: string;
-  /** Why the chosen instant cannot be taken, in the reader's words; null when it can. */
+  /** Why the chosen instant cannot be taken, in the reader's words; "" refuses it without words (Apply stays off); null when it can. */
   refusal: (iso: string) => string | null;
+  /** A deadline: the "End of week" shortcut beside the time. */
+  endOfWeek?: boolean;
   pending: boolean;
   error: ReactNode;
   onSubmit: (iso: string) => void;
   onClose: () => void;
 }) {
+  const t = useT();
   const id = useId();
-  const [opened] = useState(() => toLocalInput(initial));
-  const [local, setLocal] = useState(opened);
-  const chosen = fromLocalInput(local);
-  const refused = chosen === null ? null : refusal(chosen);
-  const shown = local === opened ? null : refused;
+  const [chosen, setChosen] = useState(initial);
+  const refused = refusal(chosen);
+  const shown = toLocalInput(chosen) === toLocalInput(initial) ? null : refused;
   return (
     <FormDialog
       title={title}
       onClose={onClose}
       submitLabel={submitLabel}
       submitting={pending}
-      canSubmit={chosen !== null && refused === null}
-      onSubmit={() => chosen !== null && refused === null && onSubmit(chosen)}
+      canSubmit={refused === null}
+      onSubmit={() => refused === null && onSubmit(chosen)}
       error={error}
+      wide
     >
-      <div className="flex flex-col gap-1">
-        <Field
-          id={id}
-          type="datetime-local"
-          label={fieldLabel}
-          description={description}
-          value={local}
-          min={toLocalInput(min)}
-          max={toLocalInput(max)}
-          required
-          onChange={(e) => setLocal(e.target.value)}
-          {...fieldErrorProps(id, shown)}
-        />
-        <FieldError id={id}>{shown}</FieldError>
-      </div>
+      <InstantField
+        end={{
+          id,
+          label: fieldLabel,
+          value: chosen,
+          emptyLabel: t("ui.range.empty"),
+          defaultTime: PERIOD_END_TIME,
+          hint: description,
+          action: endOfWeek ? <EndOfWeek onPick={setChosen} /> : undefined,
+          note: <FieldError id={id}>{shown}</FieldError>,
+          ...fieldErrorProps(id, shown),
+        }}
+        onChange={(next) => next !== null && setChosen(next)}
+      />
     </FormDialog>
   );
 }

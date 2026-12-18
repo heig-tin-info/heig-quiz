@@ -20,6 +20,8 @@ export const common = {
   "common.delete": "Delete",
   "common.edit": "Edit",
   "common.done": "Done",
+  "common.change": "Change",
+  "common.apply": "Apply",
   "ui.range.empty": "Not set",
   "ui.range.prev": "Previous month",
   "ui.range.next": "Next month",

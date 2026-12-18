@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -18,6 +18,7 @@ import {
   row,
 } from "../test/project-fixtures";
 import { fail, mockFetch, ok, renderWithProviders, type RecordedCall, type Reply, type RouteHandler } from "../test/render";
+import { daysLater, pickDay, pickTime } from "../test/calendar";
 import { RepoPage } from "./RepoPage";
 
 /*
@@ -242,7 +243,7 @@ describe("the members (ADR-137, ADR-136, F-PROJ-07)", () => {
     expect(screen.queryByRole("region", { name: "At a glance" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Activity" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Runs" })).toBeNull();
-    expect(screen.queryByLabelText("Own deadline")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Change this repository's deadline" })).toBeNull();
   });
 });
 
@@ -283,15 +284,44 @@ describe("the writes the former sheet held (M3-12b)", () => {
     expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
 
     const rail = within(screen.getByTestId("repo-deadline"));
-    const own = rail.getByLabelText("Own deadline");
-    fireEvent.change(own, { target: { value: "2099-06-01T23:59" } });
-    fireEvent.blur(own);
+    // Its own deadline in a dialog, on the calendar, opened on the effective one: written on Apply only.
+    const user = userEvent.setup();
+    await user.click(rail.getByRole("button", { name: "Change this repository's deadline" }));
+    const dialog = await screen.findByRole("dialog", { name: "Change this repository's deadline" });
+    // Opened on the project's deadline, which Apply does not pin until another is picked.
+    expect(within(dialog).getByRole("button", { name: "Apply" })).toBeDisabled();
+    const target = daysLater(repo.effectiveDeadlineAt, 2);
+    await pickDay(user, dialog, target);
+    await pickTime(user, dialog, "Own deadline", 23, 55);
+    expect(write(calls)).toHaveLength(0);
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(write(calls)).toHaveLength(1));
-    expect(write(calls)[0]).toMatchObject({ method: "PUT", url: `${BASE}/repos/${repo.id}/deadline`, body: { deadlineAt: new Date("2099-06-01T23:59").toISOString() } });
+    const at = new Date(target.getFullYear(), target.getMonth(), target.getDate(), 23, 55);
+    expect(write(calls)[0]).toMatchObject({ method: "PUT", url: `${BASE}/repos/${repo.id}/deadline`, body: { deadlineAt: at.toISOString() } });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await userEvent.click(rail.getByRole("button", { name: /Lock now/ }));
     await waitFor(() => expect(write(calls)).toHaveLength(2));
     expect(write(calls)[1]).toMatchObject({ method: "POST", url: `${BASE}/repos/${repo.id}/lock` });
     expect(await rail.findByRole("button", { name: /Unlock/ })).toBeInTheDocument();
+  });
+
+  it("says a refused Follow the project's (the repositories open, ADR-145 §8), and a refused date in its dialog", async () => {
+    const repo = makeRepo(1, { deadlineAt: AHEAD, effectiveDeadlineAt: AHEAD });
+    routes(makeProject({ rows: [row(1, repo)] }), {
+      ...runs(repo),
+      [`PUT ${BASE}/repos/${repo.id}/deadline`]: fail(409, { error: "repos_open", message: "" }),
+    });
+    renderPage(repo.id);
+    const user = userEvent.setup();
+    const rail = within(await screen.findByTestId("repo-deadline"));
+    await user.click(rail.getByRole("button", { name: "Follow the project's" }));
+    expect(await screen.findByText("Close the access to the repositories first.")).toBeInTheDocument();
+
+    await user.click(rail.getByRole("button", { name: "Change this repository's deadline" }));
+    const dialog = await screen.findByRole("dialog", { name: "Change this repository's deadline" });
+    await pickDay(user, dialog, daysLater(AHEAD, 2));
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    expect(await within(dialog).findByText("Close the access to the repositories first.")).toBeInTheDocument();
   });
 
   it("offers no deadline nor lock on a deleted repository, and says why", async () => {
@@ -301,7 +331,7 @@ describe("the writes the former sheet held (M3-12b)", () => {
     const rail = within(await screen.findByTestId("repo-deadline"));
     expect(rail.getByText(/No action on this repository/)).toBeInTheDocument();
     expect(rail.getByRole("button", { name: /Lock now/ })).toBeDisabled();
-    expect(rail.getByLabelText("Own deadline")).toBeDisabled();
+    expect(rail.getByRole("button", { name: "Change this repository's deadline" })).toBeDisabled();
     expect(await screen.findByText("No run yet")).toBeInTheDocument();
   });
 

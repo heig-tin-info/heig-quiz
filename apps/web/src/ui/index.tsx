@@ -44,8 +44,9 @@
 //   bar       a thin segmented bar of counts (SegmentedBar), vertical bars
 //             (Bars, StackedBars) and their legend, on layers.
 //   forms     the short form in a dialog (FormDialog), its one-instant case
-//             (InstantDialog, on dates) and its one-text-field
-//             case (TextFieldDialog), on layers + controls.
+//             on the inline calendar (InstantDialog, on period and
+//             dates) and its one-text-field case (TextFieldDialog), on
+//             layers + controls.
 //   combobox  the ARIA combobox with virtual focus (useCombobox,
 //             ComboboxList, ComboboxOption), on layers and menu.
 //   selection the floating bar of a list's ticked rows (SelectionBar), on
@@ -86,7 +87,6 @@ export * from "./breadcrumb";
 export * from "./actions";
 export * from "./popover";
 export {
-  PERIOD_END_MINUTE,
   PERIOD_END_TIME,
   PERIOD_START_TIME,
   InstantField,

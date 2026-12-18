@@ -22,6 +22,8 @@ export const common: Record<keyof typeof en, string> = {
   "common.delete": "Löschen",
   "common.edit": "Bearbeiten",
   "common.done": "Fertig",
+  "common.change": "Ändern",
+  "common.apply": "Anwenden",
   "ui.range.empty": "Nicht festgelegt",
   "ui.range.prev": "Vorheriger Monat",
   "ui.range.next": "Nächster Monat",

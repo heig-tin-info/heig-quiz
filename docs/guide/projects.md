@@ -65,7 +65,7 @@ Once published, only these change: the name, the deadline (never to a past date)
 
 ## The project page
 
-Once published, the page is a dashboard. Four tiles sit under the header: **Accepted** (a ring and "26 / 30"), **Deadline** (the date, how long is left, the strategy, the grace, how many repositories are frozen, and the field to move it), **Progress** (how many students pushed, with the figures to look at: no commit, CI failing, to verify, alerts) and **Source** (the repositories, the history, the sync). A figure in a tile is a button: it narrows the table below to the repositories it counts, and **Show all** brings the others back. Under the tiles, the lifecycle rail shows the review checkpoints between the publication and the deadline, then the freeze and the release.
+Once published, the page is a dashboard. Four tiles sit under the header: **Accepted** (a ring and "26 / 30"), **Deadline** (the date, how long is left, the strategy, the grace, how many repositories are frozen, and **Change**, which opens the deadline on the calendar in a dialog: nothing is written before **Apply**, and moving a passed deadline later then asks whether to reopen the project), **Progress** (how many students pushed, with the figures to look at: no commit, CI failing, to verify, alerts) and **Source** (the repositories, the history, the sync). A figure in a tile is a button: it narrows the table below to the repositories it counts, and **Show all** brings the others back. Under the tiles, the lifecycle rail shows the review checkpoints between the publication and the deadline, then the freeze and the release.
 
 The table has one row per student (or group): the repository, the last commit with its count (**0 commits** is amber, and red once the deadline has passed with nothing received), the CI status, the score, and flags such as *locked*, *to verify*, *deleted on GitHub* or *access to revoke*. A repository with its own deadline says so in its State cell. A row opens the repository's own page (below). The page refreshes by itself and never waits for GitHub: the live state is cached and shown as stale when GitHub is slow.
 
@@ -107,7 +107,7 @@ To test a project before your students do, open the classroom and press **Join a
 
 At the deadline, on the server's clock, Quiz applies the strategy within a minute, for every repository. The time that counts for a push is the time Quiz **received** it, never the commit's date.
 
-- **A repository's own deadline.** On a repository's page, give it an individual deadline (a date ahead of now), or **Follow the project's** again. That effective deadline is what every rule reads for the repository. It replaces extra time for projects.
+- **A repository's own deadline.** On a repository's page, give it an individual deadline with **Change** (a date ahead of now, picked on the calendar and written on **Apply**), or **Follow the project's** again. That effective deadline is what every rule reads for the repository. It replaces extra time for projects.
 - **Lock now** and **Unlock** act on a single repository by hand.
 - **Close project** (header, the course's owner) ends a published project now: the deadline becomes now for every student, own deadlines included, then applies as usual, grace included.
 - **Moving the deadline later** after it passed **reopens** the project: locks lifted, freeze and final review undone, runs requalified. Teacher scores and a release already made are kept. Quiz asks you to confirm.

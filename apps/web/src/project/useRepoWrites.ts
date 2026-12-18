@@ -15,7 +15,7 @@ import { api } from "../api";
 import { useT } from "../i18n";
 import { useToast } from "../notify";
 import { projectKey, projectRunsKey } from "../queryKeys";
-import { deadlineRefusal, refusalMessage, type RepoEntry } from "./projectPage";
+import { refusalMessage, type RepoEntry } from "./projectPage";
 
 /**
  * The writes of a repository's page (ADR-137): its own deadline, its lock,
@@ -45,9 +45,9 @@ export function useRepoWrites(projectId: string, entry: RepoEntry, onScored: () 
       settle((r) => ({ ...r, ...state }));
       toast(t("project.repo.deadlineSaved"), "success");
     },
-    onError: (error) => {
-      // A past date, or the repositories open (ADR-145 §8), is said under the field, not toasted.
-      if (deadlineRefusal(error, t) === undefined) failed(error);
+    // A date set is refused in its dialog (`DeadlineChange`); Follow the project's has none, its refusal is a toast.
+    onError: (error, body) => {
+      if (body.deadlineAt === null) failed(error);
     },
   });
   const lock = useMutation({

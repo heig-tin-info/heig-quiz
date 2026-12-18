@@ -59,7 +59,7 @@ export function timeOfDay(ms: number): string {
   return datePartsAs(new Date(ms).toISOString(), dateFormat).time;
 }
 
-/** A `datetime-local` value from an ISO instant, in the reader's own zone; "" for none. */
+/** A local date-time ("2026-12-14T10:00", what the calendar's grid and selects read) from an ISO instant, in the reader's own zone; "" for none. */
 export function toLocalInput(iso: string | null): string {
   if (!iso) return "";
   const d = new Date(iso);
@@ -67,7 +67,7 @@ export function toLocalInput(iso: string | null): string {
   return d.toISOString().slice(0, 16);
 }
 
-/** The ISO instant of a `datetime-local` value, or null when it is empty or invalid. */
+/** The ISO instant of a local date-time (`toLocalInput`'s form), or null when it is empty or invalid. */
 export function fromLocalInput(value: string): string | null {
   if (!value) return null;
   const d = new Date(value);
@@ -75,44 +75,47 @@ export function fromLocalInput(value: string): string | null {
 }
 
 /**
- * The coming Sunday at 23:59 (or `minute` past 23 h) in the browser's zone,
- * as an ISO instant: today on a Sunday, next week once it has passed.
+ * The minute of the day's end every default of the UI makes (a freshly picked
+ * last day, "End of week", a week from now): 23:55, on the five-minute step
+ * the calendar's times are picked in (ADR-086, amendments 2026-12-12 and
+ * 2026-12-17), so a default is always one of its options.
  */
-export function endOfWeek(now = new Date(), minute = 59): string {
+export const PERIOD_END_MINUTE = 55;
+
+/** Whether an instant has come, on this browser's clock: a date picked in the past, said before it is sent (the server decides again). */
+export const isPast = (iso: string, now: number = Date.now()): boolean => Date.parse(iso) <= now;
+
+/**
+ * The coming Sunday at 23:55 in the browser's zone, as an ISO instant:
+ * today on a Sunday, next week once it has passed.
+ */
+export function endOfWeek(now = new Date()): string {
   const at = new Date(now);
   at.setDate(at.getDate() + ((7 - at.getDay()) % 7));
-  at.setHours(23, minute, 0, 0);
+  at.setHours(23, PERIOD_END_MINUTE, 0, 0);
   if (at <= now) at.setDate(at.getDate() + 7);
   return at.toISOString();
 }
 
 /**
- * A deadline field's shortcut to {@link endOfWeek}, beside its input (a
- * `Field`'s `action`): an icon named "End of week", its tooltip the moment
- * it sets. `minute`: the Schedule card's ends are on a five-minute step (23:55).
+ * A deadline's shortcut to {@link endOfWeek}, beside its time (a
+ * `PeriodEnd`'s `action`): an icon named "End of week", its tooltip the
+ * moment it sets.
  */
-export function EndOfWeek({
-  onPick,
-  disabled = false,
-  minute,
-}: {
-  onPick: (iso: string) => void;
-  disabled?: boolean;
-  minute?: number;
-}) {
+export function EndOfWeek({ onPick, disabled = false }: { onPick: (iso: string) => void; disabled?: boolean }) {
   const t = useT();
-  const at = endOfWeek(undefined, minute);
+  const at = endOfWeek();
   return (
     <Tip label={disabled ? null : t("time.endOfWeek.tip", { when: isoDateTime(at) })}>
       {/* The base button: the web one would make its label the tooltip, and the tooltip here is the date. */}
-      <IconButtonBase label={t("time.endOfWeek")} disabled={disabled} onClick={() => onPick(endOfWeek(undefined, minute))}>
+      <IconButtonBase label={t("time.endOfWeek")} disabled={disabled} onClick={() => onPick(endOfWeek())}>
         <CalendarCheck2 />
       </IconButtonBase>
     </Tip>
   );
 }
 
-/** The browser's time zone: where the reader's day begins and ends, and what a `datetime-local` means. */
+/** The browser's time zone: where the reader's day begins and ends, and what a picked time means. */
 export const localTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** Local date-time in the user's preferred format; ISO `2026-09-01 08:00` by default. */

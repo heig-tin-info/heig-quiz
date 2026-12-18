@@ -5,7 +5,7 @@ import { inputClass, inputSize, label as fieldLabel } from "@quiz/ui";
 import { intlTag, useI18n, useT } from "../i18n";
 import { Select } from "./controls";
 import { dateOf, dayOf, MonthGrid, type Day } from "./monthGrid";
-import { fromLocalInput, hourLabel, pad2, toLocalInput } from "./dates";
+import { fromLocalInput, hourLabel, pad2, PERIOD_END_MINUTE, toLocalInput } from "./dates";
 import { cx } from "./layers";
 
 /**
@@ -13,7 +13,8 @@ import { cx } from "./layers";
  * timing step's Schedule card, ADR-086 amendment 2026-12-12; a survey's
  * dates; a project's start and deadline, amendment 2026-12-17). Its
  * one-end sibling, `InstantField`, picks a single instant on the same
- * calendar and the same end row (a project's deadline alone).
+ * calendar and the same end row (a project's deadline alone, and every
+ * other instant the staff pick: `InstantDialog`, amendment 2026-12-17b).
  *
  * The calendar sets one end at a time: the one whose day was clicked last,
  * the start at first. Picking the first day moves on to the last; a first
@@ -46,8 +47,7 @@ type PeriodEndName = "start" | "end";
 
 /** The time a freshly picked first day gets: the morning. */
 export const PERIOD_START_TIME = "08:00";
-/** The minute of the time a freshly picked last day, and "End of week", get: the day's end on the five-minute step. */
-export const PERIOD_END_MINUTE = 55;
+/** The time a freshly picked last day gets: the day's end on the five-minute step (`PERIOD_END_MINUTE`). */
 export const PERIOD_END_TIME = `23:${PERIOD_END_MINUTE}`;
 
 /** What a period's write carries: the ends that changed, under the names the evaluation and survey patches give them. */
@@ -103,7 +103,7 @@ export interface PeriodValue {
   end: string | null;
 }
 
-/** A `datetime-local` value ("2026-12-14T10:00"), "" for none: what the grid and the selects read. */
+/** A local date-time ("2026-12-14T10:00", `toLocalInput`), "" for none: what the grid and the selects read. */
 type Local = string;
 
 const withDay = (local: Local, day: Day, fallbackTime: string): Local => `${day}T${local.slice(11) || fallbackTime}`;

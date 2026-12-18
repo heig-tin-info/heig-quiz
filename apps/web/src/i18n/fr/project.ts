@@ -675,6 +675,7 @@ export const project: Record<keyof typeof en, string> = {
   "project.sheet.effective": "Échéance effective",
   "project.sheet.ownDeadline": "Échéance propre",
   "project.sheet.ownDeadline.desc": "Prolongation individuelle. Sans elle, l'échéance du projet s'applique. La repousser réouvre ce dépôt seul.",
+  "project.sheet.ownDeadline.change": "Changer l'échéance de ce dépôt",
   "project.sheet.clearDeadline": "Suivre celle du projet",
   "project.sheet.lock": "Verrouiller maintenant",
   "project.sheet.unlock": "Déverrouiller",
