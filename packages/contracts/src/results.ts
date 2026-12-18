@@ -17,6 +17,7 @@ import { StaffItemRef } from "./common.js";
 import { StudentContestation } from "./contestation.js";
 import { EvaluationMode, GradingScale, ItemCounting, RetakeKeep, RetakeScope } from "./evaluation.js";
 import { AttemptOrigin, AttemptState, RetakeRefusalReason } from "./live.js";
+import { GradebookWeight } from "./gradebook.js";
 import { Verdict } from "./grading.js";
 import { GradingFigures } from "./gradingFigures.js";
 
@@ -514,14 +515,16 @@ export const EvaluationGradeRow = z.object({
   /**
    * Whether the evaluation counts toward the classroom's mean: its gradebook
    * column's flag, or the mode's default (an exam counts, an exercise does
-   * not). The flag alone, before the mean is published too — never the
-   * weight (ADR-074, amendment of 2026-10-13): the page draws a row that
-   * does not count as practice, its grade indicative (#803). Once the course
+   * not). The flag is visible before the mean is published too (ADR-074).
+   * The page draws a row that does not count as practice, its grade
+   * indicative (#803). Once the course
    * has components of the mean, a column in none does not count (ADR-131).
    */
   counts: z.boolean(),
   /** The name of the component of the mean it counts in (ADR-131); null when it does not count or the course has none. */
   component: z.string().nullable(),
+  /** Relative column weight, only for counting rows once the classroom mean is published. */
+  weight: GradebookWeight.optional(),
   /**
    * The points and the Swiss grade, ONLY once the results are released and
    * the feedback policy lets the student read them — never under `none`
@@ -561,6 +564,7 @@ export const ProjectGradeRow = z.discriminatedUnion("status", [
     /** Whether it counts toward the mean, and in which component, as an evaluation's row says (a project counts by default). */
     counts: z.boolean(),
     component: z.string().nullable(),
+    weight: GradebookWeight.optional(),
     score: z.object({ points: z.number(), totalPoints: z.number(), grade: z.number() }),
   }),
   z.object({ ...projectGradeFacts, status: z.literal("excused"), counts: z.literal(false), component: z.null(), score: z.null() }),

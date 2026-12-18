@@ -6,7 +6,7 @@
  * service (`studentProjectGrades`) only; its rows carry the gradebook
  * column's `counts` (ADR-074 §6, amendment of 2026-10-13).
  */
-import { countsByDefault, evaluationColumnKind, isFinishedAttempt, studentCounting } from "@quiz/domain";
+import { countsByDefault, evaluationColumnKind, isFinishedAttempt, studentCounting, WEIGHT_DEFAULT } from "@quiz/domain";
 import type {
   CardResults,
   EvaluationGradeRow,
@@ -113,7 +113,9 @@ function projectRow(grade: StudentProjectGrade): ProjectGradeRow | null {
 }
 
 /** A row's gradebook column as {@link counting} reads it, joined by its reader (ADR-131). */
-interface ColumnComponent {
+interface ColumnSettings {
+  storedWeight: number | null;
+  meanPublished: boolean | null;
   componentId: string | null;
   componentName: string | null;
   courseHasComponents: boolean;
@@ -124,15 +126,19 @@ interface ColumnComponent {
  * counts in: `studentCounting` of the teacher's flag on its stored gradebook
  * column (`storedCounts`, joined by `studentEvaluationRows` and
  * `studentProjectGrades`), else its kind's default, and of its component once
- * the course has some (ADR-131). The flag and the name alone ever reach the
- * student, never a weight (ADR-074, amendment of 2026-10-13). The classroom's
+ * the course has some (ADR-131). Only a published mean makes the relative
+ * weight of a counting column visible (ADR-074, #1323). The classroom's
  * Grades tab takes the same settings from the gradebook's own `settingsOf`
  * instead; `gradebook.db.test.ts` ("tells the student whether each column
  * counts…", and the components' cases) guards that the two agree.
  */
-function counting(flag: boolean, column: ColumnComponent): { counts: boolean; component: string | null } {
+function counting(flag: boolean, column: ColumnSettings) {
   const { counts, componentId } = studentCounting(flag, column.componentId, column.courseHasComponents);
-  return { counts, component: componentId === null ? null : column.componentName };
+  return {
+    counts,
+    component: componentId === null ? null : column.componentName,
+    ...(counts && column.meanPublished ? { weight: column.storedWeight ?? WEIGHT_DEFAULT } : {}),
+  };
 }
 
 const countsOf = ({ row }: PastEntry): boolean => row.storedCounts ?? countsByDefault(evaluationColumnKind(row.evaluation.mode));
