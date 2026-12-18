@@ -1,6 +1,11 @@
 {
   "extends": "../../tsconfig.base.json",
-  // The build leaves the tests out of dist/; `typecheck` runs on
-  // tsconfig.test.json, which puts them back.
-  "exclude": ["${configDir}/src/**/*.test.ts"]
+  // exclude replaces the base list. Keep test helpers out of the server
+  // build too. tsconfig.test.json includes them for typechecking.
+  "exclude": [
+    "${configDir}/src/**/*.test.ts",
+    "${configDir}/src/test",
+    "${configDir}/src/**/testing.ts",
+    "${configDir}/src/**/groupTesting.ts"
+  ]
 }
