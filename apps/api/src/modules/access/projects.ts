@@ -241,7 +241,7 @@ export interface StudentProjectScope extends ReadableClassroom {
  * course's staff (a teacher in the student view, ADR-018), a claimed seat,
  * an impersonation session through the seat alone (ADR-034); a stranger,
  * and a confined session gets null, the 404 of a missing project — except
- * a session confined to THIS project ({@link confinedProjectSession}: a
+ * a session confined to THIS project ({@link trustedProjectSession}: a
  * `seb` one, D21, or a kiosk station's, ADR-089), which reads it through
  * its own claimed seat, as its portal would: the session only ever
  * narrows. The repository the view shows is the seat's own, read by the
@@ -250,7 +250,7 @@ export interface StudentProjectScope extends ReadableClassroom {
 export async function findStudentProjectView(
   db: Db,
   user: Caller,
-  auth: Pick<SessionAuth, "kind" | "actorUserId" | "projectId"> | null,
+  auth: ProjectAuth,
   projectId: string,
 ): Promise<StudentProjectScope | null> {
   const [project] = await db
@@ -259,24 +259,26 @@ export async function findStudentProjectView(
     .where(and(eq(projects.id, projectId), visibleProject()))
     .limit(1);
   if (!project) return null;
-  const here = confinedProjectSession(auth, projectId) !== null;
-  const room = await findReadableClassroom(db, user, here ? PORTAL : auth, project.classroomId, { studentView: true });
+  const here = trustedProjectSession(auth, projectId);
+  // Only this project's view admits its trusted client. Keep the actor so
+  // a delegated read still needs the student's seat and never gains staff access.
+  const reader = here ? { ...PORTAL, actorUserId: here.actorUserId } : auth;
+  const room = await findReadableClassroom(db, user, reader, project.classroomId, { studentView: true });
   if (room === null || (here && room.seat === null)) return null;
   return { ...room, project };
 }
 
-/**
- * The trusted client of the session confined to `projectId` the request
- * rides on (D21, ADR-089 §4) — a non-delegated `seb` or `kiosk` session of
- * THIS project, never another's nor an evaluation's —, or null. The one
- * test of a project's confined session: the start route and the student
- * view load through it, and the start's refusal reads the kind it returns.
- */
-export function confinedProjectSession(
-  auth: Pick<SessionAuth, "kind" | "actorUserId" | "projectId"> | null,
-  projectId: string,
-): TrustedClient | null {
-  return confined(auth) && !delegated(auth) && auth.projectId === projectId ? auth.kind : null;
+type ProjectAuth = Pick<SessionAuth, "kind" | "actorUserId" | "projectId"> | null;
+
+/** The session of this project alone, never another project or an evaluation (D21, ADR-089 §4). */
+function trustedProjectSession(auth: ProjectAuth, projectId: string) {
+  return confined(auth) && auth.projectId === projectId ? auth : null;
+}
+
+/** Only the student's own trusted client may launch a workspace (ADR-034). */
+export function confinedProjectSession(auth: ProjectAuth, projectId: string): TrustedClient | null {
+  const session = trustedProjectSession(auth, projectId);
+  return session && !delegated(session) ? session.kind : null;
 }
 
 /** {@link findStudentProjectView} for the request's own session, answering the 404 (invariant 6). */

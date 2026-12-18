@@ -392,6 +392,8 @@ describe("a project's kiosk session reaches its project only (invariant 6)", () 
     expect([write.statusCode, write.json().error]).toEqual([403, "impersonation_read_only"]);
     // It reads as an impersonation does, through the student's own seat only (`classroomPayload`).
     expect((await view(lab.id, headers)).statusCode).toBe(200);
+    const other = await project(room, "Another delegated lab", "either");
+    expect((await view(other.id, headers)).statusCode).toBe(404);
     const theirs = await kioskSession(stranger.id, lab.id, { actorUserId: admin.id });
     expect((await view(lab.id, theirs.headers)).statusCode).toBe(404);
     expect(await server.app.db.select().from(auditLog).where(and(eq(auditLog.action, "codespace.launch_issued"), eq(auditLog.subjectId, lab.id)))).toEqual([]);
