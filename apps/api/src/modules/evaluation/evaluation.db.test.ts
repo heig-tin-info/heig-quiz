@@ -325,10 +325,20 @@ describe("items (F-EVAL-02, F-EVAL-03)", () => {
       db,
       await reload(db, seed.evaluationId),
       reversed,
-      { attemptCount: 0 },
     );
     expect(after.map((i) => i.id)).toEqual(reversed);
     expect(after.map((i) => i.position)).toEqual([0, 1, 2]);
+  });
+
+  it("keeps omitted items in position order and positions dense after a stale reorder", async () => {
+    const seed = await seedLive(db, { questions: 4 });
+    const row = await reload(db, seed.evaluationId);
+    const before = await service.itemRows(db, row.id);
+    const reversed = [...before].reverse();
+    await service.reorderItems(db, row, reversed.map((item) => item.id));
+    const first = before[0]!.id;
+    const after = await service.reorderItems(db, row, [first, randomUUID(), first]);
+    expect(after).toEqual([before[0]!, ...reversed.slice(0, 3)].map((item, position) => ({ ...item, position })));
   });
 
   it("keeps positions dense after a deletion", async () => {
@@ -354,6 +364,7 @@ describe("items (F-EVAL-02, F-EVAL-03)", () => {
     await expect(
       service.patchItem(db, row, items[0]!.id, { points: 9, counting: "normal" }, ctx),
     ).rejects.toMatchObject({ code: "locked" });
+    await expect(service.reorderItems(db, row, [items[0]!.id])).rejects.toMatchObject({ code: "locked" });
     await expect(service.deleteItem(db, row, items[0]!.id)).rejects.toMatchObject({
       code: "locked",
     });
@@ -390,7 +401,7 @@ describe("the item list freezes once the evaluation is opened (issue #79)", () =
         state,
       ).rejects.toMatchObject(frozen);
       await expect(
-        service.reorderItems(db, row, [...items].reverse().map((i) => i.id), ctx),
+        service.reorderItems(db, row, [...items].reverse().map((i) => i.id)),
         state,
       ).rejects.toMatchObject(frozen);
       await expect(service.updateVersions(db, row, undefined, ctx), state).rejects.toMatchObject(

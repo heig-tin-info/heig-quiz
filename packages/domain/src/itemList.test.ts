@@ -5,6 +5,7 @@ import {
   isEvaluationOpen,
   isEvaluationOver,
   itemListLock,
+  reorderEvaluationItems,
   type EvaluationStateName,
 } from "./itemList.js";
 
@@ -51,4 +52,9 @@ describe("isEvaluationOver (ADR-033)", () => {
   it("holds from the close on, and never before", () => {
     expect(EVALUATION_STATES.filter(isEvaluationOver)).toEqual(["closed", "grading", "released"]);
   });
+});
+
+it("places each known item once at its first request and keeps omitted items in order", () => {
+  const [a, b, c, d] = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }] as const;
+  expect(reorderEvaluationItems([a, b, c, d], ["c", "gone", "a", "c"])).toEqual([c, a, b, d]);
 });

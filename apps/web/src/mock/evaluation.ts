@@ -10,6 +10,7 @@ import {
   isFeedbackAllowed,
   itemListDiff,
   itemListLock,
+  reorderEvaluationItems,
   missingTimingFields,
   modeChangeable,
   defaultRetakesFor,
@@ -2108,7 +2109,7 @@ function patchItemOf(e: MockEvaluation, itemId: string, body: Record<string, unk
 }
 
 function reorderItemsOf(e: MockEvaluation, order: string[]): void {
-  e.items.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  e.items = reorderEvaluationItems(e.items, order);
   e.items.forEach((i, index) => (i.position = index));
 }
 
@@ -2143,7 +2144,7 @@ on("PUT", "/app/api/evaluations/:id/items/order", (m, body) => {
   const e = evaluationOr404(m.groups!.id!);
   assertItemListEditable(e);
   reorderItemsOf(e, (body.itemIds as string[]) ?? []);
-  return e.items.map((i) => ({ ...i }));
+  return e.items.map(itemRow);
 });
 on("DELETE", "/app/api/evaluations/:id/items/:itemId", (m) => {
   const e = evaluationOr404(m.groups!.id!);

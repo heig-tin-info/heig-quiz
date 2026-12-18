@@ -12,6 +12,7 @@
  */
 import {
   AdminConceptList,
+  type EvaluationDetail,
   AssistReply,
   Concept,
   ConceptCycle,
@@ -869,6 +870,18 @@ describe("the mock's proposals on an exam's contestations", () => {
     expect((await send(`/app/api/contestations/${stale.id}/proposal`, "DELETE")).status).toBe(204);
     expect((await send(`/app/api/contestations/${stale.id}/proposal`, "DELETE")).body).toMatchObject({ error: "no_proposal" });
   });
+});
+
+it("keeps omitted draft questions at the end when reordering from a stale tab", async () => {
+  const path = "/app/api/evaluations/draft";
+  const { items } = (await get(path)) as EvaluationDetail;
+  const last = items.at(-1)!;
+  const res = await fetch(`${path}/items/order`, {
+    method: "PUT",
+    body: JSON.stringify({ itemIds: [last.id, last.id] }),
+  });
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual([last, ...items.slice(0, -1)].map((item, position) => ({ ...item, position })));
 });
 
 // ADR-025 §2 and ADR-092, amended 2026-12-12: the mock creates and changes a mode as the server does.
