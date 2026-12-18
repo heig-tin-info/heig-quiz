@@ -19,6 +19,7 @@ import {
   negativeMarkingOn,
   parseCloze,
   round2,
+  sameTable,
   scaleCriteria,
   scoresNegatively,
   rulesForAttempt,
@@ -63,6 +64,8 @@ import {
   RICH_SHORT_ANSWER,
   evaluationOr404,
   evaluations,
+  itemQuestion,
+  retargetItem,
 } from "./evaluation";
 import {
   ME_TEACHER,
@@ -92,6 +95,7 @@ import {
   mockCircuitDetails,
   fillText,
   fillVariables,
+  frozenConfig,
   questions,
   solutionOf,
   studentSolutionOf,
@@ -132,16 +136,7 @@ import {
 // at all (the empty queue and the empty results table), `many` grows the
 // class with the classroom's roster.
 
-interface MockEvalItem {
-  id: string;
-  position: number;
-  questionId: string;
-  internalName: string;
-  type: string;
-  points: number;
-  /** ADR-052, ADR-108. */
-  counting: ItemCounting;
-}
+type MockEvalItem = MockEvaluation["items"][number];
 
 interface MockAttempt {
   id: string;
@@ -228,14 +223,14 @@ const MOCK_SERVERS: Record<string, AnyQuestionTypeServer | undefined> = {
 };
 
 /** A question's criteria, from its type's hook on the published config; none without one. */
-function criteriaOfQuestion(q: MockQuestion | undefined): DeclaredCriterion[] {
+function criteriaOfQuestion(q: MockQuestion | null): DeclaredCriterion[] {
   const hook = q ? MOCK_SERVERS[q.type]?.gradingCriteria : undefined;
-  return hook ? [...hook(publishedConfig(q!))] : [];
+  return hook ? [...hook(frozenConfig(q!))] : [];
 }
 
 function criteriaOfItem(e: MockGradingWorld, itemId: string): DeclaredCriterion[] {
   const item = e.items.find((i) => i.id === itemId);
-  return criteriaOfQuestion(item ? questions.find((q) => q.id === item.questionId) : undefined);
+  return criteriaOfQuestion(item ? itemQuestion(item) : null);
 }
 
 /** The model's sentence per criterion, by how much of it the answer earned. */
@@ -335,7 +330,7 @@ const SORT_BIG: MockQuestion | undefined = questions.find((q) => q.id === "q-sor
 function clozeAppendedAnswer(q: MockQuestion, ability: number): unknown {
   const good = ability >= 0.6;
   return {
-    blanks: parseCloze(String(publishedConfig(q).text ?? "")).blanks.map((blank) => {
+    blanks: parseCloze(String(frozenConfig(q).text ?? "")).blanks.map((blank) => {
       if (blank.kind === "select") {
         const key = blank.correct[0] ?? 0;
         return String(good ? key : (key + 1) % Math.max(1, blank.options.length));
@@ -464,7 +459,7 @@ const byNameOf = (v: FallValues) => Object.fromEntries(fallNamed(v).map((x) => [
 
 /** The config one attempt read (`null`: the example's), an instance for the parameterized question. */
 function attemptConfig(q: MockQuestion, attemptId: string | null): Record<string, unknown> {
-  return isFall(q) ? fillVariables(publishedConfig(q), byNameOf(fallValues(attemptId))) : publishedConfig(q);
+  return isFall(q) ? fillVariables(frozenConfig(q), byNameOf(fallValues(attemptId))) : frozenConfig(q);
 }
 
 /** The parameterized question's explanation, instantiated; null for any other. */
@@ -483,11 +478,6 @@ function fallAnswer(v: FallValues, ability: number, n: number): string {
   return n % 2 === 0 ? round2Fall(Math.sqrt(v.h / v.g)).toFixed(2) : round2Fall((2 * v.h) / v.g).toFixed(2);
 }
 
-/** The published configuration of a mock question (its latest version). */
-function publishedConfig(q: MockQuestion): Record<string, unknown> {
-  return q.versions.at(-1)?.config ?? q.draft.config;
-}
-
 /**
  * ADR-128: the `closed` evaluation's first cloze arrives with one answer
  * accepted — the dropdown option every student who missed it chose
@@ -498,9 +488,9 @@ function seededAcceptances(items: MockEvalItem[], allValidated: boolean): Map<st
   const out = new Map<string, AcceptanceRule[]>();
   if (allValidated) return out;
   for (const item of items) {
-    const q = questions.find((x) => x.id === item.questionId);
+    const q = itemQuestion(item);
     if (q?.type !== "cloze") continue;
-    const blank = parseCloze(String(publishedConfig(q).text ?? "")).blanks.find((b) => b.kind === "select");
+    const blank = parseCloze(String(frozenConfig(q).text ?? "")).blanks.find((b) => b.kind === "select");
     if (blank?.kind !== "select") continue;
     const wrong = ((blank.correct[0] ?? 0) + 1) % Math.max(1, blank.options.length);
     out.set(item.id, [{ part: clozePart(blank.index), answer: String(wrong), attemptId: null }]);
@@ -510,7 +500,7 @@ function seededAcceptances(items: MockEvalItem[], allValidated: boolean): Map<st
   // closed evaluation's board, eight cards), and `atoi`, a distractor,
   // accepted in `stdlib.h` (the board past eight cards).
   for (const item of items) {
-    const q = questions.find((x) => x.id === item.questionId);
+    const q = itemQuestion(item);
     const rule = q ? CATEGORIZE_SEEDS[q.internalName] : undefined;
     if (rule) out.set(item.id, [rule]);
   }
@@ -729,17 +719,8 @@ function buildGradingWorld(
     rows?: MockEvaluation["rows"];
   },
 ): MockGradingWorld {
-  const items: MockEvalItem[] = evaluation.items
-    .filter((i) => questions.some((q) => q.id === i.questionId))
-    .map((i) => ({
-      id: i.id,
-      position: i.position,
-      questionId: i.questionId,
-      internalName: i.internalName,
-      type: i.type,
-      points: i.points,
-      counting: i.counting,
-    }));
+  // Keep the evaluation's item references so regrades and counting edits have one owner.
+  const items = evaluation.items.filter((item) => itemQuestion(item) !== null);
 
   // One attempt per dashboard row that has one. A row without an attempt is a
   // student who never opened it, and stays one: the results table lists them
@@ -774,10 +755,10 @@ function buildGradingWorld(
 
   attempts.forEach((attempt, attemptIndex) => {
     items.forEach((item, itemIndex) => {
-      const q = questions.find((x) => x.id === item.questionId)!;
+      const q = itemQuestion(item)!;
       // Its own pass below: nothing of `rand()` is spent on it.
       if (isAppended(q)) return;
-      const config = publishedConfig(q);
+      const config = frozenConfig(q);
       const key = cellKey(attempt.id, item.id);
       // Two students in thirty left this question untouched.
       const blank = rand() < 0.06;
@@ -995,8 +976,6 @@ const gradingWorlds: MockGradingWorld[] = [];
       type: question.type,
       internalName: question.internalName,
       versionNumber: 1,
-      latestVersionNumber: 1,
-      deprecated: false,
     });
   }
   if (closed)
@@ -1052,7 +1031,7 @@ function negativeOf(evaluation: MockEvaluation): boolean {
 }
 
 function gradingEntry(e: MockGradingWorld, attempt: MockAttempt, item: MockEvalItem, anonymous: boolean) {
-  const q = questions.find((x) => x.id === item.questionId)!;
+  const q = itemQuestion(item)!;
   const config = attemptConfig(q, attempt.id);
   const key = cellKey(attempt.id, item.id);
   const answer = e.answers.get(key) ?? null;
@@ -1108,11 +1087,10 @@ function partsOf(q: MockQuestion, config: Record<string, unknown>, answer: unkno
 }
 
 /** The queue item's `acceptance` (ADR-128), for a type that takes one. */
-function itemAcceptance(e: MockGradingWorld, item: MockEvalItem) {
-  const q = questions.find((x) => x.id === item.questionId);
-  const hook = q ? MOCK_SERVERS[q.type]?.acceptance : undefined;
-  if (!q || !hook) return {};
-  const config = publishedConfig(q);
+function itemAcceptance(e: MockGradingWorld, item: MockEvalItem, q: MockQuestion) {
+  const hook = MOCK_SERVERS[q.type]?.acceptance;
+  if (!hook) return {};
+  const config = frozenConfig(q);
   return {
     acceptance: {
       scopes: [...acceptanceScopes({ parameterized: isFall(q), singleAnswer: hook.singleAnswer?.(config) === true })],
@@ -1142,29 +1120,33 @@ on("GET", "/app/api/evaluations/:id/grading", (m, _body, url) => {
     else if (g?.state === "proposed") proposed += 1;
   }
   return {
-    items: items.map((i) => ({
-      id: i.id,
-      position: i.position,
-      internalName: i.internalName,
-      type: i.type,
-      points: i.points,
-      minPoints: scoresNegatively(i.type, negativeOf(e.evaluation), i.counting) ? -i.points : 0,
-      criteria: criteriaOfItem(e, i.id).map(({ id, title, weight }) => ({ id, title, weight })),
-      explanation: questions.find((q) => q.id === i.questionId)?.versions.at(-1)?.explanation || null,
-      // The server's rule (`exportsText`): the types with export hooks, never a parameterized item.
-      exportable: i.type === "code" && !(FALL && i.questionId === FALL.id),
-      ...itemAcceptance(e, i),
-      agreement: figures.get(i.id)!.agreement,
-      ...(FALL && i.questionId === FALL.id
-        ? {
-            parameters: {
-              variables: FALL.versions.at(-1)!.variables!,
-              // The question as written: its `[[…]]` left as text.
-              template: { student: studentView(FALL, publishedConfig(FALL)), solution: solutionOf(FALL), example: false },
-            },
-          }
-        : {}),
-    })),
+    items: items.map((i) => {
+      const q = itemQuestion(i)!;
+      const version = q.versions.at(-1)!;
+      return {
+        id: i.id,
+        position: i.position,
+        internalName: i.internalName,
+        type: i.type,
+        points: i.points,
+        minPoints: scoresNegatively(i.type, negativeOf(e.evaluation), i.counting) ? -i.points : 0,
+        criteria: criteriaOfQuestion(q).map(({ id, title, weight }) => ({ id, title, weight })),
+        explanation: version.explanation || null,
+        // The server's rule (`exportsText`): the types with export hooks, never a parameterized item.
+        exportable: i.type === "code" && !isFall(q),
+        ...itemAcceptance(e, i, q),
+        agreement: figures.get(i.id)!.agreement,
+        ...(isFall(q) && version.variables
+          ? {
+              parameters: {
+                variables: version.variables,
+                // The question as written: its `[[…]]` left as text.
+                template: { student: studentView(q, version.config), solution: solutionOf(q), example: false },
+              },
+            }
+          : {}),
+      };
+    }),
     entries,
     counts: {
       total: pairs.length,
@@ -1259,8 +1241,8 @@ on("POST", "/app/api/evaluations/:id/grading/run", (m) => {
     for (const i of e.items) {
       const key = cellKey(a.id, i.id);
       if ((e.gradings.get(key) ?? []).length > 0) continue;
-      const q = questions.find((x) => x.id === i.questionId)!;
-      const built = mockCodeDetails(publishedConfig(q), a.ability);
+      const q = itemQuestion(i)!;
+      const built = mockCodeDetails(frozenConfig(q), a.ability);
       e.gradings.set(key, [
         {
           id: `g${(gradingSeq += 1)}`,
@@ -1400,9 +1382,18 @@ on("GET", "/app/api/evaluations/:id/items/:itemId/versions", (m) => {
 on("POST", "/app/api/evaluations/:id/items/:itemId/regrade", (m, body) => {
   const e = gradingWorldOr404(m.groups!.id!);
   const itemId = String(m.groups!.itemId);
-  const target = Number(body.toVersionNumber);
-  const frozen = e.evaluation.items.find((i) => i.id === itemId);
-  if (frozen && Number.isInteger(target) && target > 0) frozen.versionNumber = target;
+  const item = e.items.find((i) => i.id === itemId);
+  if (!item) throw new MockError(404, "Item not found");
+  if (body.toVersionNumber != null) {
+    const question = questions.find((q) => q.id === item.questionId);
+    const target = question?.versions.find((v) => v.number === Number(body.toVersionNumber));
+    if (!target) throw new MockError(404, "Version not found");
+    const frozen = itemQuestion(item)?.versions.at(-1);
+    if (!sameTable(frozen?.variables ?? null, target.variables)) {
+      throw refuse(409, "variables_changed", "the version declares other variables than the item's");
+    }
+    retargetItem(item, target.number);
+  }
   const note = String(body.note ?? "");
   for (const [key, chain] of e.gradings) {
     if (!key.endsWith(`:${itemId}`)) continue;
@@ -1435,15 +1426,13 @@ on("PUT", "/app/api/evaluations/:id/items/:itemId/counting", (m, body) => {
   const e = gradingWorldOr404(m.groups!.id!);
   const itemId = String(m.groups!.itemId);
   const counting = body.counting as ItemCounting;
-  const frozen = e.evaluation.items.find((i) => i.id === itemId);
   const graded = e.items.find((i) => i.id === itemId);
-  if (!frozen || !graded) throw new MockError(404, "Item not found");
+  if (!graded) throw new MockError(404, "Item not found");
   const next = e.items.map((i) => (i.id === itemId ? { ...i, counting } : i));
   if (evaluationTotal(next) <= 0) {
     throw refuse(409, "illegal_transition", "no question would count", { reason: "no_graded_points" });
   }
   const changed = graded.counting !== counting;
-  frozen.counting = counting;
   graded.counting = counting;
   if (changed && e.evaluation.releasedAt !== null) e.evaluation.modifiedAfterRelease = true;
   return { counting, modifiedAfterRelease: changed && e.evaluation.releasedAt !== null };
@@ -1458,7 +1447,7 @@ for (const method of ["PUT", "DELETE"] as const) {
   on(method, "/app/api/evaluations/:id/items/:itemId/acceptances", (m, body) => {
     const e = gradingWorldOr404(m.groups!.id!);
     const item = e.items.find((i) => i.id === String(m.groups!.itemId));
-    const q = item ? questions.find((x) => x.id === item.questionId) : undefined;
+    const q = item ? itemQuestion(item) : undefined;
     if (!item || !q) throw new MockError(404, "Item not found");
     if (!MOCK_SERVERS[q.type]?.acceptance) throw refuse(409, "acceptance_unavailable", "this question cannot accept an answer");
     const rule: AcceptanceRule = {
@@ -1472,7 +1461,7 @@ for (const method of ["PUT", "DELETE"] as const) {
     const changed = accept !== rules.some(same);
     e.acceptances.set(item.id, accept ? (changed ? [...rules, rule] : rules) : rules.filter((r) => !same(r)));
     if (!changed) return { accepted: accept, regraded: 0, unchanged: 0, modifiedAfterRelease: false };
-    const config = publishedConfig(q);
+    const config = frozenConfig(q);
     const { reached, unchanged } = acceptanceReach(
       e.attempts.map((a) => ({
         attemptId: a.id,
@@ -1646,7 +1635,7 @@ on("GET", "/app/api/evaluations/:id/results/by-question", (m) => {
   const papers = e.attempts.filter((a) => !a.staff).length;
   const figures = mockFigures(e, e.items.map((i) => i.id));
   return e.items.map((item, index) => {
-    const q = questions.find((x) => x.id === item.questionId)!;
+    const q = itemQuestion(item)!;
     // A parameterized question projects its example instance (ADR-056 §9).
     const config = attemptConfig(q, null);
     const server = MOCK_SERVERS[q.type];
@@ -1906,7 +1895,7 @@ function copyOf(e: MockGradingWorld, attempt: MockAttempt) {
     grade: gradeOf(points, total),
     pendingCount,
     items: e.items.map((item) => {
-      const q = questions.find((x) => x.id === item.questionId)!;
+      const q = itemQuestion(item)!;
       const config = attemptConfig(q, attempt.id);
       const key = cellKey(attempt.id, item.id);
       const answer = e.answers.get(key) ?? null;
