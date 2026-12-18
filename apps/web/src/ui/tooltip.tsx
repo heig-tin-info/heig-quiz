@@ -82,7 +82,8 @@ export function Tip({
     if (!tip || right || !el) return;
     const clamp = () => {
       const inset = 8 + el.offsetWidth / 2;
-      const center = Math.max(inset, Math.min(tip.x, window.innerWidth - inset));
+      // The stable scrollbar gutter takes space even on a short page.
+      const center = Math.max(inset, Math.min(tip.x, document.body.clientWidth - inset));
       const shift = center - tip.x;
       // A tall bubble (a picture, a wrapped label) can need more room below.
       const below = tip.below || (tip.top - 7 - el.offsetHeight < 8 && window.innerHeight - tip.bottom > tip.top);
@@ -100,7 +101,7 @@ export function Tip({
       if ((!label && !media) || el.closest('[aria-haspopup][aria-expanded="true"]')) return;
       const r = el.getBoundingClientRect();
       setTip({
-        x: right ? r.right : Math.min(Math.max(r.left + r.width / 2, 16), window.innerWidth - 16),
+        x: right ? r.right : Math.min(Math.max(r.left + r.width / 2, 16), document.body.clientWidth - 16),
         shift: 0,
         top: r.top,
         bottom: r.bottom,
@@ -136,7 +137,7 @@ export function Tip({
                   : {
                       left: tip.x + tip.shift,
                       width: "max-content",
-                      maxWidth: "calc(100vw - 16px)",
+                      maxWidth: "calc(100% - 16px)",
                       top: tip.below ? tip.bottom + 7 : tip.top - 7,
                       transform: `translate(-50%, ${tip.below ? "0" : "-100%"})`,
                     }

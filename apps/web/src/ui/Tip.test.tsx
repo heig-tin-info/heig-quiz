@@ -26,7 +26,8 @@ describe("Tip", () => {
 
   it.each(["left", "right"] as const)("keeps the label inside the %s edge and its arrow on the trigger", (edge) => {
     vi.useFakeTimers();
-    const x = edge === "left" ? 20 : window.innerWidth - 20;
+    const viewport = vi.spyOn(document.body, "clientWidth", "get").mockReturnValue(380);
+    const x = edge === "left" ? 20 : 360;
     const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(160);
     try {
       renderWithProviders(
@@ -42,10 +43,11 @@ describe("Tip", () => {
       });
       const bubble = screen.getByText("Für mich ausblenden");
       const center = parseFloat(bubble.parentElement!.style.left);
-      expect(center).toBe(edge === "left" ? 88 : window.innerWidth - 88);
+      expect(center).toBe(edge === "left" ? 88 : 292);
       expect(center + parseFloat((bubble.lastElementChild as HTMLElement).style.marginLeft)).toBe(x);
     } finally {
       width.mockRestore();
+      viewport.mockRestore();
       vi.useRealTimers();
     }
   });
