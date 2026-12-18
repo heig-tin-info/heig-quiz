@@ -19,6 +19,7 @@ import {
   negativeMarkingOn,
   parseCloze,
   round2,
+  sameTable,
   scaleCriteria,
   scoresNegatively,
   rulesForAttempt,
@@ -1387,6 +1388,10 @@ on("POST", "/app/api/evaluations/:id/items/:itemId/regrade", (m, body) => {
     const question = questions.find((q) => q.id === item.questionId);
     const target = question?.versions.find((v) => v.number === Number(body.toVersionNumber));
     if (!target) throw new MockError(404, "Version not found");
+    const frozen = itemQuestion(item)?.versions.at(-1);
+    if (!sameTable(frozen?.variables ?? null, target.variables)) {
+      throw refuse(409, "variables_changed", "the version declares other variables than the item's");
+    }
     retargetItem(item, target.number);
   }
   const note = String(body.note ?? "");

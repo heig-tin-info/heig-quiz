@@ -47,6 +47,21 @@ export function isVariableName(name: string): boolean {
   );
 }
 
+type VariableTable = { rows: readonly { name: string }[] };
+
+/**
+ * Whether two tables declare the same variable names, in any order — the
+ * condition under which values drawn under one are replayed under the other
+ * (a regrade with version N, ADR-056 §5). `null` is a static version: it
+ * matches only another static one.
+ */
+export function sameTable(a: VariableTable | null, b: VariableTable | null): boolean {
+  const names = (p: VariableTable | null) => (p?.rows ?? []).map((r) => r.name).sort();
+  const x = names(a);
+  const y = names(b);
+  return x.length === y.length && x.every((name, i) => name === y[i]);
+}
+
 /**
  * The formats a variable may take, in the order an editor lists them:
  * `""` (up to 6 significant figures), `int`, `.1`–`.6` decimals, or

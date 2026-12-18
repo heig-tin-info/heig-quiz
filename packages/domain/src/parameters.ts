@@ -38,7 +38,7 @@ import {
 import { formatValue, roundToFormat } from "./parameters/format.js";
 import { compileTemplate, namesReadBy, type Values } from "./parameters/text.js";
 
-export { FORMAT_PATTERN, isVariableName, MAX_EXPRESSION_LENGTH } from "./parameterNames.js";
+export { FORMAT_PATTERN, isVariableName, MAX_EXPRESSION_LENGTH, sameTable } from "./parameterNames.js";
 export { ParameterError, type Issue, type IssueCode } from "./parameters/evaluator.js";
 export { formatValue } from "./parameters/format.js";
 export type { Values } from "./parameters/text.js";
@@ -206,19 +206,6 @@ export function instantiate<T>(json: T, params: Parameters, values: Values): T {
 export function sameNames(params: Parameters, values: Values): boolean {
   const keys = Object.keys(values);
   return keys.length === params.rows.length && params.rows.every((row) => Object.hasOwn(values, row.name));
-}
-
-/**
- * Whether two tables declare the same variable names, in any order — the
- * condition under which values drawn under one are replayed under the other
- * (a regrade with version N, ADR-056 §5). `null` is a static version: it
- * matches only another static one.
- */
-export function sameTable(a: Parameters | null, b: Parameters | null): boolean {
-  const names = (p: Parameters | null) => (p?.rows ?? []).map((r) => r.name).sort();
-  const x = names(a);
-  const y = names(b);
-  return x.length === y.length && x.every((name, i) => name === y[i]);
 }
 
 /**

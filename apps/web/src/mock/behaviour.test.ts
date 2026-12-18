@@ -1010,8 +1010,12 @@ it("keeps graded copies and paper variants on the frozen version after a pool ed
 
   await send(`${exam}/items/update-versions`, "POST", { itemIds: [draftItem.id] });
   expect(await varies()).toBe(true);
-  const regrade = await send(`${released}/items/${graded.id}/regrade`, "POST", { toVersionNumber: 999 });
-  expect(regrade.status).toBe(404);
+  const regrade = (toVersionNumber: number) => send(`${released}/items/${graded.id}/regrade`, "POST", { toVersionNumber });
+  const incompatible = await regrade((await publication.json()).number);
+  expect(incompatible.status).toBe(409);
+  expect(await incompatible.json()).toMatchObject({ error: "variables_changed" });
+  expect(await get(copy)).toEqual(original);
+  expect((await regrade(999)).status).toBe(404);
   expect(await get(copy)).toEqual(original);
 });
 

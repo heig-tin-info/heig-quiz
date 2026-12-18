@@ -115,6 +115,7 @@ export {
   isVariableName,
   matchReference,
   referenceSpans,
+  sameTable,
   MAX_EXPRESSION_LENGTH,
   PARAMETERIZED_TYPES,
   parseFormat,
