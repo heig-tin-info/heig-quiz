@@ -34,7 +34,7 @@ import type { FastifyBaseLogger } from "fastify";
 import { and, asc, eq, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 
 import { SYSTEM_ACTOR } from "../../audit.js";
-import { clearInactivity, markInactivity } from "../../auth/account.js";
+import { clearInactivity, markInactivity, type InactivityStage } from "../../auth/account.js";
 import type { AppConfig } from "../../config.js";
 import type { Db } from "../../db/client.js";
 import { classrooms, enrollments, users } from "../../db/schema.js";
@@ -91,7 +91,7 @@ interface LifecycleRun {
 
 /**
  * One stage of the e-mail: up to `limit` student accounts `due` matches, in
- * `order`, are told, then marked in `column` — only those whose e-mail the
+ * `order`, are told, then marked for that stage — only those whose e-mail the
  * queue accepted, and only while `due` still holds (a sign-in meanwhile).
  * `isStaff` adds to the stored role what makes an account staff without it
  * (a grant, a pool seat).
@@ -99,7 +99,7 @@ interface LifecycleRun {
 async function tell(
   db: Db,
   config: AppConfig,
-  stage: { due: SQL; order: SQL; limit: number; column: "inactivityNotifiedAt" | "inactivityRemindedAt"; state: "notice" | "reminder" },
+  stage: { due: SQL; order: SQL; limit: number; state: InactivityStage },
 ): Promise<number> {
   const found = await db.select({ id: users.id }).from(users).where(stage.due).orderBy(stage.order, asc(users.id));
   const ids: string[] = [];
@@ -114,7 +114,7 @@ async function tell(
   );
   const told = ids.filter((_, i) => enqueued[i]!.includes("email"));
   if (told.length === 0) return 0;
-  return markInactivity(db, told, stage.column, stage.due);
+  return markInactivity(db, told, stage.state, stage.due);
 }
 
 /** The pseudonymization stage: at most `perRun` accounts, the oldest notices first. */
@@ -168,14 +168,12 @@ export async function runAccountLifecycle(db: Db, ctx: LifecycleContext): Promis
     due: dueForNotice,
     order: asc(lastActivity()),
     limit: LIFECYCLE.noticesPerRun,
-    column: "inactivityNotifiedAt",
     state: "notice",
   });
   const reminded = await tell(db, ctx.config, {
     due: dueForReminder,
     order: asc(users.inactivityNotifiedAt),
     limit: Number.POSITIVE_INFINITY,
-    column: "inactivityRemindedAt",
     state: "reminder",
   });
   const pseudonymization = await pseudonymizeDue(db, ctx);

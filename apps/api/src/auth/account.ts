@@ -7,7 +7,7 @@
  */
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 
-import type { Account } from "@quiz/contracts";
+import type { Account, NotificationPayload } from "@quiz/contracts";
 
 import type { Db } from "../db/client.js";
 import { avatars, users } from "../db/schema.js";
@@ -42,13 +42,16 @@ export async function storeNotificationEmail(db: Db, userId: string, chosen: str
   await db.update(users).set({ notificationEmail: chosen }).where(eq(users.id, userId));
 }
 
+export type InactivityStage = Extract<NotificationPayload, { kind: "account_dormant" }>["state"];
+
 /** Recheck eligibility at write time. A login can race the delivery queue. */
 export async function markInactivity(
   db: Db,
   told: string[],
-  column: "inactivityNotifiedAt" | "inactivityRemindedAt",
+  state: InactivityStage,
   due: SQL,
 ): Promise<number> {
+  const column = state === "notice" ? "inactivityNotifiedAt" : "inactivityRemindedAt";
   const marked = await db
     .update(users)
     .set({ [column]: sql`now()` })
