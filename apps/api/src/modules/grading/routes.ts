@@ -62,7 +62,6 @@ import { markModifiedAfterRelease } from "../results/service.js";
 import * as events from "./events.js";
 import { changeAcceptance } from "./acceptance.js";
 import { itemAnswers, itemAnswersDocument } from "./itemAnswers.js";
-import { enqueueEvaluationGrading } from "./jobs.js";
 import { GradingError } from "./records.js";
 import * as service from "./service.js";
 
@@ -120,7 +119,7 @@ export async function gradingPlugin(app: FastifyInstance) {
         const items = await joinedItems(app.db, scope.evaluation.id);
         const known = new Set(items.map((i) => i.item.id));
         const itemIds = (body.itemIds ?? [...known]).filter((id) => known.has(id));
-        const queued = await enqueueEvaluationGrading(app, {
+        const queued = await service.enqueueEvaluationGrading(app, {
           evaluationId: scope.evaluation.id,
           ...(body.itemIds ? { itemIds } : {}),
         });
@@ -375,7 +374,7 @@ export async function gradingPlugin(app: FastifyInstance) {
           body,
         );
         if (note === null) return notFound(reply);
-        const queued = await enqueueEvaluationGrading(app, {
+        const queued = await service.enqueueEvaluationGrading(app, {
           evaluationId: scope.evaluation.id,
           itemIds: [item.item.id],
           regradeNote: note,

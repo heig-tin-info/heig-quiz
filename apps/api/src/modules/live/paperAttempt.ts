@@ -34,7 +34,7 @@ import { endKioskSessions } from "../../auth/session.js";
 import type { Tx } from "../../db/client.js";
 import { answers, attempts, officialAttempt } from "../../db/schema.js";
 import { settingsOf, type EvaluationRecord, type JoinedItem } from "../evaluation/service.js";
-import { enqueueEvaluationGrading } from "../grading/jobs.js";
+import { enqueueEvaluationGrading } from "../grading/service.js";
 import type { InstanceAttempt } from "../pool/service.js";
 import type { AttemptRecord } from "./access.js";
 import { AnswerInvalid } from "./failures.js";

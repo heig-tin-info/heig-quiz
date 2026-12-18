@@ -31,8 +31,7 @@ import { callerOf, loadEvaluation, loadEvaluationAttempt, ownAttempt, teacherGua
 import { notFound, readerLocale, sendCsv, studentRoute, teacherRoute } from "../http.js";
 import { byId, joinedItem, staffAttemptIds } from "../evaluation/service.js";
 import * as gradingEvents from "../grading/events.js";
-import { enqueueEvaluationGrading } from "../grading/jobs.js";
-import { fileContestation, studentContestationOf } from "../grading/service.js";
+import { enqueueEvaluationGrading, fileContestation, studentContestationOf } from "../grading/service.js";
 import { notifyUsers } from "../notifications/service.js";
 import { studentGrades } from "../live/service.js";
 import * as bus from "../realtime/bus.js";
