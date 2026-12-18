@@ -2148,6 +2148,8 @@ const weightedTypes: Partial<Record<MockQuestion["type"], WeightedType>> = {
 export function itemDefaultPoints(type: MockQuestion["type"], config: Record<string, unknown>): number {
   const server = weightedTypes[type];
   if (!server) return 1;
+  // Unlike the API, this mock does not draw a parameterized instance here.
+  // A template requiring substitution before validation keeps one point.
   const parsed = server.configSchema.safeParse(config);
   return parsed.success ? server.defaultPoints(parsed.data) : 1;
 }
