@@ -90,6 +90,7 @@ export function Tip({
       if (shift !== tip.shift || below !== tip.below) setTip({ ...tip, shift, below });
     };
     clamp();
+    if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(clamp);
     observer.observe(el);
     return () => observer.disconnect();
