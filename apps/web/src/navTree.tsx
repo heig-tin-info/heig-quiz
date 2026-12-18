@@ -22,7 +22,7 @@ import { Skeleton, usePersistentChoice } from "./ui";
  * it can only be chosen on the list page, where it looks exactly like
  * "active". A stored "collapsed" reads as "active".)
  */
-export type NavCycleState = "active" | "all";
+type NavCycleState = "active" | "all";
 
 const ORDER: readonly NavCycleState[] = ["active", "all"];
 

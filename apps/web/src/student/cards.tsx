@@ -170,7 +170,7 @@ const kioskOnly = (card: EvaluationCardData): boolean =>
  * The facts of an open card: where to sit it for a kiosk-only exam, the
  * retake count once done, the time left otherwise.
  */
-export function openMeta(card: EvaluationCardData, now: number, t: TFunction): ReactNode {
+function openMeta(card: EvaluationCardData, now: number, t: TFunction): ReactNode {
   if (kioskOnly(card)) return <MetaItem icon={Monitor}>{t("shome.kiosk")}</MetaItem>;
   return card.retakes !== null && finished(card) ? retakeMeta(card, t) : timingMeta(card, now, t);
 }
@@ -182,7 +182,7 @@ export function openMeta(card: EvaluationCardData, now: number, t: TFunction): R
  * instead of on an empty page. A score already shown (between two attempts)
  * needs no such note. How the attempt ended is the status badge's.
  */
-export function pastMeta(card: EvaluationCardData, t: TFunction): ReactNode {
+function pastMeta(card: EvaluationCardData, t: TFunction): ReactNode {
   const waiting = finished(card) && card.results === "pending" && !card.retakes?.kept?.score;
   return (
     <>
@@ -192,7 +192,7 @@ export function pastMeta(card: EvaluationCardData, t: TFunction): ReactNode {
   );
 }
 
-export function upcomingMeta(card: EvaluationCardData, now: number, t: TFunction): ReactNode {
+function upcomingMeta(card: EvaluationCardData, now: number, t: TFunction): ReactNode {
   return (
     <MetaItem icon={CalendarClock}>
       {card.opensAt === null ? t("shome.upcoming.empty") : startsLine(card.opensAt, now, t)}
@@ -204,7 +204,7 @@ export function upcomingMeta(card: EvaluationCardData, now: number, t: TFunction
  * Where an evaluation stands, as its badge (the cards' one tone rule, see
  * `RowStatus`); none while it is only coming up.
  */
-export function evaluationStatus(card: EvaluationCardData, group: StudentActivityGroup, t: TFunction): RowStatus | undefined {
+function evaluationStatus(card: EvaluationCardData, group: StudentActivityGroup, t: TFunction): RowStatus | undefined {
   if (group === "upcoming") return undefined;
   if (card.attemptState === "submitted") return { label: t("shome.state.submitted"), tone: "green" };
   if (card.attemptState === "expired") return { label: t("shome.state.expired"), tone: "zinc" };

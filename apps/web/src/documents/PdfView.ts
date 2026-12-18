@@ -397,7 +397,7 @@ export class PdfView implements DocView {
  * other one belongs to parts of pdf.js's own application this viewer does
  * not use. In place of its `GenericL10n`, which speaks English only here.
  */
-export function viewerL10n(pageLabel: (page: number) => string) {
+function viewerL10n(pageLabel: (page: number) => string) {
   const translate = async (element: HTMLElement) => {
     for (const node of [element, ...element.querySelectorAll<HTMLElement>("[data-l10n-id]")]) {
       if (node.getAttribute("data-l10n-id") !== "pdfjs-page-landmark") continue;

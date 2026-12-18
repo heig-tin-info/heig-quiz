@@ -8,7 +8,7 @@ import { useT, type TFunction } from "../../i18n";
 import { Badge } from "../../ui";
 
 /** Where a repository stands, in words: validated, not frozen, criteria without points, or how many to validate. */
-export function standingWords(repo: ProjectGradingRepo, t: TFunction): string {
+function standingWords(repo: ProjectGradingRepo, t: TFunction): string {
   const { validation } = repo;
   if (validation.validated) return t("project.grading.validated");
   if (!repo.frozen) return t("project.grading.notFrozen");

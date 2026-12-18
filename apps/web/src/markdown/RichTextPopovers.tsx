@@ -150,7 +150,7 @@ export function TableMenu({ editor }: { editor: Editor }) {
  * The read-only list of what a multi-answer hole accepts, hung under its
  * chip. A portal, so that the field's own box does not clip it.
  */
-export function HolePreviewPopover({ preview }: { preview: HolePreview }) {
+function HolePreviewPopover({ preview }: { preview: HolePreview }) {
   return createPortal(
     <div
       aria-hidden

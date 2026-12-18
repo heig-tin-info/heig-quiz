@@ -10,7 +10,7 @@ import type { SyncState } from "../ui";
 import { itemComplete } from "./model";
 
 /** What the editor saves as one: the items and the comments setting (§9 freezes both at the opening). */
-export interface SurveyDraftValue {
+interface SurveyDraftValue {
   items: SurveyItem[];
   comments: SurveyComments;
 }

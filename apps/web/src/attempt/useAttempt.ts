@@ -97,7 +97,7 @@ export interface UseAttempt extends StateWrites {
   flush: () => Promise<FlushResult>;
 }
 
-export type FlushResult = "saved" | "unsaved" | "paused" | "closed";
+type FlushResult = "saved" | "unsaved" | "paused" | "closed";
 
 /** The re-reading of the attempt while a checked question awaits its verdict. */
 const CHECK_POLL_MS = 3_000;

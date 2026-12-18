@@ -85,7 +85,7 @@ export function examTogglesKey(evaluationId: string): string {
 }
 
 /** What an exam keeps of its own: names are never an exam's (#796). */
-export type ExamToggles = Pick<LiveToggles, "answers" | "results">;
+type ExamToggles = Pick<LiveToggles, "answers" | "results">;
 
 interface Stored {
   evaluationId: string;

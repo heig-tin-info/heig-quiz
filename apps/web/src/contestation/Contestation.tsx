@@ -181,7 +181,7 @@ export function ContestedCriterionHeading({
  * (`maxLength`), the help line turned into the error when there is one —
  * tied to the field — and the count beside it.
  */
-export function ContestationField({
+function ContestationField({
   label,
   placeholder,
   value,
@@ -258,7 +258,7 @@ export interface FilingRefusals {
 }
 
 /** An exam's question (Lot 1). */
-export const QUESTION_REFUSALS: FilingRefusals = {
+const QUESTION_REFUSALS: FilingRefusals = {
   codes: {
     contestation_closed: "contest.refusal.closed",
     contestation_exists: "contest.refusal.exists",
@@ -367,7 +367,7 @@ export function ContestDialog<C extends StudentContestation = StudentContestatio
  * project criterion's (`points` and its `rationale`, the teacher's
  * criterion write).
  */
-export type AnswerPoints =
+type AnswerPoints =
   | Pick<ContestationResolveBody, "points" | "criteria">
   | Pick<ProjectContestationResolveBody, "points" | "rationale">;
 

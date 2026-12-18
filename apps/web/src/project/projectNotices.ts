@@ -32,7 +32,7 @@ import type { ProjectDetail, ProjectRepoView } from "@quiz/contracts";
 import type { Dict, TFunction } from "../i18n";
 import { pushed, type Notice } from "../notifications/notices";
 
-export type ProjectNoticeKind = "accepted" | "pushed" | "scored" | "reviewAsked";
+type ProjectNoticeKind = "accepted" | "pushed" | "scored" | "reviewAsked";
 
 export interface ProjectNotice {
   kind: ProjectNoticeKind;

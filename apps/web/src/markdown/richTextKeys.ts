@@ -75,7 +75,7 @@ export const isMathNode = (name: string): boolean =>
   (MATH_TYPES as readonly string[]).includes(name);
 
 /** Whether the caret sits inside a fenced block, where every key means something else. */
-export const inCodeBlock = (state: EditorState): boolean =>
+const inCodeBlock = (state: EditorState): boolean =>
   state.selection.$from.parent.type.name === "codeBlock";
 
 const mod = (event: KeyboardEvent): boolean => event.ctrlKey || event.metaKey;

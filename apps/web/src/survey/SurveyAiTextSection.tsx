@@ -13,7 +13,7 @@ import { surveyAiTextOf, useSurveyAiLaunch, useSurveyAiText, type SurveyAiTextOf
 import { SURVEY_REFUSAL } from "./model";
 
 /** Why the last analysis or synthesis failed, in the words of the page. */
-export const ANALYSIS_FAILURE: Record<SurveyAnalysisFailure, keyof Dict> = {
+const ANALYSIS_FAILURE: Record<SurveyAnalysisFailure, keyof Dict> = {
   llm_budget: "survey.analysis.failure.llm_budget",
   llm_not_configured: "survey.analysis.failure.llm_not_configured",
   grader_error: "survey.analysis.failure.grader_error",

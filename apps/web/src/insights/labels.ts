@@ -32,7 +32,7 @@ export const SIGNAL_LABEL: Record<InsightSignal, keyof Dict> = {
 };
 
 /** A signal as the unit of a count in a sentence ("4 retakes", "1 retake"). */
-export const SIGNAL_UNIT: Record<InsightSignal, { many: keyof Dict; one: keyof Dict }> = {
+const SIGNAL_UNIT: Record<InsightSignal, { many: keyof Dict; one: keyof Dict }> = {
   exercisesHandedIn: { many: "insights.unit.exercisesHandedIn", one: "insights.unit.exercisesHandedIn.one" },
   retakes: { many: "insights.unit.retakes", one: "insights.unit.retakes.one" },
   practiceAttempts: { many: "insights.unit.practiceAttempts", one: "insights.unit.practiceAttempts.one" },
@@ -46,7 +46,7 @@ export const SIGNAL_UNIT: Record<InsightSignal, { many: keyof Dict; one: keyof D
 export const unitOf = (t: TFunction, signal: InsightSignal, count: number) => t(count === 1 ? SIGNAL_UNIT[signal].one : SIGNAL_UNIT[signal].many);
 
 /** Why a student is no pair of an association, as a count ("2 absent"), its singular where the language needs one. */
-export const EXCLUSION_LABEL: Record<ExclusionReason, { many: keyof Dict; one?: keyof Dict }> = {
+const EXCLUSION_LABEL: Record<ExclusionReason, { many: keyof Dict; one?: keyof Dict }> = {
   noOutcome: { many: "insights.excluded.noOutcome" },
   absent: { many: "insights.excluded.absent", one: "insights.excluded.absent.one" },
   excused: { many: "insights.excluded.excused", one: "insights.excluded.excused.one" },

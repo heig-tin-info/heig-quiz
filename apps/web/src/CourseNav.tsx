@@ -46,7 +46,7 @@ export function useCourseNavState(): NavCycle {
  * The course being read — the one whose page or classroom is up — or `null`
  * anywhere else, and for an id that is in no course of the caller's.
  */
-export function activeCourseOf(courses: CourseSummary[], route: Route): string | null {
+function activeCourseOf(courses: CourseSummary[], route: Route): string | null {
   if (route.view === "course") return courses.find((c) => c.id === route.id)?.id ?? null;
   if (route.view !== "classroom") return null;
   return courses.find((c) => c.classrooms.some((r) => r.id === route.id))?.id ?? null;

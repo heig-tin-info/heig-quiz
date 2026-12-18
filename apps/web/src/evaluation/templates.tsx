@@ -235,7 +235,7 @@ export function useTemplateActions(
  * the preset, as there. On success the teacher lands in the new template's
  * editor, since an empty template is only a start.
  */
-export function NewTemplateDialog({
+function NewTemplateDialog({
   courseId,
   onClose,
   navigate,

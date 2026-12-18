@@ -137,7 +137,7 @@ export function useJournalRefresh(
 // navigation, the hidden pages and the history all move with a save.
 
 /** `…/journal/pages/<path>`, the path encoded segment by segment. */
-export const journalPageUrl = (classroomId: string, path: string) =>
+const journalPageUrl = (classroomId: string, path: string) =>
   `${journalBase(classroomId)}/pages/${encodeJournalPath(path)}`;
 
 /**

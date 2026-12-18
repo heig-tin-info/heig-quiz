@@ -31,7 +31,7 @@ export interface HolePreview {
  * coordinates. `coordsAtPos` is the fallback for the frame in which the chip
  * has just been created and has no element yet.
  */
-export function holeAnchor(editor: Editor, pos: number): HoleAnchor {
+function holeAnchor(editor: Editor, pos: number): HoleAnchor {
   const dom = editor.view.nodeDOM(pos);
   if (dom instanceof HTMLElement) {
     const r = dom.getBoundingClientRect();
@@ -57,7 +57,7 @@ export function emptyClozeHoles(editor: Editor): number[] {
 }
 
 /** The chip under the pointer, when it stands for more than one possibility. */
-export function previewAt(target: EventTarget | null): HolePreview | null {
+function previewAt(target: EventTarget | null): HolePreview | null {
   const el = target instanceof Element ? target.closest('span[data-type="cloze-hole"]') : null;
   if (!(el instanceof HTMLElement) || el.getAttribute("data-literal") === "true") return null;
   const items = clozeHolePossibilities(el.getAttribute("data-body") ?? "");

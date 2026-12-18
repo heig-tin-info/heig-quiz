@@ -200,7 +200,7 @@ function CatalogPicker({
 }
 
 /** The kind of a condition, as a select: the word a student reads. */
-export function KindSelect({
+function KindSelect({
   value,
   disabled,
   onChange,

@@ -43,10 +43,10 @@ import { scheduleFactsOf, schedulingPhase } from "./common";
 import { missingTiming, missingTimingKey } from "./timing";
 
 /** The shared check levels (`ui`), less `unknown`, plus the rules of the session. */
-export type LaunchLevel = Exclude<CheckLevel, "unknown"> | "info";
+type LaunchLevel = Exclude<CheckLevel, "unknown"> | "info";
 
 /** What a row offers to fix or to look at. */
-export type CheckFix =
+type CheckFix =
   | { kind: "step"; step: "questions" | "timing" }
   | { kind: "roster" }
   | { kind: "updateVersions" }

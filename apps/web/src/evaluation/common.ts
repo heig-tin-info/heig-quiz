@@ -112,7 +112,7 @@ export function hasCorrection(evaluation: Pick<Evaluation, "state" | "correction
 }
 
 /** The states whose dashboard is worth opening at all. */
-export function hasDashboard(summary: Pick<EvaluationSummary, "state">): boolean {
+function hasDashboard(summary: Pick<EvaluationSummary, "state">): boolean {
   return summary.state !== "draft";
 }
 

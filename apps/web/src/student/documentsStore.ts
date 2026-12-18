@@ -19,7 +19,7 @@
  */
 import { z } from "zod";
 
-export const DOCUMENTS_KEY_PREFIX = "quiz.documents.";
+const DOCUMENTS_KEY_PREFIX = "quiz.documents.";
 
 export const documentsKey = (attemptId: string) => `${DOCUMENTS_KEY_PREFIX}${attemptId}`;
 
@@ -43,7 +43,7 @@ const memory = new Map<string, PanelState>();
 const ended = new Set<string>();
 
 /** Reads a stored value; anything malformed is a field at its default. */
-export function parsePanel(raw: string | null): PanelState {
+function parsePanel(raw: string | null): PanelState {
   if (raw === null) return emptyPanel();
   try {
     const value: unknown = JSON.parse(raw);

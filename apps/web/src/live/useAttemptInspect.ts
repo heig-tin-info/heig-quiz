@@ -13,7 +13,7 @@ import { attemptInspectKey } from "../queryKeys";
  * it itself. The staleTime only spares the server a request per cell while
  * the pointer travels along one row of the grid.
  */
-export const INSPECT_STALE_MS = 10_000;
+const INSPECT_STALE_MS = 10_000;
 
 /**
  * One student's whole paper (`GET …/attempts/:attemptId`), the query behind

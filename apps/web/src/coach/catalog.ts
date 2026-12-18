@@ -341,7 +341,7 @@ export const TOURS: readonly CoachTour[] = [
  * looks for it. Its id is its own (`*.nudge`): having walked the tour and
  * still hesitating a week later is exactly when it is worth showing.
  */
-export const NUDGES: readonly CoachNudge[] = [
+const NUDGES: readonly CoachNudge[] = [
   {
     id: "home.nudge",
     views: ["home"],

@@ -43,7 +43,7 @@ export function matchOffsets(haystack: string, needle: string): number[] {
 }
 
 /** The part of one match inside one text node. */
-export interface MatchSegment {
+interface MatchSegment {
   node: Text;
   start: number;
   end: number;

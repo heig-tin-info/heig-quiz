@@ -33,7 +33,7 @@ import { place } from "./placement";
 type Active = { kind: "tour" | "nudge"; steps: CoachStep[]; index: number };
 
 /** The first VISIBLE match: a sidebar row hidden on a phone is no target. */
-export function findTarget(selector: string): HTMLElement | null {
+function findTarget(selector: string): HTMLElement | null {
   for (const el of document.querySelectorAll<HTMLElement>(selector)) {
     const r = el.getBoundingClientRect();
     if (r.width > 0 && r.height > 0 && !el.closest("[aria-hidden=true], [inert]")) return el;

@@ -58,7 +58,7 @@ export function useClassroomSurveys(classroomId: string, enabled: boolean) {
 }
 
 /** The later of two stored versions (`updatedAt`), compared as instants. */
-export const newerVersion = (a: string, b: string): string => (Date.parse(b) > Date.parse(a) ? b : a);
+const newerVersion = (a: string, b: string): string => (Date.parse(b) > Date.parse(a) ? b : a);
 
 /**
  * A survey's cached detail never goes back to an older stored version: a

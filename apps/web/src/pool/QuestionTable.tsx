@@ -136,7 +136,7 @@ export function VersionCell({ row }: { row: QuestionRow }) {
  * the name rather than among the row's actions: a reader, who has no action
  * column, must reach it too. It stops the click, which would open the editor.
  */
-export function StatsButton({ row, onOpen }: { row: QuestionRow; onOpen: () => void }) {
+function StatsButton({ row, onOpen }: { row: QuestionRow; onOpen: () => void }) {
   const t = useT();
   return (
     <span onClick={(e) => e.stopPropagation()} className="inline-flex">

@@ -540,7 +540,7 @@ export const joinedCount = (members: readonly RepoMember[]): { n: number; total:
 });
 
 /** A member whose invitation a resend can still reach: one waiting, or one GitHub dropped. */
-export const invitable = (m: RepoMember): boolean => m.access === "pending" || m.access === "expired";
+const invitable = (m: RepoMember): boolean => m.access === "pending" || m.access === "expired";
 
 /** The readers of a row's repository: a group's members, or its one student. */
 export const entryMembers = (e: RepoEntry): RepoMember[] => (e.kind === "group" ? e.members : [e.student]);
@@ -694,7 +694,7 @@ export const offersResync = (p: Pick<ProjectDetail, "groupsDrifted" | "releasedA
 // ---------------------------------------------------------------- the dashboard (tiles, filter, rail)
 
 /** What a tile's sub-figure narrows the repositories' table to. `null` is "All". */
-export const REPO_FILTERS = ["pending", "notAccepted", "noCommit", "ciFail", "toVerify", "alerts"] as const;
+const REPO_FILTERS = ["pending", "notAccepted", "noCommit", "ciFail", "toVerify", "alerts"] as const;
 export type RepoFilter = (typeof REPO_FILTERS)[number];
 
 /** A filter read off the address (`?filter=`): one of the tiles', else none. */

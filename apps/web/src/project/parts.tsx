@@ -333,7 +333,7 @@ function collectionTag(collection: ProjectRepoView["collection"]): { key: keyof 
     : { key: "project.collection.notCollected", tone: "amber", collected: false };
 }
 
-export function CollectionBadge({ repo }: { repo: ProjectRepoView }) {
+function CollectionBadge({ repo }: { repo: ProjectRepoView }) {
   const t = useT();
   const tag = collectionTag(repo.collection);
   if (!tag) return null;

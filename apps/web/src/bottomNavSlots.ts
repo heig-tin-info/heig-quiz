@@ -26,7 +26,7 @@ export interface BottomSlot<Id extends BottomSlotId = BottomSlotId> {
 }
 
 /** The student's, in the order they are drawn; Drill (#317) in the middle. */
-export const STUDENT_SLOTS: readonly BottomSlot<StudentSlotId>[] = [
+const STUDENT_SLOTS: readonly BottomSlot<StudentSlotId>[] = [
   { id: "activities", route: { view: "home" }, icon: CalendarRange, label: "nav.activities" },
   { id: "courses", route: { view: "studentCourses" }, icon: ClassroomIcon, label: "nav.courses" },
   { id: "drill", route: { view: "drill" }, icon: Dumbbell, label: "nav.drill" },
@@ -41,7 +41,7 @@ export const STUDENT_SLOTS: readonly BottomSlot<StudentSlotId>[] = [
  * screen's one accent fill), the "right now" classrooms, the profile.
  * Pools are reached from a course; Administration from the profile.
  */
-export const TEACHER_SLOTS: readonly BottomSlot<TeacherSlotId>[] = [
+const TEACHER_SLOTS: readonly BottomSlot<TeacherSlotId>[] = [
   { id: "activities", route: { view: "activities" }, icon: CalendarRange, label: "nav.activities" },
   { id: "courses", route: { view: "home" }, icon: Library, label: "nav.courses" },
   { id: "polls", route: { view: "polls" }, icon: Vote, label: "poll.nav" },

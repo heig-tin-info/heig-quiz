@@ -66,7 +66,7 @@ export function useDrillDevice(): DrillDeviceClass {
 
 // --- Student ---------------------------------------------------------------
 
-export const fetchDrillSession = (device: DrillDeviceClass) =>
+const fetchDrillSession = (device: DrillDeviceClass) =>
   api<DrillSession>(
     `/app/api/drill/session?${new URLSearchParams(DrillSessionQuery.parse({ device }))}`,
   );
@@ -82,7 +82,7 @@ export const unlockNewCards = (device: DrillDeviceClass) =>
     { method: "POST" },
   );
 
-export const fetchDrillClassrooms = () => api<DrillClassroom[]>("/app/api/drill/classrooms");
+const fetchDrillClassrooms = () => api<DrillClassroom[]>("/app/api/drill/classrooms");
 
 export const serveCard = (cardId: string) =>
   api<DrillServed>(`/app/api/drill/cards/${cardId}/serve`, { method: "POST" });

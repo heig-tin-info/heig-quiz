@@ -23,7 +23,7 @@ export type RunFn = (
 ) => Promise<RunOutcome>;
 
 /** The SSE result shape is not the runner's; the player speaks the latter. */
-export function toOutcome(result: RunnerResultEvent["result"]): RunnerOutcome | "unavailable" {
+function toOutcome(result: RunnerResultEvent["result"]): RunnerOutcome | "unavailable" {
   if (result.status === "unavailable") return "unavailable";
   // Saturation is not "no runner": try again in a moment (ADR-101).
   if (result.status === "busy") throw new Error("runner busy");

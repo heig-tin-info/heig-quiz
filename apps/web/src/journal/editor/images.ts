@@ -45,7 +45,7 @@ export function pageFolder(path: string): string {
 }
 
 /** The folder a page's pictures go into, relative to the page. */
-export const IMAGES_FOLDER = "images";
+const IMAGES_FOLDER = "images";
 
 /** Six random hex characters. */
 export function randomSuffix(): string {

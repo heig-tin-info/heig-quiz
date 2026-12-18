@@ -55,7 +55,7 @@ import {
 } from "./workspaceImages";
 
 /** The guide's page on deriving an image, on the documentation site. */
-export const IMAGES_GUIDE_URL = `${DOCS_URL}guide/workspace-images/`;
+const IMAGES_GUIDE_URL = `${DOCS_URL}guide/workspace-images/`;
 
 /** An admission's state as a badge: in flight blue, ready green, refused red. */
 const STATE: Record<CourseWorkspaceImage["state"], { tone: Tone; label: keyof Dict }> = {
