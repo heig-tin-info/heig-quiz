@@ -25,6 +25,8 @@ import {
   ConceptRelationCandidates,
   ConceptRelationProposals,
   ConceptWriteRefusal,
+  DEFAULT_CHANNEL_ENABLED,
+  type NotificationList,
   NotificationSettings,
   PROJECT_ACCEPT_REFUSALS,
   ProjectAcceptance,
@@ -228,6 +230,32 @@ describe("the mock's grading by criteria (?pjcriteria=1)", () => {
     const released = await tableOf(STUDENT_PROJECT_PAST);
     expect(released.every((r) => r.state === "validated")).toBe(true);
     expect(released.reduce((sum, r) => sum + (r.points ?? 0), 0)).toBe(18);
+  });
+});
+
+describe("the mock's notifications (ADR-030)", () => {
+  it("revives the folded classroom row in the ?notify=1 scene after a read", async () => {
+    const { arriveNotification } = await import("./notifications");
+    const read = await fetch("/app/api/notifications/read-all", { method: "POST" });
+    const before = (await read.json()) as NotificationList;
+    expect(before.unread).toBe(0);
+    arriveNotification();
+    const after = (await get("/app/api/notifications")) as NotificationList;
+    expect(after.unread).toBe(1);
+    expect(after.items).toHaveLength(before.items.length);
+    expect(after.items[0]).toMatchObject({ id: "n3", readAt: null, payload: { kind: "student_joined", count: 4 } });
+  });
+
+  it("keeps the mock's overrides and preference writes out of the channel defaults", async () => {
+    const settings = NotificationSettings.parse(await get("/app/api/notifications/settings"));
+    expect(settings.matrix.pool_shared.email).toBe(false);
+    expect(DEFAULT_CHANNEL_ENABLED.pool_shared.email).toBe(true);
+    const response = await fetch("/app/api/notifications/preferences", {
+      method: "PUT",
+      body: JSON.stringify({ kind: "student_joined", channel: "email", enabled: true }),
+    });
+    expect(NotificationSettings.parse(await response.json()).matrix.student_joined.email).toBe(true);
+    expect(DEFAULT_CHANNEL_ENABLED.student_joined.email).toBe(false);
   });
 });
 
