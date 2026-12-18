@@ -15,7 +15,7 @@ import { attempts } from "../../db/schema.js";
 import { retakesEnabled, type EvaluationRecord } from "../evaluation/service.js";
 import { enqueueEvaluationGrading } from "../grading/jobs.js";
 import { standDownAutomaticGradings } from "../grading/service.js";
-import { keyShownTo } from "../results/service.js";
+import { keyShownTo } from "../results/correction/service.js";
 import { attemptById, lockAttempt, participantOfAttempt, type AttemptRecord } from "./access.js";
 import { deadlineFor } from "./deadline.js";
 import { endAttempts, seated } from "./dwell.js";

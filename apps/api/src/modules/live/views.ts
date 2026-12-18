@@ -42,7 +42,7 @@ import { providedDocuments } from "../library/service.js";
 import { validatedOfAttempt, type GradingRecord } from "../grading/service.js";
 import type { InstanceAttempt } from "../pool/service.js";
 import { presence } from "../realtime/presence.js";
-import { studentItemCorrection } from "../results/service.js";
+import { studentItemCorrection } from "../results/correction/service.js";
 import {
   answersOf,
   enrolledCount,

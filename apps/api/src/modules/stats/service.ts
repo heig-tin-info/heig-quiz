@@ -86,8 +86,7 @@ import {
 } from "../../db/schema.js";
 import { pairKey, type PairKey } from "../grading/service.js";
 import { answeredBy } from "../live/service.js";
-import { tryLoadConfig, typeOf } from "../pool/config.js";
-import { parametersOf } from "../pool/service.js";
+import { parametersOf, tryLoadConfig, typeOf } from "../pool/service.js";
 
 /**
  * What makes an attempt count, whatever the series: an OFFICIAL finished

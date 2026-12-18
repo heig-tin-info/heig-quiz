@@ -44,7 +44,8 @@ export {
   validatedGradings,
   verdictOf,
 } from "./reads.js";
-export { exportsText, gradingQueue, gradingSteps, historyOfCell } from "./panel.js";
+export { exportsText } from "./expected.js";
+export { gradingQueue, gradingSteps, historyOfCell } from "./panel.js";
 export {
   assertPointsInRange,
   batchValidate,

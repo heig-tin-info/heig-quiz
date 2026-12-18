@@ -47,7 +47,7 @@ import { explanationBlocks, provenanceOf, solutionBlocks, statementBlocks } from
 import { declares, type EvaluationRecord } from "../evaluation/service.js";
 import { attemptOwnerName } from "../live/service.js";
 import { typeOf } from "../pool/service.js";
-import { ResultsError, staffCopy, studentFeedback } from "./service.js";
+import { ResultsError, staffCopy, studentFeedback } from "./reports.js";
 
 /** A copy's record, with its file name (without the extension). */
 export interface CopyFile<R> {

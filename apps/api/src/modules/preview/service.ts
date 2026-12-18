@@ -81,8 +81,7 @@ import {
   visibleRunRequest,
   visibleRunResult,
 } from "../live/visibleRun.js";
-import { hasKey, typeOf } from "../pool/config.js";
-import { explanationOrNull, instanceOf } from "../pool/service.js";
+import { explanationOrNull, hasKey, instanceOf, typeOf } from "../pool/service.js";
 
 // --- Failures -------------------------------------------------------------
 

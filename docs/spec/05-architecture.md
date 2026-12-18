@@ -93,9 +93,14 @@ are left out.
 - Beyond the modules stated: `org` → `concept`, `evaluation`, `github`, `journal`, `notifications`, `pool`, `project`; `pool` → `concept`, `live`, `llm`, `notifications`, `stats`; `concept` → `llm`; `evaluation` → `concept`, `gradebook` (the duplicate's, the instantiation's and the save-as-template's route handlers copy the column's settings, ADR-131 §13, §15; added 2026-11-16, no new file-level cycle), `live`, `notifications`; `live` → `auth`, `grading`, `pool`, `results`, `runner`; `preview` → `evaluation`, `pool`; `grading` → `evaluation`, `notifications`, `pool`, `results`; `results` → `evaluation`, `live`, `notifications`, `pool`; `stats` → `live`; `drill` → `concept`, `runner`; `github` → `notifications`, `pool`; `project` → `auth`, `codespace`, `notifications`; `journal` → `auth`, `pool`.
 - Where no dependency is stated: `auth` → `codespace`, `kiosk`, `live`, `org`, `project`; `system` → `assist`, `auth`, `drill`, `github`, `live`, `llm`, `notifications`, `poll`, `pool`, `project`, `runner`; `realtime` → `auth`, `live`; `activity` → `auth`, `evaluation`, `group`, `journal`, `live`, `org`, `project`, `results`; `poll` → `evaluation`, `live`, `llm`, `pool`; `notifications` → `auth`; `group` → `project`; `codespace` → `auth`, `github`, `project`; `kiosk` → `auth`, `live`; `assist` → `auth`, `llm`, `mcp`; `mcp` → `auth`, `pool`.
 
-The file-level cycles left are `grading`/`live`/`results` (audit 2026-10-03
-A1e), the four files of `system` (its health checks read the scheduled-task
-catalog that runs them) and the schema's lazy foreign keys. To regenerate
+As of 2026-12-18 the only static file-level cycles in the API are the
+schema's lazy foreign keys (23 edges across `auth`, `evaluation`, `github`,
+`group`, `kiosk`, `library`, `org`, `pool` and `project` under `src/db`).
+The callbacks resolve columns after the tables have been declared. Keep
+the constraints intact. Compare file-level edges with
+`node scripts/check-api-cycles.mjs origin/main`. The live player reads
+`results/correction/service.ts` for the student policy without loading the
+reports that depend on the player. To regenerate
 the module graph: `madge` over `apps/api/src` with `skipTypeImports` and
 tests excluded (the madge API, `madge(path, { fileExtensions: ["ts"],
 tsConfig: "apps/api/tsconfig.json", detectiveOptions: { ts: { skipTypeImports:

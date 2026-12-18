@@ -27,12 +27,15 @@
 export type { QuestionRecord } from "./shared.js";
 export {
   asStatic,
+  hasKey,
   isParameterized,
   loadConfig,
   publicationIssuesOf,
   saveConfig,
+  tryLoadConfig,
   typeOf,
   type StaticVersion,
+  type StoredVersion,
 } from "./config.js";
 export {
   completeInstances,

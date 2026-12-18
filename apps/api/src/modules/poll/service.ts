@@ -92,8 +92,15 @@ import {
   type JoinedItem,
 } from "../evaluation/service.js";
 import * as live from "../live/service.js";
-import { asStatic, hasKey, loadConfig, typeOf, type StoredVersion } from "../pool/config.js";
-import { createUnsavedQuestion, searchReachableQuestions } from "../pool/service.js";
+import {
+  asStatic,
+  createUnsavedQuestion,
+  hasKey,
+  loadConfig,
+  searchReachableQuestions,
+  typeOf,
+  type StoredVersion,
+} from "../pool/service.js";
 import * as events from "./events.js";
 
 // --- Failures -------------------------------------------------------------
