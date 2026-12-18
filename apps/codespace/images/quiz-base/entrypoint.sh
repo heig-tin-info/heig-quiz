@@ -36,7 +36,7 @@ export EXTENSIONS_GALLERY
 # vscode.env.openExternal, which asks "Do you want code-server to open the
 # external website?" for any origin not trusted. Trust that origin; nothing
 # when the variable is absent or not http(s).
-# The portal's rootUrl() (src/sessions/launch.ts) guarantees an origin plus
+# The portal's rootUrl() (src/sessions/manager.ts) guarantees an origin plus
 # "/"; the value stays one quoted argv element, never read as a flag.
 set --
 case "${CODESPACE_RETURN_URL:-}" in
