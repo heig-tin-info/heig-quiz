@@ -10,8 +10,7 @@
  *  - `refused` — a Teams account of an organization not allowed;
  *  - `sso` — Teams refuses the SSO token (the user never consented).
  *
- * The tab's endpoint itself is served by section 2 (`pool.ts`), which reads
- * the same scene.
+ * The tab's endpoint itself is served by `notifications.ts`, which reads the same scene.
  */
 import type { TeamsHost } from "../notifications/teamsHost";
 import { teamsScene } from "./runtime";

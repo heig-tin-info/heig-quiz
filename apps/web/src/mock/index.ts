@@ -51,6 +51,7 @@
  *   pool.ts        2.  pools, categories and questions of the four types,
  *                  with their versions, the preview and the `try` grading —
  *                  real French content about C programming and electronics;
+ *   notifications.ts 2b. the bell, channel settings and Teams linking;
  *   evaluation.ts  3.  evaluations in every state, over the questions of
  *                  pool.ts, and the dashboard they feed;
  *   live.ts        3b. the teacher's controls on a live evaluation;
@@ -121,7 +122,8 @@ import {
 } from "./runtime";
 import "./session";
 import "./org";
-import { arriveNotification } from "./pool";
+import "./pool";
+import { arriveNotification } from "./notifications";
 import {
   dashboardView,
   evaluations,
