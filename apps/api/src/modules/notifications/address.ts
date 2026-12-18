@@ -22,6 +22,7 @@ import { and, eq } from "drizzle-orm";
 
 import type { NotificationEmail } from "@quiz/contracts";
 
+import { storeNotificationEmail } from "../../auth/account.js";
 import { institutionalAddressesOf } from "../../auth/claims.js";
 import type { Db } from "../../db/client.js";
 import { userEmails, userIdpClaims, users } from "../../db/schema.js";
@@ -87,6 +88,6 @@ export async function setNotificationEmail(db: Db, userId: string, email: string
     const current = await notificationAddress(db, userId);
     if (!current?.options.some((o) => o.email === chosen)) return false;
   }
-  await db.update(users).set({ notificationEmail: chosen }).where(eq(users.id, userId));
+  await storeNotificationEmail(db, userId, chosen);
   return true;
 }

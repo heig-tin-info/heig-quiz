@@ -34,6 +34,7 @@ import type { FastifyBaseLogger } from "fastify";
 import { and, asc, eq, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 
 import { SYSTEM_ACTOR } from "../../audit.js";
+import { clearInactivity, markInactivity } from "../../auth/account.js";
 import type { AppConfig } from "../../config.js";
 import type { Db } from "../../db/client.js";
 import { classrooms, enrollments, users } from "../../db/schema.js";
@@ -113,12 +114,7 @@ async function tell(
   );
   const told = ids.filter((_, i) => enqueued[i]!.includes("email"));
   if (told.length === 0) return 0;
-  const marked = await db
-    .update(users)
-    .set({ [stage.column]: sql`now()` })
-    .where(and(inArray(users.id, told), stage.due))
-    .returning({ id: users.id });
-  return marked.length;
+  return markInactivity(db, told, stage.column, stage.due);
 }
 
 /** The pseudonymization stage: at most `perRun` accounts, the oldest notices first. */
@@ -193,14 +189,12 @@ export async function runAccountLifecycle(db: Db, ctx: LifecycleContext): Promis
  */
 async function reactivate(db: Db, config: AppConfig): Promise<number> {
   const dormant = and(notPseudonymized, isNotNull(users.inactivityNotifiedAt));
-  const wake = (where: SQL | undefined) =>
-    db.update(users).set({ inactivityNotifiedAt: null, inactivityRemindedAt: null }).where(where).returning({ id: users.id });
-  const first = await wake(and(dormant, or(usedSinceNotice, ne(users.role, "student"))));
+  const first = await clearInactivity(db, and(dormant, or(usedSinceNotice, ne(users.role, "student")))!);
   const students = await db.select({ id: users.id }).from(users).where(dormant);
   const staff: string[] = [];
   for (const { id } of students) if (await isStaff(db, config, id)) staff.push(id);
-  const second = staff.length > 0 ? await wake(and(dormant, inArray(users.id, staff))) : [];
-  return first.length + second.length;
+  const second = staff.length > 0 ? await clearInactivity(db, and(dormant, inArray(users.id, staff))!) : 0;
+  return first + second;
 }
 
 /** The run's line on the scheduled tasks screen. */

@@ -188,6 +188,16 @@ omitted. Settled by
 [5.2 API modules](../spec/05-architecture.md#52-code-modularity) and
 [ADR-001](../adr/ADR-001-monolithe-modulaire.md).
 
+### Account writes
+
+`auth/account.ts` writes the notification address and the two inactivity
+dates on `users`. The notification service validates the choice against the
+account's addresses. The account job chooses whom to contact and passes
+only recipients whose e-mail was queued. The update checks eligibility
+again in SQL, so a concurrent sign-in takes precedence. The wider
+pseudonymization operation remains in `quiz_pseudonymize_account`
+(ADR-117 §8).
+
 ## The lifecycle of an evaluation
 
 The state machine is a table, `TRANSITIONS` in
