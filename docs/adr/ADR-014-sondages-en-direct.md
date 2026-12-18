@@ -225,8 +225,12 @@ rejected. Nothing about a poll justifies releasing grades to absent roster membe
 
 ## Implementation references
 
-- `apps/api/src/modules/poll/service.ts`: audience, codes, display normalization,
-  tally, idle closure, recent outcomes and pool search.
+- `apps/api/src/modules/poll/service.ts` handles the audience, codes, idle
+  closure, recent outcomes and pool search.
+- `apps/api/src/modules/poll/scope.ts` loads the frozen question and
+  normalizes the display settings.
+- `apps/api/src/modules/poll/results.ts` reads live or frozen answers for
+  the tally and the counts in the poll history.
 - `apps/api/src/modules/poll/routes.ts`: managed/public loaders and CSRF. Teacher
   routes `/app/api/polls` (`GET` list, `POST` create-and-start, `questions`,
   `questions/:id`, `pool-questions`, `inline`) and `/app/api/evaluations/:id/poll` (`GET`, `reveal`,
