@@ -306,7 +306,7 @@ ok "getent hosts example.invalid fails in ${RES_ELAPSED}s (< 2 s)"
 # --------------------------------------------------------------------------
 head2 "6. container environment: the portal's seven variables, and nothing else"
 # --------------------------------------------------------------------------
-# What the portal sets on `podman run` (sessions/manager.ts,
+# What the portal sets on `podman run` (sessions/launch.ts,
 # CONTAINER_ENV_KEYS): the deadline, the return URL, the assignment title, then
 # the student's git identity. The `heig.codespace-statusbar` extension reads the
 # first three from `process.env`; git honours the other four without any

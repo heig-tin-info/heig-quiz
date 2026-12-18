@@ -23,7 +23,7 @@ const en = {
   back: "Back",
   workspaceErrorTitle: "The workspace could not be prepared",
   workspaceErrorDetail: "The workspace could not be prepared: {cause}. Tell your teacher.",
-  // --- causes of a workspace that could not be prepared (sessions/manager.ts)
+  // --- causes of a workspace that could not be prepared (sessions/staging.ts)
   sourceRepository: "the source repository",
   causeNoAccess: "the portal has no access to {where}",
   causeNotFound: "repository {where} not found",

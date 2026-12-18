@@ -145,7 +145,7 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-describe("invariant 6 — the source of the staging repository", () => {
+describe("invariant 11 — the source of the staging repository", () => {
   it("in exam mode, the teacher's template and nothing else", () => {
     const exam = {
       mode: "exam",

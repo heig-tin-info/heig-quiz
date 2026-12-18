@@ -53,7 +53,7 @@ What exists bears on it:
    whose `assignmentId` it does not know (`findAssignment`). Group
    projects are always `free` (ADR-047 M6-06 (A)).
 2. **One session and one persistent volume per (user, project)**
-   (`sessions/manager.ts`, `git/staging.ts`:
+   (`seedStaging` in `sessions/staging.ts`, `stagingPaths` in `git/staging.ts`:
    `<VOLUMES_ROOT>/<login>/<assignment>/`), kept after close (sanctioned
    divergence 1 of `apps/codespace/CLAUDE.md`). A staff member reviewing
    two students of one project would land in one volume.

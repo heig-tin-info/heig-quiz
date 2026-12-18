@@ -51,7 +51,7 @@ cleanup() {
 trap 'cleanup' EXIT
 
 # The variables the portal sets on `podman run` for a session outside SEB
-# (sessions/manager.ts, CONTAINER_ENV_KEYS): three CODESPACE_ for the
+# (sessions/launch.ts, CONTAINER_ENV_KEYS): three CODESPACE_ for the
 # status-bar extension, four GIT_ for the student's identity; a SEB session
 # swaps CODESPACE_RETURN_URL for CODESPACE_SEB, seven still. No spaces:
 # run-hardened.sh splits EXTRA_ARGS with the shell (the portal passes each
