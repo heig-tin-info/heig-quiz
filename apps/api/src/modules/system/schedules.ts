@@ -1,8 +1,7 @@
 /**
- * The scheduled catalog (D10): every minutes-scale periodic task of the
- * server, with its default period. The ONE place it is assembled; the rest
- * of the application reaches it through this module's `service.ts` and
- * `jobs.ts`.
+ * The server's periodic tasks (D10) in display order, with their default
+ * periods. The admin page and health checks read these schedules through
+ * `taskRows.ts`. The runnable catalog in `catalog.ts` adds the health handler.
  *
  * A module contributes its tasks as a list, so the order stays readable and
  * neither the ticker nor this module knows any domain: `POLL_TASKS` ends the

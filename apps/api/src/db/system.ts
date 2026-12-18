@@ -5,11 +5,10 @@
  * admin routes all write through its service, and no other module touches
  * the table.
  *
- * A row is the CONFIGURATION and the LAST STATE of one task of the catalog
- * (`SCHEDULED_TASKS`, `modules/system/catalog.ts`); the catalog itself —
- * what a task does, its default period — is code. A row is inserted with the
- * defaults at the first boot that knows its key, and a row whose key left
- * the catalog stays, ignored: never claimed, never listed.
+ * A row holds the configuration and last state of one task listed in
+ * `TASK_SCHEDULES` (`modules/system/schedules.ts`). The first boot that
+ * knows a key inserts its row with the defaults. Rows for keys that leave
+ * the list stay in the table. They are never claimed or listed.
  *
  * `last_run_at` is the claim: the ticker sets it, with `last_status =
  * 'running'`, in ONE conditional UPDATE on the database clock, so two

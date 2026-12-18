@@ -3,12 +3,10 @@
  * `tasks.ts`): the configuration and the last state of the minutes-scale
  * periodic work, in `scheduled_tasks`, which this module owns.
  *
- * The catalog is code (`catalog.ts`, `SCHEDULED_TASKS`), and this module is
- * its only reader: the rest of the application goes through the functions
- * here and the tick of `jobs.ts`. The functions that act on the catalog take
- * it as a parameter defaulting to `SCHEDULED_TASKS`, which is what lets the
- * tests pass a fake one; the claim and the run know a task by its key, its
- * default period and its `run`, nothing of any domain.
+ * `listScheduledTasks` defaults to `TASK_SCHEDULES` in `schedules.ts`.
+ * `scheduledTaskRow` takes a single schedule. Both reads need only the
+ * task key and default period. Lookup and seeding default to the runnable
+ * catalog (`SCHEDULED_TASKS` in `catalog.ts`), which `jobs.ts` also uses.
  *
  * Every row is inserted once, at boot (`seedScheduledTasks`, `app.ts`); a
  * task whose row is missing is neither claimed nor listed.
