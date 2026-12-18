@@ -1,0 +1,92 @@
+import type { AssetMime } from "@quiz/contracts";
+
+/**
+ * The headers of every uploaded image we serve (question assets, avatars):
+ * never sniffed into something executable, never a document with an origin
+ * of its own.
+ */
+export const INERT_IMAGE_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "content-disposition": "inline",
+  "content-security-policy": "default-src 'none'; sandbox",
+} as const;
+
+/** The raster types, the only ones `sniffImage` recognises. */
+type RasterMime = Exclude<AssetMime, "image/svg+xml">;
+
+/** What an upload is, by its bytes; a question's SVG is `image/svg+xml` once `checkSvg` accepted it. */
+export interface ImageFacts {
+  mime: AssetMime;
+  width: number | null;
+  height: number | null;
+}
+
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/**
+ * What the bytes actually are, and how big the picture is.
+ *
+ * Returns null for anything that is not one of the four raster formats —
+ * including an SVG, which is plain text and therefore matches no magic
+ * number: only the question-asset upload goes on to `checkSvg`. The
+ * dimensions are best effort: a format we can read the header of gives
+ * them, otherwise they stay null (the column is nullable).
+ */
+export function sniffImage(bytes: Buffer): (ImageFacts & { mime: RasterMime }) | null {
+  if (bytes.length >= 24 && bytes.subarray(0, 8).equals(PNG_MAGIC)) {
+    return { mime: "image/png", width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+  }
+  if (bytes.length >= 10 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) {
+    return { mime: "image/gif", width: bytes.readUInt16LE(6), height: bytes.readUInt16LE(8) };
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return { mime: "image/jpeg", ...jpegSize(bytes) };
+  }
+  if (
+    bytes.length >= 30 &&
+    bytes.subarray(0, 4).toString("latin1") === "RIFF" &&
+    bytes.subarray(8, 12).toString("latin1") === "WEBP"
+  ) {
+    return { mime: "image/webp", ...webpSize(bytes) };
+  }
+  return null;
+}
+
+/** Walks the JPEG segment chain to the first frame header (SOF). */
+function jpegSize(bytes: Buffer): { width: number | null; height: number | null } {
+  let offset = 2;
+  while (offset + 9 < bytes.length) {
+    if (bytes[offset] !== 0xff) {
+      offset += 1;
+      continue;
+    }
+    const marker = bytes[offset + 1]!;
+    // SOF0..SOF15, minus the four markers that are not frame headers.
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return { height: bytes.readUInt16BE(offset + 5), width: bytes.readUInt16BE(offset + 7) };
+    }
+    if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd9)) {
+      offset += 2;
+      continue;
+    }
+    offset += 2 + bytes.readUInt16BE(offset + 2);
+  }
+  return { width: null, height: null };
+}
+
+/** VP8 / VP8L / VP8X, the three WebP flavours. */
+function webpSize(bytes: Buffer): { width: number | null; height: number | null } {
+  const kind = bytes.subarray(12, 16).toString("latin1");
+  if (kind === "VP8 " && bytes.length >= 30) {
+    return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
+  }
+  if (kind === "VP8L" && bytes.length >= 25) {
+    const bits = bytes.readUInt32LE(21);
+    return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+  }
+  if (kind === "VP8X" && bytes.length >= 30) {
+    const read24 = (at: number) => bytes.readUIntLE(at, 3) + 1;
+    return { width: read24(24), height: read24(27) };
+  }
+  return { width: null, height: null };
+}

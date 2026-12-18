@@ -22,13 +22,13 @@ import {
 
 import { tracer } from "../../audit.js";
 import type { AppConfig } from "../../config.js";
+import { INERT_IMAGE_HEADERS } from "../../images.js";
 import { SETUP_PATH, WEBHOOK_PATH } from "../../github/manifest.js";
 import { verifySignature } from "../../github/signature.js";
 import { redactTokens } from "../../redact.js";
 import { FixedWindowLimiter } from "../../limiter.js";
 import { accessibleClassroom, accessibleCourse, adminGuard, callerOf, superPowersGuard, teacherGuard } from "../guards.js";
 import { notFound, rateLimited, teacherRoute } from "../http.js";
-import { INERT_IMAGE_HEADERS } from "../pool/assets.js";
 import { dispatchDelivery, storeDelivery } from "./deliveries.js";
 import { registerGithubHandlers } from "./handlers.js";
 import * as service from "./service.js";

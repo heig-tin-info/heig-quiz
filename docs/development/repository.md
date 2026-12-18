@@ -210,6 +210,12 @@ wrappers `studentRoute`/`teacherRoute`; and a small plugin, `avatar.ts`. `src/mo
 API-side client of the runner (`http.ts`) and the stub that stands in for it
 (`unavailable.ts`).
 
+`src/assetFiles.ts` handles file paths, hashing and byte I/O under
+`ASSETS_DIR`. Each module owns its relative paths and database writes.
+`library/files.ts` also handles temporary uploads. `src/images.ts` supplies
+the inert response headers and detects raster formats. Only the question
+asset route accepts SVG, after validation by `pool/svgCheck.ts` (ADR-134).
+
 ### Schema and migrations
 
 The Drizzle schema is split by module under `apps/api/src/db/` (`assist.ts`,

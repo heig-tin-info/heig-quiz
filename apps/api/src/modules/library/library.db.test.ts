@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { Readable } from "node:stream";
 
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -20,7 +21,7 @@ import { auditLog, courseDocuments, courseStaff, courses } from "../../db/schema
 import { testServer, type Actor, type TestServer } from "../../test/http.js";
 import type { AppConfig } from "../../config.js";
 import { LIBRARY_TASKS } from "./jobs.js";
-import { documentPath, removeIfUnnamed, rerenderDocuments, sweepCandidates, sweepDocumentFiles, SWEEP_GRACE_MS } from "./service.js";
+import { documentPath, receiveUpload, removeIfUnnamed, rerenderDocuments, sweepCandidates, sweepDocumentFiles, SWEEP_GRACE_MS } from "./service.js";
 
 const MAX = 8192;
 
@@ -120,8 +121,18 @@ describe("an upload (F-ORG-18, N-SEC-24)", () => {
     });
     const [row] = await db().select().from(courseDocuments).where(eq(courseDocuments.id, document.id));
     expect(row).toMatchObject({ html: null, renderedWith: null });
-    expect(await readFile(fileOf(row!.sha256))).toEqual(bytes);
+    expect(await readFile(join(server.assetsDir, "documents", row!.sha256.slice(0, 2), row!.sha256))).toEqual(bytes);
     // The upload left no temporary file behind.
+    expect(await readdir(join(server.assetsDir, "documents/tmp"))).toEqual([]);
+  });
+
+  it("removes the partial file when the upload stream fails", async () => {
+    async function* interrupted() {
+      yield Buffer.from("%PDF-1.7");
+      throw new Error("upload interrupted");
+    }
+    const upload = { filename: "report.pdf", file: Readable.from(interrupted()) };
+    await expect(receiveUpload(server.assetsDir, upload, MAX)).rejects.toThrow("upload interrupted");
     expect(await readdir(join(server.assetsDir, "documents/tmp"))).toEqual([]);
   });
 

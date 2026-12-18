@@ -9,9 +9,9 @@ import type { Db } from "../db/client.js";
 import { avatars, users } from "../db/schema.js";
 import { first } from "../db/query.js";
 import { publish } from "../events.js";
+import { INERT_IMAGE_HEADERS, sniffImage } from "../images.js";
 import { PICTURE_TYPES, remoteImageCache, type RemoteImage } from "../remoteImage.js";
 import { callerOf, seesUser, type Caller } from "./guards.js";
-import { INERT_IMAGE_HEADERS, sniffImage } from "./pool/assets.js";
 
 /** An upload's cap; `PICTURE_TYPES` (`remoteImage.ts`) is the one list of types, as `app.ts` parses it (B-19). */
 const MAX_BYTES = 1_000_000; // cropped to 256x256 client-side: ~30-80 KB in practice
