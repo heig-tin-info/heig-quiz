@@ -59,7 +59,7 @@ export async function testApp(existing?: Db): Promise<FastifyInstance & { clock:
   return {
     db,
     // No queue: the grading pass runs inline at the call site, which is what
-    // makes a job assertable without a timer (see `modules/grading/jobs.ts`).
+    // makes a job assertable without a timer (see `modules/grading/dispatch.ts`).
     boss: null,
     clock: new TestClock(),
     // The default runner everywhere (decision D14). A test that wants

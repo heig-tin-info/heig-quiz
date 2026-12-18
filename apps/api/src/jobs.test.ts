@@ -7,7 +7,8 @@ import type { FastifyInstance } from "fastify";
 import { describe, expect, it, vi } from "vitest";
 
 import { GRADING_EVALUATION_QUEUE, InProcessQueue, type JobQueue, type JobTry } from "./jobs.js";
-import { enqueueEvaluationGrading, registerGradingJobs } from "./modules/grading/jobs.js";
+import { registerGradingJobs } from "./modules/grading/jobs.js";
+import { enqueueEvaluationGrading } from "./modules/grading/service.js";
 
 const silent = () => {};
 const log = { info: silent, warn: silent, error: silent, debug: silent } as never;
@@ -66,10 +67,12 @@ describe("the grading.evaluation queue, as pg-boss sees it", () => {
     const { calls, queue } = recorder();
     const app = { boss: queue } as unknown as FastifyInstance;
     await enqueueEvaluationGrading(app, { evaluationId: "e", attemptIds: ["a"] });
-    await enqueueEvaluationGrading(app, { evaluationId: "e" });
+    await enqueueEvaluationGrading(app, { evaluationId: "e", itemIds: ["i"], regradeNote: "version 2" });
+    expect(await enqueueEvaluationGrading(app, { evaluationId: "e" })).toBe(true);
     const sent = calls.filter((c) => c.op === "send");
     expect(sent.map((c) => c.data)).toEqual([
       { evaluationId: "e", attemptIds: ["a"] },
+      { evaluationId: "e", itemIds: ["i"], regradeNote: "version 2" },
       { evaluationId: "e" },
     ]);
     for (const c of sent) expect(c.options ?? {}).not.toHaveProperty("singletonKey");

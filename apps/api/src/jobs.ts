@@ -22,7 +22,7 @@ import type { FastifyInstance } from "fastify";
  * `grading.evaluation` is one job per REQUEST, never deduplicated (#273):
  * a pass is idempotent, and every pass sent runs in full, so the close's
  * whole-evaluation pass can never be swallowed by a narrower one already
- * waiting. The reasoning is in `modules/grading/jobs.ts`.
+ * waiting. The reasoning is in `modules/grading/dispatch.ts`.
  * `grading.runner` is one job per answer, at low priority, because a
  * container run is the slow half and must never hold up the deterministic
  * grading of the other questions. `grading.llm` is one job per answer too,

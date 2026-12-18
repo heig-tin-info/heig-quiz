@@ -47,7 +47,8 @@
  * grades, releases and exports an evaluation containing `code` questions —
  * the code answers simply arrive in the panel as proposals a teacher settles.
  *
- * This file queues and registers the passes; each lives in its own file:
+ * Requests go through `dispatch.ts`. This file registers the passes.
+ * Each lives in its own file:
  * `evaluationPass.ts`, `runnerPass.ts` and `llmPass.ts`, with what they
  * share in `passCommon.ts`.
  */
@@ -65,56 +66,11 @@ import { runLlmGrading } from "./llmPass.js";
 import type { EvaluationGradingJob, LlmGradingJob, RunnerGradingJob } from "./passCommon.js";
 import { runRunnerGrading } from "./runnerPass.js";
 
-export { checkGrading, enqueueCheckRun, runEvaluationGrading, writeCheckGrading } from "./evaluationPass.js";
+export { runEvaluationGrading } from "./evaluationPass.js";
 export { runRunnerGrading } from "./runnerPass.js";
 
 /** Two calls at a time: a class of essays in minutes, without a burst the provider would rate-limit. */
 const LLM_CONCURRENCY = 2;
-
-/**
- * Enqueues the pass, or runs it inline when this process has no queue.
- *
- * A missing queue is a real configuration (`JOBS_DISABLED=1`, and every route
- * test), not a failure: the honest behaviour there is to do the work rather
- * than to drop it silently. The queue is what makes it durable, not what
- * makes it happen.
- *
- * Every request is its own job, never deduplicated (#273). The payloads are
- * not interchangeable — a retake's pass covers one attempt, a re-grade one
- * item with its note, the close's the whole evaluation — so
- * collapsing two of them loses the scope of one; that is how a pending retake
- * pass used to swallow the close's pass and leave attempts ungraded. Nothing
- * needs the dedupe either:
- *
- *   - a pass is idempotent: a validated cell is skipped, a proposal is
- *     superseded by an identical new row (only its `gradedAt` differs), and
- *     `grading_ready` goes out once per complete grid (`ready.ts`);
- *   - passes do not overlap: pg-boss takes the jobs of a queue one at a time
- *     per process (`localConcurrency` 1), in order of creation, and so does
- *     the in-process queue — so a retake pass sent while the evaluation ran
- *     always runs before the close's pass;
- *   - were two processes ever to work the queue (`WORKER_MODE` split), two
- *     passes racing on one cell end in one of two ways. The loser's write
- *     starts after the winner's commit: it silently supersedes the winner's
- *     grading with its own, identical, automatic one. Or the two overlap:
- *     they collide on `gradings_pair_validated_uq`, the loser throws, and
- *     its retry (`retryLimit: 1`) skips what the winner validated.
- *
- * The cost is a redundant pass when a button is pressed twice: bounded, and
- * cheap next to losing one.
- */
-export async function enqueueEvaluationGrading(
-  app: FastifyInstance,
-  job: EvaluationGradingJob,
-): Promise<boolean> {
-  const queue = app.boss;
-  if (!queue) {
-    await runEvaluationGrading(app, job);
-    return false;
-  }
-  await queue.send(GRADING_EVALUATION_QUEUE, job);
-  return true;
-}
 
 /**
  * Registers the three handlers. Called once, from `buildApp`.

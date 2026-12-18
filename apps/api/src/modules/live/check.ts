@@ -14,8 +14,7 @@ import { checkAllowed, checkRefusal } from "@quiz/domain";
 import { iso } from "../../clock.js";
 import type { JoinedItem } from "../evaluation/service.js";
 import { answers } from "../../db/schema.js";
-import { checkGrading, enqueueCheckRun, writeCheckGrading } from "../grading/jobs.js";
-import type { GradingRecord } from "../grading/service.js";
+import { gradeChecked } from "../grading/service.js";
 import { studentItemCorrection } from "../results/correction/service.js";
 import { lockAttempt, type AnswerRecord, type AttemptRecord } from "./access.js";
 import { LiveError } from "./failures.js";
@@ -39,8 +38,8 @@ import { attemptItemView } from "./itemView.js";
  *      marked checked. From then on the answer is frozen: every write
  *      statement refuses a checked row, an autosave racing the mark
  *      included (it waits on the lock, then finds the row checked);
- *   4. the frozen answer graded (`checkGrading`): an instant verdict written
- *      (`writeCheckGrading`), a runner's job sent (`enqueueCheckRun`).
+ *   4. the frozen answer graded ({@link gradeChecked}). An instant verdict
+ *      is written or a runner job sent.
  *      Should either fail, the check still answers — the key, the verdict
  *      `pending` — and the hand-in's pass grades the cell, which it finds
  *      with no validated grading;
@@ -100,26 +99,4 @@ async function markChecked(
       .returning();
     return { attempt: locked, answer: marked! };
   });
-}
-
-/**
- * The grading of a checked, frozen answer: the instant verdict written, or
- * `null` for one to come (a runner's, the hand-in's). A failure after the
- * mark is logged and answered `null`: the question stays checked, and the
- * hand-in's pass grades the cell.
- */
-async function gradeChecked(
-  app: FastifyInstance,
-  cell: Parameters<typeof checkGrading>[1],
-): Promise<GradingRecord | null> {
-  try {
-    const graded = await checkGrading(app, cell);
-    if (graded === null) return null;
-    if ("write" in graded) return await writeCheckGrading(app, graded);
-    await enqueueCheckRun(app, graded.runner);
-    return null;
-  } catch (err) {
-    app.log.error({ err, itemId: cell.item.item.id }, "check: not graded after the mark; the hand-in grades the cell");
-    return null;
-  }
 }

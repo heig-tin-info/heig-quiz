@@ -29,9 +29,9 @@ import { fakeRunnableCode, fakeShort } from "../../test/fakeType.js";
 import { reload, seedLive } from "../../test/live.js";
 import { applyState, joinedItems } from "../evaluation/service.js";
 import * as live from "../live/service.js";
-import { enqueueEvaluationGrading, registerGradingJobs, runEvaluationGrading } from "./jobs.js";
+import { registerGradingJobs, runEvaluationGrading } from "./jobs.js";
 import { announceGradingReady } from "./ready.js";
-import { regradeItem } from "./service.js";
+import { enqueueEvaluationGrading, regradeItem } from "./service.js";
 
 let db: Db;
 const restores: (() => void)[] = [];

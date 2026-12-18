@@ -44,6 +44,7 @@ export {
   validatedGradings,
   verdictOf,
 } from "./reads.js";
+export { enqueueEvaluationGrading, gradeChecked } from "./dispatch.js";
 export { exportsText } from "./expected.js";
 export { gradingQueue, gradingSteps, historyOfCell } from "./panel.js";
 export {

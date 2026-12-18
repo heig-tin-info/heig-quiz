@@ -54,7 +54,7 @@ const SCHOOL_STUDENTS: Persona[] = [
  * A Fastify-shaped stub carrying what the services below actually read: the
  * database, the clock, the runner and a logger. `boss: null` is a real
  * configuration, not a failure — the grading pass then runs inline
- * (`modules/grading/jobs.ts`), which is what lets the seed wait for it.
+ * (`modules/grading/dispatch.ts`), which is what lets the seed wait for it.
  */
 function seedApp(db: Db, llm: GradingLlm | null, log: (msg: string) => void): FastifyInstance {
   const noop = () => {};
