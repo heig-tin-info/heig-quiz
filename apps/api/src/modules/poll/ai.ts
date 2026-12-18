@@ -55,7 +55,7 @@ import {
 } from "./service.js";
 
 /** Ideas typed within this window of the first go in the same call. */
-export const AI_BATCH_DELAY_MS = 3_000;
+const AI_BATCH_DELAY_MS = 3_000;
 /** A lease older than this belongs to a pass that died: it may be claimed again. */
 const LEASE_MS = 60_000;
 /** After a failure, no new pass for this long: a missing key is not asked for at every answer. */
@@ -166,7 +166,7 @@ export async function switchAi(app: FastifyInstance, scope: PollScope, on: boole
  * silent and was replaced). Each idea is sent at most once per pass: one the
  * model left out of its reply waits for the next pass rather than looping.
  */
-export async function runAiPass(app: FastifyInstance, job: PollAiJob): Promise<void> {
+async function runAiPass(app: FastifyInstance, job: PollAiJob): Promise<void> {
   const { db } = app;
   const held = and(
     eq(pollAiRuns.evaluationId, job.evaluationId),

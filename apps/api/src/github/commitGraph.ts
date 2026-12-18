@@ -79,7 +79,7 @@ export interface ListingScope {
 }
 
 /** The listing of the `branches` of `fullName`, the commits shared by several branches once. */
-export async function fetchCommitListing(octokit: Octokit, fullName: string, { branches, distribution }: ListingScope): Promise<CommitListing> {
+async function fetchCommitListing(octokit: Octokit, fullName: string, { branches, distribution }: ListingScope): Promise<CommitListing> {
   const listing: CommitListing = { branches: [], commits: [], truncated: false, handedOut: [] };
   const seen = new Set<string>();
   for (const name of branches) {

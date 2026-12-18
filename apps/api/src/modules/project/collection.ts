@@ -76,7 +76,7 @@ import { lastStudentPush } from "./review.js";
 import type { ProjectRow } from "./views.js";
 
 /** Portal orders in flight at once for one project, in waves (ADR-130 §5). */
-export const COLLECTION_CONCURRENCY = 16;
+const COLLECTION_CONCURRENCY = 16;
 /** Signed commits tried when the head moves under the collection (a 422). */
 const MOVE_TRIES = 3;
 
@@ -87,7 +87,7 @@ const MOVE_TRIES = 3;
  * archived, none recorded for its effective deadline. Over a
  * `project_repos` row joined to its project.
  */
-export const COLLECTION_DUE = and(
+const COLLECTION_DUE = and(
   inArray(projects.workMode, [...ONLINE_MODES]),
   isNull(projectRepos.groupId),
   isNotNull(projectRepos.deadlineAppliedAt),

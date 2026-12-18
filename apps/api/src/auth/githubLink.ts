@@ -60,7 +60,7 @@ import { safeReturnTo, withParam } from "./returnTo.js";
 // GitHub's return. Its query carries the one-time `code`: the request log masks it (`redact.ts`).
 import { GITHUB_CALLBACK_PATH } from "./paths.js";
 
-export const GITHUB_LINK_PATH = "/app/auth/github/link";
+const GITHUB_LINK_PATH = "/app/auth/github/link";
 const ACCOUNT_PATH = "/app/api/me/github";
 
 const STATE_COOKIE = "quiz_github_link";

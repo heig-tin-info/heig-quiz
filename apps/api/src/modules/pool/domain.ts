@@ -69,7 +69,7 @@ export async function conceptLabelsOf(db: Db, poolId: string): Promise<ConceptLa
 }
 
 /** What a domain was inferred from, as a short fingerprint: the same labels give the same key. */
-export function labelsKey(labels: readonly ConceptLabels[]): string {
+function labelsKey(labels: readonly ConceptLabels[]): string {
   const sorted = labels.map((l) => `${l.fr ?? ""}|${l.en ?? ""}`).sort();
   return sorted.length === 0 ? "" : createHash("sha256").update(sorted.join("\n")).digest("hex").slice(0, 16);
 }

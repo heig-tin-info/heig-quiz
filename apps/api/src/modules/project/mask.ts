@@ -34,7 +34,7 @@ export type Mask = (text: string) => string;
 const NOTHING: Mask = (text) => text;
 
 /** The mask of each of `repos` (of `project`), by repository: one read of the roster, one of the owners, one of the grants; none without a repository. */
-export async function repoMasks(db: Db, project: Pick<ProjectRow, "classroomId">, repos: readonly RepoRow[]): Promise<(repo: RepoRow) => Mask> {
+async function repoMasks(db: Db, project: Pick<ProjectRow, "classroomId">, repos: readonly RepoRow[]): Promise<(repo: RepoRow) => Mask> {
   if (repos.length === 0) return () => NOTHING;
   const ownerIds = [...new Set(repos.map((r) => r.userId))];
   const repoIds = repos.map((r) => r.id);

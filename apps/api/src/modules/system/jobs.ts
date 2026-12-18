@@ -28,7 +28,7 @@ import {
  * claim that comes up to fifteen seconds late costs nothing, and a pass of
  * the 1-s loop in fifteen is one cheap statement.
  */
-export const SCHEDULED_CLAIM_EVERY_MS = 15_000;
+const SCHEDULED_CLAIM_EVERY_MS = 15_000;
 
 /** The queue and its worker. Called once, from `buildApp`. */
 export async function registerSystemJobs(

@@ -1229,7 +1229,7 @@ export interface RenderedNotification {
 }
 
 /** What Teams shows of an activity's topic and preview; longer is cut with an ellipsis. */
-export const TEAMS_LINE_MAX = 150;
+const TEAMS_LINE_MAX = 150;
 
 /** One line of at most {@link TEAMS_LINE_MAX} characters, an ellipsis marking a cut. */
 function teamsLine(s: string): string {

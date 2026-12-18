@@ -114,7 +114,7 @@ import type { ReviewJob } from "./reviewPass.js";
 import type { ProjectRow } from "./views.js";
 
 /** The `repository_dispatch` event a graded run answers. */
-export const QUIZ_GRADE_EVENT = "quiz-grade";
+const QUIZ_GRADE_EVENT = "quiz-grade";
 /** One dispatch per App installation this often, at most (choice f): the CI runners are shared. */
 export const DISPATCH_PACE_MS = 15_000;
 /** A pass with no accepted run this long after its dispatch is settled `no_result` (choice d). */
@@ -500,7 +500,7 @@ export type IntakeOutcome = "ignored" | "accepted" | "ci_tampered" | "no_result"
  * first attempt — a student's own dispatch, a re-run, another workflow
  * are never one.
  */
-export function mayBeGradedRun(run: Pick<CompletedRun, "path" | "event" | "triggeredBy" | "runAttempt">): boolean {
+function mayBeGradedRun(run: Pick<CompletedRun, "path" | "event" | "triggeredBy" | "runAttempt">): boolean {
   return run.path === GRADING_WORKFLOW_PATH && run.event === "repository_dispatch" && run.triggeredBy === "app" && run.runAttempt === 1;
 }
 

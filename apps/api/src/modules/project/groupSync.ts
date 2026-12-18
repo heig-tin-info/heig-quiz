@@ -54,10 +54,10 @@ import { claimLeases, FAILED_RETRY_MS, heldLease, type ProjectJob } from "./leas
 import type { ProjectRow } from "./views.js";
 
 /** The longest a failed pass waits for its retry. */
-export const SYNC_RETRY_MAX_MS = 60 * 60_000;
+const SYNC_RETRY_MAX_MS = 60 * 60_000;
 
 /** When the pass after `failures` failed ones in a row may run: {@link FAILED_RETRY_MS}, doubling, at most an hour. */
-export const syncRetryAt = (now: Date, failures: number): Date =>
+const syncRetryAt = (now: Date, failures: number): Date =>
   new Date(now.getTime() + Math.min(SYNC_RETRY_MAX_MS, FAILED_RETRY_MS * 2 ** Math.min(failures - 1, 20)));
 
 /** The lease of every project whose moves are due (or of `projectId` only), taken when it is free or expired. */

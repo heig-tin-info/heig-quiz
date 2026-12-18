@@ -73,7 +73,7 @@ import { lifeOf, type ProjectRow } from "./views.js";
  * organization serves a course year after year and nothing is ever deleted
  * there (ADR-062), so heig-classroom's five would run out.
  */
-export const MAX_SUFFIX = 20;
+const MAX_SUFFIX = 20;
 
 
 // ---------------------------------------------------------------- create

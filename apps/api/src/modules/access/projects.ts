@@ -22,7 +22,7 @@ import { findReadableClassroom, type ReadableClassroom } from "./classrooms.js";
 // ---------------------------------------------------------------------------
 
 /** The project, its classroom and course, if the caller is on the course's staff; null otherwise. */
-export function findAccessibleProject(db: Db, user: Caller, projectId: string) {
+function findAccessibleProject(db: Db, user: Caller, projectId: string) {
   const query = db.select({ project: projects, room: classrooms, course: courses }).from(projects)
     .innerJoin(classrooms, eq(projects.classroomId, classrooms.id))
     .innerJoin(courses, eq(classrooms.courseId, courses.id));
@@ -84,7 +84,7 @@ export const gradingProjectRepo = routeLoader(
 // ---------------------------------------------------------------------------
 
 /** The set, its classroom and course, if the caller is on the course's staff; null otherwise. */
-export function findAccessibleGroupSet(db: Db, user: Caller, setId: string) {
+function findAccessibleGroupSet(db: Db, user: Caller, setId: string) {
   const query = db.select({ set: groupSets, room: classrooms, course: courses }).from(groupSets)
     .innerJoin(classrooms, eq(groupSets.classroomId, classrooms.id))
     .innerJoin(courses, eq(classrooms.courseId, courses.id));
@@ -129,7 +129,7 @@ function projectStateIn(states: readonly ProjectStateName[]): SQL {
  * (`PROJECT_VISIBLE_STATES` — a `scheduled` one is announced, ADR-127) and
  * not archived. On a query that has `projects` in scope.
  */
-export function visibleProject(): SQL {
+function visibleProject(): SQL {
   return sql`(${projectStateIn(PROJECT_VISIBLE_STATES)} AND ${qualified(projects.archivedAt)} IS NULL)`;
 }
 
@@ -173,7 +173,7 @@ export function selfFormingSeat(
  * {@link selfFormingSeat} holds for the caller there and the set reaches its
  * students now; null otherwise.
  */
-export async function findStudentGroupSet(
+async function findStudentGroupSet(
   db: Db,
   userId: string,
   auth: Pick<SessionAuth, "kind" | "actorUserId"> | null,
@@ -205,7 +205,7 @@ export const studentGroupSet = routeLoader((app, req, params: { id: string }) =>
  * group project answers it `409 no_group`, staff seats are never placed).
  * Null otherwise: a draft never shows.
  */
-export async function findStudentProject(db: Db, userId: string, projectId: string) {
+async function findStudentProject(db: Db, userId: string, projectId: string) {
   return first(db
     .select({ project: projects, seat: enrollments, courseId: classrooms.courseId })
     .from(projects)

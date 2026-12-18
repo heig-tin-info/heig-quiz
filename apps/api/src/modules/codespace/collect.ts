@@ -21,7 +21,7 @@ import { codespaceCollections, projectRepos } from "../../db/schema.js";
 import { portalCall } from "./portal.js";
 
 /** Quiz waits this long for the portal's answer; the portal stops at 45 s (ADR-130 §5). */
-export const COLLECTION_PORTAL_TIMEOUT_MS = 60_000;
+const COLLECTION_PORTAL_TIMEOUT_MS = 60_000;
 
 /**
  * The order of one repository's collection, its token issued at `now`: the

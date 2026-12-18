@@ -69,7 +69,7 @@ export interface CriteriaSnapshot {
 /** A snapshot's schema version (ADR-119 §11). */
 export type SchemaVersion = ParsedCriteria["schemaVersion"];
 /** The version a new snapshot is taken at. */
-export const NEW_SNAPSHOT_VERSION: SchemaVersion = 3;
+const NEW_SNAPSHOT_VERSION: SchemaVersion = 3;
 
 /**
  * A file read: the snapshot, or the errors to show — `fixed`, the held
@@ -212,7 +212,7 @@ async function auditReload(db: Db, projectId: string, read: CriteriaRead, kept: 
 }
 
 /** The schema version of the project's snapshot, null without one. */
-export async function snapshotVersion(db: Db | Tx, projectId: string): Promise<SchemaVersion | null> {
+async function snapshotVersion(db: Db | Tx, projectId: string): Promise<SchemaVersion | null> {
   const [row] = await db.select({ criteria: projectCriteria.criteria }).from(projectCriteria).where(eq(projectCriteria.projectId, projectId));
   return row ? row.criteria.schemaVersion : null;
 }

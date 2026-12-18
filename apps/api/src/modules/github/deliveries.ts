@@ -357,18 +357,18 @@ export const REPLAY_AFTER_MS = 30 * 60_000;
 /** At most this many replayed per run: the next run takes the rest. */
 const MAX_REPLAYS = 200;
 /** At most this many redeliveries asked per pass, the oldest failures first; the next pass asks the rest. */
-export const MAX_REDELIVERIES = 50;
+const MAX_REDELIVERIES = 50;
 /**
  * Pages of GitHub's delivery log (100 attempts each) one pass reads at most:
  * a pass every 15 minutes reads one to a few in nominal operation; a gap
  * deeper than this (the task stopped for hours) is read over several passes.
  */
-export const MAX_LOG_PAGES = 20;
+const MAX_LOG_PAGES = 20;
 /**
  * How far below the point already covered a pass reads again: GitHub's clock
  * against the server's, and an attempt listed a few seconds after it was made.
  */
-export const LOG_OVERLAP_MS = 5 * 60_000;
+const LOG_OVERLAP_MS = 5 * 60_000;
 /** The one row of `webhook_delivery_scan`. */
 const SCAN_ROW = "app";
 

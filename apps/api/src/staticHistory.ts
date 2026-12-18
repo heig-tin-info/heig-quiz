@@ -3,7 +3,7 @@ import { copyFile, mkdir, readdir, rename, rmdir, stat, unlink, utimes } from "n
 import { dirname, join, relative } from "node:path";
 
 /** How long a file absent from the served build stays available (ADR-110). */
-export const RETENTION_MS = 30 * 24 * 3_600_000;
+const RETENTION_MS = 30 * 24 * 3_600_000;
 
 /**
  * The folders of a build whose files never change under their name, kept
@@ -11,7 +11,7 @@ export const RETENTION_MS = 30 * 24 * 3_600_000;
  * `pdfjs/` (pdf.js's character maps, fonts and decoders, one folder per
  * pdf.js version, ADR-144 §6).
  */
-export const RETAINED_DIRS = ["assets", "pdfjs"] as const;
+const RETAINED_DIRS = ["assets", "pdfjs"] as const;
 
 /** Every file under `dir`, as paths relative to it; none when it does not exist. */
 async function filesUnder(dir: string): Promise<string[]> {

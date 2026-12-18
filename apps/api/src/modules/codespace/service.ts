@@ -305,7 +305,7 @@ async function sessionToken<C extends LaunchTokenClaims | ReviewLaunchTokenClaim
  * names it (the id when it has none) — and that account's grant
  * ({@link grantOf}). Null for a course without an owner.
  */
-export async function holderGrant(
+async function holderGrant(
   db: Db | Tx,
   courseId: string,
   createdBy: string,
@@ -800,7 +800,7 @@ type Reviewer = { id: string; email: string; givenName: string; familyName: stri
  * Marks the project's first launch, once and for good, in the start
  * route's transaction (it freezes the mode, ADR-047 §3 as amended).
  */
-export async function markLaunched(tx: Tx, projectId: string, now: Date): Promise<void> {
+async function markLaunched(tx: Tx, projectId: string, now: Date): Promise<void> {
   await tx
     .insert(codespaceProjects)
     .values({ projectId, firstLaunchAt: now })

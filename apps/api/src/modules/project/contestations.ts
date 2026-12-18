@@ -99,11 +99,11 @@ const memberSeats = async (db: Db, repo: RepoRow, project: Pick<ProjectRow, "cla
 // --- The unit and the window ------------------------------------------------
 
 /** A window applies: the project is graded by criteria and released (the owner's acts are offered then). */
-export const projectWindowApplies = (project: Pick<ProjectRow, "gradingMode" | "releasedAt">): boolean =>
+const projectWindowApplies = (project: Pick<ProjectRow, "gradingMode" | "releasedAt">): boolean =>
   project.gradingMode === "criteria" && project.releasedAt !== null;
 
 /** The window holds at `now`, on the server's clock: what the views offer; the filing reads the database's. */
-export const projectWindowOpen = (project: Pick<ProjectRow, "gradingMode" | "releasedAt" | "contestationClosesAt">, now: Date): boolean =>
+const projectWindowOpen = (project: Pick<ProjectRow, "gradingMode" | "releasedAt" | "contestationClosesAt">, now: Date): boolean =>
   projectWindowApplies(project) && contestationWindowOpen({ released: true, closesAt: project.contestationClosesAt }, now);
 
 /**
@@ -115,7 +115,7 @@ export const projectWindowOpen = (project: Pick<ProjectRow, "gradingMode" | "rel
  * criterion is in the snapshot; its grading in force `criterionInForce`
  * (`@quiz/domain`: the validated row against the top of its range).
  */
-export function criterionUnit(facts: {
+function criterionUnit(facts: {
   counted: boolean;
   leaf: Pick<CriteriaLeaf, "maxPoints" | "bonusPoints"> | undefined;
   rows: readonly CriterionGradeLike[];
@@ -182,7 +182,7 @@ export const contestationLease: LlmLease<{ contestationId: string; lease: string
 });
 
 /** Whether an analysis taken at `startedAt` still holds its lease at `now`; {@link analysisFree} is its negation in SQL. */
-export const analysisLive = contestationLease.live;
+const analysisLive = contestationLease.live;
 
 /** No analysis holds the contestation's lease at `now`: {@link analysisLive}'s negation, in SQL, for the launch's conditional UPDATE. */
 export const analysisFree = contestationLease.free;
@@ -254,7 +254,7 @@ export async function contestedCriterion(db: Db, repoId: string, criterionId: st
 }
 
 /** The contestations of one repository, by criterion: its members' project page. */
-export async function repoContestations(db: Db, repoId: string): Promise<Map<string, ProjectContestationRecord>> {
+async function repoContestations(db: Db, repoId: string): Promise<Map<string, ProjectContestationRecord>> {
   const rows = await db.select().from(projectContestations).where(eq(projectContestations.repoId, repoId));
   return new Map(rows.map((row) => [row.criterionId, row]));
 }

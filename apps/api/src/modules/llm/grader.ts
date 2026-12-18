@@ -21,7 +21,7 @@ const CRITERIA_MAX = 12;
 /** The reply is small; thinking takes the rest. */
 const MAX_TOKENS = 4_000;
 
-export const GradeReply = z.object({
+const GradeReply = z.object({
   criteria: z
     .array(
       z.object({
@@ -74,7 +74,7 @@ const CRITERIA_SYSTEM = [
 ].join(" ");
 
 /** The reply to a criteria prompt: one entry per criterion id, then the justification and the confidence. */
-export function criteriaReplySchema(ids: readonly string[]) {
+function criteriaReplySchema(ids: readonly string[]) {
   const grade = z.object({ points: z.number(), comment: z.string() });
   return z.object({
     criteria: z.object(Object.fromEntries(ids.map((id) => [id, grade]))),

@@ -27,11 +27,11 @@ import { readCapped } from "../cappedBody.js";
 import { redactTokens } from "../redact.js";
 
 /** The artifact a graded run uploads. */
-export const ARTIFACT_NAME = "results";
+const ARTIFACT_NAME = "results";
 /** Its one entry. */
-export const RESULTS_ENTRY = "results.json";
+const RESULTS_ENTRY = "results.json";
 /** The zip downloaded, at most (choice g). */
-export const ARTIFACT_MAX_BYTES = 1024 * 1024;
+const ARTIFACT_MAX_BYTES = 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 60_000;
 
 /** GitHub, or the blob store, failing: a message without any URL nor credential. */

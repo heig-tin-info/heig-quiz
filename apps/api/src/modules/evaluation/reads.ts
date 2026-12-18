@@ -651,7 +651,7 @@ export async function countedItemsByEvaluation(
 }
 
 /** `countsForStudent` on a query with `evaluation_items` in scope. */
-export const COUNTS_FOR_STUDENT = ne(evaluationItems.counting, "neutralized");
+const COUNTS_FOR_STUDENT = ne(evaluationItems.counting, "neutralized");
 
 async function itemCountsWhere(
   db: Db,

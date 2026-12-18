@@ -40,7 +40,7 @@ const MAX_SOURCES = 100;
 const SOURCE_PAGES = 10;
 const PER_PAGE = 100;
 /** The tree is a picker, not a mirror. */
-export const MAX_TREE_ENTRIES = 800;
+const MAX_TREE_ENTRIES = 800;
 
 /**
  * GitHub's pages, from the first, until a short one or `max` are read.

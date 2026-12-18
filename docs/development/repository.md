@@ -237,6 +237,15 @@ database at all. Keep migrations additive: production rolls
 back by image tag, not by reverse migration (see
 [deployment](deployment.md#rollback)).
 
+### Unused exports and dependencies
+
+For an occasional audit from the repository root, run
+`pnpm dlx knip@6.56.2 --include-entry-exports --include exports,types,dependencies,unlisted,unresolved`.
+The report is advisory. Check candidates with `git grep -w`, including tests,
+build scripts and dynamic imports. Preserve package entry points and external
+consumers. A helper used only in its own file can stay private. Check the
+workspace build and typecheck after narrowing its exports.
+
 ### Tests
 
 | Suffix | Where | Runs on |

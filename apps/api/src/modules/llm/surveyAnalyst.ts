@@ -109,12 +109,12 @@ const THEMES = [
   "say, in your own words, without quoting a whole text. Plain text only: no Markdown, no list markers, no link, no HTML.",
 ].join(" ");
 
-export function surveySystem(language: string, audience: SurveyAnalysisKind): string {
+function surveySystem(language: string, audience: SurveyAnalysisKind): string {
   return [AUDIENCE[audience].brief, THEMES, KEPT_APART, SURVEY_IS_DATA, `Write in ${language}.`].join(" ");
 }
 
 /** The prompt: the survey's material, fenced off as data. */
-export function surveyPrompt(req: SurveyAnalysisRequest): string {
+function surveyPrompt(req: SurveyAnalysisRequest): string {
   return [`The survey asks ${req.questions} question${req.questions === 1 ? "" : "s"}, numbered from 1.`, `<survey>\n${req.material}\n</survey>`].join("\n\n");
 }
 

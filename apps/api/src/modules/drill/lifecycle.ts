@@ -55,7 +55,7 @@ import {
 import { UnavailableRunner } from "../runner/index.js";
 
 /** A student's drill data is kept five years (N-DATA-03, ADR-041 §8). */
-export const DRILL_RETENTION = "5 years";
+const DRILL_RETENTION = "5 years";
 
 /** The item id of the fixed view the key is hashed under: no attempt, no item, no shuffle. */
 const KEY_VIEW_ITEM = "drill-key";
@@ -93,7 +93,7 @@ export function drillGradeContext(input: {
  * that would hand an answer to a runner, an LLM or the teacher says so
  * there too.
  */
-export async function isDrillableQuestion(
+async function isDrillableQuestion(
   type: string,
   config: unknown,
   defaults: Readonly<Record<string, unknown>>,

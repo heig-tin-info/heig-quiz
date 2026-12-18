@@ -36,7 +36,7 @@ const variantWhere = (evaluationId: string, number: number) =>
   and(eq(paperVariants.evaluationId, evaluationId), eq(paperVariants.number, number));
 
 /** Variant `number` of a paper of `of` variants, as the documents and a paper copy name it. */
-export const variantRef = (number: number, of: number): PaperVariantRef => ({ number, letter: variantLetter(number), of });
+const variantRef = (number: number, of: number): PaperVariantRef => ({ number, letter: variantLetter(number), of });
 
 /**
  * Variant `number` of `evaluation`'s paper: its name (`ref`: number, letter,

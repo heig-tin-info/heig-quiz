@@ -42,7 +42,7 @@ export async function lockRelations(tx: Db | Tx): Promise<void> {
 }
 
 /** The concepts of `path`, labelled in `lang`: the body of a cycle refusal. */
-export async function cyclePath(tx: Db | Tx, path: readonly string[], lang: ConceptLang): Promise<ConceptCycle["path"]> {
+async function cyclePath(tx: Db | Tx, path: readonly string[], lang: ConceptLang): Promise<ConceptCycle["path"]> {
   const rows = await tx.select().from(concepts).where(inArray(concepts.id, [...new Set(path)]));
   return path.map((id) => toConceptRef(rows.find((r) => r.id === id)!, lang));
 }

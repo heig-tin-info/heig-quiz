@@ -41,7 +41,7 @@ import { tenantAllowed, type AllowedTenants, type TeamsIdentity } from "./teamsL
 export const ENTRA_LOGIN = "https://login.microsoftonline.com";
 export const ENTRA_JWKS = `${ENTRA_LOGIN}/common/discovery/v2.0/keys`;
 /** The scope the Entra application exposes for Teams SSO. */
-export const SSO_SCOPE = "access_as_user";
+const SSO_SCOPE = "access_as_user";
 /**
  * The Teams clients Microsoft documents for tab SSO, which the Entra
  * application pre-authorizes: desktop and mobile, then web.

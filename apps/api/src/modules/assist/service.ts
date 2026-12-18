@@ -81,7 +81,7 @@ const ReadGuideInput = z.object({ page: z.string().min(1).max(200), section: z.s
  * The one tool of P1 (ADR-080 §5): a page or a section of the corpus the
  * asker's role reads. It reads the corpus in memory and nothing else.
  */
-export function readGuideTool(corpus: AssistCorpus, role: AssistRole, locale: AssistContext["locale"]): ReadOnlyTool {
+function readGuideTool(corpus: AssistCorpus, role: AssistRole, locale: AssistContext["locale"]): ReadOnlyTool {
   return {
     name: "read_guide",
     description:

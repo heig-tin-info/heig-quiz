@@ -53,12 +53,12 @@ const SYSTEM = [
 ].join(" ");
 
 /** The system prompt: the course's context, then the platform's rules. */
-export function projectSystem(context: string | null): string {
+function projectSystem(context: string | null): string {
   return context?.trim() ? `${context.trim()}\n\n${SYSTEM}` : SYSTEM;
 }
 
 /** The prompt: every criterion labelled, the repository's material last and fenced off. */
-export function projectPrompt(req: ProjectReviewRequest): string {
+function projectPrompt(req: ProjectReviewRequest): string {
   const criteria = req.criteria.map((c) =>
     [`- id: ${c.id}`, `  description: ${c.description}`, `  points: from ${c.low} to ${c.high}`, `  what to check: ${c.prompt}`].join("\n"),
   );
@@ -66,7 +66,7 @@ export function projectPrompt(req: ProjectReviewRequest): string {
 }
 
 /** The reply's strict schema: one entry per criterion id, each its points and rationale. */
-export function projectReplySchema(ids: readonly string[]) {
+function projectReplySchema(ids: readonly string[]) {
   const grade = z.object({ points: z.number(), rationale: z.string() });
   return z.object(Object.fromEntries(ids.map((id) => [id, grade]))) as unknown as z.ZodType<Record<string, z.infer<typeof grade>>>;
 }

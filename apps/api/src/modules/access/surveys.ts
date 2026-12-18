@@ -22,7 +22,7 @@ import { findReadableClassroom, type ReadableClassroom } from "./classrooms.js";
 // ---------------------------------------------------------------------------
 
 /** The survey, its classroom and course, if the caller is on the course's staff; null otherwise. */
-export function findAccessibleSurvey(db: Db, user: Caller, surveyId: string) {
+function findAccessibleSurvey(db: Db, user: Caller, surveyId: string) {
   const query = db
     .select({ survey: surveys, room: classrooms, course: courses })
     .from(surveys)
@@ -66,7 +66,7 @@ export interface StudentSurveyScope extends ReadableClassroom {
 }
 
 /** A survey that is not a draft, through its classroom's student branch; null otherwise. */
-export async function findStudentSurvey(
+async function findStudentSurvey(
   db: Db,
   user: Caller,
   auth: Pick<SessionAuth, "kind" | "actorUserId"> | null,

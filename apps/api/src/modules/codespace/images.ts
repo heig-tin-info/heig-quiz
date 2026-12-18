@@ -58,7 +58,7 @@ type ImageRow = typeof courseWorkspaceImages.$inferSelect;
 type App = Pick<FastifyInstance, "db" | "clock" | "boss" | "log">;
 
 /** How often the follow-up asks the portal, and how long it waits before calling the admission lost. */
-export const ADMISSION_POLL_MS = 5_000;
+const ADMISSION_POLL_MS = 5_000;
 export const ADMISSION_GIVE_UP_MS = 30 * 60_000;
 
 // ---------------------------------------------------------------- the refusals

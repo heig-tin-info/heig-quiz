@@ -107,7 +107,7 @@ export interface GoogleAttestorOptions {
  * and Verified Access may answer it with or without the leading `C`. One
  * leading `C` (upper case only) is dropped on both sides before comparing.
  */
-export const sameCustomer = (a: unknown, b: string): boolean =>
+const sameCustomer = (a: unknown, b: string): boolean =>
   typeof a === "string" && a.replace(/^C/, "") === b.replace(/^C/, "");
 
 /** Why a call failed, told apart from a refusal. */

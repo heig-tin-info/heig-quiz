@@ -232,7 +232,7 @@ const scanPath = (attemptId: string, sha256: string, mime: PaperScanMime) =>
   `${scanDir(attemptId)}/${sha256}.${EXTENSION[mime]}`;
 
 /** A scan's type, by its bytes alone (ADR-125 §15): the header is never believed. */
-export function scanMimeOf(bytes: Buffer): PaperScanMime | null {
+function scanMimeOf(bytes: Buffer): PaperScanMime | null {
   if (bytes.subarray(0, 5).toString("latin1") === "%PDF-") return "application/pdf";
   const image = sniffImage(bytes)?.mime;
   return image === "image/png" || image === "image/jpeg" ? image : null;
