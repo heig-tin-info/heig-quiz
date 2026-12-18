@@ -8,11 +8,10 @@
  */
 import { eq, inArray } from "drizzle-orm";
 
-import { resolveFinalScore, type FinalScore } from "@quiz/domain";
+import { displayName, resolveFinalScore, type FinalScore } from "@quiz/domain";
 
 import type { Db, Tx } from "../../db/client.js";
 import { projectGradeRuns, projectRepoGrades, users } from "../../db/schema.js";
-import { fullName } from "../live/service.js";
 import { criteriaStandings, type CriteriaStanding } from "./criterionGrades.js";
 import { gradesIn, repoGrades, type RepoGrades } from "./repoGrades.js";
 import type { RepoRow } from "./repos.js";
@@ -30,18 +29,18 @@ export async function slotRuns(db: Db | Tx, repos: readonly RepoRow[]): Promise<
 
 /**
  * The names of the staff who wrote the grade adjustments of `repos`
- * (ADR-135), by account, as the staff name a person (`fullName`): one read,
+ * (ADR-135), by account, as the staff name a person (`displayName`): one read,
  * none without an adjustment. Read where a staff view is built, never by
  * the release or the gradebook.
  */
 export async function adjusterNames(db: Db | Tx, repos: readonly Pick<RepoRow, "id">[]): Promise<Map<string, string>> {
   if (repos.length === 0) return new Map();
   const rows = await db
-    .selectDistinct({ id: users.id, given: users.givenName, family: users.familyName, email: users.email })
+    .selectDistinct({ id: users.id, givenName: users.givenName, familyName: users.familyName, email: users.email })
     .from(projectRepoGrades)
     .innerJoin(users, eq(users.id, projectRepoGrades.gradeAdjustedBy))
     .where(inArray(projectRepoGrades.repoId, repos.map((repo) => repo.id)));
-  return new Map(rows.map((u) => [u.id, fullName(u.given, u.family, u.email)]));
+  return new Map(rows.map((u) => [u.id, displayName(u)]));
 }
 
 /**

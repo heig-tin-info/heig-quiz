@@ -17,6 +17,8 @@ import { ConceptRef } from "./concept.js";
 import { NamedValues, ParametersDraft } from "./parameters.js";
 import { QuestionReview, ReviewPill } from "./review.js";
 
+export const QuestionDifficulty = z.number().int().min(1).max(5);
+
 /** The question types: `QUESTION_TYPE_IDS` of `@quiz/core`. */
 export const QuestionTypeId = z.enum(QUESTION_TYPE_IDS);
 export type QuestionTypeId = z.infer<typeof QuestionTypeId>;
@@ -355,7 +357,7 @@ export const QuestionMeta = z.object({
   type: z.string(),
   internalName: z.string(),
   categoryId: z.uuid().nullable(),
-  difficulty: z.number().int().min(1).max(5),
+  difficulty: QuestionDifficulty,
   randomizable: z.boolean(),
   /** What the question exercises (ADR-081), labelled in the reader's language, by label. */
   concepts: z.array(ConceptRef),
@@ -491,7 +493,7 @@ export type QuestionCreate = z.infer<typeof QuestionCreate>;
 export const QuestionPatchFields = z.object({
   internalName: z.string().trim().min(1).max(200).optional(),
   categoryId: z.uuid().nullable().optional(),
-  difficulty: z.number().int().min(1).max(5).optional(),
+  difficulty: QuestionDifficulty.optional(),
   concepts: ConceptInputs.optional(),
   createMissing: z.boolean().optional(),
 });

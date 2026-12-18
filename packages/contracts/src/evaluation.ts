@@ -42,6 +42,7 @@ import { CourseRole } from "./common.js";
 import { ContestationDays } from "./contestation.js";
 import { ConceptRef } from "./concept.js";
 import { EvaluationExports } from "./exports.js";
+import { QuestionDifficulty } from "./pool.js";
 import { ProvidedDocument, ProvidedDocumentIds } from "./library.js";
 
 /** F-EVAL-01. `poll` is accepted by the column and refused by every route (decision D7). */
@@ -584,7 +585,7 @@ export const ItemRow = z.object({
   latestVersionNumber: z.number().int().nullable(),
   deprecated: z.boolean(),
   /** The question's difficulty, 1 to 5 — the question's, not the version's. */
-  difficulty: z.number().int().min(1).max(5),
+  difficulty: QuestionDifficulty,
 });
 export type ItemRow = z.infer<typeof ItemRow>;
 

@@ -8,6 +8,7 @@ import {
   PoolMemberParam,
   PoolMemberPatch,
 } from "@quiz/contracts";
+import { displayName } from "@quiz/domain";
 
 import { findTeacherById } from "../../directory.js";
 import { callerOf, poolRoleOf, requirePoolRole, userOf } from "../guards.js";
@@ -146,7 +147,7 @@ export function memberRoutes(app: FastifyInstance, ctx: PoolRouteContext): void 
           poolId: pool.id,
           poolName: pool.name,
           role: body.role,
-          byName: `${me.givenName ?? ""} ${me.familyName ?? ""}`.trim() || me.email,
+          byName: displayName(me),
         });
         poolPeopleChanged(await topicsOf(pool));
         return reply.code(201).send(await service.listMembers(app.db, pool, true));

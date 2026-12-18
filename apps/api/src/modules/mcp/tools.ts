@@ -54,6 +54,7 @@ import {
   ProposedAcceptance,
   QuestionCreate,
   QuestionPatchFields,
+  UpdateVersions,
   SimilarQuestionSearch,
   SurveyItems,
   SurveySchedule,
@@ -209,7 +210,6 @@ const READ: ToolAnnotations = { readOnlyHint: true, openWorldHint: false };
 const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 
 const Id = z.uuid();
-const Difficulty = z.number().int().min(1).max(5);
 /**
  * What a question exercises (ADR-081, third addendum §4, addendum §7): the
  * one wording every tool that names concepts shares, so that a client does
@@ -454,7 +454,8 @@ function itemTexts(home: Home) {
 const EVALUATION_ITEMS = itemTexts("evaluation");
 const TEMPLATE_ITEMS = itemTexts("template");
 /** `itemIds` of the update-versions tools: absent, every stale item. */
-const StaleItemIds = z.array(Id).min(1).max(200).optional();
+// The tool requires an explicit selection to be nonempty. Omission still means all.
+const StaleItemIds = UpdateVersions.shape.itemIds.unwrap().min(1).optional();
 
 /** The web page of a project's repository (ADR-137). */
 const repoLink = (api: Api, projectId: string, repoId: string) => api.link(`/projects/${projectId}/repos/${repoId}`);
@@ -890,7 +891,7 @@ export const TOOLS: Tool[] = [
       explanation: z.string().max(20_000).optional(),
       variables: Variables,
       categoryId: Id.nullable().optional(),
-      difficulty: Difficulty.optional().describe("1 (easy) to 5 (hard); 3 by default"),
+      difficulty: QuestionPatchFields.shape.difficulty.describe("1 (easy) to 5 (hard); 3 by default"),
       concepts: Concepts,
       createMissing: CreateMissing,
       publish: z.boolean().default(true),
