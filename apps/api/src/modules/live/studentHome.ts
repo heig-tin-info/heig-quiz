@@ -14,32 +14,30 @@ import { attempts, evaluations, practiceAttempt } from "../../db/schema.js";
 import {
   classroomIdOf,
   countedItemsByEvaluation,
+  gradeReadable,
   handoutPrints,
   inPastSeries,
   pastSeriesPrintable,
   providedDocumentCounts,
   retakePolicyOf,
   retakesEnabled,
+  resultsState,
+  scoreVisible,
   studentEvaluationRows,
   totalPointsByEvaluation,
   trustedClients,
 } from "../evaluation/service.js";
 import {
+  countedAttempt,
+  countedAttemptId,
+  releasedGradesOf,
   scoreOf,
   studentAttempts,
   tallyByAttempt,
   type AttemptTally,
+  type ReleasedGrade,
   type StudentAttempts,
 } from "../grading/service.js";
-import {
-  countedAttempt,
-  countedAttemptId,
-  gradeReadable,
-  releasedGradesOf,
-  resultsState,
-  scoreVisible,
-  type ReleasedGrade,
-} from "../results/service.js";
 import type { AttemptRecord } from "./access.js";
 import { conditionsFor } from "./views.js";
 

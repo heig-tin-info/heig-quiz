@@ -174,7 +174,7 @@ describe("results_updated (F-NOTIF-07)", () => {
     await override(built, student, 0, 3.1); // 12.1 / 20 → 4.025 → still 4.0
     expect(await notices(built)).toEqual([]);
     // The grade shown is the new one all the same (F-GRADE-09).
-    const shown = await service.shownGrades(db, await reload(db, built.evaluationId), [student]);
+    const shown = await grading.shownGrades(db, await reload(db, built.evaluationId), [student]);
     expect(shown.get(student)).toMatchObject({ points: 12.1, grade: 4 });
   });
 

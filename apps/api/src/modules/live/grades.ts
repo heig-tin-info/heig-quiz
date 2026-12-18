@@ -20,7 +20,7 @@ import type {
 import { iso } from "../../clock.js";
 import type { Db } from "../../db/client.js";
 import { studentProjectGrades, type StudentProjectGrade } from "../project/service.js";
-import { gradeReadable } from "../results/service.js";
+import { gradeReadable } from "../evaluation/service.js";
 import { studentBoard, type PastEntry } from "./studentHome.js";
 
 /**

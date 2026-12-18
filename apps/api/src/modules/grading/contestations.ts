@@ -40,8 +40,7 @@ import {
   isStaffAttempt,
   officialAttempt,
 } from "../../db/schema.js";
-import { classroomArchived, type EvaluationRecord, type JoinedItem } from "../evaluation/service.js";
-import { resultsState } from "../results/service.js";
+import { classroomArchived, resultsState, type EvaluationRecord, type JoinedItem } from "../evaluation/service.js";
 import { studentAttempts } from "./kept.js";
 import { criteriaOf } from "./reads.js";
 import { GradingError, pairKey, type AttemptRecord, type GradingRecord, type PairKey } from "./records.js";

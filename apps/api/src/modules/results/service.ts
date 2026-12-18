@@ -1,11 +1,12 @@
 /**
  * The `results` module's business layer (PLAN-MVP §4.6, §7.1).
  *
- * Three things live here and nowhere else:
+ * Three responsibilities of this service:
  *
  *   - the GRADE. It is never computed in a route: points come from the
  *     validated gradings, the scale from `evaluations.grading_scale`, and the
- *     conversion from `@quiz/domain#gradeFromPoints` (§10);
+ *     conversion from `@quiz/domain#gradeFromPoints` (§10). The student home
+ *     and grade change notifications read released grades in `grading/released.ts`;
  *   - the RELEASE. One transaction writes the frozen snapshot
  *     (`released_grades`) and `released_at` together, so a half-released
  *     evaluation cannot exist (docs/05 §5.3, F-RES-04);
@@ -24,7 +25,6 @@ import { and, asc, countDistinct, eq, inArray, notExists, sql } from "drizzle-or
 
 import type {
   ByQuestion,
-  CardResults,
   ContestationWindowBody,
   FeedbackPolicy,
   GradingScale,
@@ -56,7 +56,6 @@ import {
   correctionPublishRefusal,
   debrief,
   describe,
-  feedbackGate,
   feedbackGradeShown,
   GROUPED_BY_CHOICE,
   gradeFromPoints,
@@ -74,7 +73,6 @@ import {
   retakeScopeOf,
   round2,
   type AttemptTally,
-  type FeedbackGate,
 } from "@quiz/domain";
 
 import { iso, isoOrNull } from "../../clock.js";
@@ -96,8 +94,8 @@ import {
   applyState,
   byId,
   cachedGrade,
-  cachedGrades,
   clearRelease,
+  feedbackAvailable,
   feedbackOf,
   joinedItems,
   retakePolicyOf,
@@ -112,9 +110,6 @@ import {
   storedFeedbackOf,
   staffAttemptIds,
   staffRosterWithAttempt,
-  studentEvaluationRows,
-  totalPointsByEvaluation,
-  type CachedGrade,
   type EvaluationRecord,
   type JoinedItem,
 } from "../evaluation/service.js";
@@ -128,7 +123,6 @@ import {
   openContestationCounts,
   pairKey,
   studentContestationOf,
-  pointsByAttempt,
   standingsOf,
   studentAttempts,
   validatedGradings,
@@ -136,7 +130,6 @@ import {
   verdictOf,
   type GradingRecord,
   type PairKey,
-  type StudentAttempts,
 } from "../grading/service.js";
 import {
   answeredBy,
@@ -155,7 +148,6 @@ import { stripKeys } from "../live/studentView.js";
 import { typeOf } from "../pool/config.js";
 import { exampleInstance, explanationOrNull, isParameterized } from "../pool/service.js";
 
-export { watchReleasedGrades } from "./updated.js";
 // The student's own copy as a file, for the `privacy` module's route.
 export { studentCopyDocument, studentCopyRecord } from "./copy.js";
 
@@ -790,51 +782,6 @@ function retakesOpen(evaluation: EvaluationRecord): boolean {
 }
 
 /**
- * Whether a student may read the SCORE of this attempt right now: whenever
- * the feedback page shows the results. The student home asks this before it
- * prints a kept score, so the card never says more than the feedback page
- * would.
- */
-export function scoreVisible(evaluation: EvaluationRecord, attemptState: string): boolean {
-  return feedbackAvailable(feedbackOf(evaluation), evaluation, attemptState).ok;
-}
-
-/**
- * What the feedback page of the attempt that counts would give the student
- * (issue #203): `available` when it answers `available: true`; `none` when
- * nothing will ever be published — no attempt, or the policy `none`;
- * `pending` otherwise, the results still to come. The student home offers
- * "See my results" only on `available`, so the button never leads to "not
- * published yet". {@link feedbackAvailable} stays the one rule.
- */
-export function resultsState(
-  evaluation: EvaluationRecord,
-  attemptState: string | null,
-): CardResults {
-  if (attemptState === null) return "none";
-  const gate = feedbackAvailable(feedbackOf(evaluation), evaluation, attemptState);
-  if (gate.ok) return "available";
-  return gate.reason === "no_feedback" ? "none" : "pending";
-}
-
-/**
- * Whether a student may read their GRADE of this evaluation (F-RES-04): once
- * the results are released, and only where the feedback page would show it
- * ({@link resultsState} `available`) — never under the policy `none`. A
- * student who never began (no attempt, or one left in the lobby) reads the
- * scale minimum (`gradeShown`) under the same policy as one whose attempt
- * expired empty. The student home's card and the Grades page ask this
- * before they carry a grade.
- */
-export function gradeReadable(evaluation: EvaluationRecord, attemptState: string | null): boolean {
-  const began = attemptState !== null && attemptState !== "not_started";
-  return (
-    evaluation.releasedAt !== null &&
-    resultsState(evaluation, began ? attemptState : "expired") === "available"
-  );
-}
-
-/**
  * Whether the feedback policy shows THE KEY to a student whose attempt is in
  * `attemptState`, now: the rule {@link studentFeedback} applies to that
  * attempt, read by the drill on the latest attempt (ADR-041 §13) and by the
@@ -934,26 +881,6 @@ const KEY_OF: Record<CorrectionAudience, typeof solutionViewOf> = {
   staff: (type, config, view) => solutionViewOf(type, config, view),
   student: (type, config, view) => studentSolutionViewOf(type, config, view),
 };
-
-/**
- * Whether a student may see anything at all right now: `feedbackGate`
- * (`@quiz/domain`) fed with this evaluation and its EFFECTIVE policy
- * (`feedbackOf`). The drill's `keyShownTo` reads the same answer, so it
- * follows by construction.
- */
-function feedbackAvailable(
-  policy: FeedbackPolicy,
-  evaluation: EvaluationRecord,
-  attemptState: string,
-): FeedbackGate {
-  return feedbackGate({
-    when: policy.when,
-    exam: evaluation.mode === "exam",
-    evaluationOver: isEvaluationOver(evaluation.state),
-    attemptOpen: attemptState === "in_progress" || attemptState === "not_started",
-    released: evaluation.releasedAt !== null,
-  });
-}
 
 /**
  * Whether this student may start another attempt now, and why not: the
@@ -1309,162 +1236,4 @@ function manualStudentDetails(details: Record<string, unknown>, policy: Feedback
   if (policy.showKey) return details;
   const { [BREAKDOWN_KEY]: _breakdown, ...rest } = details;
   return rest;
-}
-
-/** A row of `studentEvaluationRows`: one per evaluation, with the latest attempt. */
-type StudentRow = Awaited<ReturnType<typeof studentEvaluationRows>>[number];
-
-/**
- * The attempt that counts (F-EVAL-15): with retakes, the best or the last
- * one (`retaking`, from `studentAttempts`); otherwise the student's only
- * attempt, which the row already holds.
- */
-export function countedAttempt(retaking: ReadonlyMap<string, StudentAttempts>, row: StudentRow) {
-  const mine = retaking.get(row.evaluation.id);
-  return mine ? mine.kept : (row.attempt ?? null);
-}
-
-/** {@link countedAttempt}'s id. */
-export function countedAttemptId(
-  retaking: ReadonlyMap<string, StudentAttempts>,
-  row: StudentRow,
-): string | null {
-  return countedAttempt(retaking, row)?.id ?? null;
-}
-
-export interface ReleasedGrade {
-  attemptId: string | null;
-  points: number;
-  totalPoints: number;
-  grade: number;
-}
-
-/**
- * The grade of each RELEASED row, keyed by evaluation id: what the student
- * home and the results page both show. `retaking` holds the student's
- * attempts of (at least) every row with retakes.
- *
- * The grade frozen at release is served as long as it is still true
- * (`cachedGrade`, D-06). F-GRADE-09 is explicit: a re-correction after the
- * release UPDATES the grades, so once `modified_after_release` is set they
- * are recomputed from the validated gradings of the counted attempt
- * ({@link gradeShown}). Two grouped queries for the rows that need it, not two
- * per row — and none when every row is cached.
- */
-export async function releasedGradesOf(
-  db: Db,
-  userId: string,
-  rows: readonly StudentRow[],
-  retaking: ReadonlyMap<string, StudentAttempts>,
-): Promise<Map<string, ReleasedGrade>> {
-  const released = rows
-    .filter((row) => row.evaluation.releasedAt !== null)
-    .map((row) => {
-      const attemptId = countedAttemptId(retaking, row);
-      return { evaluation: row.evaluation, attemptId, hit: cachedGrade(row.evaluation, userId, attemptId) };
-    });
-  const live = released.filter((row) => row.hit === null);
-  const tallies = await liveTallies(
-    db,
-    [...new Set(live.map((r) => r.evaluation.id))],
-    live.map((row) => row.attemptId),
-  );
-  return new Map(
-    released.map((row) => [
-      row.evaluation.id,
-      gradeShown(row.evaluation, row.attemptId, row.hit, tallies),
-    ]),
-  );
-}
-
-/** What {@link gradeShown} needs of a grade that is not frozen any more. */
-interface LiveTallies {
-  totals: ReadonlyMap<string, number>;
-  points: ReadonlyMap<string, number>;
-}
-
-/**
- * Reads the total points (`attemptTotal`) of attempts: `pointsByAttempt`,
- * the validated gradings, unless a caller has a reason to read them
- * otherwise (`results_updated`'s "before" across a regrade, `updated.ts`).
- */
-export type PointsReader = (db: Db, attemptIds: readonly string[]) => Promise<Map<string, number>>;
-
-/** The totals of `evaluationIds` and the points of `attemptIds`: two grouped queries. */
-async function liveTallies(
-  db: Db,
-  evaluationIds: readonly string[],
-  attemptIds: readonly (string | null)[],
-  readPoints: PointsReader = pointsByAttempt,
-): Promise<LiveTallies> {
-  const [totals, points] = await Promise.all([
-    totalPointsByEvaluation(db, [...evaluationIds]),
-    readPoints(
-      db,
-      attemptIds.filter((id): id is string => id !== null),
-    ),
-  ]);
-  return { totals, points };
-}
-
-/**
- * THE grade a student is shown for a released evaluation — the student home,
- * the results cards and `results_updated` all read it here: the frozen one
- * while it still holds (`hit`, from `cachedGrade`), otherwise the live one,
- * from the validated gradings of the attempt that counts.
- */
-function gradeShown(
-  evaluation: EvaluationRecord,
-  attemptId: string | null,
-  hit: CachedGrade | null,
-  live: LiveTallies,
-): ReleasedGrade {
-  if (hit) return { attemptId, ...hit };
-  const totalPoints = live.totals.get(evaluation.id) ?? 0;
-  const points = attemptId ? (live.points.get(attemptId) ?? 0) : 0;
-  const grade = gradeFromPoints(points, totalPoints, scaleOf(evaluation));
-  return { attemptId, points, totalPoints, grade };
-}
-
-/** {@link ReleasedGrade}, and whether the feedback page would show it now. */
-export interface ShownGrade extends ReleasedGrade {
-  visible: boolean;
-}
-
-/**
- * {@link gradeShown} for several students of ONE released evaluation, in a
- * handful of queries whatever their number (the kept attempts, the total,
- * the points) and one parse of the frozen snapshot: what `results_updated`
- * compares before and after a grading write. `visible` is
- * {@link resultsState}'s `available`, so a student under the policy `none`,
- * or with no attempt, is never told of a grade they cannot read.
- */
-export async function shownGrades(
-  db: Db,
-  evaluation: EvaluationRecord,
-  userIds: readonly string[],
-  readPoints?: PointsReader,
-): Promise<Map<string, ShownGrade>> {
-  const kept = await keptAttempts(db, evaluation);
-  const frozen = cachedGrades(evaluation);
-  const students = userIds.map((userId) => {
-    const attempt = kept.get(userId) ?? null;
-    return { userId, attempt, hit: frozen(userId, attempt?.id ?? null) };
-  });
-  const live = students.filter((s) => s.hit === null);
-  const tallies = await liveTallies(
-    db,
-    live.length === 0 ? [] : [evaluation.id],
-    live.map((s) => s.attempt?.id ?? null),
-    readPoints,
-  );
-  return new Map(
-    students.map(({ userId, attempt, hit }) => [
-      userId,
-      {
-        ...gradeShown(evaluation, attempt?.id ?? null, hit, tallies),
-        visible: resultsState(evaluation, attempt?.state ?? null) === "available",
-      },
-    ]),
-  );
 }

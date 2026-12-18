@@ -21,8 +21,8 @@
  * when the evaluation does not print (`printRefusal`), before anything else
  * is read.
  *
- * It lives beside the `evaluation` service, which re-exports it: it reads the
- * `live` module's student exit, which itself imports the service.
+ * Paper composes evaluation data with the live student exit. Keeping this
+ * here lets the live module read evaluations without importing itself.
  */
 import type { EvaluationDocumentRecord, HandoutRecord, PaperVariantRef } from "@quiz/contracts";
 import {
@@ -45,10 +45,14 @@ import type { Db } from "../../db/client.js";
 import { explanationBlocks, itemKeyBlocks, provenanceOf } from "../../documents/blocks.js";
 import * as live from "../live/service.js";
 import { explanationOrNull, typeOf } from "../pool/service.js";
-import { printRefusal } from "./print.js";
-import { joinedItems, type JoinedItem } from "./reads.js";
-import { EvaluationError, type EvaluationRecord } from "./shared.js";
-import { paperVariant } from "./variants.js";
+import {
+  EvaluationError,
+  joinedItems,
+  paperVariant,
+  printRefusal,
+  type EvaluationRecord,
+  type JoinedItem,
+} from "../evaluation/service.js";
 
 /** A record, with what its Markdown needs beside it. */
 export interface Found<R> {

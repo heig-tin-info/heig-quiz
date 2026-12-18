@@ -50,8 +50,7 @@ export { listActivities } from "./activities.js";
 export { declares, paperRefusal, printRefusal } from "./print.js";
 export { paperVariant, redrawPaperVariants, setPaperVariantCount } from "./variants.js";
 export { sebUnlockPasswordOf } from "./sebUnlock.js";
-// The hand-out, for the student's blank print of a past series (the `privacy` module).
-export { handout, handoutTree } from "./document.js";
+export { feedbackAvailable, gradeReadable, resultsState, scoreVisible } from "./feedback.js";
 export { announceMove } from "./announce.js";
 export { countTemplates } from "./templates.js";
 export { audienceOf, audienceSets, audienceTopics, makeupCandidates } from "./audience.js";

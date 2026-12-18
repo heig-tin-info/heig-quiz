@@ -31,7 +31,7 @@ import * as live from "../live/service.js";
 import { typeOf } from "../pool/config.js";
 import * as poolService from "../pool/service.js";
 import { studentCopyDocument, studentCopyRecord } from "../results/service.js";
-import { handout, handoutTree } from "./document.js";
+import { handout, handoutTree } from "../paper/service.js";
 import { addItems, applyState } from "./service.js";
 
 /** The wall follower: it reaches the dock in every warehouse below. */

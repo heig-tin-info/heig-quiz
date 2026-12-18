@@ -17,7 +17,8 @@
  *
  * This file is the module's entry for other modules: the code lives in
  * `records.ts` (row type, refusals, cell keys), `writer.ts` (the single
- * writer), `reads.ts` (the grid's reads), `panel.ts` (F-GRADE-03),
+ * writer), `reads.ts` (the grid's reads), `released.ts` (released grades),
+ * `updated.ts` (grade change notifications), `panel.ts` (F-GRADE-03),
  * `teacherWrites.ts` (overrides and validations), `regrade.ts`
  * (F-GRADE-06), `counting.ts` (ADR-108), `kept.ts` (ADR-025),
  * `partialRetake.ts` (ADR-091), `contestations.ts` (ADR-139) and
@@ -51,7 +52,8 @@ export {
   standDownAutomaticGradings,
   validateGrading,
 } from "./teacherWrites.js";
-export { checkLlmRegradeBudget, pointsAcrossRegrade, regradeItem, RegradeAudit } from "./regrade.js";
+export { checkLlmRegradeBudget, regradeItem, RegradeAudit } from "./regrade.js";
+export { countedAttempt, countedAttemptId, releasedGradesOf, shownGrades, type ReleasedGrade } from "./released.js";
 export { changeItemCounting } from "./counting.js";
 // Contestations of an exam's grading (ADR-139), in `./contestations.ts`.
 export {

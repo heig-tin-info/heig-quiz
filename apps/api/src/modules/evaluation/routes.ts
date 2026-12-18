@@ -70,7 +70,7 @@ import {
   handout,
   handoutTree,
   type Found,
-} from "./document.js";
+} from "../paper/service.js";
 import { evaluationChanged, priorTopics } from "./events.js";
 import { resolveAudiencesWith } from "../realtime/bus.js";
 import * as service from "./service.js";

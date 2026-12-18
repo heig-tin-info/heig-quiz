@@ -14,7 +14,7 @@ import { surveysOn, type AppConfig } from "../../config.js";
 import { sendExport } from "../../documents/files.js";
 import { FixedWindowLimiter } from "../../limiter.js";
 import { codespaceOn } from "../codespace/service.js";
-import { handout, handoutTree } from "../evaluation/service.js";
+import { handout, handoutTree } from "../paper/service.js";
 import { callerOf, ownAttempt, ownSessionGuard, userOf } from "../guards.js";
 import { DomainError, notFound, rateLimited, readerLang, readerLocale, studentRoute } from "../http.js";
 import { studentCopyDocument, studentCopyRecord } from "../results/service.js";
