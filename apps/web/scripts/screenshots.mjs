@@ -1186,7 +1186,9 @@ const scenes = [
       const members = p.locator('section[aria-labelledby="repo-members"]');
       await members.getByRole("button", { name: /^(resend|renvoyer|erneut senden|invia di nuovo)$/i }).waitFor();
       await members.getByText(/^(invitation expired|invitation expirée|einladung abgelaufen|invito scaduto)$/i)
-        .filter({ visible: true }).scrollIntoViewIfNeeded();
+        .filter({ visible: true }).waitFor();
+      // Keep the invitation above the fixed bottom navigation on a phone.
+      await members.evaluate((section) => section.scrollIntoView({ block: "center", behavior: "instant" }));
     },
   },
   { name: "project-group-drift", role: "teacher", path: `/projects/${PJ_GROUP_STOPPED}?projects=1&groups=1` },
