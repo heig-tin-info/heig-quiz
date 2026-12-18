@@ -360,9 +360,21 @@ export function summaryOf(q: MockQuestion, seedValue: number): string {
   }
 }
 
-/** The pool question an item froze on, or null if the pool no longer has it. */
-export const itemQuestion = (item: { questionId: string }): MockQuestion | null =>
+const poolQuestion = (item: { questionId: string }): MockQuestion | null =>
   questions.find((q) => q.id === item.questionId) ?? null;
+
+const latestNumber = (item: MockItem, q = poolQuestion(item)) => q?.versions.at(-1)?.number ?? item.versionNumber;
+const frozenVersion = (item: MockItem, q = poolQuestion(item)) => q?.versions.find((v) => v.number === item.versionNumber);
+const stale = (item: MockItem) => latestNumber(item) > item.versionNumber;
+
+/** The mock's player, key and grader all read the last version. Give them
+ * only the publication the item froze, even after the teacher republishes. */
+export function itemQuestion(item: MockItem): MockQuestion | null {
+  const q = poolQuestion(item);
+  const frozen = frozenVersion(item, q);
+  return q && frozen ? { ...q, versions: [frozen] } : null;
+}
+
 interface MockCell {
   itemId: string;
   status: "empty" | "seen" | "in_progress" | "skipped" | "done";
@@ -417,8 +429,6 @@ interface MockItem {
   type: string;
   internalName: string;
   versionNumber: number;
-  latestVersionNumber: number | null;
-  deprecated: boolean;
 }
 
 interface MockRowState {
@@ -532,10 +542,6 @@ const defaultEvaluationSettings = () => ({
 
 /**
  * The items of an evaluation, frozen on the published questions of the pool.
- * `versionNumber` is the frozen one and `latestVersionNumber` what the pool
- * published since: one item in five is deliberately left a version behind, so
- * the stale badge and the one-click update are reachable without editing
- * anything.
  */
 function makeItems(count: number): MockItem[] {
   const source = itemSource();
@@ -570,8 +576,6 @@ function makeItems(count: number): MockItem[] {
       type: q.type,
       internalName: q.internalName,
       versionNumber: frozen,
-      latestVersionNumber: latest.number,
-      deprecated: latest.deprecatedAt !== null,
     };
   });
 }
@@ -1117,7 +1121,7 @@ const templateRevisionOf = (e: MockEvaluation): number | null => templateOfInsta
  * pool left the course.
  */
 function inLinkedPool(item: MockItem, courseId: string): boolean {
-  return linkedQuestion(itemQuestion(item), courseId);
+  return linkedQuestion(poolQuestion(item), courseId);
 }
 
 function linkedQuestion(q: MockQuestion | null, courseId: string): q is MockQuestion {
@@ -1181,21 +1185,27 @@ const rosterOf = (e: MockEvaluation) => {
   };
 };
 
-/** An item as the wire carries it: the question's difficulty beside it, like the server. */
-const itemRow = (i: MockItem) => ({ ...i, difficulty: itemQuestion(i)?.difficulty ?? 2 });
+/** Publication and deprecation can both change while the item stays frozen. */
+function itemRow(item: MockItem) {
+  const q = poolQuestion(item);
+  return {
+    ...item,
+    difficulty: q?.difficulty ?? 2,
+    latestVersionNumber: latestNumber(item, q),
+    deprecated: Boolean(frozenVersion(item, q)?.deprecatedAt),
+  };
+}
 
 /** What an item list says about itself, for an evaluation and a template alike. */
 const itemListFacts = (e: MockEvaluation) => ({
   concepts: Object.fromEntries(
-    e.items.map((i) => [i.questionId, conceptRefs(itemQuestion(i)?.concepts ?? [])]),
+    e.items.map((i) => [i.questionId, conceptRefs(poolQuestion(i)?.concepts ?? [])]),
   ),
   totalPoints: totalPointsOf(e),
-  staleItems: e.items
-    .filter((i) => i.latestVersionNumber !== null && i.latestVersionNumber > i.versionNumber)
-    .map((i) => i.id),
+  staleItems: e.items.filter(stale).map((i) => i.id),
   // Like the server: the questions whose pool this reader may write (#127).
   editableQuestionIds: e.items.flatMap((i) => {
-    const q = itemQuestion(i);
+    const q = poolQuestion(i);
     return q && q.poolId && poolRoleAllows(poolSummary(poolOr404(q.poolId)).role, "contributor") ? [q.id] : [];
   }),
 });
@@ -1878,8 +1888,8 @@ if (!flags.empty) {
     series.shell.items = series.shell.items.filter((i) => inLinkedPool(i, room.courseId));
     series.shell.items.forEach((i, index) => (i.position = index));
     series.shell.items[0]!.points += 1;
-    const stale = series.shell.items.find((i) => (i.latestVersionNumber ?? 0) > i.versionNumber);
-    if (stale) stale.versionNumber = stale.latestVersionNumber!;
+    const outdated = series.shell.items.find(stale);
+    if (outdated) outdated.versionNumber = latestNumber(outdated);
     series.revision = 3;
   }
 }
@@ -1957,7 +1967,7 @@ const itemRefOf = (i: MockItem) => ({
 });
 
 /** A copy's warning: the items frozen on a version marked deprecated. */
-const deprecatedRefs = (items: readonly MockItem[]) => items.filter((i) => i.deprecated).map(itemRefOf);
+const deprecatedRefs = (items: readonly MockItem[]) => items.filter((i) => frozenVersion(i)?.deprecatedAt).map(itemRefOf);
 
 /** A copy's refusal: the items whose pool the course no longer links. */
 const unlinkedRefs = (template: MockTemplate) =>
@@ -2055,14 +2065,17 @@ function assertItemListEditable(
 function updateVersionsOf(e: MockEvaluation, ids: string[] | null): void {
   for (const item of e.items) {
     if (ids !== null && !ids.includes(item.id)) continue;
-    if (item.latestVersionNumber !== null) item.versionNumber = item.latestVersionNumber;
+    const latest = latestNumber(item);
+    if (latest === item.versionNumber) continue;
+    item.versionNumber = latest;
+    item.questionVersionId = uuid(); // The item preview cache follows this key.
   }
 }
 
 function addItemsTo(e: MockEvaluation, questionIds: string[], courseId: string): void {
   // Validate the entire batch before changing the evaluation or template.
   const additions = questionIds.map((questionId, index): MockItem => {
-    const q = itemQuestion({ questionId });
+    const q = poolQuestion({ questionId });
     if (!linkedQuestion(q, courseId) || q.deletedAt !== null) {
       throw new MockPayload(422, { error: "question_not_in_course", message: `question ${questionId} is not in a pool of this course` });
     }
@@ -2090,8 +2103,6 @@ function addItemsTo(e: MockEvaluation, questionIds: string[], courseId: string):
       type: q.type,
       internalName: q.internalName,
       versionNumber: latest.number,
-      latestVersionNumber: latest.number,
-      deprecated: latest.deprecatedAt !== null,
     };
   });
   e.items.push(...additions);
@@ -2136,7 +2147,7 @@ on("POST", "/app/api/evaluations/:id/items/update-versions", (m, body) => {
   const e = evaluationOr404(m.groups!.id!);
   assertItemListEditable(e, "attempts_exist");
   updateVersionsOf(e, (body.itemIds as string[] | undefined) ?? null);
-  return e.items.map((i) => ({ ...i }));
+  return e.items.map(itemRow);
 });
 on("POST", "/app/api/evaluations/:id/items", (m, body) => {
   const e = evaluationOr404(m.groups!.id!);
@@ -2147,7 +2158,7 @@ on("POST", "/app/api/evaluations/:id/items", (m, body) => {
 on("PATCH", "/app/api/evaluations/:id/items/:itemId", (m, body) => {
   const e = evaluationOr404(m.groups!.id!);
   assertItemListEditable(e);
-  return { ...patchItemOf(e, m.groups!.itemId!, body) };
+  return itemRow(patchItemOf(e, m.groups!.itemId!, body));
 });
 on("PUT", "/app/api/evaluations/:id/items/order", (m, body) => {
   const e = evaluationOr404(m.groups!.id!);

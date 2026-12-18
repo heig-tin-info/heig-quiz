@@ -995,8 +995,6 @@ const gradingWorlds: MockGradingWorld[] = [];
       type: question.type,
       internalName: question.internalName,
       versionNumber: 1,
-      latestVersionNumber: 1,
-      deprecated: false,
     });
   }
   if (closed)

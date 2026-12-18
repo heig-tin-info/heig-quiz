@@ -520,8 +520,6 @@ function seedPollEvaluation(tp: MockTeacherPoll, alias: string): void {
       type: poll.type,
       internalName: poll.code.toLowerCase(),
       versionNumber: 1,
-      latestVersionNumber: 1,
-      deprecated: false,
     },
   ];
   evaluations.push(e);

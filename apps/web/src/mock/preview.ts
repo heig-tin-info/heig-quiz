@@ -158,13 +158,12 @@ function itemPreview(e: MockEvaluation, itemId: string): ItemPreview {
   const item = e.items.find((i) => i.id === itemId);
   const q = item ? itemQuestion(item) : null;
   if (!item || !q) throw new MockError(404, "not_found");
-  const frozen = q.versions.find((v) => v.number === item.versionNumber)?.config ?? frozenConfig(q);
   return {
     itemId: item.id,
     type: item.type,
     versionNumber: item.versionNumber,
     points: item.points,
-    student: studentView(q, frozen),
+    student: studentView(q, frozenConfig(q)),
   };
 }
 
