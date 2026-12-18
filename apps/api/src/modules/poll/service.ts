@@ -31,7 +31,6 @@ import type { FastifyInstance } from "fastify";
 
 import {
   type ClosedBy,
-  POLL_SHORT_CAP,
   type PollState,
   type PollAudience,
   type ConceptLang,
@@ -40,9 +39,7 @@ import {
   type PollPublicView,
   type PollQuestionContent,
   type PollQuestionPick,
-  type PollSettings,
   type PollSummary,
-  type PollTally,
   type PollRevealBody,
   type PollTeacherView,
   PollQuestionType,
@@ -53,7 +50,6 @@ import {
   applyIdeaAction,
   brainstormBoard,
   pollOutcome,
-  pollTally,
   type IdeaMark,
   type PollRunCounts,
   type PollType,
@@ -70,7 +66,6 @@ import {
   enrollments,
   evaluationItems,
   evaluations,
-  gradings,
   guestParticipants,
   isOwnedPoll,
   pollAiRuns,
@@ -84,10 +79,8 @@ import { refusalClass, type Refusal } from "../http.js";
 import {
   byId,
   createPollEvaluation,
-  joinedItems,
   setPollSettings,
   settingsOf,
-  type DbOrTx,
   type EvaluationRecord,
   type JoinedItem,
 } from "../evaluation/service.js";
@@ -95,13 +88,28 @@ import * as live from "../live/service.js";
 import {
   asStatic,
   createUnsavedQuestion,
-  hasKey,
   loadConfig,
   searchReachableQuestions,
   typeOf,
   type StoredVersion,
 } from "../pool/service.js";
 import * as events from "./events.js";
+import {
+  answeredCounts,
+  correctCounts,
+  frozenCountsOf,
+  marksOf,
+  payloadsOf,
+  storedCorrect,
+  storedResults,
+  tallyOf,
+  tallyOfScope,
+  type FrozenCounts,
+} from "./results.js";
+import { isBrainstorm, isKeyed, keyedOf, pollSettingsOf, scopeOf, type PollScope } from "./scope.js";
+
+export { marksOf, payloadsOf, tallyOf };
+export { isBrainstorm, pollSettingsOf, scopeOf, type PollScope };
 
 // --- Failures -------------------------------------------------------------
 
@@ -204,67 +212,9 @@ export function newGuestToken(): string {
 
 // --- Loading a poll -------------------------------------------------------
 
-export interface PollScope {
-  evaluation: EvaluationRecord;
-  item: JoinedItem;
-}
-
-/**
- * The poll's switches as every view carries them, and as `setDisplay` reads
- * them before it writes. `anonymous` is DERIVED — a poll is anonymous exactly
- * when it belongs to no classroom — and never read from the stored settings
- * (ADR-014, addendum 2026-09-27).
- *
- * This is also the ONE place a keyless poll's legacy reveal is read
- * (addendum 2026-09-29): a question without a key has no reveal, and a row
- * stored `revealed` before that addendum meant "the results are shown". It is
- * read as `votes`, never migrated, and the next `setDisplay` writes the
- * normalised pair.
- */
-export function pollSettingsOf(scope: PollScope): PollSettings {
-  const { evaluation, item } = scope;
-  const stored = settingsOf(evaluation).poll;
-  const revealed = stored?.revealed ?? false;
-  const votes = stored?.votes ?? false;
-  const keyed = isKeyed(item);
-  const anonymous = isOwnedPoll(evaluation);
-  return {
-    anonymous,
-    revealed: revealed && keyed,
-    votes: votes || (!keyed && revealed),
-    // ADR-071: guests and a projector are moderated unless the teacher says otherwise.
-    moderation: isBrainstorm(item) && (stored?.moderation ?? anonymous),
-    // ADR-072: off unless the teacher turned it on.
-    ai: isBrainstorm(item) && stored?.ai === true,
-  };
-}
-
-/**
- * Whether a frozen question version names a right answer. A poll never holds
- * a parameterized version (`assertPollable`), so `loadConfig` reads it as it
- * is — and would throw on a template rather than show one.
- */
-function keyedOf(type: string, version: StoredVersion): boolean {
-  return hasKey(type, loadConfig(type, version));
-}
-
-export const isBrainstorm = (item: JoinedItem): boolean => item.question.type === "brainstorm";
-
-/** Whether the poll's frozen question names a right answer. */
-function isKeyed(item: JoinedItem): boolean {
-  return keyedOf(item.question.type, item.version);
-}
-
 /** The classroom a poll is for, or null for anyone with the code. */
 export function audienceClassroom(audience: PollAudience): string | null {
   return audience.kind === "classroom" ? audience.classroomId : null;
-}
-
-/** The single item of a poll, with its frozen version. */
-export async function scopeOf(db: Db, evaluation: EvaluationRecord): Promise<PollScope | null> {
-  const items = await joinedItems(db, evaluation.id);
-  const item = items[0];
-  return item ? { evaluation, item } : null;
 }
 
 /** The poll a code names, or null — 404, whatever the reason (invariant 6). */
@@ -608,46 +558,7 @@ export async function answerPoll(
   return { revision: saved.revision };
 }
 
-// --- The aggregate --------------------------------------------------------
-
-/**
- * What a poll's results are computed from: how many joined, and every
- * answer's payload. Read from the stored answers until the guests are purged,
- * from the frozen copy after (#873, ADR-014 amendment 2026-10-15) — so every
- * reader computes the same results before and after the purge. `frozenAt` is
- * the purge's instant, null while the results still move.
- */
-interface ResultsSource {
-  joined: number;
-  payloads: unknown[];
-  frozenAt: Date | null;
-}
-
-/** The stored answers, as they stand: what the purge freezes. */
-async function storedResults(db: DbOrTx, scope: PollScope): Promise<ResultsSource> {
-  const [joined] = await db
-    .select({ n: count() })
-    .from(attempts)
-    .where(eq(attempts.evaluationId, scope.evaluation.id));
-  const rows = await db
-    .select({ payload: answers.payload })
-    .from(answers)
-    .innerJoin(attempts, eq(answers.attemptId, attempts.id))
-    .where(and(eq(attempts.evaluationId, scope.evaluation.id), eq(answers.itemId, scope.item.item.id)));
-  return { joined: joined?.n ?? 0, payloads: rows.map((r) => r.payload), frozenAt: null };
-}
-
-async function resultsOf(db: Db, scope: PollScope): Promise<ResultsSource> {
-  const [frozen] = await db
-    .select({
-      joined: pollFrozenResults.joined,
-      payloads: pollFrozenResults.payloads,
-      frozenAt: pollFrozenResults.frozenAt,
-    })
-    .from(pollFrozenResults)
-    .where(eq(pollFrozenResults.evaluationId, scope.evaluation.id));
-  return frozen ?? storedResults(db, scope);
-}
+// --- The brainstorm board (ADR-071) ---------------------------------------
 
 /** A purged poll's ideas are read-only: no mark, no moderation or AI switch moves them. */
 async function assertNotFrozen(db: Db, evaluationId: string): Promise<void> {
@@ -656,58 +567,6 @@ async function assertNotFrozen(db: Db, evaluationId: string): Promise<void> {
     .from(pollFrozenResults)
     .where(eq(pollFrozenResults.evaluationId, evaluationId));
   if (frozen) throw new PollError("poll_frozen");
-}
-
-/** The tally of a loaded poll, and when its results were frozen (null while they move). */
-async function tallyOfScope(db: Db, scope: PollScope): Promise<{ tally: PollTally; frozenAt: Date | null }> {
-  const [{ joined, payloads, frozenAt }, marks] = await Promise.all([
-    resultsOf(db, scope),
-    isBrainstorm(scope.item) ? marksOf(db, scope.evaluation.id) : [],
-  ]);
-  const type = scope.item.question.type as PollType;
-  let choiceCount = 0;
-  if (type === "mcq") {
-    const config = loadConfig(type, scope.item.version) as { choices?: unknown[] };
-    choiceCount = Array.isArray(config.choices) ? config.choices.length : 0;
-  }
-  const tally = pollTally({
-    type,
-    choiceCount,
-    joined,
-    payloads,
-    shortCap: POLL_SHORT_CAP,
-    marks,
-    moderation: pollSettingsOf(scope).moderation,
-  });
-  return { tally, frozenAt };
-}
-
-/** The counts the projection draws, computed the same way for both exits. */
-export async function tallyOf(db: Db, evaluation: EvaluationRecord): Promise<PollTally> {
-  const scope = await scopeOf(db, evaluation);
-  if (!scope) return { joined: 0, answered: 0, choices: [], answers: [], ideas: [], pending: 0 };
-  return (await tallyOfScope(db, scope)).tally;
-}
-
-/** Every answer to the poll's one item: stored, or frozen once the guests were purged. */
-export async function payloadsOf(db: Db, scope: PollScope): Promise<unknown[]> {
-  return (await resultsOf(db, scope)).payloads;
-}
-
-// --- The brainstorm board (ADR-071) ---------------------------------------
-
-export async function marksOf(db: Db, evaluationId: string): Promise<IdeaMark[]> {
-  return db
-    .select({
-      key: pollIdeaMarks.ideaKey,
-      status: pollIdeaMarks.status,
-      mergedInto: pollIdeaMarks.mergedInto,
-      label: pollIdeaMarks.label,
-      correction: pollIdeaMarks.correction,
-      source: pollIdeaMarks.source,
-    })
-    .from(pollIdeaMarks)
-    .where(eq(pollIdeaMarks.evaluationId, evaluationId));
 }
 
 /**
@@ -958,75 +817,6 @@ export async function publicView(
 }
 
 // --- The guests' retention (#873) -----------------------------------------
-
-/** Per purged poll among `evaluationIds`, its frozen counts (#873): they replace the stored ones. */
-type FrozenCounts = Map<string, { answered: number; correct: number | null }>;
-
-async function frozenCountsOf(db: Db, evaluationIds: readonly string[]): Promise<FrozenCounts> {
-  const rows = await db
-    .select({
-      evaluationId: pollFrozenResults.evaluationId,
-      answered: sql<number>`jsonb_array_length(${pollFrozenResults.payloads})::int`,
-      correct: pollFrozenResults.correct,
-    })
-    .from(pollFrozenResults)
-    .where(inArray(pollFrozenResults.evaluationId, [...evaluationIds]));
-  return new Map(rows.map(({ evaluationId, ...counts }) => [evaluationId, counts]));
-}
-
-/** Per poll, its answers: the stored ones counted, or the frozen count of a purged poll. */
-async function answeredCounts(
-  db: Db,
-  evaluationIds: readonly string[],
-  frozen: FrozenCounts,
-): Promise<Map<string, number>> {
-  const stored = await db
-    .select({ evaluationId: attempts.evaluationId, n: count() })
-    .from(answers)
-    .innerJoin(attempts, eq(answers.attemptId, attempts.id))
-    .where(inArray(attempts.evaluationId, [...evaluationIds]))
-    .groupBy(attempts.evaluationId);
-  const counts = new Map(stored.map((r) => [r.evaluationId, r.n]));
-  for (const [evaluationId, { answered }] of frozen) counts.set(evaluationId, answered);
-  return counts;
-}
-
-/**
- * Per poll, the answers the grading pass gave full marks — validated gradings
- * only —, absent for a poll it graded nothing of: what the launcher's outcome
- * reads, and what the purge freezes.
- */
-function storedCorrect(db: DbOrTx, evaluationIds: readonly string[]) {
-  return db
-    .select({
-      evaluationId: attempts.evaluationId,
-      correct: sql<number>`(count(*) filter (where ${gradings.maxPoints} > 0 and ${gradings.points} >= ${gradings.maxPoints}))::int`,
-    })
-    .from(gradings)
-    .innerJoin(attempts, eq(gradings.attemptId, attempts.id))
-    .where(
-      and(
-        inArray(attempts.evaluationId, [...evaluationIds]),
-        eq(gradings.state, "validated"),
-        isNotNull(gradings.answerId),
-      ),
-    )
-    .groupBy(attempts.evaluationId);
-}
-
-/** {@link storedCorrect}, the frozen count replacing it for a purged poll. */
-async function correctCounts(
-  db: Db,
-  evaluationIds: readonly string[],
-  frozen: FrozenCounts,
-): Promise<Map<string, number>> {
-  const counts = new Map((await storedCorrect(db, evaluationIds)).map((r) => [r.evaluationId, r.correct]));
-  for (const [evaluationId, { correct }] of frozen) {
-    if (correct === null) counts.delete(evaluationId);
-    else counts.set(evaluationId, correct);
-  }
-  return counts;
-}
 
 /** How long after its close a poll keeps its anonymous participants (#873, N-DATA-03). */
 export const POLL_GUEST_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
