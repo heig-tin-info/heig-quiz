@@ -5,8 +5,10 @@ import { z } from "zod";
 
 import { IdParam, type Asset, type SvgRefusal } from "@quiz/contracts";
 
+import { readAsset } from "../../assetFiles.js";
 import { assets } from "../../db/schema.js";
-import { INERT_IMAGE_HEADERS, isAllowedMime, readAsset, sniffImage, storeAsset, type ImageFacts } from "./assets.js";
+import { INERT_IMAGE_HEADERS, sniffImage, type ImageFacts } from "../../images.js";
+import { isAllowedMime, storeAsset } from "./assets.js";
 import { checkSvg, looksLikeMarkup } from "./svgCheck.js";
 import * as service from "./service.js";
 import type { PoolRouteContext } from "./routeContext.js";

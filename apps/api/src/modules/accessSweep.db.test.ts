@@ -61,6 +61,7 @@ import {
   projects,
   questionReports,
 } from "../db/schema.js";
+import { sha256Of, writeAsset } from "../assetFiles.js";
 import { createApiToken } from "../auth/tokens.js";
 import { json, orgsRoute, type FakeOrg, type Route } from "../github/testing.js";
 import { fakeShort } from "../test/fakeType.js";
@@ -70,7 +71,6 @@ import { linkClassroom, newOrg, server as projectServer, useProjectWorld } from 
 import { CODESPACE_ENV, fakePortal } from "./codespace/testing.js";
 import * as evaluationService from "./evaluation/service.js";
 import { documentPath } from "./library/service.js";
-import { sha256Of, writeAsset } from "./pool/assets.js";
 
 type Who = Awaited<ReturnType<TestServer["signIn"]>>;
 

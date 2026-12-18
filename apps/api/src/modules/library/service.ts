@@ -45,22 +45,27 @@ import {
 import { isEvaluationOver } from "@quiz/domain";
 import { RENDERER_VERSION, renderStandalone } from "@quiz/docrender";
 
+import { safeJoin } from "../../assetFiles.js";
 import { iso } from "../../clock.js";
 import type { Db, Tx } from "../../db/client.js";
 import { classrooms, courseDocuments, courses, evaluationProvidedDocuments, evaluations, users } from "../../db/schema.js";
-import { dropTemp, pathForHash, placeTemp, safeJoin, streamToTemp, type TempFile } from "../pool/assets.js";
-
-import { documentPath, LibraryError, type DocumentRow } from "./files.js";
+import {
+  DOCUMENTS_DIR,
+  TEMP_SHARD,
+  documentPath,
+  dropTemp,
+  LibraryError,
+  placeTemp,
+  streamToTemp,
+  type DocumentRow,
+  type TempFile,
+} from "./files.js";
 
 type Row = DocumentRow;
 
 export { documentFile, documentPath, LibraryError } from "./files.js";
 export { providedDocument, providedDocuments, providedFile, providedHtml, type ReadingAttempt } from "./studentView.js";
 
-/** The store's directory, under `ASSETS_DIR`: its own subtree, never the pool's images. */
-const DOCUMENTS_DIR = "documents";
-/** Where uploads are streamed before they are placed: the same file system, so a rename. */
-const TMP_DIR = `${DOCUMENTS_DIR}/tmp`;
 /** How long a file no row names is kept: a delete racing an upload of the same bytes, a restored dump. */
 export const SWEEP_GRACE_MS = 48 * 60 * 60 * 1000;
 
@@ -116,7 +121,7 @@ export async function receiveUpload(
   upload: { filename: string | undefined; file: Readable & { truncated?: boolean } },
   maxBytes: number,
 ): Promise<ReceivedDocument> {
-  const temp = await streamToTemp(assetsDir, TMP_DIR, upload.file);
+  const temp = await streamToTemp(assetsDir, upload.file);
   try {
     if (upload.file.truncated) throw new LibraryError("file_too_large", undefined, { maxBytes });
     if (temp.bytes === 0) throw new LibraryError("document_unsupported");
@@ -177,7 +182,7 @@ export async function storeDocument(
       // the file this row will name is never removed under it.
       await lockFile(tx, temp.sha256);
       // The file's time is the server's (invariant 5): the sweep's grace counts from it.
-      const full = await placeTemp(assetsDir, temp, documentPath(temp.sha256));
+      const full = await placeTemp(assetsDir, temp);
       await utimes(full, now, now);
       const [row] = await tx
         .insert(courseDocuments)
@@ -463,7 +468,7 @@ export async function sweepCandidates(db: Db, assetsDir: string, now: Date): Pro
   const candidates: SweepCandidate[] = [];
   for (const shard of shards) {
     if (!shard.isDirectory()) continue;
-    const temporary = shard.name === "tmp";
+    const temporary = shard.name === TEMP_SHARD;
     const dir = join(root, shard.name);
     for (const name of await readdir(dir)) {
       if (!temporary && named.has(name)) continue;

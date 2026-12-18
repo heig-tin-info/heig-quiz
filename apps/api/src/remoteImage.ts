@@ -21,7 +21,7 @@ import type { FastifyBaseLogger } from "fastify";
 import { AvatarMime } from "@quiz/contracts";
 
 import { readCapped } from "./cappedBody.js";
-import { sniffImage } from "./modules/pool/assets.js";
+import { sniffImage } from "./images.js";
 
 export interface RemoteImage {
   bytes: Buffer;

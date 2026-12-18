@@ -17,23 +17,17 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { registerForTests } from "@quiz/registry/server";
 
+import { pathForHash, readAsset, sha256Of, writeAsset } from "../../assetFiles.js";
 import type { Db } from "../../db/client.js";
 import { assets, pools, users, questions } from "../../db/schema.js";
+import { sniffImage } from "../../images.js";
 import { testDb } from "../../test/db.js";
-import {
-  isAllowedMime,
-  pathForHash,
-  readAsset,
-  sha256Of,
-  sniffImage,
-  storeAsset,
-  writeAsset,
-} from "./assets.js";
 import { fakeShort } from "../../test/fakeType.js";
 import { testServer, type TestServer } from "../../test/http.js";
 import { seedLive } from "../../test/live.js";
 import { addItems, applyState, byId } from "../evaluation/service.js";
 import * as live from "../live/service.js";
+import { isAllowedMime, storeAsset } from "./assets.js";
 import * as poolService from "./service.js";
 
 /** A PNG header announcing `width` x `height` (IHDR at its fixed offset). */

@@ -38,10 +38,10 @@ import {
 
 import { tracer } from "../../audit.js";
 import type { AppConfig } from "../../config.js";
+import { INERT_IMAGE_HEADERS } from "../../images.js";
 import { githubApp } from "../../github/app.js";
 import { accessibleClassroom, callerOf, readableClassroom } from "../guards.js";
 import { notFound, studentRoute, teacherRoute } from "../http.js";
-import { INERT_IMAGE_HEADERS } from "../pool/assets.js";
 import { JournalError } from "./errors.js";
 import { registerJournalHandlers } from "./jobs.js";
 import * as quiz from "./quiz.js";

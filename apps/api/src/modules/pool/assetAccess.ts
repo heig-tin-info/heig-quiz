@@ -14,9 +14,10 @@
  */
 import { inArray } from "drizzle-orm";
 
+import { readAsset } from "../../assetFiles.js";
 import type { Db } from "../../db/client.js";
 import { assets } from "../../db/schema.js";
-import { isAllowedMime, readAsset } from "./assets.js";
+import { isAllowedMime } from "./assets.js";
 import { assetReachableBy } from "./questionWrite.js";
 
 /** Who reads: an account's id and role. */

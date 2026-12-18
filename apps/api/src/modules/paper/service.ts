@@ -28,14 +28,15 @@ import type { FastifyInstance } from "fastify";
 import type { PaperAttemptBody, PaperItems, PaperRefusal, PaperScanMime, PaperSheet } from "@quiz/contracts";
 import { localDate } from "@quiz/domain";
 
+import { readAsset, safeJoin, sha256Of, writeAsset } from "../../assetFiles.js";
 import { iso } from "../../clock.js";
 import { isUniqueViolation, type Db, type Tx } from "../../db/client.js";
 import { enrollments, evaluations, paperSheets, users } from "../../db/schema.js";
+import { sniffImage } from "../../images.js";
 import * as evaluation from "../evaluation/service.js";
 import type { EvaluationRecord, JoinedItem } from "../evaluation/service.js";
 import { refusalClass, type Refusal } from "../http.js";
 import * as live from "../live/service.js";
-import { readAsset, safeJoin, sha256Of, sniffImage, writeAsset } from "../pool/assets.js";
 
 // Staff exports and the student's blank print of a past series.
 export {
