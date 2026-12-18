@@ -23,7 +23,7 @@ import { fr } from "./i18n/fr";
  *     matching them all is what keeps the test from crying wolf; or
  *   - a DYNAMIC prefix covers it. `` t(`eval.state.${state}`) `` builds its
  *     key at run time, and so does `translated(t, defaults, "qt.mcq")`
- *     (`questionTypes.tsx`), which resolves `qt.<type>.<key>`. Every literal
+ *     (`question/typeStrings.ts`), which resolves `qt.<type>.<key>`. Every literal
  *     head of a template that interpolates, and every `translated` prefix, is
  *     collected first; a key under one of them is live by construction.
  *

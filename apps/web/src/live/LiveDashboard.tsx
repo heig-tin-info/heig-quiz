@@ -1,15 +1,13 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ScrollText, Users, Wifi, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { TransitionRefusal, type DashboardAlertEvent, type DashboardRow } from "@quiz/contracts";
+import type { DashboardAlertEvent, DashboardRow } from "@quiz/contracts";
 import { extendUntilRefusal, isLiveState, pausableMode, trustedClientsOf } from "@quiz/domain";
 
-import { ApiError, api, usePublicConfig } from "../api";
-import { useConfirm } from "../confirm";
+import { usePublicConfig } from "../api";
 import { gradingLinks } from "../grading";
 import { useT } from "../i18n";
-import { useErrorToast, useToast } from "../notify";
+import { useToast } from "../notify";
 import { presence } from "../realtime/grid";
 import type { Route } from "../router";
 import { Trail, useEvaluationCrumbs } from "../Trail";
@@ -34,7 +32,7 @@ import { AnswerModal } from "./AnswerModal";
 import { IncidentsModal } from "./Incidents";
 import { InspectModal } from "./InspectModal";
 import { LobbyPanel } from "./LobbyPanel";
-import { LiveHeader, type LiveControls } from "./LiveHeader";
+import { LiveHeader } from "./LiveHeader";
 import { QuestionModal } from "./QuestionModal";
 import { StaffRowsSwitch, useStaffRows } from "../staffRows";
 import { SebUnlock } from "./SebUnlock";
@@ -44,7 +42,7 @@ import { useDashboard } from "./useDashboard";
 import { useCorrectionControls } from "./useCorrectionControls";
 import { useLiveCommands } from "./useLiveCommands";
 import { useRowDensity } from "./useRowDensity";
-import { dashboardKey, evaluationKey } from "../queryKeys";
+import { useLiveControls } from "./useLiveControls";
 import { useEvaluation } from "../evaluation/api";
 
 const NO_ROWS: DashboardRow[] = [];
@@ -73,9 +71,6 @@ type Opened =
 
 export function LiveDashboard({ id, navigate }: { id: string; navigate: (r: Route) => void }) {
   const t = useT();
-  const qc = useQueryClient();
-  const confirm = useConfirm();
-  const toastError = useErrorToast();
   const toast = useToast();
   // The title and the classroom are the evaluation's, not the grid's read
   // model — one extra cached request, shared with the configuration screen.
@@ -146,66 +141,6 @@ export function LiveDashboard({ id, navigate }: { id: string; navigate: (r: Rout
     if (isPoll) navigate({ view: "poll", id });
   }, [isPoll, id, navigate]);
 
-  const refresh = useCallback(() => {
-    void qc.invalidateQueries({ queryKey: dashboardKey(id, toggles.answers, toggles.results) });
-    void qc.invalidateQueries({ queryKey: evaluationKey(id) });
-  }, [qc, id, toggles.answers, toggles.results]);
-
-  const control = useMutation({
-    mutationFn: (v: { path: string; body?: unknown }) =>
-      api(`/app/api/evaluations/${id}/${v.path}`, {
-        method: "POST",
-        body: JSON.stringify(v.body ?? {}),
-      }),
-    onSuccess: refresh,
-    // A refused control (a 409 illegal transition, a lost session) must say
-    // so: a silent failure is a button that "has no effect" (#77). A start
-    // past the common end (#178) says what to press instead: the timing is
-    // locked in the waiting room, the extension is not.
-    onError: (error) =>
-      error instanceof ApiError &&
-      TransitionRefusal.safeParse(error.body).data?.reason === "closes_at_past"
-        ? toast(t("live.closesAtPast"), "error")
-        : toastError("live.controlFailed")(error),
-  });
-  const attemptControl = useMutation({
-    mutationFn: (v: { attemptId: string; action: "close" | "reopen" }) =>
-      api(`/app/api/evaluations/${id}/attempts/${v.attemptId}/${v.action}`, {
-        method: "POST",
-        body: JSON.stringify({}),
-      }),
-    onSuccess: refresh,
-    onError: toastError("live.controlFailed"),
-  });
-
-  /**
-   * Closing and reopening ONE student are the two row actions that change
-   * somebody else's exam, so they ask first — the same rule as closing the
-   * whole evaluation, and the reason `window.confirm` is banned.
-   */
-  const confirmAttempt = useCallback(
-    (row: DashboardRow, action: "close" | "reopen", name: string) => {
-      if (row.attemptId === null) return;
-      const attemptId = row.attemptId;
-      void (async () => {
-        if (
-          await confirm({
-            title: t(action === "close" ? "live.row.closeConfirm" : "live.row.reopenConfirm", {
-              name,
-            }),
-            confirmLabel: t(action === "close" ? "live.row.close" : "live.row.reopen"),
-            danger: action === "close",
-          })
-        ) {
-          attemptControl.mutate({ attemptId, action });
-        }
-      })();
-    },
-    // `attemptControl` is rebuilt on every render; `mutate` itself is stable.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [confirm, t],
-  );
-
   const state = query.data ?? null;
   /** What the grid and the question's cards draw: the state, its rows as the switch says. */
   const shownState = useMemo(
@@ -258,28 +193,12 @@ export function LiveDashboard({ id, navigate }: { id: string; navigate: (r: Rout
     [],
   );
 
-  const controls: LiveControls = {
-    busy: control.isPending,
+  const { controls, refresh, extendRow, closeRow, reopenRow } = useLiveControls(
+    id,
+    toggles,
     canPause,
-    start: () => control.mutate({ path: "start", body: { confirm: true } }),
-    pause: () => control.mutate({ path: "pause" }),
-    resume: () => control.mutate({ path: "resume" }),
-    extend: (minutes) => control.mutate({ path: "extend", body: { minutes, scope: "all" } }),
-    extendUntil: untilOffered ? () => setExtendingUntil(true) : null,
-    close: () => {
-      void (async () => {
-        if (
-          await confirm({
-            title: t("live.closeAllConfirm"),
-            confirmLabel: t("live.closeAll"),
-            danger: true,
-          })
-        ) {
-          control.mutate({ path: "close" });
-        }
-      })();
-    },
-  };
+    untilOffered ? () => setExtendingUntil(true) : null,
+  );
 
   // ADR-050: an exercise's correction, published without closing it.
   const correction = useCorrectionControls({
@@ -301,28 +220,6 @@ export function LiveDashboard({ id, navigate }: { id: string; navigate: (r: Rout
   const selectCell = useMemo(() => openOn("answer"), [openOn]);
   const selectPaper = useMemo(() => openOn("paper"), [openOn]);
   const selectQuestion = useCallback((itemId: string) => setOpened({ view: "question", itemId }), []);
-
-  // The row actions, stable: the grid's rows are memoised, and a callback
-  // rebuilt on every render would re-render all of them.
-  const mutateControl = control.mutate;
-  const extendRow = useCallback(
-    (row: DashboardRow) =>
-      mutateControl({
-        path: "extend",
-        body: { minutes: 5, scope: "attempt", attemptId: row.attemptId },
-      }),
-    [mutateControl],
-  );
-  // The grid hands back the name it showed: depending on `nameOf`, which
-  // changes with the rows, would re-render every row on every live answer.
-  const closeRow = useCallback(
-    (row: DashboardRow, name: string) => confirmAttempt(row, "close", name),
-    [confirmAttempt],
-  );
-  const reopenRow = useCallback(
-    (row: DashboardRow, name: string) => confirmAttempt(row, "reopen", name),
-    [confirmAttempt],
-  );
 
   useLiveCommands({ t, state: evaluationState, controls, navigate, id });
 
