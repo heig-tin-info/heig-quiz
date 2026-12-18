@@ -86,7 +86,7 @@ its short sha and date.
    entries, grouped by release ("2026-10-09 · ad87b7d"), each with its kind,
    and one action, "Got it", which holds the focus. Closing it by any means acknowledges. It opens
    only on the screens whose route says so (`whatsNew: true` in `ROUTES`,
-   `apps/web/src/router.ts`: the home, the
+   `apps/web/src/routePaths.ts`: the home, the
    courses, a course, a classroom, the classrooms, the pools), never on an
    attempt, a lobby, a live run, a poll, a drill, a correction, a preview
    or an editor, and never in the student view, which is a teacher's

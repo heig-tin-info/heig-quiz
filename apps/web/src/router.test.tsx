@@ -114,6 +114,16 @@ describe("useRoute and the query string", () => {
     expect(result.current.tab[0]).toBe("evaluations");
   });
 
+  it("adds query parameters without overriding the route's own tab (ADR-080)", () => {
+    goTo("/");
+    const { result } = routeAndTab();
+    act(() => {
+      void result.current.route[1]({ view: "admin", tab: "system" }, { query: { tab: "users", q: "a+b" } });
+    });
+    expect(window.location.pathname + window.location.search).toBe("/admin?tab=system&q=a%2Bb");
+    expect(result.current.tab[0]).toBe("system");
+  });
+
   it("drops the query of the page on view when it is navigated to again", () => {
     goTo("/classrooms/c1?tab=roster");
     const { result } = routeAndTab();

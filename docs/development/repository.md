@@ -87,8 +87,10 @@ and the jobs. The modules live under `src/modules/`, the schema under
 ### `apps/web`
 
 The React single-page application ([ADR-008](../adr/ADR-008-frontend-spa-react.md)),
-built with Vite. `src/router.ts` is the route union, `src/api.ts` the typed
-client over the contracts, `src/i18n/` the dictionaries, `src/mock/` the
+built with Vite. `src/routePaths.ts` defines the route union and maps routes
+to and from URLs. `src/router.ts` re-exports those definitions and connects
+React to browser history. `src/api.ts` is the typed client over the contracts,
+`src/i18n/` the dictionaries, `src/mock/` the
 in-browser API used by `pnpm dev:mock`. Feature directories (`activities`,
 `assist`, `attempt`, `calculator`, `changelog`, `coach`, `concepts`,
 `course`, `discover`, `documents`, `drill`, `evaluation`, `github`, `gradebook`,

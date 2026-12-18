@@ -1,10 +1,10 @@
-import { routeToPath, type Route } from "../router";
+import { routeToPath, type Route } from "../routePaths";
 
 /**
  * The two teacher destinations of a closed evaluation, as routes and as
  * paths (WP10).
  *
- * It lives here, and holds nothing but `router.ts`, so the evaluation card
+ * It lives here, and holds nothing but `routePaths.ts`, so the evaluation card
  * — which belongs to another work package — can link to the grading panel
  * and to the results without importing a screen, and without the panel's
  * chunk landing in whatever page draws that card.

@@ -3314,7 +3314,7 @@ folds to its icons — both UIs get a bar at the bottom: ONE component
   An anchor (a journal heading) lands under the sticky top bar through one
   `scroll-padding-top` on the root, from `--topbar-h`.
 - **Where it is drawn: an allowlist**, the views the route table gives a
-  `bottomSlot` for the UI on screen (`router.ts`, `{ student, teacher }`;
+  `bottomSlot` for the UI on screen (`routePaths.ts`, `{ student, teacher }`;
   the student's: the home, the Grades page, a feedback page, the settings,
   the drill, the Courses and a classroom's pages) and nothing else. Hidden on
   the attempt (lobby and player), the poll join page, every projection and
