@@ -8,13 +8,14 @@ import {
   copiedCounting,
   evaluationTotal,
   itemListLock,
+  reorderEvaluationItems,
   lacksGradedPoints,
   textOnRemoval,
   type Audience,
   type ItemCounting,
 } from "@quiz/domain";
 
-import type { Db } from "../../db/client.js";
+import type { Db, Tx } from "../../db/client.js";
 import {
   coursePools,
   classrooms,
@@ -250,6 +251,16 @@ export async function setItemCounting(
   return item.counting;
 }
 
+/** Recheck the gate and read the list under the same lock as renumbering. */
+async function lockedEditableItems(tx: Tx, evaluationId: string) {
+  const [locked] = await tx.select().from(evaluations).where(eq(evaluations.id, evaluationId)).for("update");
+  if (!locked) return [];
+  assertItemListEditable(locked, { attemptCount: await attemptCount(tx, evaluationId) });
+  return tx.select().from(evaluationItems)
+    .where(eq(evaluationItems.evaluationId, evaluationId))
+    .orderBy(asc(evaluationItems.position));
+}
+
 /**
  * Removes one item. Its text goes with it — unless it opens a section and
  * the next item, in the same section, has none: the text then moves there
@@ -266,14 +277,7 @@ export async function deleteItem(
   itemId: string,
 ): Promise<ItemRow[]> {
   await db.transaction(async (tx) => {
-    const [locked] = await tx.select().from(evaluations).where(eq(evaluations.id, row.id)).for("update");
-    if (!locked) return;
-    assertItemListEditable(locked, { attemptCount: await attemptCount(tx, row.id) });
-    const items = await tx
-      .select()
-      .from(evaluationItems)
-      .where(eq(evaluationItems.evaluationId, row.id))
-      .orderBy(asc(evaluationItems.position));
+    const items = await lockedEditableItems(tx, row.id);
     const removed = items.find((item) => item.id === itemId);
     if (!removed) return;
     const { moveTo } = textOnRemoval(items, itemId, (item) => item);
@@ -297,41 +301,32 @@ export async function deleteItem(
  * deferrable (see `db/evaluation.ts`), so a one-pass UPDATE would collide
  * with itself on any swap.
  */
-async function renumber(db: DbOrTx, evaluationId: string, orderedIds: string[]): Promise<void> {
+async function renumber(tx: Tx, evaluationId: string, orderedIds: string[]): Promise<void> {
   if (orderedIds.length === 0) return;
-  await db.transaction(async (tx) => {
+  await tx
+    .update(evaluationItems)
+    .set({ position: sql`${evaluationItems.position} + 100000` })
+    .where(eq(evaluationItems.evaluationId, evaluationId));
+  for (const [index, id] of orderedIds.entries()) {
     await tx
       .update(evaluationItems)
-      .set({ position: sql`${evaluationItems.position} + 100000` })
-      .where(eq(evaluationItems.evaluationId, evaluationId));
-    for (const [index, id] of orderedIds.entries()) {
-      await tx
-        .update(evaluationItems)
-        .set({ position: index })
-        .where(
-          and(eq(evaluationItems.id, id), eq(evaluationItems.evaluationId, evaluationId)),
-        );
-    }
-  });
+      .set({ position: index })
+      .where(
+        and(eq(evaluationItems.id, id), eq(evaluationItems.evaluationId, evaluationId)),
+      );
+  }
 }
 
 export async function reorderItems(
   db: DbOrTx,
   row: EvaluationRecord,
   itemIds: string[],
-  ctx: { attemptCount: number },
 ): Promise<ItemRow[]> {
-  assertItemListEditable(row, ctx);
-  const existing = await db
-    .select({ id: evaluationItems.id })
-    .from(evaluationItems)
-    .where(eq(evaluationItems.evaluationId, row.id));
-  const known = new Set(existing.map((e) => e.id));
-  // Anything the caller forgot keeps its relative place at the end, so a
-  // stale browser tab can never drop an item by omitting it.
-  const ordered = [...itemIds.filter((id) => known.has(id))];
-  for (const id of existing.map((e) => e.id)) if (!ordered.includes(id)) ordered.push(id);
-  await renumber(db, row.id, ordered);
+  await db.transaction(async (tx) => {
+    const items = await lockedEditableItems(tx, row.id);
+    const ordered = reorderEvaluationItems(items, itemIds);
+    await renumber(tx, row.id, ordered.map((item) => item.id));
+  });
   return itemRows(db, row.id);
 }
 

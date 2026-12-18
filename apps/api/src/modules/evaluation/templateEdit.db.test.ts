@@ -271,6 +271,9 @@ describe("the revision (ADR-031, addendum d)", () => {
       itemIds: [first!.id, second!.id],
     });
     expect(sameOrder.template.revision).toBe(3);
+    const repeated = await write(teacher, "PUT", `${base}/items/order`, { itemIds: [first!.id, first!.id] });
+    expect(repeated.template.revision).toBe(3);
+    expect(repeated.items).toEqual(sameOrder.items);
     const swapped = await write(teacher, "PUT", `${base}/items/order`, {
       itemIds: [second!.id, first!.id],
     });

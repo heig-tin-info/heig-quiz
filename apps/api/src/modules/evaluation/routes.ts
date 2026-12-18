@@ -556,8 +556,8 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
     teacher(
       { params: IdParam, body: ItemsOrder, load: staffEvaluation },
       ({ req, body, scope }) =>
-        contentWrite(req, scope.evaluation, "evaluation.items_update", { reordered: true }, (ctx) =>
-          service.reorderItems(app.db, scope.evaluation, body.itemIds, ctx),
+        contentWrite(req, scope.evaluation, "evaluation.items_update", { reordered: true }, () =>
+          service.reorderItems(app.db, scope.evaluation, body.itemIds),
         ),
     ),
   );
@@ -768,8 +768,8 @@ export async function evaluationPlugin(app: FastifyInstance, opts: { config: App
     teacher(
       { params: IdParam, body: ItemsOrder, load: staffTemplate },
       ({ req, body, scope }) =>
-        templateWrite(req, scope.template, { reordered: true }, (tx, row, ctx) =>
-          service.reorderItems(tx, row, body.itemIds, ctx),
+        templateWrite(req, scope.template, { reordered: true }, (tx, row) =>
+          service.reorderItems(tx, row, body.itemIds),
         ),
     ),
   );

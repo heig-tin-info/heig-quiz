@@ -82,3 +82,17 @@ export function itemListLock(
   if (!ITEM_LIST_EDITABLE_STATES.includes(state)) return "opened";
   return null;
 }
+
+/** A stale tab may miss new items or still name deleted ones. Keep each
+ * current item once, appending omitted items in their current order. */
+export function reorderEvaluationItems<T extends { id: string }>(current: readonly T[], requested: readonly string[]): T[] {
+  const remaining = new Map(current.map((item) => [item.id, item]));
+  const ordered: T[] = [];
+  for (const id of requested) {
+    const item = remaining.get(id);
+    if (!item) continue;
+    ordered.push(item);
+    remaining.delete(id);
+  }
+  return [...ordered, ...remaining.values()];
+}
