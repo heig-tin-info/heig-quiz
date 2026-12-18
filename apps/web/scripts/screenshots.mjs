@@ -490,10 +490,15 @@ const scenes = [
       await p.getByRole("menuitem", { name: /^(export|exporter)…$/i }).click();
     } },
   { name: "eval-save-template", role: "teacher", path: "/evaluations/draft?step=questions", fold: true, act: async (p) => { await p.getByRole("button", { name: /^actions$/i }).first().click(); await p.getByRole("menuitem", { name: /save as template|enregistrer comme modèle/i }).click(); } },
-  // #155: a hidden course brought back by "Show hidden", the course menu with
-  // "Hide for me", and a course's archived classrooms behind "Show archived".
   { name: "teacher-home-hidden", role: "teacher", path: "/", act: (p) => p.getByRole("button", { name: /show hidden|afficher les masqués/i }).first().click() },
-  { name: "course-menu", role: "teacher", path: "/", fold: true, act: (p) => p.getByRole("button", { name: /^actions$/i }).first().click() },
+  // Keep the scene name for callers. "Hide for me" is now a single action
+  // on the course card. Focus it to show its label without hiding the course.
+  { name: "course-menu", role: "teacher", path: "/", fold: true, act: async (p) => {
+      await gotIt(p);
+      const name = /^(hide for me|masquer pour moi|für mich ausblenden|nascondi per me)$/i;
+      await p.getByRole("button", { name }).first().focus();
+      await p.getByText(name).first().waitFor();
+    } },
   { name: "course-archived", role: "teacher", path: "/", act: (p) => p.getByRole("button", { name: /show archived|afficher les archivées/i }).first().click() },
 
   // Classroom. Two tabs: the roster and the evaluations. Without `?tab=` the
@@ -1170,7 +1175,8 @@ const scenes = [
     },
   },
   { name: "project-group-rows", role: "teacher", path: `/projects/${PJ_GROUP_LIVE}?projects=1&groups=1&tab=repositories` },
-  // A group's sheet with a member's invitation expired (ADR-070, 2026-11-19): its members, and Resend.
+  // The former group sheet is now the repository page (ADR-137). Show the
+  // expired invitation and the action that resends it to the missing member.
   {
     name: "project-group-sheet",
     role: "teacher",
@@ -1178,7 +1184,12 @@ const scenes = [
     fold: true,
     act: async (p) => {
       await p.getByText(/^Groupe 7$/).first().click();
-      await p.getByRole("dialog").waitFor();
+      const members = p.locator('section[aria-labelledby="repo-members"]');
+      await members.getByRole("button", { name: /^(resend|renvoyer|erneut senden|invia di nuovo)$/i }).waitFor();
+      await members.getByText(/^(invitation expired|invitation expirée|einladung abgelaufen|invito scaduto)$/i)
+        .filter({ visible: true }).waitFor();
+      // Keep the invitation above the fixed bottom navigation on a phone.
+      await members.evaluate((section) => section.scrollIntoView({ block: "center", behavior: "instant" }));
     },
   },
   { name: "project-group-drift", role: "teacher", path: `/projects/${PJ_GROUP_STOPPED}?projects=1&groups=1` },
@@ -1446,8 +1457,14 @@ const scenes = [
   // The waiting-room preview: a side column from `lg` up (in the scenes
   // above), a row opening a sheet on a phone.
   { name: "eval-config-launch-preview-sheet", role: "teacher", path: "/evaluations/draft?step=launch", fold: true, act: async (p) => {
-      await skipCoach(p);
-      await p.getByRole("button", { name: /^what students will see|^ce que verront les étudiants/i }).first().click();
+      const name = /^(student preview|aperçu étudiant|vorschau für studierende|anteprima studente)/i;
+      const column = p.getByRole("complementary", { name });
+      const open = p.getByRole("button", { name });
+      await column.or(open).waitFor();
+      if (await open.isVisible()) {
+        await open.click();
+        await p.getByRole("dialog", { name }).waitFor();
+      }
     } },
   { name: "eval-config-loading", role: "teacher", path: "/evaluations/draft?slow=1", settle: 300 },
   { name: "eval-config-error", role: "teacher", path: "/evaluations/draft?fail=1", settle: 2500 },
