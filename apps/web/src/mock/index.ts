@@ -41,16 +41,16 @@
  *  - `scene` — the student player's state, and only that one screen's:
  *    `?scene=lobby|ready|running|paused|closed|extend|single|marks|forward|exercise|intro|intro-forward|section|partial` (`running` by default).
  *
- * ONE dataset, in one file per module of `apps/api/src/modules`, each
- * registering its own routes when it is imported:
+ * One shared dataset. Route modules register their handlers at import time
+ * and use the fixtures and grading helpers listed alongside them.
  *
  *   runtime.ts     the persona, the scene flags, the frozen clock, the
  *                  deterministic RNG, the error types and the route table;
  *   session.ts     1a. who this browser is, and the public config;
  *   org.ts         1b. courses, classrooms, roster and administration;
- *   pool.ts        2.  pools, categories and questions of the four types,
- *                  with their versions, the preview and the `try` grading —
- *                  real French content about C programming and electronics;
+ *   pool.ts        2.  pools, categories and question routes;
+ *   questionFixtures.ts  example questions and their published versions;
+ *   questionGrading.ts   student views, solutions and trial grading;
  *   notifications.ts 2b. the bell, channel settings and Teams linking;
  *   evaluation.ts  3.  evaluations in every state, over the questions of
  *                  pool.ts, and the dashboard they feed;
