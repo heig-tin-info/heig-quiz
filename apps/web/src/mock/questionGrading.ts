@@ -328,14 +328,18 @@ export function studentView(q: MockQuestion, config: Record<string, unknown>): u
     case "codeimage":
       return codeimageStudentView(config);
     case "rich":
+      // Use the real student view so the rubric and model answer stay private.
       return richServer.toStudent(config as RichConfig, { seed: 0, itemId: q.id, shuffle: false });
     case "math":
       return mathServer.toStudent(config as MathConfig, { seed: 0, itemId: q.id, shuffle: false });
     case "categorize":
+      // The type omits the card-to-column mapping that its grader uses as the key.
       return categorizeServer.toStudent(config as CategorizeConfig, { seed: 0, itemId: q.id, shuffle: false });
     case "diagram":
+      // The server view keeps the starter but omits the reference drawing and grading rubric.
       return diagramServer.toStudent(config as DiagramConfig, { seed: 0, itemId: q.id, shuffle: false });
     case "blocks":
+      // The type reveals only the count and points of hidden warehouses, which still run during grading.
       return blocksServer.toStudent(config as BlocksConfig, { seed: 0, itemId: q.id, shuffle: false });
     case "logic":
       return logicServer.toStudent(config as unknown as LogicConfig, { seed: 0, itemId: q.id, shuffle: false });
