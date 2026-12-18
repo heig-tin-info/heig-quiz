@@ -494,6 +494,7 @@ const scenes = [
   // Keep the scene name for callers. "Hide for me" is now a single action
   // on the course card. Focus it to show its label without hiding the course.
   { name: "course-menu", role: "teacher", path: "/", fold: true, act: async (p) => {
+      await gotIt(p);
       const name = /^(hide for me|masquer pour moi|für mich ausblenden|nascondi per me)$/i;
       await p.getByRole("button", { name }).first().focus();
       await p.getByText(name).first().waitFor();
