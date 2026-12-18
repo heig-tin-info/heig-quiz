@@ -26,7 +26,7 @@ import {
 } from "@quiz/contracts";
 import { COMMON_FORBIDDEN_STUDENT_KEYS, type StudentView } from "@quiz/core/server";
 
-import { loadConfig, typeOf, type StaticVersion } from "../pool/config.js";
+import { loadConfig, typeOf, type StaticVersion } from "../pool/service.js";
 
 /**
  * Keys a student payload may never carry, whatever produced it.

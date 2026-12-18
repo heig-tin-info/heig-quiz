@@ -26,8 +26,7 @@ import {
   type EvaluationRecord,
   type JoinedItem,
 } from "../evaluation/service.js";
-import { typeOf } from "../pool/config.js";
-import { writtenConfig } from "../pool/service.js";
+import { typeOf, writtenConfig } from "../pool/service.js";
 import { tallyByAttempt } from "./kept.js";
 import { pairKey, type GradingRecord, type PairKey } from "./records.js";
 

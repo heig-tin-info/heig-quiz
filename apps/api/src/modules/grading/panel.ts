@@ -26,8 +26,7 @@ import {
   type EvaluationRecord,
   type JoinedItem,
 } from "../evaluation/service.js";
-import { solutionViewOf, staffViews, studentViewOf } from "../live/studentView.js";
-import { typeOf } from "../pool/config.js";
+import { solutionViewOf, studentViewOf } from "../live/studentView.js";
 import {
   explanationOrNull,
   isParameterized,
@@ -40,6 +39,7 @@ import { partsOf } from "./acceptance.js";
 import { aiAgreementByItem } from "./agreement.js";
 import { acceptanceHook, acceptancesOf, itemScopes, ruleLabel, type AcceptanceHook, type ItemRules } from "./acceptanceRules.js";
 import { contestationsOfItems, openContestationCounts, staffContestationOf, type ContestationRecord } from "./contestations.js";
+import { expectedViews, exportsText } from "./expected.js";
 import { keptAttempts } from "./kept.js";
 import { proposalViews, validatedOfCells } from "./proposals.js";
 import {
@@ -51,16 +51,6 @@ import {
   type CellScope,
 } from "./reads.js";
 import { NEWEST_FIRST, pairKey, type AttemptRecord, type GradingRecord, type PairKey } from "./records.js";
-
-/**
- * Whether an item's answers export as Markdown (F-EXP-01, ADR-121 §2): its
- * type renders a statement and an answer, and the question is not
- * parameterized — each attempt would have its own statement and key.
- */
-export function exportsText(type: string, version: { variables: { rows: readonly unknown[] } | null }): boolean {
-  const t = typeOf(type);
-  return t.statementDoc !== undefined && t.answerDoc !== undefined && !isParameterized(version);
-}
 
 interface Roster {
   /** The name the panel shows when the teacher asks for names; null for a guest. */
@@ -414,17 +404,6 @@ function acceptanceOf(
       })),
     },
   };
-}
-
-/**
- * The panel's expected row: the question as written, through the type's own
- * views, seed 0 and no shuffle, like every view of the panel (ADR-056 §9 for
- * a parameterized one, `example` when only an instance could be drawn).
- * Staff-only, like the queue and the answers export (F-EXP-01).
- */
-export function expectedViews(item: JoinedItem): { student: unknown; solution: unknown; example: boolean } {
-  const { config, example } = writtenConfig(item.question.type, item.version);
-  return { ...staffViews(item.question.type, config, item.item.id), example };
 }
 
 /** A parameterized item's expected row (ADR-056 §9): its variables, and the question as written. */

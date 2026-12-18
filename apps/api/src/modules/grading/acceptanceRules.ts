@@ -11,7 +11,7 @@ import { acceptanceScopes, type AcceptanceRule, type AcceptanceScope } from "@qu
 
 import { answerAcceptances, evaluationItems, gradings } from "../../db/schema.js";
 import type { DbOrTx, EvaluationRecord } from "../evaluation/service.js";
-import { typeOf } from "../pool/config.js";
+import { typeOf } from "../pool/service.js";
 import { pairKey, type PairKey } from "./records.js";
 import type { WriteGradingInput, WriteGuard } from "./writer.js";
 

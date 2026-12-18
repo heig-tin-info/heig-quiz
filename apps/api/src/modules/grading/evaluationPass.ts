@@ -26,9 +26,8 @@ import {
   type EvaluationRecord,
   type JoinedItem,
 } from "../evaluation/service.js";
-import { hasKey, typeOf } from "../pool/config.js";
 import { studentViewOf } from "../live/studentView.js";
-import { configPerAttempt, exampleConfig, isParameterized } from "../pool/service.js";
+import { configPerAttempt, exampleConfig, hasKey, isParameterized, typeOf } from "../pool/service.js";
 import type { StoredInstance } from "../../db/columns.js";
 import * as events from "./events.js";
 import { keepsLlmProposal, offersLlm, runLlmGrading } from "./llmPass.js";

@@ -71,7 +71,7 @@ import { overdueAttempts, overdueEvaluations } from "../live/service.js";
 import { todayBudget } from "../llm/service.js";
 import { openStreamCount } from "../realtime/bus.js";
 import { runnerCheck } from "../runner/index.js";
-import { listScheduledTasks } from "./service.js";
+import { listScheduledTasks } from "./taskRows.js";
 
 export interface CheckResult {
   status: CheckStatus;

@@ -27,10 +27,9 @@ import { itemKeyBlocks, provenanceOf } from "../../documents/blocks.js";
 import type { Db } from "../../db/client.js";
 import { answers, enrollments, staffShownNom } from "../../db/schema.js";
 import { joinedItem, seatsOf, type EvaluationRecord } from "../evaluation/service.js";
-import { typeOf } from "../pool/config.js";
-import { parametersOf, readingPerAttempt } from "../pool/service.js";
+import { parametersOf, readingPerAttempt, typeOf } from "../pool/service.js";
 import { keptAttempts } from "./kept.js";
-import { exportsText, expectedViews } from "./panel.js";
+import { exportsText, expectedViews } from "./expected.js";
 import { standingGradings } from "./reads.js";
 import { GradingError, pairKey } from "./records.js";
 

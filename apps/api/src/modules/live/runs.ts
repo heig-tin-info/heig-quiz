@@ -21,7 +21,7 @@ import { compilesPerMinute } from "@quiz/domain";
 import { Slots } from "../../budget.js";
 import { RUNS_PER_EVALUATION } from "../../config.js";
 import type { Db } from "../../db/client.js";
-import { typeOf } from "../pool/config.js";
+import { typeOf } from "../pool/service.js";
 import type { EvaluationRecord } from "../evaluation/service.js";
 import { gradeDefaults, joinedItem } from "../evaluation/service.js";
 import * as events from "./events.js";

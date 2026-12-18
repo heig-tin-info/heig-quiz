@@ -34,8 +34,7 @@ import {
   type EvaluationRecord,
   type JoinedItem,
 } from "../evaluation/service.js";
-import { typeOf } from "../pool/config.js";
-import { configPerAttempt, isParameterized, writtenConfig, type InstanceAttempt } from "../pool/service.js";
+import { configPerAttempt, isParameterized, typeOf, writtenConfig, type InstanceAttempt } from "../pool/service.js";
 import {
   acceptanceGuard,
   acceptanceHook,

@@ -48,8 +48,7 @@ import { type Audience, audienceAllowedFor, requestedAudience, type Locale } fro
 import type { AppConfig } from "../../config.js";
 import { actorOf, tracer, type AuditAction } from "../../audit.js";
 import { EXPORT_FORMATS, sendExport, type ExportFormat } from "../../documents/files.js";
-import { hasKey } from "../pool/config.js";
-import { exampleConfig } from "../pool/service.js";
+import { exampleConfig, hasKey } from "../pool/service.js";
 import {
   accessibleCourse,
   callerOf,

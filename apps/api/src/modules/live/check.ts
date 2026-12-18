@@ -16,7 +16,7 @@ import type { JoinedItem } from "../evaluation/service.js";
 import { answers } from "../../db/schema.js";
 import { checkGrading, enqueueCheckRun, writeCheckGrading } from "../grading/jobs.js";
 import type { GradingRecord } from "../grading/service.js";
-import { studentItemCorrection } from "../results/service.js";
+import { studentItemCorrection } from "../results/correction/service.js";
 import { lockAttempt, type AnswerRecord, type AttemptRecord } from "./access.js";
 import { LiveError } from "./failures.js";
 import { assertWritable } from "./gates.js";

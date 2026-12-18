@@ -11,8 +11,7 @@ import { gradableNow, itemPoints } from "@quiz/domain";
 import { answers, attempts } from "../../db/schema.js";
 import type { JobTry } from "../../jobs.js";
 import { byId, gradeDefaults, joinedItem, type EvaluationRecord } from "../evaluation/service.js";
-import { loadConfig, typeOf } from "../pool/config.js";
-import { itemInstance } from "../pool/service.js";
+import { itemInstance, loadConfig, typeOf } from "../pool/service.js";
 import {
   failedProposal,
   isValidated,
