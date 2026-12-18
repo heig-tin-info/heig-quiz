@@ -578,6 +578,8 @@ describe("who reads the view (invariant 6, ADR-018, ADR-034)", () => {
     // An API token reads what the student reads (the classroom's student branch), and writes nothing (the portal session only).
     const bearer = { authorization: `Bearer ${token}` };
     expect((await viewRaw(lab.id, bearer)).statusCode).toBe(200);
+    expect(projectCards((await home(bearer)).open).map((c) => c.id)).toEqual([lab.id]);
+    expect(projectCards((await classroomPage(room.classroomId, bearer)).activities.open).map((c) => c.id)).toEqual([lab.id]);
     expect((await resend(lab.id, bearer)).statusCode).toBe(404);
 
     // The loader's confined branch, directly: a `seb` or `kiosk` session reaches no project (the route's 401 comes first over HTTP).
@@ -591,15 +593,17 @@ describe("who reads the view (invariant 6, ADR-018, ADR-034)", () => {
     });
 
     // A confined session's home: the session guard refuses it over HTTP (401); should one ever reach the
-    // service, it gets its evaluations and no project card leading to GitHub (`StudentScope.confined`).
+    // service, it gets its evaluations and no project card leading to GitHub (`StudentScope.session`).
     const kiosk = await sessionOf(student.id, { kind: "kiosk", evaluationId: room.evaluationId });
     for (const [kind, headers] of [["seb", seb], ["kiosk", kiosk]] as const) {
       expect((await call("GET", "/app/api/student/home", headers)).statusCode, kind).toBe(401);
     }
-    const confinedHome = await activityHome(server.app.db, caller, { kind: "seb", actorUserId: null, projectId: null, evaluationId: room.evaluationId }, server.clock.now());
-    studentBodies.push(JSON.stringify(confinedHome));
-    expect([...confinedHome.open, ...confinedHome.upcoming, ...confinedHome.past].filter((c) => c.kind === "project")).toEqual([]);
-    expect(JSON.stringify(confinedHome)).not.toContain(lab.id);
+    for (const kind of ["seb", "a kind added later" as SessionKind] as const) {
+      const confinedHome = await activityHome(server.app.db, caller, { kind, actorUserId: null, projectId: null, evaluationId: room.evaluationId }, server.clock.now());
+      studentBodies.push(JSON.stringify(confinedHome));
+      expect(projectCards([...confinedHome.open, ...confinedHome.upcoming, ...confinedHome.past]), kind).toEqual([]);
+      expect(JSON.stringify(confinedHome)).not.toContain(lab.id);
+    }
     const portalHome = await activityHome(server.app.db, caller, { kind: "portal", actorUserId: null, projectId: null, evaluationId: null }, server.clock.now());
     expect(portalHome.open.filter((c) => c.kind === "project").map((c) => c.id)).toEqual([lab.id]);
   });

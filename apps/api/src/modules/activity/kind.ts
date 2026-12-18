@@ -36,7 +36,7 @@ import type { CellOutcome, StudentActivityGroup } from "@quiz/domain";
 
 import type { Db } from "../../db/client.js";
 import type { EvaluationHome } from "../evaluation/service.js";
-import type { Caller } from "../guards.js";
+import type { Caller, StudentSession } from "../guards.js";
 
 /** The member of the union a kind lists. */
 export type SummaryOf<K extends ActivityKindName> = Extract<ActivitySummary, { kind: K }>;
@@ -56,27 +56,12 @@ export type StudentCardsOf<K extends ActivityKindName> = Pick<StudentActivities,
 export interface StudentScope {
   /** One classroom (the classroom page, loaded through `readableClassroom`); every classroom of the caller's seats otherwise (the home). */
   classroomId?: string | undefined;
-  /**
-   * A confined session (`seb`, `kiosk`; ADR-027, ADR-051): opened to sit one
-   * exam, it reads its evaluations and nothing that leads outside — no
-   * project, whose card links to GitHub (N-SEC-20). The classroom page
-   * never reaches here confined (`readableClassroom` refuses it).
-   */
-  confined: boolean;
+  /** Confined sessions read only evaluations. Tokens read no surveys. Impersonation sees only whether a survey was sent. */
+  session: StudentSession;
   /** The online workspace is on (`codespaceOn`): a project card says its mode (ADR-047). */
   codespace: boolean;
-  /**
-   * The survey cards are served (ADR-153 §8): surveys are on and the
-   * session is one the survey module's student reads admit
-   * (`surveyStudentSession`) — never a token, a `seb` or `kiosk` session.
-   */
+  /** Surveys are on (`surveysOn`). The list checks the session separately (ADR-153 §8). */
   surveys: boolean;
-  /**
-   * An impersonation session reads (ADR-034): a kind tells it only what
-   * that reader may learn (a survey: whether the student sent, never
-   * whether they saved nor what, ADR-153 §8).
-   */
-  delegated: boolean;
 }
 
 /** A claimed student seat of the classroom: the roster line and its account. */

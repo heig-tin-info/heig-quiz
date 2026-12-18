@@ -9,8 +9,8 @@
  * are those of the narrower level (`kind.ts`): a survey is never graded, so
  * it never reaches the gradebook. One flag, one gate at the list: the
  * staff's lists carry the surveys only when the route says so
- * ({@link StaffLists}), the student's cards only when their scope does
- * (`StudentScope.surveys`).
+ * ({@link StaffLists}), the student's cards only when surveys are on
+ * and their session can read them.
  */
 import { and, eq, inArray } from "drizzle-orm";
 
@@ -25,12 +25,12 @@ import type {
 } from "@quiz/contracts";
 import { activityBucket } from "@quiz/domain";
 
-import { confined, delegated, type SessionAuth } from "../../auth/sessionAuth.js";
+import type { SessionAuth } from "../../auth/sessionAuth.js";
 import { iso } from "../../clock.js";
 import type { Db } from "../../db/client.js";
 import { enrollments, evaluationAudience } from "../../db/schema.js";
 import type { EvaluationHome } from "../evaluation/service.js";
-import { studentSeat, type Caller, type ReadableClassroom } from "../guards.js";
+import { studentSeat, studentSession, surveyStudentSession, type Caller, type ReadableClassroom } from "../guards.js";
 import { hasStudentGroupSets, studentGroupSetCards } from "../group/service.js";
 import { hasJournal } from "../journal/service.js";
 import { studentClassroomHeader } from "../org/service.js";
@@ -115,9 +115,10 @@ async function studentCards(
   now: Date,
   scope: StudentScope,
 ): Promise<StudentActivities & { practice: PracticeCard[] }> {
+  const visible = scope.surveys && surveyStudentSession(scope.session) ? CARD_KINDS : GRADED_KINDS;
   const [kinds, groupSets] = await Promise.all([
-    Promise.all((scope.surveys ? CARD_KINDS : GRADED_KINDS).map((k): Promise<KindCards> => k.studentCards(db, caller, now, scope))),
-    scope.confined ? [] : studentGroupSetCards(db, caller.id, now, scope.classroomId),
+    Promise.all(visible.map((k): Promise<KindCards> => k.studentCards(db, caller, now, scope))),
+    scope.session === "confined" ? [] : studentGroupSetCards(db, caller.id, now, scope.classroomId),
   ]);
   return {
     polls: kinds.flatMap((k) => k.polls),
@@ -143,10 +144,10 @@ export async function studentHome(
   now: Date,
   { codespace = false, surveys = false }: { codespace?: boolean; surveys?: boolean } = {},
 ): Promise<StudentHome> {
-  const isConfined = confined(auth);
-  const { practice, ...cards } = await studentCards(db, caller, now, { confined: isConfined, delegated: delegated(auth), codespace, surveys });
+  const session = studentSession(auth);
+  const { practice, ...cards } = await studentCards(db, caller, now, { session, codespace, surveys });
   // ADR-122, "Past series": never on a trusted client, which sits one evaluation.
-  return { ...cards, practice: isConfined ? [] : practice, serverNow: iso(now) };
+  return { ...cards, practice: session === "confined" ? [] : practice, serverNow: iso(now) };
 }
 
 /**
@@ -169,7 +170,7 @@ export async function studentClassroomPage(
   // the past series (ADR-122) need no trusted-client guard here.
   const [classroom, { practice, ...activities }, journal, groups] = await Promise.all([
     studentClassroomHeader(db, scope),
-    studentCards(db, caller, now, { classroomId: scope.room.id, confined: false, delegated: scope.delegated, codespace, surveys }),
+    studentCards(db, caller, now, { classroomId: scope.room.id, session: scope.session, codespace, surveys }),
     hasJournal(db, scope.room.id),
     hasStudentGroupSets(db, scope.room.id, now),
   ]);

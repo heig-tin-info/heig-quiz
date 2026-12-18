@@ -9,14 +9,14 @@
  * Who reads decides what (§8), by a pure rule ({@link surveyReader}): a
  * student on their own seat reads their answers and writes them; a staff
  * member in the student view previews; an impersonation session (the
- * loaded classroom `delegated`) reads the cards, the survey's state, its
+ * loaded classroom's `session`) reads the cards, the survey's state, its
  * items and whether the student sent — never whether they saved without
  * sending, never what they answered (the product owner's decision of
  * 2026-12-12, §8, §14's one exception). A preview is told nothing of
  * where answers stand. The loaders (`surveyClassroom`, `studentSurvey`) refuse a
  * Bearer token, a `seb` or `kiosk` session; the Activities' cards
  * ({@link studentSurveyCards}) reach the same sessions only
- * (`surveyStudentSession`, the activity module's routes).
+ * (`surveyStudentSession`, the activity module's list).
  */
 import { and, desc, eq, inArray, ne, or } from "drizzle-orm";
 
@@ -36,8 +36,8 @@ type Auth = Pick<SessionAuth, "kind" | "actorUserId"> | null;
 /** The readers of §8: who answers, who previews, who impersonates. */
 export type SurveyReader = "student" | "preview" | "impersonation";
 
-export function surveyReader(auth: Auth, scope: Pick<ReadableClassroom, "delegated" | "seat">): SurveyReader {
-  if (scope.delegated) return "impersonation";
+export function surveyReader(auth: Auth, scope: Pick<ReadableClassroom, "session" | "seat">): SurveyReader {
+  if (scope.session === "impersonation") return "impersonation";
   return selfFormingSeat(auth, scope.seat) ? "student" : "preview";
 }
 
@@ -113,8 +113,8 @@ const readingOf = (scope: Pick<ReadableClassroom, "seat">, userId: string): Read
   scope.seat && !scope.seat.staff ? { seatId: scope.seat.id, userId } : null;
 
 /** What the loaded reader is told (§8). */
-const toldOf = (scope: Pick<ReadableClassroom, "delegated">, reading: Reading | null): Told =>
-  reading === null ? "none" : scope.delegated ? "sent" : "all";
+const toldOf = (scope: Pick<ReadableClassroom, "session">, reading: Reading | null): Told =>
+  reading === null ? "none" : scope.session === "impersonation" ? "sent" : "all";
 
 /** The classroom's surveys a student reads: every one but a draft, newest first. */
 const listedSurveys = (db: Db, scope: Pick<ReadableClassroom, "room">) =>

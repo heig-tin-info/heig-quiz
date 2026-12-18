@@ -10,7 +10,7 @@
  *   the caller holds a claimed seat, through the survey's student view
  *   (`studentSurveyCards`), its one exit (invariant 4) — where the caller's
  *   own answers stand, never what they are; to an impersonation, whether
- *   the student sent only (§8). Asked only while the route's `scope.surveys` holds
+ *   the student sent only (§8). Asked only when both conditions hold
  *   (the list of kinds, `service.ts`): surveys on, and a session the survey
  *   module's student reads admit (`surveyStudentSession`).
  *
@@ -24,6 +24,6 @@ export const surveyActivity: CardKind<"survey"> = {
   listForTeacher: (db, caller) => teacherSurveys(db, caller),
   studentCards: async (db, caller, _now, scope) => ({
     polls: [],
-    ...(await studentSurveyCards(db, caller.id, { classroomId: scope.classroomId, delegated: scope.delegated })),
+    ...(await studentSurveyCards(db, caller.id, { classroomId: scope.classroomId, delegated: scope.session === "impersonation" })),
   }),
 };

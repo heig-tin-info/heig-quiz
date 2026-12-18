@@ -96,10 +96,11 @@ export const SITTING = { sessions: ["portal", "seb", "kiosk"] } as const;
 /**
  * The route config of the routes a session confined to a project may call
  * — a `seb` one (D21, M6-07) or a kiosk station's (ADR-089 §4): its
- * project's student page and *Open workspace*, each loading through
- * `confinedProjectSession`, which admits a confined session of THAT project
- * only. An evaluation's confined session is not there on them, as a
- * project's is not on `SITTING`.
+ * project's student page and *Open workspace*. Both require that same
+ * project (`trustedProjectSession`). A delegated session may read through
+ * the student's seat, but `confinedProjectSession` refuses it a launch.
+ * An evaluation's confined session cannot reach either route, just as a
+ * project's cannot reach `SITTING`.
  */
 export const PROJECT_CONFINED = { sessions: ["portal", "seb", "kiosk"], activities: ["project"] } as const;
 
