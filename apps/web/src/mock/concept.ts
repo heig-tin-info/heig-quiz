@@ -145,7 +145,7 @@ const SEED_EN: Record<string, string> = {
 };
 
 /**
- * The concepts of the mock's questions (`pool.ts`, `poll.ts`), by French
+ * The concepts of the mock's questions (`questionFixtures.ts`, `poll.ts`), by French
  * label — `Adresse (mémoire)` with its qualifier: the vocabulary's entry, or
  * a validated one created on first use, its English from `SEED_EN`.
  */

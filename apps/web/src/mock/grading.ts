@@ -293,7 +293,7 @@ function breakdownFor(
 
 // --- A parameterized question (ADR-056 §9) ---------------------------------
 //
-// The pool's falling ball (`q-fall`, src/mock/pool.ts), appended to the
+// The pool's falling ball (`q-fall`, src/mock/questionFixtures.ts), appended to the
 // `closed` evaluation so the grading table, its panel and the class debrief
 // show a parameterized question. The mock has no evaluator (mathjs stays on
 // the server): each attempt's `h` and `g` come from a hash of its id — never
