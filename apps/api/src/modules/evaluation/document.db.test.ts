@@ -29,7 +29,7 @@ import { pdfText, pdfTools } from "../../test/pdf.js";
 import * as live from "../live/service.js";
 import { typeOf } from "../pool/config.js";
 import * as poolService from "../pool/service.js";
-import { handout, handoutTree } from "./document.js";
+import { handout, handoutTree } from "../paper/service.js";
 import { addItems, applyState, joinedItems, latestPublished, patchItem, settingsOf, updateVersions } from "./service.js";
 
 /** One question of each printable type, every secret a marker the search finds. */

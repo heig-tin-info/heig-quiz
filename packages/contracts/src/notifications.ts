@@ -698,7 +698,7 @@ export const isDiscreetKind = (kind: NotificationKind): boolean => discreetKinds
  * it has one. Never `activity_available` nor a project kind (ADR-077 §2).
  * The settings grid lists them; their senders decide who gets them, and must
  * stay in sync with this list: `results_released` in `releaseResults`
- * (apps/api `results/service.ts`), `results_updated` in `results/updated.ts`,
+ * (apps/api `results/service.ts`), `results_updated` in `grading/updated.ts`,
  * `deadline_approaching` in `notifications/deadline.ts`.
  */
 export const STAFF_SEAT_KINDS = [

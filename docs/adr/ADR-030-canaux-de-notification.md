@@ -404,7 +404,7 @@ digests, per-course muting and configurable reminder delays remain out of scope.
 Where the rules live: `packages/contracts/src/notifications.ts` (payloads, kinds,
 audiences, defaults); `apps/api/src/modules/notifications/{service,outbox,jobs,deadline,templates}.ts`
 (fan-out, aggregation, delivery, reminder claims); `apps/api/src/db/notifications.ts`
-(folded targets, partial unique indexes); `apps/api/src/modules/{evaluation/announce,grading/ready,results/updated}.ts`
+(folded targets, partial unique indexes); `apps/api/src/modules/{evaluation/announce,grading/ready,grading/updated}.ts`
 and `grading/service.ts` (committed event hooks, grade comparison);
 `apps/api/src/modules/project/notify.ts` (audiences, the reminder's claims, the
 sends), the trigger sites in `project/{lifecycle,accept,grades,jobs,deadline}.ts`

@@ -144,7 +144,7 @@ describe("the documents of a preview (ADR-144 §7)", () => {
     const plain = await previewView(db(), row, server.clock.now());
     expect(plain.documents).toEqual([]);
     expect(plain.conditions.imposed.map((line) => line.key)).not.toContain("documents");
-    // The hand-out (`evaluation/document.ts`) and the paper copies build on this default; the fake
+    // The hand-out (`paper/document.ts`) and the paper copies build on this default; the fake
     // type of these tests does not print, so their records are searched by the paper's own tests.
     // The stateless preview, the teacher's: the list, and its count in the conditions.
     const preview = await call("POST", `/app/api/evaluations/${seed.evaluationId}/preview`);

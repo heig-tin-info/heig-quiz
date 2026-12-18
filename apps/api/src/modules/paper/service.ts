@@ -37,6 +37,17 @@ import { refusalClass, type Refusal } from "../http.js";
 import * as live from "../live/service.js";
 import { readAsset, safeJoin, sha256Of, sniffImage, writeAsset } from "../pool/assets.js";
 
+// Staff exports and the student's blank print of a past series.
+export {
+  basenameOf,
+  everyVariant,
+  evaluationDocument,
+  evaluationDocumentTree,
+  handout,
+  handoutTree,
+  type Found,
+} from "./document.js";
+
 /**
  * Every refusal of this module: the contract's `PAPER_REFUSALS` but the
  * student save's own (`answer_invalid`, the `live` module's), and the scan's.

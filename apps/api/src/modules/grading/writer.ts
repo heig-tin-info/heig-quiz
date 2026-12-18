@@ -12,7 +12,7 @@ import { round2 } from "@quiz/domain";
 import type { Db, Tx } from "../../db/client.js";
 import { gradings } from "../../db/schema.js";
 import { flagReleasedEvaluationsOf } from "../evaluation/service.js";
-import { watchReleasedGrades } from "../results/service.js";
+import { watchReleasedGrades } from "./updated.js";
 import { pairKey, type GradingRecord, type PairKey } from "./records.js";
 
 // --- The single writer ----------------------------------------------------

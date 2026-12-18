@@ -24,9 +24,9 @@ import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { attempts, evaluations, officialAttempt } from "../../db/schema.js";
 import { byId, type EvaluationRecord } from "../evaluation/service.js";
-import { pointsAcrossRegrade } from "../grading/service.js";
 import { notifyMany, type Delivery } from "../notifications/service.js";
-import { shownGrades, type PointsReader, type ShownGrade } from "./service.js";
+import { pointsAcrossRegrade } from "./reads.js";
+import { shownGrades, type PointsReader, type ShownGrade } from "./released.js";
 
 /** What a grading write holds between its "before" and its commit. */
 export interface GradeWatch {

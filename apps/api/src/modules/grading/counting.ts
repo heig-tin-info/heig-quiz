@@ -13,7 +13,7 @@ import {
   setModifiedAfterRelease,
   type EvaluationRecord,
 } from "../evaluation/service.js";
-import { watchReleasedGrades } from "../results/service.js";
+import { watchReleasedGrades } from "./updated.js";
 import { pointsByAttempt } from "./reads.js";
 
 /**

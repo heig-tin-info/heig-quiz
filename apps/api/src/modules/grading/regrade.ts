@@ -1,16 +1,14 @@
 /**
  * The regrade of one item (F-GRADE-06): readying it, the model's daily
- * budget (audit L2) and the points a student saw before it.
+ * budget (audit L2).
  */
-import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import type { ParametersDraft } from "@quiz/contracts";
 import {
-  attemptTotal,
   LLM_REGRADES_PER_ITEM_PER_DAY,
   SCHOOL_TIME_ZONE,
-  type ItemCounting,
 } from "@quiz/domain";
 import { sameTable } from "@quiz/domain/parameters";
 
@@ -18,7 +16,6 @@ import type { Db } from "../../db/client.js";
 import {
   attempts,
   auditLog,
-  evaluationItems,
   gradings,
   officialAttempt,
   questionVersions,
@@ -27,7 +24,7 @@ import { clearGradingReady, joinedItem, retargetItemVersion } from "../evaluatio
 import { parametersOf } from "../pool/service.js";
 import { dropVanishedAcceptances } from "./acceptance.js";
 import { lockItems } from "./acceptanceRules.js";
-import { GradingError, pairKey, type PairKey } from "./records.js";
+import { GradingError } from "./records.js";
 
 /**
  * Readies ONE item for a regrade (F-GRADE-06): repoints it at version
@@ -150,67 +147,4 @@ export async function checkLlmRegradeBudget(db: Db, evaluationId: string, itemId
     );
   if ((today?.n ?? 0) >= LLM_REGRADES_PER_ITEM_PER_DAY) throw new GradingError("llm_budget_exhausted");
   return true;
-}
-
-/**
- * {@link pointsByAttempt} as the student saw it BEFORE a regrade touched
- * `cells`: on each of those cells that holds no validated grading, the
- * grading a regrade stood down counts instead — the newest `superseded` row
- * of the cell that nothing supersedes (`regradeItem` stands a cell down
- * without writing a successor; every other supersession links one). The
- * cells outside `cells` count as they stand. `results_updated` reads its
- * "before" through it, so a regrade that gives a student the same points
- * back tells nobody (ADR-030 §h, step 8).
- *
- * The state a stood-down row had is not kept: a PROPOSAL a regrade stood
- * down counts here as if it had been validated. It only matters for a cell
- * still a proposal when it was regraded, which the page did not count.
- */
-export function pointsAcrossRegrade(
-  cells: readonly { attemptId: string; itemId: string }[],
-): (db: Db, attemptIds: readonly string[]) => Promise<Map<string, number>> {
-  const touched = new Set(cells.map((c) => pairKey(c.attemptId, c.itemId)));
-  return async (db, attemptIds) => {
-    if (attemptIds.length === 0) return new Map();
-    const rows = await db
-      .select({
-        attemptId: gradings.attemptId,
-        itemId: gradings.itemId,
-        points: gradings.points,
-        state: gradings.state,
-        counting: evaluationItems.counting,
-      })
-      .from(gradings)
-      .innerJoin(evaluationItems, eq(evaluationItems.id, gradings.itemId))
-      .where(
-        and(
-          inArray(gradings.attemptId, [...attemptIds]),
-          or(
-            eq(gradings.state, "validated"),
-            and(
-              eq(gradings.state, "superseded"),
-              sql`not exists (select 1 from ${gradings} as successor where successor.attempt_id = ${gradings.attemptId} and successor.supersedes_id = ${gradings.id})`,
-            ),
-          ),
-        ),
-      )
-      .orderBy(asc(gradings.gradedAt));
-    // Per cell: a validated grading wins; otherwise, on a touched cell, the
-    // newest stood-down one (ascending order: the last one read).
-    const byCell = new Map<PairKey, { attemptId: string; points: number; counting: ItemCounting; validated: boolean }>();
-    for (const row of rows) {
-      const key = pairKey(row.attemptId, row.itemId);
-      const validated = row.state === "validated";
-      if (!validated && !touched.has(key)) continue;
-      if (byCell.get(key)?.validated) continue;
-      byCell.set(key, { attemptId: row.attemptId, points: row.points, counting: row.counting, validated });
-    }
-    const perAttempt = new Map<string, { points: number; counting: ItemCounting }[]>();
-    for (const cell of byCell.values()) {
-      const list = perAttempt.get(cell.attemptId);
-      if (list) list.push(cell);
-      else perAttempt.set(cell.attemptId, [cell]);
-    }
-    return new Map([...perAttempt].map(([id, points]) => [id, attemptTotal(points)]));
-  };
 }
