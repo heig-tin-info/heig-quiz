@@ -3497,6 +3497,10 @@ for (const width of widths.length ? widths : [1440]) {
         sessionStorage.clear();
         localStorage.setItem("quiz-mock-role", role);
         if (dark) localStorage.setItem("quiz-theme", "dark");
+        // No festive costume on the logo (ADR-093), as in docs-screenshots.mjs:
+        // the guide copies these images, which must not depend on the day. A
+        // scene's own `ls` may turn it back on.
+        localStorage.setItem("quiz-festive", "off");
         for (const [k, v] of Object.entries(ls ?? {})) localStorage.setItem(k, v);
         for (const [k, v] of Object.entries(ss ?? {})) sessionStorage.setItem(k, v);
       },
