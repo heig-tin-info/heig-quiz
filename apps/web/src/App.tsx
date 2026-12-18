@@ -298,7 +298,7 @@ type Page<V extends Route["view"]> = (route: RouteOf<V>, ctx: PageContext) => Re
 
 /**
  * The page of every view, ONE entry per member of `Route` (the mapped type
- * makes a missing one a compile error, like `ROUTES` in `router.ts`).
+ * makes a missing one a compile error, like `ROUTES` in `routePaths.ts`).
  *
  * The student UI only ever reaches the `studentSafe` entries: `App` sends
  * every other view to `home` first. So a teacher-only entry below can assume
@@ -463,7 +463,7 @@ const PAGES: { readonly [V in Route["view"]]: Page<V> } = {
   correction: (r, c) => <CorrectionProjection evaluationId={r.evaluationId} navigate={c.navigate} />,
 };
 
-/** The page of `route` (the one cast of the table, as in `router.ts`). */
+/** The page of `route` (the one cast of the table, as in `routePaths.ts`). */
 function renderPage(route: Route, ctx: PageContext): ReactNode {
   return (PAGES[route.view] as Page<Route["view"]>)(route, ctx);
 }

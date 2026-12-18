@@ -23,7 +23,7 @@ const TEAMS_HOSTS = [
   "https://outlook.office365.com",
 ];
 
-/** The one path Teams may frame, exactly: the manifest's `contentUrl` (`router.ts`). */
+/** The one path Teams may frame, exactly: the manifest's `contentUrl` (`routePaths.ts`). */
 const TEAMS_TAB_PATH = "/teams";
 
 /**

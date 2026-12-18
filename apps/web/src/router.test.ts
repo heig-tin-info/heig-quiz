@@ -10,7 +10,7 @@ import {
   sectionOf,
   type Route,
   type RouteOf,
-} from "./router";
+} from "./routePaths";
 
 describe("routeToPath / parsePath", () => {
   const routes: Route[] = [

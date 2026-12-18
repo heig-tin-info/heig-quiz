@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parsePath, routeToPath } from "../router";
+import { parsePath, routeToPath } from "../routePaths";
 import { feedbackLink, gradingLinks } from "./index";
 
 /*
@@ -54,7 +54,7 @@ describe("WP10 routes", () => {
   });
 
   /*
-   * The tails of `/evaluations/:id/…` are parsed in ONE place (router.ts), and
+   * The tails of `/evaluations/:id/…` are parsed in ONE place (routePaths.ts), and
    * `evaluation` — WP8's configuration screen — is the fallback, so a path
    * with no tail, or an unknown one, lands there rather than on the home.
    */

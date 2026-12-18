@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import { parsePath, ROUTE_VIEWS, ROUTES, routeToPath, type Route } from "./router";
+import { parsePath, ROUTE_VIEWS, ROUTES, routeToPath, type Route } from "./routePaths";
 import { createSignal, readStored, removeStored, writeStored } from "./ui/state";
 
 /**
@@ -76,7 +76,7 @@ export function useStudentView(): boolean {
 
 /**
  * The routes a student (or a teacher in student view) actually has a screen
- * for: the entries of the route table (`router.ts`) marked `studentSafe`.
+ * for: the entries of the route table (`routePaths.ts`) marked `studentSafe`.
  * Everything else falls through to `StudentHome` — which is right — but it
  * used to render it UNDER the teacher URL, so a reload or a Back landed on
  * the same wrong address again (W20).
