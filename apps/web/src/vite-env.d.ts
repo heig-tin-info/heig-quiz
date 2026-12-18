@@ -9,3 +9,8 @@ declare module "virtual:lucide-aliases" {
 
 /** The commit this build is made of, or null when unknown (vite.config.ts). */
 declare const __COMMIT__: { sha: string; date: string } | null;
+
+declare module "virtual:mock-print-types" {
+  export const documentTypes: ReadonlySet<string>;
+  export const handoutTypes: ReadonlySet<string>;
+}

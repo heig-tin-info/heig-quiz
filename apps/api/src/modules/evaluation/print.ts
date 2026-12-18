@@ -3,6 +3,7 @@
  * `exports`, the document routes and the paper attempt all read. The paper's
  * variants are `variants.ts`'s.
  */
+import { paperEntryRefusal, printRefusalFor, supportsPrint } from "@quiz/domain";
 import type { EvaluationExports, PAPER_ENTRY_REFUSALS, PaperVariantsState, PrintRefusal } from "@quiz/contracts";
 
 /** A paper copy's refusal: its code, and the hand-out's refusal when it does not print (the 409's body). */
@@ -18,21 +19,9 @@ interface PrintedItem {
   question: { type: string };
 }
 
-/**
- * What each document needs of a type (ADR-125 §5): the hand-out a statement
- * and an answer zone, the staff "statement with key" a statement, a copy a
- * statement and the student's answer. A type declares each by implementing
- * the hook; no list of type names lives here.
- */
-const HOOKS = {
-  handout: ["statementDoc", "answerZone"],
-  document: ["statementDoc"],
-  copy: ["statementDoc", "studentAnswerDoc"],
-} as const;
-
-/** Whether `type` implements every hook `document` needs of it. */
-export const declares = (type: string, document: keyof typeof HOOKS): boolean =>
-  HOOKS[document].every((hook) => typeOf(type)[hook] !== undefined);
+/** The server registry stays authoritative, including types registered during tests. */
+export const declares = (type: string, document: Parameters<typeof supportsPrint>[1]): boolean =>
+  supportsPrint(typeOf(type), document);
 
 /**
  * Why `evaluation` does not make `document`, or `null` when it does: a poll
@@ -43,11 +32,9 @@ export const declares = (type: string, document: keyof typeof HOOKS): boolean =>
 export function printRefusal(
   evaluation: { mode: string },
   items: readonly PrintedItem[],
-  document: Exclude<keyof typeof HOOKS, "copy">,
+  document: "document" | "handout",
 ): PrintRefusal | null {
-  if (evaluation.mode === "poll") return { reason: "poll", types: [] };
-  const types = [...new Set(items.map((i) => i.question.type).filter((type) => !declares(type, document)))];
-  return types.length === 0 ? null : { reason: "type", types };
+  return printRefusalFor(evaluation.mode, items.map((i) => i.question.type), (type) => declares(type, document));
 }
 
 /**
@@ -60,11 +47,7 @@ export function paperRefusal(
   evaluation: { mode: string; state: string; startedAt: Date | null },
   items: readonly PrintedItem[],
 ): PaperEntryRefusal | null {
-  if (evaluation.mode !== "exam") return { code: "paper_mode", print: null };
-  if (evaluation.state === "released") return { code: "paper_released", print: null };
-  if (evaluation.startedAt === null) return { code: "paper_not_started", print: null };
-  const print = printRefusal(evaluation, items, "handout");
-  return print && { code: "not_printable", print };
+  return paperEntryRefusal(evaluation, () => printRefusal(evaluation, items, "handout"));
 }
 
 /**

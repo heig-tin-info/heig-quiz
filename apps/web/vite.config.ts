@@ -38,6 +38,24 @@ function lucideAliases(): Plugin {
   };
 }
 
+/** Only type ids reach the mock. Some server hooks depend on Node (e.g. codeimage). */
+function mockPrintTypes(): Plugin {
+  const id = "virtual:mock-print-types";
+  return {
+    name: "mock-print-types",
+    resolveId: (source) => (source === id ? `\0${id}` : undefined),
+    async load(resolved) {
+      if (resolved !== `\0${id}`) return undefined;
+      const { questionType, registeredServerIds } = await import("@quiz/registry/server");
+      const { supportsPrint } = await import("@quiz/domain/printing");
+      const types = (output: "document" | "handout") =>
+        registeredServerIds().filter((type) => supportsPrint(questionType(type), output));
+      return `export const documentTypes = new Set(${JSON.stringify(types("document"))});
+              export const handoutTypes = new Set(${JSON.stringify(types("handout"))});`;
+    },
+  };
+}
+
 /**
  * The commit this build is made of (#179), for the user menu. CI passes it to
  * the image build (`COMMIT_SHA`, `COMMIT_DATE`: the Docker context has no
@@ -58,7 +76,7 @@ function commit(): { sha: string; date: string } | null {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), lucideAliases()],
+  plugins: [react(), tailwindcss(), lucideAliases(), mockPrintTypes()],
   define: { __COMMIT__: JSON.stringify(commit()) },
   build: {
     rolldownOptions: {

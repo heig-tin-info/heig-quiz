@@ -34,6 +34,8 @@ import {
   type IntroScope,
   type ItemCounting,
   evaluationHoldsStudentWork,
+  paperEntryRefusal,
+  printRefusalFor,
   paperVariantsLocked,
   variantCountRefusal,
   variesOnPaper,
@@ -62,6 +64,7 @@ import {
   type EvaluationExports,
   type IntegrityIncident,
 } from "@quiz/contracts";
+import { documentTypes, handoutTypes } from "virtual:mock-print-types";
 import { MOCK_PROVIDED } from "./documentIds";
 // This module fills `documentHolders`, so `library.ts` reads the selections without importing it.
 import { documentHolders, mockProvided } from "./library";
@@ -1235,21 +1238,11 @@ const evaluationDetail = (e: MockEvaluation) => ({
 export const mockCourseOf = (e: MockEvaluation): string =>
   rooms.find((r) => r.id === e.classroomId)?.courseId ?? templates.find((x) => x.shell === e)?.courseId ?? "";
 
-/**
- * Like the server's `printRefusal` (ADR-125 §5). This set MIRRORS the
- * registry: the types whose server half implements `answerZone` (and
- * `statementDoc`) today. A type that gains or loses the hook must be added
- * here or removed, or the mock's sheet says something the server does not.
- */
-export const PRINTABLE_TYPES = new Set(["mcq", "short", "cloze", "code", "circuit", "logic", "rich", "diagram", "math", "blocks"]);
 const exportsOf = (e: MockEvaluation): EvaluationExports => {
-  if (e.mode === "poll") {
-    const poll = { reason: "poll" as const, types: [] };
-    return { document: poll, handout: poll, paper: "paper_mode", variants: mockVariants(e) };
-  }
-  const types = [...new Set(e.items.map((i) => i.type).filter((type) => !PRINTABLE_TYPES.has(type)))];
-  const handout = types.length === 0 ? null : { reason: "type" as const, types };
-  return { document: null, handout, paper: mockPaperRefusal(e, handout)?.code ?? null, variants: mockVariants(e) };
+  const types = e.items.map((item) => item.type);
+  const document = printRefusalFor(e.mode, types, (type) => documentTypes.has(type));
+  const handout = printRefusalFor(e.mode, types, (type) => handoutTypes.has(type));
+  return { document, handout, paper: paperEntryRefusal(e, () => handout)?.code ?? null, variants: mockVariants(e) };
 };
 
 /** Like the server's `paperVariantsState` (ADR-148): the count, whether papers can differ, whether they are fixed. */
@@ -1261,17 +1254,6 @@ export const mockVariants = (e: MockEvaluation): EvaluationExports["variants"] =
   ),
   locked: paperVariantsLocked(e.state),
 });
-
-/** Like the server's `paperRefusal` (ADR-125 §11): its code, and the hand-out's refusal for the 409's body. */
-export function mockPaperRefusal(
-  e: MockEvaluation,
-  handout: EvaluationExports["handout"] = exportsOf(e).handout,
-): { code: NonNullable<EvaluationExports["paper"]>; print: EvaluationExports["handout"] } | null {
-  if (e.mode !== "exam") return { code: "paper_mode", print: null };
-  if (e.state === "released") return { code: "paper_released", print: null };
-  if (e.startedAt === null) return { code: "paper_not_started", print: null };
-  return handout && { code: "not_printable", print: handout };
-}
 
 /** Whether the evaluation keeps the integrity journal (`integrityJournalOn`). */
 const journalOnMock = (e: MockEvaluation) => e.mode !== "poll" && e.settings["logVisibility"] === true;
