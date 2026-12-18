@@ -54,6 +54,8 @@
  *   notifications.ts 2b. the bell, channel settings and Teams linking;
  *   evaluation.ts  3.  evaluations in every state, over the questions of
  *                  pool.ts, and the dashboard they feed;
+ *   makeups.ts     make-up candidates and exam copies;
+ *   templates.ts   course templates, classroom copies and revisions;
  *   live.ts        3b. the teacher's controls on a live evaluation;
  *   student.ts     4.  the student's home, lobby and player;
  *   grading.ts     5.  grading, results and the student's feedback;
@@ -134,6 +136,8 @@ import {
   summaryOf,
   type MockEvaluation,
 } from "./evaluation";
+import "./makeups";
+import "./templates";
 import "./live";
 import {
   arriveStudentProjectActivity,
