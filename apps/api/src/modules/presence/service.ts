@@ -32,7 +32,7 @@ const DAY_MS = 24 * HOUR_MS;
 /** A person's last activity moves at most this often: "active now" needs no finer grain. */
 const SEEN_EVERY_MS = 5 * 60_000;
 /** How long the recorder gathers rows before writing them in one statement per table. */
-export const FLUSH_EVERY_MS = 3_000;
+const FLUSH_EVERY_MS = 3_000;
 
 /**
  * The recorder of one process. What it already queued is its dedupe: a person

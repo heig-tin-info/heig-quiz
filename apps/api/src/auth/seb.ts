@@ -99,7 +99,7 @@ const SEB_ACTIVITY: Record<
  * `SEB_EXTRA_ALLOWED_HOSTS`. Empty for an evaluation by default, whose file
  * is then the one ADR-027 pinned.
  */
-export function sebAllowedHosts(
+function sebAllowedHosts(
   config: Pick<AppConfig, "CODESPACE_URL" | "SEB_EXTRA_ALLOWED_HOSTS">,
   activity: Activity,
 ): string[] {

@@ -171,7 +171,7 @@ export interface Room {
  * host>`, which names the Quiz account and reaches nobody. The COMMITTER
  * stays the App (`repo.ts`), so GitHub signs the commit.
  */
-export async function commitAuthor(db: Db, config: AppConfig, userId: string): Promise<CommitAuthor> {
+async function commitAuthor(db: Db, config: AppConfig, userId: string): Promise<CommitAuthor> {
   const [u] = await db
     .select({
       givenName: users.givenName,
@@ -193,7 +193,7 @@ export async function commitAuthor(db: Db, config: AppConfig, userId: string): P
 // ---------------------------------------------------------------- choosing a repository
 
 /** What a new journal's repository starts with (F-JRN-02): the layout, told in the repository itself. */
-export const SEED_README = `# Journal
+const SEED_README = `# Journal
 
 This repository is the journal of a classroom on Quiz. Everything in it is
 rendered for the students of that classroom, who never see the repository

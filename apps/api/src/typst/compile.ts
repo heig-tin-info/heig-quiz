@@ -33,7 +33,7 @@ export const DEAD_PROXY = "http://127.0.0.1:9";
 const MAX_BUFFER = 1 << 20;
 
 /** The largest PDF read back (ADR-125 §2). */
-export const MAX_PDF_BYTES = 25 * 1024 * 1024;
+const MAX_PDF_BYTES = 25 * 1024 * 1024;
 
 /** An asset's place in the compile root: `assets/<id>`, the id the upload endpoint gives. */
 const ASSET_PATH = /^assets\/[A-Za-z0-9_-]{1,64}$/;

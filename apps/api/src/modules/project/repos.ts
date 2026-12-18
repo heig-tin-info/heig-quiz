@@ -19,7 +19,7 @@ import { repoMembers } from "./groupRepos.js";
 export type RepoRow = typeof projectRepos.$inferSelect;
 
 /** How long a project's graded material (the runner's evidence files, the CI's results) is kept after its release (N-DATA-03). */
-export const GRADED_MATERIAL_MONTHS = 6;
+const GRADED_MATERIAL_MONTHS = 6;
 
 /** The repositories of the projects released more than {@link GRADED_MATERIAL_MONTHS} before `now`: a subquery of their ids. */
 export function releasedBefore(db: Db | Tx, now: Date) {

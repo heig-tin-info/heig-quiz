@@ -78,7 +78,7 @@ export interface ReceivedDocument {
  * browser may send `C:\fakepath\…`), without control characters, at most
  * 255 characters; `document` when nothing is left.
  */
-export function cleanFilename(name: string | undefined): string {
+function cleanFilename(name: string | undefined): string {
   const last = (name ?? "").split(/[\\/]/).pop() ?? "";
   const clean = last.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 255);
   return clean === "" ? "document" : clean;

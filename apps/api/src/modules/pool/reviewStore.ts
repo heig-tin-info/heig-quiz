@@ -74,7 +74,7 @@ export async function ignoreReview(db: Db, versionId: string, userId: string, at
   return row ?? null;
 }
 
-export async function isReviewEnabled(db: Db, poolId: string): Promise<boolean> {
+async function isReviewEnabled(db: Db, poolId: string): Promise<boolean> {
   const [row] = await db.select({ poolId: reviewPools.poolId }).from(reviewPools).where(eq(reviewPools.poolId, poolId));
   return row !== undefined;
 }

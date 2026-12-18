@@ -86,7 +86,7 @@ import { followRepoRename, hintRepo, markRepoDeleted, moveLastCommit, repoWithPr
  */
 const RUNS_PER_REPO = 100;
 /** The least time between two re-invites of one member's invitation (F-PROJ-07: at most once a day). */
-export const REINVITE_INTERVAL_MS = 24 * 3_600_000;
+const REINVITE_INTERVAL_MS = 24 * 3_600_000;
 
 /**
  * A CI pass's graded run not in this long after its dispatch is overdue: a
@@ -96,7 +96,7 @@ export const CI_RUN_OVERDUE_MS = 30 * 60_000;
 /** The ages of an open CI pass at which `reconcile.ci` reads its runs: overdue, then doubling, all before its 24-hour end. */
 export const CI_CHECKPOINTS_MS = [CI_RUN_OVERDUE_MS, ...[1, 2, 4, 8, 16].map((h) => h * 3_600_000)];
 /** Repositories `reconcile.ci` reads per pass at most. */
-export const MAX_CI_REPOS = 100;
+const MAX_CI_REPOS = 100;
 
 type TaskKey = "reconcile.grades" | "reconcile.repos" | "reconcile.ci";
 

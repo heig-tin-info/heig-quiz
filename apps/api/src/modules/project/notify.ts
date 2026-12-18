@@ -60,7 +60,7 @@ type ProjectRef = { id: string; name: string; classroomId: string };
  * project reaches, each with whether a GitHub account is linked (a stale link
  * still counts: the project page offers "Relink"). One read.
  */
-export async function classroomStudents(db: Db, classroomId: string): Promise<{ userId: string; linked: boolean }[]> {
+async function classroomStudents(db: Db, classroomId: string): Promise<{ userId: string; linked: boolean }[]> {
   const rows = await db
     .select({ userId: enrollments.userId, account: githubAccounts.userId })
     .from(enrollments)

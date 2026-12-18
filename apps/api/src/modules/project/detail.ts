@@ -84,9 +84,9 @@ import { gradedBeforeUpdate, projectSyncState, repoSyncViews } from "./sync.js";
 import { projectSummary, type ProjectRow } from "./views.js";
 
 /** Live-state reads in flight for one page view. */
-export const LIVE_CONCURRENCY = 8;
+const LIVE_CONCURRENCY = 8;
 /** How long a page view gives the live state, the installation's token included. */
-export const LIVE_BUDGET_MS = 1_500;
+const LIVE_BUDGET_MS = 1_500;
 
 /** The repository's `deadline` row of the dispatch ledger (F-PROJ-11, M3-05b). */
 type DispatchRow = { sha: string; dispatchedAt: Date | null };

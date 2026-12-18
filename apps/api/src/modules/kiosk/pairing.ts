@@ -40,7 +40,7 @@ const sha256 = (value: string) => createHash("sha256").update(value).digest("hex
  * cannot be retaken), narrowed to those that accept the kiosk. The same rule
  * for the phone's list, the approval and the station's consumption.
  */
-export async function pairableEvaluations(
+async function pairableEvaluations(
   db: Db,
   userId: string,
   now: Date,
@@ -236,7 +236,7 @@ export async function pollPairing(
  * rows under an advisory lock: no counter to keep in step.
  */
 export const PAIR_MAX_FAILURES = 10;
-export const PAIR_WINDOW_MS = 10 * 60_000;
+const PAIR_WINDOW_MS = 10 * 60_000;
 
 const PAIR_REFUSED = "kiosk.pair_refused" satisfies AuditAction;
 

@@ -46,7 +46,7 @@ export async function collectionLanded(octokit: Octokit, owner: string, repo: st
 }
 
 /** The account GitHub commits as on its web interface: an edit, a pull request merged there. */
-export const GITHUB_WEB_COMMITTER = "web-flow";
+const GITHUB_WEB_COMMITTER = "web-flow";
 
 /**
  * Whether the commit `sha` was made on GitHub's web interface (ADR-149 §2):

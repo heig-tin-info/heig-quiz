@@ -28,7 +28,7 @@ import { listPools, memberCountOf, subscriberCountOf, usedCount } from "./pools.
  * (ø, ł, đ) stays itself in both folds.
  */
 const CANDIDATES = [..."àáâãäåāăąçćĉċčďèéêëēĕėęěĝğġģĥìíîïĩīĭįĵķĺļľñńņňòóôõöōŏőŕŗřśŝşšţťùúûüũūŭůűųŵýÿŷźżž"];
-export const ACCENTED = CANDIDATES.filter((c) => foldText(c).length === 1 && foldText(c) !== c);
+const ACCENTED = CANDIDATES.filter((c) => foldText(c).length === 1 && foldText(c) !== c);
 export const PLAIN = ACCENTED.map(foldText);
 /** The upper-case forms of the ligatures: the SQL text is folded before `lower()` (locale-proof). */
 const UPPER_LIGATURES = FOLD_LIGATURES.map(([from, to]) => [from.toUpperCase(), to] as const).filter(([from]) => from.length === 1);

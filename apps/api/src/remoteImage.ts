@@ -42,7 +42,7 @@ function publicName(hostname: string): boolean {
 }
 
 /** The picture at `url` under the policy above, or null for anything else. */
-export async function fetchImage(url: string): Promise<RemoteImage | null> {
+async function fetchImage(url: string): Promise<RemoteImage | null> {
   if (!URL.canParse(url)) return null;
   const { protocol, hostname } = new URL(url);
   if (protocol !== "https:" || !publicName(hostname)) return null;

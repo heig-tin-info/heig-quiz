@@ -85,7 +85,7 @@ export const EVIDENCE_CONCURRENCY = 1;
  * either bound the evidence is stored `timed_out` / `runner_busy`. A run the
  * client gave up on (`RunnerBusy(null)`, its timeout) is never resent.
  */
-export const BUSY_WAIT_MAX_MS = 10 * 60_000;
+const BUSY_WAIT_MAX_MS = 10 * 60_000;
 export const BUSY_ATTEMPTS_MAX = 40;
 /**
  * The evidence job's expiry, past which pg-boss fails it and its worker takes

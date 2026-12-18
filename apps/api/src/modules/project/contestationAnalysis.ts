@@ -85,7 +85,7 @@ export interface AnalysisJob {
 export type AnalysisOutcome = "proposed" | "dropped" | CriterionReason;
 
 /** The root README, whatever its case and extension: read besides the sources, first. */
-export const isRootReadme = (path: string): boolean => /^readme(\.[^/]*)?$/i.test(path);
+const isRootReadme = (path: string): boolean => /^readme(\.[^/]*)?$/i.test(path);
 
 /** How many pushes the model reads, the latest. */
 const PUSHES_MAX = 100;

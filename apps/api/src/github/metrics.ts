@@ -17,7 +17,7 @@ export interface RepoLiveState {
   missing?: boolean;
 }
 
-export async function fetchRepoLiveState(
+async function fetchRepoLiveState(
   octokit: Octokit,
   fullName: string,
   opts: { noRateLimitWait?: boolean } = {},

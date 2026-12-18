@@ -261,7 +261,7 @@ async function forgetInstallation(
  * (imported by M8-01). A row holding the login under ANOTHER id is never
  * taken over ({@link retireLoginHolders}).
  */
-export async function recordInstallation(
+async function recordInstallation(
   db: Db,
   inst: AppInstallation,
   via: Via,

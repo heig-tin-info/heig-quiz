@@ -43,7 +43,7 @@ export interface PdfStatus {
 }
 
 /** Compiles waiting behind the running one before a request is refused. */
-export const MAX_WAITING = 8;
+const MAX_WAITING = 8;
 
 /** The `retry-after` of a `pdf_busy`, in seconds. */
 export const PDF_RETRY_AFTER_S = 5;

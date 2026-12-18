@@ -213,9 +213,9 @@ export async function githubPlugin(app: FastifyInstance, opts: { config: AppConf
 /** GitHub caps a webhook payload at 25 MB: the intake takes any payload GitHub may send. */
 export const WEBHOOK_BODY_LIMIT = 25 * 1024 * 1024;
 /** Above this (Fastify's default limit), a body counts as large... */
-export const WEBHOOK_LARGE_BODY = 1024 * 1024;
+const WEBHOOK_LARGE_BODY = 1024 * 1024;
 /** ...and at most this many large bodies are read at once in a process; another is answered 503, which GitHub's redelivery takes. */
-export const WEBHOOK_LARGE_IN_FLIGHT = 2;
+const WEBHOOK_LARGE_IN_FLIGHT = 2;
 
 /** A large body not read whole this long after its admission is cut off, its slot given back. */
 let largeBodyDeadlineMs = 60_000;

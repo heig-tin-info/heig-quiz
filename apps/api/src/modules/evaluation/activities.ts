@@ -27,7 +27,7 @@ import type { Db } from "../../db/client.js";
 import { audienceCountOf, classrooms, courses, evaluations, ownedPollSql } from "../../db/schema.js";
 
 /** How long an ended anonymous poll stays in the list. */
-export const OLD_POLL_DAYS = 120;
+const OLD_POLL_DAYS = 120;
 
 export async function listActivities(
   db: Db,

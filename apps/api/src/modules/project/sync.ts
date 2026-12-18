@@ -351,7 +351,7 @@ function fileList(files: { filename: string; status: string }[]): string {
  * that no line of it closes the block — inside it no `@mention` notifies,
  * no `#123` links, no Markdown or HTML runs. Nothing without a message.
  */
-export function quotedMessage(message: string | null): string {
+function quotedMessage(message: string | null): string {
   if (message === null) return "";
   const longest = Math.max(0, ...[...message.matchAll(/`+/g)].map((run) => run[0].length));
   const fence = "`".repeat(Math.max(3, longest + 1));

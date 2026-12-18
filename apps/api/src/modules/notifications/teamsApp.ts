@@ -62,7 +62,7 @@ const ADDITIONAL = LOCALES.filter((locale) => locale !== FALLBACK_LOCALE);
 /** The red of the logo, as the icons use it. */
 const ACCENT = "#D60008";
 /** The one static tab's `entityId`: what a deep link opens. */
-export const TEAMS_TAB_ENTITY = "home";
+const TEAMS_TAB_ENTITY = "home";
 
 /**
  * The kinds the manifest declares an activity type for, in its order. It
@@ -219,7 +219,7 @@ function teamsManifest(opts: AppOptions): Record<string, unknown> {
 }
 
 /** `<locale>.json`: one language's strings, under the localization schema. */
-export function teamsLocalization(locale: Locale): Record<string, unknown> {
+function teamsLocalization(locale: Locale): Record<string, unknown> {
   return {
     $schema: `${SCHEMAS}/MicrosoftTeams.Localization.schema.json`,
     ...teamsAppStrings(locale),

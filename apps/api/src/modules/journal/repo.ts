@@ -30,7 +30,7 @@ import type { AppConfig } from "../../config.js";
 import { githubStatus, installationClient, unless404 } from "../../github/app.js";
 
 /** The longest the ingestion waits on one GitHub call, the token included. */
-export const GITHUB_TIMEOUT_MS = 30_000;
+const GITHUB_TIMEOUT_MS = 30_000;
 
 /** One file of the repository tree, as the ingestion needs it. */
 export interface TreeEntry {

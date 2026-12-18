@@ -26,7 +26,7 @@ import { signedCommit } from "./signedCommit.js";
 import { applyStudentHandout } from "./studentize.js";
 
 /** The message of a branch's single commit under the `squash` strategy: the root of every student repository. */
-export const INITIAL_COMMIT_MESSAGE = "Initial assignment commit";
+const INITIAL_COMMIT_MESSAGE = "Initial assignment commit";
 
 export interface SquashedResult {
   repoId: number;

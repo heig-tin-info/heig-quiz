@@ -165,7 +165,7 @@ function answerWords(item: SurveyAnswerableItem, answer: SurveyClosedAnswer, lab
  * free texts — all masked, each text cut past its limit. No title, no
  * course, no classroom. With the ids of the texts it holds.
  */
-export function analysisMaterial(items: SurveyRow["items"], results: SurveyResults, mask: Mask): { material: string; questions: number; textIds: string[] } {
+function analysisMaterial(items: SurveyRow["items"], results: SurveyResults, mask: Mask): { material: string; questions: number; textIds: string[] } {
   const answerable = answerableItems(items);
   const byId = new Map(results.items.map((r) => [r.itemId, r]));
   const blocks = answerable.map((item, n) => {

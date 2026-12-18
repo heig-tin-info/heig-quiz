@@ -55,7 +55,7 @@ export interface TrustRequest {
  * could not answer. On a route that asks for it (the submit), the last check
  * must also be `ok` or `unavailable` and under two minutes old.
  */
-export function kioskAttestationRefusal(device: KioskDeviceRow, fresh: boolean, now: Date): TrustRefusal | null {
+function kioskAttestationRefusal(device: KioskDeviceRow, fresh: boolean, now: Date): TrustRefusal | null {
   if (kioskSuspends(kioskAttestationState(device, now))) return "kiosk_suspended";
   if (fresh && !kioskCheckFresh(device, now)) return "kiosk_attestation_stale";
   return null;

@@ -121,7 +121,7 @@ import { runSyncJob } from "./sync.js";
 import type { ProjectRow } from "./views.js";
 
 /** How often the ticker looks (N-PERF-07: a deadline starts applying within 60 s). */
-export const PROJECT_TICK_MS = 20_000;
+const PROJECT_TICK_MS = 20_000;
 /** Steps one repository may take in one job (a lock, then the unlock asked meanwhile, ...). */
 const MAX_STEPS = 3;
 

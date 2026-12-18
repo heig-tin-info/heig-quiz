@@ -49,7 +49,7 @@ import { checkGrants, liveGrants } from "./memberAccess.js";
 import type { RepoRow } from "./repos.js";
 
 /** The least time between two resends of one repository's invitation. */
-export const RESEND_INTERVAL_MS = 60_000;
+const RESEND_INTERVAL_MS = 60_000;
 
 /**
  * The members of a repository still out of it: no live grant of

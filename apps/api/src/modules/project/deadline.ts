@@ -154,7 +154,7 @@ async function runsWithReceipts(tx: Tx, repoIds: string[]) {
  * the opened fact read under the caller's lock): THE path that un-freezes a repository, every
  * deadline write goes through it.
  */
-export async function effectiveDeadlineMoved(tx: Tx, project: ProjectRow, repoIds: string[], now: Date): Promise<string[]> {
+async function effectiveDeadlineMoved(tx: Tx, project: ProjectRow, repoIds: string[], now: Date): Promise<string[]> {
   if (repoIds.length === 0) return [];
   const repos = await tx.select().from(projectRepos).where(inArray(projectRepos.id, repoIds));
   const reopened = repos.filter((r) => reopens(r.deadlineAppliedAt, effectiveDeadline(r, project), now)).map((r) => r.id);
