@@ -9,7 +9,7 @@
  *     Monaco enters the bundle only on a route that shows a code question
  *     (N-PERF-05);
  *   - the host injects what a `qt-*` package cannot own: the strings of
- *     `i18n/` (built once in `questionTypes.tsx`) and `MarkdownView`, the ONE
+ *     `i18n/` (built once in `question/typeStrings.ts`) and `MarkdownView`, the ONE
  *     renderer of untrusted content a student sees (invariant 4 and
  *     DESIGN.md);
  *   - `onRun` comes from `src/runner/`, which decides between the backend
