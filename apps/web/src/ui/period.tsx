@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 
 import { inputClass, inputSize, label as fieldLabel } from "@quiz/ui";
 
@@ -62,8 +62,9 @@ const endChanged = (a: string | null, b: string | null): boolean => toLocalInput
 /**
  * The card's copy of a period stored elsewhere, written at once: `change`
  * shows a whole new value and, when `writable` lets it, writes the ends
- * that changed in one patch; a refused write puts the stored value back.
- * A write from elsewhere, or the answer to ours, replaces the copy.
+ * that changed in one patch; a refused write puts back the value stored
+ * when the refusal comes, a write answered meanwhile included. A write from
+ * elsewhere, or the answer to ours, replaces the copy.
  * `edited` says the copy differs from what is stored.
  */
 export function usePeriodDraft(
@@ -73,7 +74,13 @@ export function usePeriodDraft(
 ) {
   const [draft, setDraft] = useState(stored);
   const { start, end } = stored;
-  useEffect(() => setDraft({ start, end }), [start, end]);
+  // The stored ends the copy follows; `null` after a refusal, so the next render shows what is stored then.
+  const key = `${start}|${end}`;
+  const [shownKey, setShownKey] = useState<string | null>(key);
+  if (shownKey !== key) {
+    setShownKey(key);
+    setDraft({ start, end });
+  }
   const change = (next: PeriodValue) => {
     setDraft(next);
     if (!writable(next)) return;
@@ -82,7 +89,7 @@ export function usePeriodDraft(
     if (endChanged(next.end, end)) patch.closesAt = next.end;
     if (Object.keys(patch).length === 0) return;
     write(patch, (error) => {
-      setDraft({ start, end });
+      setShownKey(null);
       onRefused?.(error);
     });
   };
