@@ -17,6 +17,7 @@ import {
   TRUSTED_CLIENTS,
   attemptTotal,
   countsAsCompleted,
+  displayName,
   evaluationTotal,
   kioskAttestationState,
   kioskWatchOf,
@@ -54,7 +55,7 @@ import { answersOf, type AnswerRecord, type AttemptRecord } from "./access.js";
 import { reopenRefusal, reopenRole } from "./closing.js";
 import { answerSummarizer, answeredBy, liveGrader, cellStatus } from "./autosave.js";
 import { incidentOut, incidentsFrom, incidentsOf, journalOn } from "./incidents.js";
-import { attemptOwnerName, fullName } from "./names.js";
+import { attemptOwnerName } from "./names.js";
 import { itemInstance } from "../pool/service.js";
 
 // --- Dashboard read model (F-DASH-01..04) ---------------------------------
@@ -186,7 +187,7 @@ export async function dashboardView(
         seatId: entry.seatId,
         userId,
         staff: entry.staff,
-        displayName: fullName(entry.prenom, entry.nom, entry.email),
+        displayName: displayName({ givenName: entry.prenom, familyName: entry.nom, email: entry.email }),
         pseudonym: pseudonyms.get(userId ?? entry.seatId) ?? "—",
         state: (attempt?.state ?? "not_started") as AttemptState,
         online: userId !== null && online.has(userId),

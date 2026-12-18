@@ -14,7 +14,7 @@ import type {
   GradingQueue,
   GradingSteps,
 } from "@quiz/contracts";
-import { countsForStudent } from "@quiz/domain";
+import { countsForStudent, displayName } from "@quiz/domain";
 import { formattedValues } from "@quiz/domain/parameters";
 
 import { iso } from "../../clock.js";
@@ -120,8 +120,7 @@ async function rosterOf(
       return [
         r.id,
         {
-          displayName:
-            `${who?.givenName ?? ""} ${who?.familyName ?? ""}`.trim() || (who?.email ?? r.userId),
+          displayName: who ? displayName(who) : r.userId,
           guest: null,
           attemptNumber: (attemptsOf.get(r.userId) ?? 0) > 1 ? r.attemptNumber : null,
         },

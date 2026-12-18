@@ -19,7 +19,7 @@ import { IDEA_STATUSES, POLL_TYPES } from "@quiz/domain";
 import { pageOf } from "./common.js";
 import { ConceptRef } from "./concept.js";
 import { LLM_ERROR_CODES } from "./llm.js";
-import { QuestionSearch, QuestionTypeId } from "./pool.js";
+import { QuestionDifficulty, QuestionSearch, QuestionTypeId } from "./pool.js";
 
 /** The question types a poll may run: `brainstorm` runs nowhere else (ADR-071). */
 export const PollQuestionType = z.enum(POLL_TYPES);
@@ -223,7 +223,7 @@ const PollPoolQuestion = z.object({
   prompt: z.string(),
   pool: z.object({ id: z.uuid(), name: z.string() }),
   concepts: z.array(ConceptRef),
-  difficulty: z.number().int().min(1).max(5),
+  difficulty: QuestionDifficulty,
   /** The published version a poll would freeze. */
   latestNumber: z.number().int().min(1),
 });

@@ -14,14 +14,13 @@ import {
   type EvaluationIncidents,
   type IntegrityIncident,
 } from "@quiz/contracts";
-import { integrityIncidents, integrityJournalOn, uniquePseudonyms, type Incident, type JournalRow } from "@quiz/domain";
+import { displayName, integrityIncidents, integrityJournalOn, uniquePseudonyms, type Incident, type JournalRow } from "@quiz/domain";
 
 import { iso } from "../../clock.js";
 import type { Db } from "../../db/client.js";
 import { attemptEvents, attempts, officialAttempt, users } from "../../db/schema.js";
 import { settingsOf, type EvaluationRecord } from "../evaluation/service.js";
 import type { AttemptRecord } from "./access.js";
-import { fullName } from "./names.js";
 
 /** What an attempt's end is read from: `closedAt` is set on every end, a hand-in included. */
 type Ended = Pick<AttemptRecord, "id" | "closedAt" | "deadlineAt">;
@@ -107,7 +106,7 @@ export async function evaluationIncidents(
     (byAttempt.get(attempt.id) ?? []).map((incident) => ({
       attemptId: attempt.id,
       userId: attempt.userId,
-      displayName: fullName(attempt.givenName, attempt.familyName, attempt.email ?? "—"),
+      displayName: displayName({ givenName: attempt.givenName, familyName: attempt.familyName, email: attempt.email ?? "—" }),
       pseudonym: pseudonyms.get(owner(attempt)) ?? "—",
       incident,
     })),
