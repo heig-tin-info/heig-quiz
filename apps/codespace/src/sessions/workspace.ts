@@ -22,7 +22,7 @@
  *  - `work/.git` absent, in a `work/` the portal owns and nobody else may
  *    write → full seeding from the host, in the repository this call creates;
  *  - anything else (a `.git` of any kind, or a `work/` already the
- *    container's) → `manager.ts` plays {@link completionScript} through
+ *    container's) → `launch.ts` plays {@link completionScript} through
  *    `engine.exec` after the start, as the student. The script leaves a
  *    repository that has a commit alone (the student owns it), creates one
  *    if there is none, and completes an unborn one — the 2026-09-17 case, a
@@ -217,12 +217,12 @@ export interface EnsureWorkspaceResult {
   branch: string | null;
   /**
    * The host did not seed the workspace (a `.git` was there, or `work/` is no
-   * longer the portal's alone): `manager.ts` plays {@link completionScript}
+   * longer the portal's alone): `launch.ts` plays {@link completionScript}
    * through `engine.exec` after the start.
    */
   needsContainer: boolean;
   /**
-   * The git identity is still to be set, for the same reason. `manager.ts`
+   * The git identity is still to be set, for the same reason. `launch.ts`
    * then plays `identityScript` through `engine.exec`.
    */
   needsIdentity: boolean;

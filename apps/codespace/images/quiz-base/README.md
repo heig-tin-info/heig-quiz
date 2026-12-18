@@ -513,7 +513,7 @@ adds it to the product's trusted domains; no new container variable.
 ### What it reads
 
 Four of the eight environment variables of `CONTAINER_ENV_KEYS` that the
-portal may set at `podman run` time (`src/sessions/manager.ts`, then
+portal may set at `podman run` time (`src/sessions/launch.ts`, then
 `src/engine/index.ts`); a session gets seven at most, `CODESPACE_SEB` and
 `CODESPACE_RETURN_URL` never together:
 

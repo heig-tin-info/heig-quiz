@@ -356,13 +356,6 @@ export async function buildPortal(options: BuildOptions = {}): Promise<Portal> {
   };
 }
 
-/** The bare portal, without database or engine: smoke test and start-up probe. */
-export function buildServer(): FastifyInstance {
-  const app = Fastify({ logger: portalLogger("info") });
-  app.get("/healthz", async () => ({ ok: true }));
-  return app;
-}
-
 if (import.meta.url === `file://${process.argv[1]}`) {
   const portal = await buildPortal();
   const shutdown = async (): Promise<void> => {

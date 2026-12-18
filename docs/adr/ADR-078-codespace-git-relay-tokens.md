@@ -301,7 +301,7 @@ development forge whose token would sit on the engine VM) and `github`
   (`UNCONFIGURED_BACKOFF`, up to one attempt an hour), with one `warn` per
   change of cause. `503` and network failures are outages: the ordinary
   backoff, then `failed` once the attempt budget is spent. At seeding, any
-  refusal refuses the session with a named cause (`sessions/manager.ts`
+  refusal refuses the session with a named cause (`sessions/staging.ts`
   refuses a session whose repository could not be fetched).
 - **Declare, then push without force**: §6.
 - **The token never reaches git's argv, a URL or a file**: it goes to git

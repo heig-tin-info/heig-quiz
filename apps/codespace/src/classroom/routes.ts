@@ -133,7 +133,7 @@ export interface ClassroomRoutesOptions {
   /**
    * Clone URL of a repository on the forge. Absent when `FORGE_KIND=none`: an
    * assignment in exam mode then has no template to clone and its first start
-   * fails, which is the intended behaviour (invariant 6).
+   * fails, which is the intended behaviour (invariant 11).
    */
   repoUrl?: (repo: RepoRef) => string;
   /** The sockets the proxy upgraded under a kiosk sitting, which its close drops (ADR-089). */

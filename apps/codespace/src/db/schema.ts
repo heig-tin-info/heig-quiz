@@ -121,7 +121,7 @@ export type NewUserRow = typeof users.$inferInsert;
  * Assignment, pushed by the platform (`PUT /api/assignments/:id`), or a staff
  * member's review upserted by `GET /review` (ADR-129 §10).
  *
- * `templateRepo` carries invariant 6: in exam mode the staging repository is
+ * `templateRepo` carries invariant 11: in exam mode the staging repository is
  * seeded from the **template**. The student's repository is not an attribute
  * of the assignment: it arrives with each launch token (`sessions.targetRepo`)
  * and is, in exam mode, only a relay destination.

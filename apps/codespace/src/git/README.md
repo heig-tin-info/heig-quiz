@@ -185,7 +185,7 @@ It serves both directions of the channel:
 
 The second one was missing until 2026-09-17: a student repository provisioned
 by classroom is **private**, the anonymous `fetch` was refused, the failure
-swallowed, and the session opened on an empty workspace. `sessions/manager.ts`
+swallowed, and the session opened on an empty workspace. `sessions/staging.ts`
 now refuses to start a session whose repository could not be retrieved.
 
 heig-classroom's App-backed GitHub forge (`createGithubForge`, an

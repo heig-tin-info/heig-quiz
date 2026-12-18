@@ -148,7 +148,7 @@ export interface StagingResult extends StagingPaths {
    * Number of refs after seeding. **Zero is information, not an error**: a
    * student repository freshly created by classroom has no branch at all, and
    * in lab-work mode the workspace then legitimately opens empty. It is
-   * `sessions/manager.ts` that decides (see `seedStaging`), because it alone
+   * `sessions/staging.ts` that decides (see `seedStaging`), because it alone
    * knows the mode of the assignment.
    */
   refs: number;
