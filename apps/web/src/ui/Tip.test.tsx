@@ -24,6 +24,34 @@ describe("Tip", () => {
     expect(screen.queryByText("Lock repository (block pushes)")).toBeNull();
   });
 
+  it.each(["left", "right"] as const)("keeps the label inside the %s edge and its arrow on the trigger", (edge) => {
+    vi.useFakeTimers();
+    const viewport = vi.spyOn(document.body, "clientWidth", "get").mockReturnValue(380);
+    const x = edge === "left" ? 20 : 360;
+    const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(160);
+    try {
+      renderWithProviders(
+        <Tip label="Für mich ausblenden">
+          <button type="button">Hide</button>
+        </Tip>,
+      );
+      const button = screen.getByRole("button", { name: "Hide" });
+      button.parentElement!.getBoundingClientRect = () => DOMRect.fromRect({ x: x - 20, y: 200, width: 40, height: 40 });
+      fireEvent.focus(button);
+      act(() => {
+        vi.advanceTimersByTime(150);
+      });
+      const bubble = screen.getByText("Für mich ausblenden");
+      const center = parseFloat(bubble.parentElement!.style.left);
+      expect(center).toBe(edge === "left" ? 88 : 292);
+      expect(center + parseFloat((bubble.lastElementChild as HTMLElement).style.marginLeft)).toBe(x);
+    } finally {
+      width.mockRestore();
+      viewport.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it("gives way to the click on a trigger that keeps its click to itself", () => {
     vi.useFakeTimers();
     renderWithProviders(

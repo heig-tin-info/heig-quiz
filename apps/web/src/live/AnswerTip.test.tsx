@@ -322,7 +322,7 @@ describe("InspectModal under live frames", () => {
     // jsdom has no layout: every question sits 400 px down a list that
     // scrolls, and `scrollTop` remembers what it is given.
     Element.prototype.getBoundingClientRect = function (this: Element) {
-      return { top: this.tagName === "LI" ? 400 : 0 } as DOMRect;
+      return DOMRect.fromRect({ y: this.tagName === "LI" ? 400 : 0 });
     };
     Object.defineProperty(Element.prototype, "scrollTop", {
       configurable: true,
