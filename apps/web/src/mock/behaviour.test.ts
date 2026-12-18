@@ -1010,6 +1010,14 @@ it("keeps template previews frozen until their own item is updated (F-EVAL-03, F
   expect(await update()).toEqual(all);
 });
 
+it("refuses the staff document as well as the handout for types without a statement (ADR-125)", async () => {
+  const { exports } = (await get("/app/api/evaluations/released")) as EvaluationDetail;
+  const refusal = { reason: "type", types: ["categorize", "codeimage"] };
+  expect(exports.document).toEqual(refusal);
+  expect(exports.handout).toEqual(refusal);
+  expect(exports.paper).toBe("paper_released");
+});
+
 it("keeps graded copies and paper variants on the frozen version after a pool edit", async () => {
   const exam = "/app/api/evaluations/draft";
   const released = "/app/api/evaluations/released";

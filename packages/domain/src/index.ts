@@ -57,6 +57,7 @@ export * from "./compareOutput.js";
 export * from "./contestation.js";
 export * from "./outputDiff.js";
 export * from "./paperVariants.js";
+export * from "./printing.js";
 export * from "./cooldown.js";
 export * from "./correction.js";
 export * from "./courseRole.js";

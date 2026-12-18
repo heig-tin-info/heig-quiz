@@ -8,15 +8,15 @@
  * in, so the dashboard and the results show its badge; the scan is kept in
  * memory, its bytes counted and never read.
  */
+import { paperEntryRefusal, printRefusalFor } from "@quiz/domain";
+import { handoutTypes } from "virtual:mock-print-types";
 import type { PaperAttemptCreated, PaperItems, PaperSheet } from "@quiz/contracts";
 
 import {
   evaluationOr404,
   evaluations,
   itemQuestion,
-  mockPaperRefusal,
   mockVariants,
-  PRINTABLE_TYPES,
   uuid,
   type MockEvaluation,
 } from "./evaluation";
@@ -51,7 +51,7 @@ function seedPaperExam(): void {
   const running = evaluations.find((e) => e.state === "running" && e.mode === "exam");
   if (!running) return;
   const items = running.items
-    .filter((item) => PRINTABLE_TYPES.has(item.type))
+    .filter((item) => handoutTypes.has(item.type))
     .map((item, position) => ({ ...item, id: uuid(), position, milestone: false, intro: null }));
   if (items.length === 0) return;
   evaluations.push({
@@ -73,7 +73,9 @@ seedPaperExam();
 
 /** The API's refusal, from the same rule the evaluation's `exports.paper` says. */
 function eligible(e: MockEvaluation): void {
-  const refusal = mockPaperRefusal(e);
+  const refusal = paperEntryRefusal(e, () =>
+    printRefusalFor(e.mode, e.items.map((item) => item.type), (type) => handoutTypes.has(type)),
+  );
   if (refusal) throw refuse(409, refusal.code, refusal.code, refusal.print ?? {});
 }
 
