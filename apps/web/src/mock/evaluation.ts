@@ -1257,7 +1257,7 @@ export const mockVariants = (e: MockEvaluation): EvaluationExports["variants"] =
   count: e.paperVariants ?? 1,
   varies: variesOnPaper(
     { shuffleItems: e.settings["shuffleItems"] === true, shuffleChoices: e.settings["shuffleChoices"] === true },
-    e.items.some((item) => itemQuestion(item)?.randomizable === true),
+    e.items.some((item) => (frozenVersion(item)?.variables?.rows.length ?? 0) > 0),
   ),
   locked: paperVariantsLocked(e.state),
 });
@@ -2062,13 +2062,16 @@ function assertItemListEditable(
 // The edits themselves, written once: the evaluation routes gate them with
 // the item-list lock, the template routes move the revision after them.
 
+export function retargetItem(item: MockItem, number: number): void {
+  if (number === item.versionNumber) return;
+  item.versionNumber = number;
+  item.questionVersionId = uuid(); // The item preview cache follows this key.
+}
+
 function updateVersionsOf(e: MockEvaluation, ids: string[] | null): void {
   for (const item of e.items) {
     if (ids !== null && !ids.includes(item.id)) continue;
-    const latest = latestNumber(item);
-    if (latest === item.versionNumber) continue;
-    item.versionNumber = latest;
-    item.questionVersionId = uuid(); // The item preview cache follows this key.
+    retargetItem(item, latestNumber(item));
   }
 }
 

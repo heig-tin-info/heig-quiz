@@ -74,6 +74,7 @@ import { bootMock, get, issuesOf } from "./testHarness";
 await bootMock();
 const { flags } = await import("./runtime");
 const {
+  STUDENT_PAST_ATTEMPT,
   STUDENT_PROJECT_ACCEPT,
   STUDENT_PROJECT_SOON,
   STUDENT_PROJECT_OPEN,
@@ -979,6 +980,39 @@ it("keeps template previews frozen until their own item is updated (F-EVAL-03, F
   expect(all.template.revision).toBe(4);
   expect(all.staleItems).toEqual([]);
   expect(await update()).toEqual(all);
+});
+
+it("keeps graded copies and paper variants on the frozen version after a pool edit", async () => {
+  const exam = "/app/api/evaluations/draft";
+  const released = "/app/api/evaluations/released";
+  const copy = `${released}/results/attempts/${STUDENT_PAST_ATTEMPT}`;
+  const original = await get(copy);
+  const item = async (path: string) => ((await get(path)) as EvaluationDetail).items.find((i) => i.questionId === "q2")!;
+  const draftItem = await item(exam);
+  const graded = await item(released);
+  expect(original).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ itemId: graded.id })]) });
+  const send = (path: string, method: string, body: unknown) => fetch(path, { method, body: JSON.stringify(body) });
+  const varies = async () => ((await get(exam)) as EvaluationDetail).exports.variants.varies;
+  await send(exam, "PATCH", { settings: { shuffleItems: false, shuffleChoices: false } });
+  expect(await varies()).toBe(false);
+
+  const question = "/app/api/questions/q2";
+  const { draft } = await get(question) as { draft: { config: object } };
+  await send(`${question}/draft`, "PUT", {
+    config: { ...draft.config, prompt: "Prompt [[n]]" },
+    explanation: "Explanation [[n]]",
+    variables: { rows: [{ name: "n", expr: "randint(1, 3)", format: "int" }] },
+  });
+  const publication = await send(`${question}/publish`, "POST", {});
+  expect(publication.ok).toBe(true);
+  expect(await varies()).toBe(false);
+  expect(await get(copy)).toEqual(original);
+
+  await send(`${exam}/items/update-versions`, "POST", { itemIds: [draftItem.id] });
+  expect(await varies()).toBe(true);
+  const regrade = await send(`${released}/items/${graded.id}/regrade`, "POST", { toVersionNumber: 999 });
+  expect(regrade.status).toBe(404);
+  expect(await get(copy)).toEqual(original);
 });
 
 // `?surveys=1` (ADR-153): one survey in each state on PRG1-2026, each read
