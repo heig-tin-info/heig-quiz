@@ -132,7 +132,7 @@ export const STATS_PAGE_SIZE = 200;
 const union = <T>(a: T[], b: T[]): T[] => [...a, ...b.filter((v) => !a.includes(v))];
 
 /** A concept word of the search box, and the concepts it designates (`[]`: none). */
-export interface ConceptWord {
+interface ConceptWord {
   word: string;
   ids: string[];
 }

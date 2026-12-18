@@ -17,7 +17,7 @@ import { SURVEY_REFUSAL } from "./model";
 type SurveyRef = Pick<SurveyDetail, "id" | "title" | "participation"> & { classroomId: string };
 
 /** A classroom row's survey, as `useSurveyActions` takes it. */
-export const surveyRefOf = (row: SurveyActivitySummary): SurveyRef => ({
+const surveyRefOf = (row: SurveyActivitySummary): SurveyRef => ({
   id: row.id,
   title: row.title,
   participation: row.participation,

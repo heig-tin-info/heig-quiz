@@ -9,7 +9,7 @@ import type { GroupComparison, InsightPair } from "@quiz/domain";
 
 import { countTicks } from "../charts/Scatter";
 
-export interface ScatterBin<S> {
+interface ScatterBin<S> {
   key: string;
   x: number;
   y: number;

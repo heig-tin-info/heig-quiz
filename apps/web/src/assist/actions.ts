@@ -35,7 +35,7 @@ export interface ActionOutcome {
 const SEGMENT = /^[A-Za-z0-9-]{1,64}$/;
 
 /** The route and query an `open_screen` names, or null when it names none of the catalogue's screens. */
-export function openScreenTarget(action: AssistAction, role: AssistRole) {
+function openScreenTarget(action: AssistAction, role: AssistRole) {
   let checked;
   try {
     checked = checkOpenScreen(action, role, (s) => SEGMENT.test(s));

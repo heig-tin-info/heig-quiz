@@ -398,7 +398,7 @@ const SECTION_TITLE =
  * (`422 question_keyless`). The one rule behind a disabled tick box and
  * behind what "Add favourites" leaves out.
  */
-export function skipReason(
+function skipReason(
   row: QuestionRow,
   existing: ReadonlySet<string>,
 ): "already" | "unpublished" | "keyless" | null {
@@ -413,7 +413,7 @@ export function skipReason(
  * the ids it can add, and how many it leaves out for each reason. Posting a
  * refused one would lose the whole batch.
  */
-export function planFavourites(rows: readonly QuestionRow[], existing: ReadonlySet<string>) {
+function planFavourites(rows: readonly QuestionRow[], existing: ReadonlySet<string>) {
   const plan = { add: [] as string[], already: 0, unpublished: 0, keyless: 0 };
   for (const row of rows) {
     const reason = skipReason(row, existing);
@@ -425,7 +425,7 @@ export function planFavourites(rows: readonly QuestionRow[], existing: ReadonlyS
 export type FavouritePlan = ReturnType<typeof planFavourites>;
 
 /** "3 added, 1 skipped: 1 not published", the bulk bar's kind of report. */
-export function favouriteSummary(t: TFunction, plan: FavouritePlan): string {
+function favouriteSummary(t: TFunction, plan: FavouritePlan): string {
   const reasons = [
     plan.unpublished > 0 ? t("picker.favourites.skip.unpublished", { n: plan.unpublished }) : null,
     plan.keyless > 0 ? t("picker.favourites.skip.keyless", { n: plan.keyless }) : null,

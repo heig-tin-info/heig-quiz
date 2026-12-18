@@ -25,7 +25,7 @@ import { caseInsensitiveCompare } from "../../ui/table";
  * their own after the tree (`extras`), and their statistics are counts.
  */
 
-export interface MatrixLeaf {
+interface MatrixLeaf {
   kind: "leaf";
   id: string;
   /** The last segment of its id, under its section (`modules` of `code.structure.modules`). */
@@ -50,7 +50,7 @@ export interface MatrixGroup {
   children: MatrixNode[];
 }
 
-export type MatrixNode = MatrixLeaf | MatrixGroup;
+type MatrixNode = MatrixLeaf | MatrixGroup;
 
 export interface CriteriaTree {
   /** The normal criteria, by section, in the snapshot's order. */
@@ -161,7 +161,7 @@ export function headerRows(columns: readonly MatrixColumn[]): HeaderCell[][] {
   return rows;
 }
 
-export type CellState = CriteriaTableRow["state"];
+type CellState = CriteriaTableRow["state"];
 
 export interface CellValue {
   /** The points, or a section's sum of the points given; null when none was. */
@@ -261,13 +261,13 @@ export function markStats(repos: readonly ProjectGradingRepo[]): MarkStats {
   return { description: describe(marks), histogram: histogram(marks), members, passing: marks.filter(isPassing).length };
 }
 
-export interface CriterionStat {
+interface CriterionStat {
   column: MatrixColumn;
   /** The mean share of its maximum over the validated repositories, 0 … 1. */
   ratio: number;
 }
 
-export interface ExtraStat {
+interface ExtraStat {
   column: MatrixColumn;
   /** The validated repositories where the penalty applied, or the bonus was given. */
   count: number;

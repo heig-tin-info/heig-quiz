@@ -27,7 +27,7 @@ import { Badge, Button, cx } from "../ui";
 import { STATUS_LABEL } from "./PreviewCorrection";
 
 /** The pause after the last change of the answer before it is graded again. */
-export const REGRADE_DEBOUNCE_MS = 400;
+const REGRADE_DEBOUNCE_MS = 400;
 
 /** The last settled grading, and the answer it was for (compared by reference). */
 type Graded = { answer: unknown } & ({ correction: PreviewCorrection } | { error: unknown });

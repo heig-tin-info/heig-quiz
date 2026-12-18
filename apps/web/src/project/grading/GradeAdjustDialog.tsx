@@ -32,7 +32,7 @@ const VALUE_DESC_ID = "grade-adjust-value-desc";
  * the contract refuses it — no value, a delta of 0 or off the tenth, a grade
  * outside 1 … 6, no justification.
  */
-export function gradeAdjustmentBody(kind: GradeAdjustmentKind, value: string, comment: string): GradeAdjustmentWrite | null {
+function gradeAdjustmentBody(kind: GradeAdjustmentKind, value: string, comment: string): GradeAdjustmentWrite | null {
   if (value.trim() === "") return null;
   return GradeAdjustmentWrite.safeParse({ kind, value: Number(value), comment }).data ?? null;
 }

@@ -48,7 +48,7 @@ const TONE_COLORS: Record<ToastTone, string> = {
 };
 
 /** The one button a toast may carry: what it says, and what it does. */
-export interface ToastAction {
+interface ToastAction {
   label: string;
   run: () => void;
 }

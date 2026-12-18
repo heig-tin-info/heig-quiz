@@ -287,7 +287,7 @@ export interface Week {
  * Monday, an exam in its lobby with no date at all) — anything else under
  * {@link anchorOf}.
  */
-export function scheduleAnchorOf(a: ActivitySummary, now: number): number | null {
+function scheduleAnchorOf(a: ActivitySummary, now: number): number | null {
   return bucketOf(a.state) === "open" ? now : time(anchorOf(a));
 }
 
@@ -347,7 +347,7 @@ export interface NextEvent {
 }
 
 /** How many calendar days the summary looks ahead: today and the six after it. */
-export const SUMMARY_DAYS = 7;
+const SUMMARY_DAYS = 7;
 
 /**
  * Local midnight of the day `n` days after `t`'s, in the browser's zone. Built
@@ -512,4 +512,4 @@ export function classSegments(sizes: readonly number[]): number[] {
 }
 
 /** The classes the "In progress" bar draws one by one; the rest share one segment. */
-export const CLASS_SEGMENTS = 6;
+const CLASS_SEGMENTS = 6;

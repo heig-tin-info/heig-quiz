@@ -95,7 +95,7 @@ function PresetPicker({ item, onPick }: { item: Of<"scale">; onPick: (preset: Sc
   );
 }
 
-export function ScaleEditor({ item, onChange }: EditorProps<"scale">) {
+function ScaleEditor({ item, onChange }: EditorProps<"scale">) {
   const t = useT();
   const labels = item.labels ?? Array.from({ length: SCALE_POINTS }, () => "");
   const setLabel = (i: number, label: string) => onChange({ ...item, labels: labels.map((l, j) => (j === i ? label : l)) });
@@ -162,7 +162,7 @@ function RequiredRow<T extends Of<"scale"> | Of<"choice"> | Of<"text">>({ item, 
   );
 }
 
-export function ChoiceEditor({ item, onChange }: EditorProps<"choice">) {
+function ChoiceEditor({ item, onChange }: EditorProps<"choice">) {
   const t = useT();
   const setOptions = (options: Of<"choice">["options"]) => onChange({ ...item, options });
   const last = item.options.length - 1;
@@ -232,7 +232,7 @@ export function ChoiceEditor({ item, onChange }: EditorProps<"choice">) {
   );
 }
 
-export function TextEditor({ item, onChange }: EditorProps<"text">) {
+function TextEditor({ item, onChange }: EditorProps<"text">) {
   return (
     <div className="space-y-4">
       <PromptField value={item.prompt} onChange={(prompt) => onChange({ ...item, prompt })} />
@@ -247,7 +247,7 @@ export function TextEditor({ item, onChange }: EditorProps<"text">) {
  * A text between questions, in the question editor's markdown field, without images (a survey has no asset).
  * No `maxLength` (a rich surface has none): over the limit, its card says so (`itemGap`).
  */
-export function IntroEditor({ item, onChange }: EditorProps<"intro">) {
+function IntroEditor({ item, onChange }: EditorProps<"intro">) {
   const t = useT();
   return (
     <MarkdownField

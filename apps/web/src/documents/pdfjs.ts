@@ -22,8 +22,8 @@
 import { installPdfPolyfills } from "./polyfills";
 import workerUrl from "./pdfWorker?worker&url";
 
-export type PdfjsLib = typeof import("pdfjs-dist/legacy/build/pdf.mjs");
-export type PdfjsViewer = typeof import("pdfjs-dist/legacy/web/pdf_viewer.mjs");
+type PdfjsLib = typeof import("pdfjs-dist/legacy/build/pdf.mjs");
+type PdfjsViewer = typeof import("pdfjs-dist/legacy/web/pdf_viewer.mjs");
 
 export interface Pdfjs {
   lib: PdfjsLib;

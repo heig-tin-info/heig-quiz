@@ -98,7 +98,7 @@ export function withPreset(item: ScaleItem, preset: ScalePreset, t: TFunction): 
 }
 
 /** The default cap of a `text` answer: a few lines (§3). */
-export const TEXT_MAX_LENGTH = 1000;
+const TEXT_MAX_LENGTH = 1000;
 
 /** A fresh id, not among `taken`: letters and digits, as `SurveyKey` allows. */
 export function freshId(taken: Iterable<string>, random: () => number = Math.random): string {

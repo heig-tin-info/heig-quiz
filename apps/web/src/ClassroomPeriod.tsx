@@ -45,7 +45,7 @@ export function periodInvalid(parsed: {
 }
 
 /** "Autumn 2026" / "Automne 2026": a preset's name, and the label it fills. */
-export function semesterLabel(s: Semester, t: TFunction): string {
+function semesterLabel(s: Semester, t: TFunction): string {
   return t(s.season === "autumn" ? "classrooms.autumn" : "classrooms.spring", { year: s.year });
 }
 

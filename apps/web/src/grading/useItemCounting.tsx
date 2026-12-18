@@ -18,7 +18,7 @@ const EFFECT: Record<ItemCounting, keyof Dict> = {
 };
 
 /** The evaluation's total if `itemId` counted as `counting`: the server's one rule. */
-export function totalIf(detail: EvaluationDetail, itemId: string, counting: ItemCounting): number {
+function totalIf(detail: EvaluationDetail, itemId: string, counting: ItemCounting): number {
   return evaluationTotal(detail.items.map((i) => (i.id === itemId ? { ...i, counting } : i)));
 }
 

@@ -32,7 +32,7 @@ const MATCH_MARGIN = 24;
 /** A heading reached from the outline sits this far under the top. */
 const HEADING_GAP = 12;
 /** A search runs once the reader has stopped typing for this long. */
-export const SEARCH_DELAY = 120;
+const SEARCH_DELAY = 120;
 
 /** Each viewer's prefix of the document's ids. */
 let viewers = 0;

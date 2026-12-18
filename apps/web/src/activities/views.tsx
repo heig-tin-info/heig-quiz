@@ -60,7 +60,7 @@ export function openerOf(row: ActivitySummary, navigate: (r: Route) => void): ()
 }
 
 /** The click and the keyboard of a row that opens its activity ({@link openerOf}). */
-export function openProps(row: ActivitySummary, navigate: (r: Route) => void, role?: string) {
+function openProps(row: ActivitySummary, navigate: (r: Route) => void, role?: string) {
   const open = openerOf(row, navigate);
   return pressable(open, role);
 }
@@ -72,7 +72,7 @@ export interface ViewProps {
 }
 
 /** "Exercise", or "Exercise · take-home" for a series done over days. */
-export const modeLabel = (row: ActivitySummary, t: TFunction): string => kindOf(row).typeLabel(row, t);
+const modeLabel = (row: ActivitySummary, t: TFunction): string => kindOf(row).typeLabel(row, t);
 
 /** "PRG1 · PRG1-2026", or the word for an anonymous poll's lack of one. */
 export function classroomLabel(row: ActivitySummary, t: TFunction): string {

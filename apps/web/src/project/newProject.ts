@@ -128,7 +128,7 @@ export const chosenGradingMode = (draft: ProjectDraft, detail: ProjectSourceDeta
   draft.gradingMode ?? (detail?.criteria ? "criteria" : PROJECT_DEFAULTS.gradingMode);
 
 /** The protected files sent: those chosen, or the source's suggestions, and what the grading mode forces. */
-export const chosenProtected = (draft: ProjectDraft, detail: ProjectSourceDetail): string[] =>
+const chosenProtected = (draft: ProjectDraft, detail: ProjectSourceDetail): string[] =>
   withForcedProtected(draft.protectedFiles ?? detail.suggestedProtected, chosenGradingMode(draft, detail));
 
 /** A count typed in a field: an integer, or undefined when it is empty or not one. */

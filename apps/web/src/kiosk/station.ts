@@ -71,7 +71,7 @@ function askExtension(extensionId: string, message: object): Promise<ExtensionRe
  */
 const MOCK_DEVICE_KEY = "quiz.kiosk.mockDevice";
 
-export function mockDeviceId(): string {
+function mockDeviceId(): string {
   const kept = readStored(MOCK_DEVICE_KEY);
   if (kept) return kept;
   const id = `dev-${Math.random().toString(36).slice(2, 10)}`;

@@ -10,7 +10,7 @@ import { CriteriaFields, criteriaBody, initialCriteriaPoints, invalidCriteria } 
 type Criteria = NonNullable<GradingQueueItem["criteria"]>;
 
 /** The points a teacher gives a cell by hand: a number, or an essay's points per criterion (ADR-118 §6). */
-export type PointsPart = Pick<ManualGradingBody, "points" | "criteria">;
+type PointsPart = Pick<ManualGradingBody, "points" | "criteria">;
 
 export interface PointsDraft {
   /** An essay graded criterion by criterion, its total derived. */

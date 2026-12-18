@@ -16,7 +16,7 @@
  */
 
 /** The prefix of every notepad key; the attempt's id follows. */
-export const NOTEPAD_KEY_PREFIX = "quiz.notepad.";
+const NOTEPAD_KEY_PREFIX = "quiz.notepad.";
 /** At most this many pages. */
 export const MAX_PAGES = 20;
 /** At most this many characters on one page. */

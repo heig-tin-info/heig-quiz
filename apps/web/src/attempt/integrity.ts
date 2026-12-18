@@ -37,7 +37,7 @@ const PASTE_MIN_LENGTH = 20;
 const COPIES_KEPT = 5;
 
 /** What the student can be told about. */
-export type IntegrityKind = "focus" | "paste";
+type IntegrityKind = "focus" | "paste";
 
 const NOTICE: Record<IntegrityKind, keyof Dict> = {
   focus: "player.integrity.focus",
@@ -84,7 +84,7 @@ const lastNotice = new Map<string, number>();
  * {@link NOTICE_INTERVAL_MS} per kind and attempt: a toast at the top right,
  * informative, dismissable, gone by itself.
  */
-export function useIntegrityNotice(attemptId: string): (kind: IntegrityKind) => void {
+function useIntegrityNotice(attemptId: string): (kind: IntegrityKind) => void {
   const toast = useToast();
   const t = useT();
   return useCallback(

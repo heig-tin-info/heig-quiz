@@ -19,7 +19,7 @@ export type ArchiveFiles = Record<string, Uint8Array>;
 const BLOCK = 512;
 
 /** Decompresses a gzip stream. Anything that is not gzipped is returned as is. */
-export async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
+async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
   if (bytes.length < 2 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes;
   const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
@@ -47,7 +47,7 @@ function octal(block: Uint8Array, offset: number, length: number): number {
  * `@runno/runtime` does, because that is what the runtimes' own arguments
  * assume (`-isysroot /sys`).
  */
-export function untar(bytes: Uint8Array): ArchiveFiles {
+function untar(bytes: Uint8Array): ArchiveFiles {
   const files: ArchiveFiles = {};
   let offset = 0;
   /** A GNU `L` entry names the FOLLOWING entry, whose own name field is short. */

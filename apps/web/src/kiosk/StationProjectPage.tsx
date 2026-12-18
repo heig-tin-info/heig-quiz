@@ -60,10 +60,10 @@ import { useStationAttestation } from "./useStationAttestation";
  * launch reply or the portal telling the page its expiry is a follow-up
  * (M6-11e card).
  */
-export const PORTAL_RELAUNCH_MS = 4 * 3_600_000 - 10 * 60_000;
+const PORTAL_RELAUNCH_MS = 4 * 3_600_000 - 10 * 60_000;
 
 /** How often the page asks whether its session still stands. */
-export const SESSION_CHECK_MS = 60_000;
+const SESSION_CHECK_MS = 60_000;
 
 /**
  * How often a launch that did not open is looked at again: a failure is
@@ -72,7 +72,7 @@ export const SESSION_CHECK_MS = 60_000;
 export const LAUNCH_RETRY_MS = 10_000;
 
 /** The sandbox of the portal's frame: no top navigation, no popups (§3). */
-export const FRAME_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-modals";
+const FRAME_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-modals";
 
 /** What the frame holds: a launch in flight (over the last address, if any), the portal, a refusal, or a failure. */
 type Frame =

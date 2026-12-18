@@ -28,7 +28,7 @@ function runsLabel(t: T, runs: number): string {
 }
 
 /** Every share in words: the bubble, and the donut's accessible name. */
-export function outcomeText(t: T, outcome: PollOutcome): string | null {
+function outcomeText(t: T, outcome: PollOutcome): string | null {
   if (outcome.kind === "none") return null;
   if (outcome.kind === "opinion") {
     return `${t("poll.outcome.opinion")} · ${runsLabel(t, outcome.runs)}`;

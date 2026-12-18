@@ -98,7 +98,7 @@ export function readFields(yaml: string | null): PageFields {
   };
 }
 
-export const sameFields = (a: PageFields, b: PageFields): boolean =>
+const sameFields = (a: PageFields, b: PageFields): boolean =>
   a.title === b.title && a.date === b.date && a.draft === b.draft && a.visibleFrom === b.visibleFrom;
 
 /** The front matter with `fields` written in, line by line (see the head of the file). */

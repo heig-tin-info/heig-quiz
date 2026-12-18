@@ -37,7 +37,7 @@ import { PdfView } from "./PdfView";
 import type { DocView } from "./view";
 import { MAX_QUERY, readViewState, sameViewState, type DocumentViewState } from "./viewState";
 
-export type DocumentSource =
+type DocumentSource =
   | { kind: "pdf"; url: string }
   /** HTML rendered and made safe by `packages/docrender`, and its table of contents. */
   | { kind: "markdown"; html: string; toc: readonly JournalTocEntry[] };

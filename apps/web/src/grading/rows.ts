@@ -37,8 +37,8 @@ export interface RowFilters {
 export const isMissing = (e: Pick<GradingEntry, "answerId" | "answer">) =>
   e.answerId === null && e.answer === null;
 
-export const isValidated = (e: GradingEntry) => e.grading?.state === "validated";
-export const isProposed = (e: GradingEntry) => e.grading?.state === "proposed";
+const isValidated = (e: GradingEntry) => e.grading?.state === "validated";
+const isProposed = (e: GradingEntry) => e.grading?.state === "proposed";
 
 /** The batch's own rule (`isBatchable`): a placeholder is validated one by one, after it is read. */
 export const canBatch = (e: GradingEntry) => e.grading !== null && isBatchable(e.grading);

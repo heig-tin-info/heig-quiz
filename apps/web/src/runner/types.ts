@@ -10,7 +10,7 @@
 import type { RunOutcome, RunnerOutcome, RunnerRequest } from "@quiz/core/server";
 
 /** Where the student's trial run is executing, for the one line the player shows. */
-export type RunStage = "loading" | "compiling" | "running";
+type RunStage = "loading" | "compiling" | "running";
 
 export interface RunHooks {
   /**
@@ -50,7 +50,7 @@ export type BackendRun = (
   options?: BackendRunOptions,
 ) => Promise<RunOutcome>;
 
-export interface BackendRunOptions {
+interface BackendRunOptions {
   /**
    * The Compile button: `RunBody.compileOnly`. The server builds the program
    * and runs no case; the outcome has an empty case list.

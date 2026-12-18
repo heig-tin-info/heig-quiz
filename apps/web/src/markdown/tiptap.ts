@@ -456,7 +456,7 @@ const MarkdownTable = Table.extend({
   },
 });
 
-export interface CodeFenceOptions {
+interface CodeFenceOptions {
   /** See the block comment above: on for a choice, off for a prompt. */
   mergeIntoBlock: boolean;
 }

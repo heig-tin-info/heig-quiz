@@ -329,4 +329,4 @@ export function useProjectRefresh(projectId: string): () => void {
 }
 
 /** The project's open contestations: the sum of its live repositories' (`openByRepo`). */
-export const openTotal = (data: Pick<ProjectContestations, "openByRepo">): number => Object.values(data.openByRepo).reduce((sum, n) => sum + n, 0);
+const openTotal = (data: Pick<ProjectContestations, "openByRepo">): number => Object.values(data.openByRepo).reduce((sum, n) => sum + n, 0);

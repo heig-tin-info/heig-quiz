@@ -115,10 +115,10 @@ const ID_PREFIX = "docs";
 
 /** The split view's width bounds (the mockup's). */
 export const PANEL_MIN = 360;
-export const QUESTIONS_MIN = 420;
+const QUESTIONS_MIN = 420;
 const DEFAULT_SHARE = 0.46;
 /** From this width the panel splits the screen; under it, an overlay. */
-export const SPLIT_FROM = 900;
+const SPLIT_FROM = 900;
 
 const clampWidth = (width: number, windowWidth: number) =>
   Math.round(Math.min(Math.max(width, PANEL_MIN), Math.max(PANEL_MIN, windowWidth - QUESTIONS_MIN)));

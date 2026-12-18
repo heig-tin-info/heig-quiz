@@ -33,7 +33,7 @@ import { refusalMessage, releasedWriteHeld, type WriteProject } from "./projectP
  */
 
 /** The errors of a refused switch or reload (`409 criteria_invalid`), or null for any other failure. */
-export function criteriaErrorsOf(error: unknown): CriteriaError[] | null {
+function criteriaErrorsOf(error: unknown): CriteriaError[] | null {
   if (!(error instanceof ApiError) || !refusedWith(error, "criteria_invalid")) return null;
   const body = CriteriaInvalid.safeParse(error.body);
   return body.success ? body.data.errors : [];
