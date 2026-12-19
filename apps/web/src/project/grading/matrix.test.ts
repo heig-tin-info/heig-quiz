@@ -56,6 +56,7 @@ const repo = (id: string, rows: CriteriaTableRow[], total: { points: number; max
   grade: total === null ? null : gradeFromPoints(total.points, total.max, { rounding: "nearest" }),
   adjustment: null,
   pass: null,
+  inFlight: null,
 });
 
 const names = (columns: readonly MatrixColumn[]) => columns.map((c) => (c.kind === "leaf" ? c.id : `[${c.key}]`));

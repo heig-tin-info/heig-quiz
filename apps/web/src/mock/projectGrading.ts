@@ -177,6 +177,13 @@ export function currentRowsOf(r: MockRepo) {
 
 /** The last evidence of each repository graded by criteria. */
 const EVIDENCE = new Map<string, NonNullable<ProjectGradingRepo["evidence"]>>();
+
+/** The machine correction in progress of a repository (#1145): `?regrading=1`'s seed, held for good. */
+const IN_FLIGHT = new Map<string, NonNullable<ProjectGradingRepo["inFlight"]>>();
+const inFlightOf = (r: MockRepo): ProjectGradingRepo["inFlight"] => IN_FLIGHT.get(r.id) ?? null;
+
+/** In progress with something to validate: what Validate refuses and *Validate the rest* leaves out (#1145). */
+const busy = (p: MockProject, r: MockRepo) => inFlightOf(r) !== null && !gradingRepoOf(p, r).validation.validated;
 const SNAPSHOT = { leaves: SAMPLE_LEAVES };
 
 const RATIONALES: Record<string, string[]> = {
@@ -234,6 +241,8 @@ export function seedCriteria(p: MockProject): void {
     }
     if (validated) add("git.commits", 1, "manual", "Identité configurée, messages clairs.");
     CRITERION_ROWS.set(r.id, rows);
+    // `?regrading=1` (#1145): a Regrade under way, the CI of the second repository still out, the AI of the third.
+    if (flags.regrading && p.releasedAt === null && (i === 1 || i === 2)) IN_FLIGHT.set(r.id, i === 1 ? "ci" : "review");
     // ADR-135: one validated repository adjusted by a delta after a talk, another pinned over a base that moved since.
     const adjustedAt = new Date(at.getTime() + D).toISOString();
     if (i === 0) {
@@ -347,6 +356,7 @@ export function gradingRepoOf(p: MockProject, r: MockRepo): ProjectGradingRepo {
     grade: gradeOf(p, r).final?.grade?.grade ?? null,
     adjustment: gradeOf(p, r).adjustment,
     pass: passOf(p, r),
+    inFlight: inFlightOf(r),
   };
 }
 
@@ -499,6 +509,7 @@ export function registerProjectGrading(projectOr404: (id: string) => MockProject
     const p = criteriaProjectOr409(m.groups!.id!);
     ownerOnReleased(p);
     const r = frozenRepoOr409(p, m.groups!.rid!);
+    if (busy(p, r)) throw refuse(409, "grading_in_progress", "The repository's grading is in progress");
     refuseIncomplete(p, [r]);
     validateRepo(r);
     return gradingRepoOf(p, r);
@@ -507,10 +518,12 @@ export function registerProjectGrading(projectOr404: (id: string) => MockProject
   on("POST", "/app/api/projects/:id/validate", (m): ProjectValidated => {
     const p = criteriaProjectOr409(m.groups!.id!);
     ownerOnReleased(p);
-    const repos = p.repos.filter((r) => isLive(p, r) && r.frozenAt !== null);
-    if (repos.length === 0) throw refuse(409, "not_frozen", "No repository is frozen for good");
+    const frozen = p.repos.filter((r) => isLive(p, r) && r.frozenAt !== null);
+    if (frozen.length === 0) throw refuse(409, "not_frozen", "No repository is frozen for good");
+    // #1145: a repository with something to validate whose correction is in progress is left out, counted.
+    const repos = frozen.filter((r) => !busy(p, r));
     refuseIncomplete(p, repos);
-    return { validated: repos.filter(validateRepo).length };
+    return { validated: repos.filter(validateRepo).length, inProgress: frozen.length - repos.length };
   });
 
   on("POST", "/app/api/projects/:id/repos/:rid/regrade", (m, raw): ProjectRegradeAccepted => {

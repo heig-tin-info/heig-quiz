@@ -1094,7 +1094,7 @@ describe("the criteria table (ADR-106 §9, N-SEC-20, L-02f)", () => {
         expect(graded.statusCode, graded.body).toBe(200);
       }
       const validated = await call("POST", `/app/api/projects/${lab.id}/validate`, teacher.headers);
-      expect([validated.statusCode, validated.json()], validated.body).toEqual([202, { validated: 2 }]);
+      expect([validated.statusCode, validated.json()], validated.body).toEqual([202, { validated: 2, inProgress: 0 }]);
       // Validated, not released: still indicative.
       expect((await read()).criteria!.map((r) => r.state)).toEqual(Array(6).fill("indicative"));
       expect((await call("POST", `/app/api/projects/${lab.id}/release`, teacher.headers)).statusCode).toBe(200);

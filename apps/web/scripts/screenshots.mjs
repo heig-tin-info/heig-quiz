@@ -761,6 +761,19 @@ const scenes = [
       await p.getByRole("dialog").waitFor();
     },
   },
+  // #1145: a Regrade under way (`?regrading=1`): the rail flags the repositories whose CI or AI is not back,
+  // the one on screen says what it waits for, Validate held.
+  {
+    name: "project-grading-in-flight",
+    role: "teacher",
+    path: "/projects/0190d3c4-0000-7000-8000-0000000000c1/grading?projects=1&pjcriteria=1&regrading=1",
+    settle: 1500,
+    act: async (p) => {
+      await skipCoach(p);
+      await p.getByRole("navigation", { name: /^(Repositories|Dépôts)$/ }).getByRole("button", { name: /(grading in progress|correction en cours)/ }).first().click();
+      await p.getByTestId("grading-in-flight").waitFor();
+    },
+  },
   { name: "project-grading-empty", role: "teacher", path: "/projects/0190d3c4-0000-7000-8000-0000000000c2/grading?projects=1&pjcriteria=1" },
   // Its project page: Grade, the primary action while a repository is to
   // validate; its Grading tab (the statistics of the validated repositories

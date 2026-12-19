@@ -149,6 +149,8 @@ export const FLAG_NAMES = [
   "unreleased",
   "criteriafail",
   "pjcriteria",
+  // #1145: a Regrade under way on two repositories of the criteria project (its CI, then its AI, not back).
+  "regrading",
   "ahead",
   "syncempty",
   "groups",

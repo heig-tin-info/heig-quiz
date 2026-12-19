@@ -25,6 +25,7 @@ import {
   CONTESTATION_DAYS_DEFAULT,
   CRITERIA_TABLE_STATES,
   CRITERION_REASONS,
+  GRADING_IN_FLIGHT,
   EVIDENCE_STATUSES,
   GRADING_SOURCES,
   CRITERIA_PARSE_ERROR_CODES,
@@ -638,6 +639,12 @@ export const PROJECT_REFUSALS = [
   "points_out_of_range",
   "criteria_incomplete",
   "not_validated",
+  // #1145: a validation of a repository with something to validate whose
+  // machine correction is in progress (its CI pass or that pass's review
+  // not back, `inFlight` of {@link ProjectGradingRepo}): its results would
+  // replace the rows validated (409; *Validate the rest* leaves such a
+  // repository out and counts it, `ProjectValidated.inProgress`).
+  "grading_in_progress",
   // #1147, *Close now* (`POST …/close`, ADR-064 amendment of 2026-11-18): a
   // project that is not published, or whose deadline has come (409).
   "not_open",
@@ -2097,6 +2104,15 @@ export const ProjectGradingRepo = ProjectRepoCriteria.extend({
   grade: z.number().nullable(),
   adjustment: ProjectGradeAdjustment.nullable(),
   pass: ProjectGradingPass.nullable(),
+  /**
+   * Its machine correction in progress (#1145, `gradingInFlight` of
+   * `@quiz/domain`): its latest CI pass waits for its run (`ci`) or, once
+   * settled, for its LLM review (`review`, until `reviewed_at`), each at
+   * most 24 h; null otherwise, and on a schema-2 snapshot. While set and
+   * the repository has something to validate, Validate is refused (`409
+   * grading_in_progress`). Staff only.
+   */
+  inFlight: z.enum(GRADING_IN_FLIGHT).nullable(),
 });
 export type ProjectGradingRepo = z.infer<typeof ProjectGradingRepo>;
 
@@ -2143,6 +2159,7 @@ export const AssistantGradingRepo = ProjectGradingRepo.pick({
   total: true,
   grade: true,
   pass: true,
+  inFlight: true,
 }).extend({
   label: z.string(),
   adjustment: ProjectGradeAdjustment.pick({ kind: true, value: true, comment: true, at: true, base: true, moved: true }).nullable(),
@@ -2387,8 +2404,12 @@ export type ProjectCommitGraph = z.infer<typeof ProjectCommitGraph>;
 export const PointsOutOfRange = z.object({ error: z.literal("points_out_of_range"), message: z.string(), min: z.number(), max: z.number() });
 export type PointsOutOfRange = z.infer<typeof PointsOutOfRange>;
 
-/** `POST /app/api/projects/:id/validate` (ADR-106 §8), 202: the repositories this bulk validation validated. */
-export const ProjectValidated = z.object({ validated: z.number().int().nonnegative() });
+/**
+ * `POST /app/api/projects/:id/validate` (ADR-106 §8), 202: the repositories
+ * this bulk validation validated, and those it skipped because their
+ * machine correction is in progress (#1145).
+ */
+export const ProjectValidated = z.object({ validated: z.number().int().nonnegative(), inProgress: z.number().int().nonnegative() });
 export type ProjectValidated = z.infer<typeof ProjectValidated>;
 
 /**

@@ -416,7 +416,7 @@ describe("the release gate and Validate the rest (ADR-106 §8, F-PROJ-26)", () =
     await commits(w, second, 1);
     const bulk = await call("POST", bulkUrl);
     expect(bulk.statusCode, bulk.body).toBe(202);
-    expect(ProjectValidated.parse(bulk.json())).toEqual({ validated: 2 });
+    expect(ProjectValidated.parse(bulk.json())).toEqual({ validated: 2, inProgress: 0 });
     expect((await auditOf(second, "project_repo.validated")).map((e) => e.payload)).toEqual([{ projectId: w.projectId, criteria: 5, bulk: true }]);
     expect(await standing(test)).toEqual([]);
 

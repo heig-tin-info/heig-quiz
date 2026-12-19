@@ -11,7 +11,8 @@ the spec challenge and the code. Delivered in this order, tracked in
 (`changes/project-update-graded-commit.md`, `changes/project-regrade-machine.md`,
 `changes/project-sync-preview.md`); B for `online`
 (`changes/project-update-workspace.md`), `online_seb` remains (§11).
-Extended 2026-11-26 by [ADR-149](ADR-149-mode-de-travail-au-choix.md) §4:
+Amended 2026-12-19 (§5): a validation waits for a correction in progress
+(#1145). Extended 2026-11-26 by [ADR-149](ADR-149-mode-de-travail-au-choix.md) §4:
 B applies to a `hybrid` project too, beside its pull request.
 
 Scope: a project graded by criteria whose snapshot is schema version 3
@@ -302,6 +303,24 @@ cap and top-level stripping are unchanged (invariant 15).
   freezing the student's table at the release would be a product decision
   of its own.
 - A Regrade's caps (3 a day per project, 3 per repository) are unchanged.
+- *Amended 2026-12-19 (#1145, the owner's shape):* a validation while
+  the pass holding a repository's latest correction is not back was undone
+  by its results. A repository's **grading in progress** is read from its
+  latest pass that is not a milestone's (`gradingInFlight`, `@quiz/domain`):
+  `ci` while that CI pass is open, for at most the 24 h after its dispatch
+  that `expireCiPasses` already applies; then `review` until the pass's
+  `grade_dispatches.reviewed_at` (migration 0177), for at most 24 h after
+  its settlement (a process killed under the job, which is never retried).
+  The review job writes `reviewed_at` on every exit, a failure, an error
+  and a review with nothing to ask included, then hints the staff; a close
+  that no review follows writes it with the close (no queue, a send
+  refused, a pass retired by a Regrade or closed alone by the 24 h). While
+  a repository with something to validate is in progress, its Validate is
+  refused (`409 grading_in_progress`, read under the repositories' locks),
+  and *Validate the rest* leaves it out and counts it; a validated
+  repository under a Regrade stays idempotent. The grading screen shows the
+  state on the rail, the repository's line and the held Validate; staff
+  only. A schema-2 Regrade replaces no validated row, so nothing waits.
 
 ### 6. The staff's trace and the audit (choice i)
 

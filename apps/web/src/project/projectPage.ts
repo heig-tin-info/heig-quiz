@@ -436,6 +436,8 @@ const REFUSAL_KEY: Partial<Record<KnownCode, keyof Dict>> = {
   points_out_of_range: "project.refusal.pointsOutOfRange",
   criteria_incomplete: "project.refusal.criteriaIncomplete",
   not_validated: "project.refusal.notValidated",
+  // #1145: a validation while the repository's machine correction is in progress.
+  grading_in_progress: "project.refusal.gradingInProgress",
   regrade_limit: "project.refusal.regradeLimit",
   regrade_released: "project.refusal.regradeReleased",
   command_needs_network: "project.criteria.error.command_needs_network",

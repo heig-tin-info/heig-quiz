@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { BarChart3, CheckCheck, ChevronDown, ChevronRight, ClipboardCheck, Clock, MessageSquareWarning, Table2 } from "lucide-react";
+import { BarChart3, CheckCheck, ChevronDown, ChevronRight, ClipboardCheck, Clock, Hourglass, MessageSquareWarning, Table2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { ProjectDetail, ProjectGradingRepo, ProjectGradingView, ProjectStaffContestation } from "@quiz/contracts";
@@ -423,22 +423,29 @@ function MarkCell({ repo, held, onAdjust }: { repo: ProjectGradingRepo; held: bo
   );
 }
 
+/** A repository's state mark in the matrix: an icon and its tint; none for one to validate. */
+const REPO_MARK = {
+  inFlight: { icon: Hourglass, tint: "text-info" },
+  validated: { icon: CheckCheck, tint: "text-success" },
+  notFrozen: { icon: Clock, tint: "text-fg-faint" },
+  toValidate: null,
+} as const;
+
 /**
- * The name, where the repository stands — validated, to validate, or not
- * frozen yet (dimmed) — and its open contestations (ADR-139 §13), with the
- * `Bot` when an AI assistant prepared an answer to one (§14).
+ * The name, where the repository stands — its machine correction in
+ * progress (#1145), validated, to validate, or not frozen yet (dimmed) —
+ * and its open contestations (ADR-139 §13), with the `Bot` when an AI
+ * assistant prepared an answer to one (§14).
  */
 function RepoLabel({ repo, open, prepared }: { repo: ProjectGradingRepo; open: number; prepared: boolean }) {
   const t = useT();
   const contested = openContestationsWords(open, t);
-  const state = repo.validation.validated ? "validated" : repo.frozen ? "toValidate" : "notFrozen";
-  const Icon = state === "validated" ? CheckCheck : state === "notFrozen" ? Clock : null;
+  const state = repo.inFlight !== null ? "inFlight" : repo.validation.validated ? "validated" : repo.frozen ? "toValidate" : "notFrozen";
+  const mark = REPO_MARK[state];
   return (
     <span className="flex items-center gap-1.5">
       <span className={cx("block max-w-36 truncate @lg:max-w-56", repo.frozen && "font-semibold")}>{repo.label}</span>
-      {Icon ? (
-        <Icon aria-hidden className={cx("size-3.5 shrink-0", state === "validated" ? "text-success" : "text-fg-faint")} />
-      ) : null}
+      {mark ? <mark.icon aria-hidden className={cx("size-3.5 shrink-0", mark.tint)} /> : null}
       <span className="sr-only">{t(`project.matrix.repo.${state}`)}</span>
       {open > 0 ? (
         <Tip label={contested} className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold tabular-nums text-warning">

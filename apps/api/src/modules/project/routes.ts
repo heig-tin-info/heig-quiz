@@ -301,7 +301,7 @@ export async function projectPlugin(app: FastifyInstance, opts: { config: AppCon
   app.get(
     "/app/api/projects/:id/grading",
     namedGrading,
-    teacher({ params: IdParam, load: gradingProject.bind(null, app) }, async ({ scope }) => ProjectGradingView.parse(await service.gradingView(app.db, scope.project))),
+    teacher({ params: IdParam, load: gradingProject.bind(null, app) }, async ({ now, scope }) => ProjectGradingView.parse(await service.gradingView(app.db, scope.project, now))),
   );
 
   /**
@@ -315,8 +315,8 @@ export async function projectPlugin(app: FastifyInstance, opts: { config: AppCon
   app.get(
     "/app/api/projects/:id/grading/handles",
     session,
-    teacher({ params: IdParam, load: gradingProject.bind(null, app) }, async ({ scope }) =>
-      AssistantProjectGrading.parse(await service.assistantGradingView(app.db, scope.project, await handlesOf(scope.project))),
+    teacher({ params: IdParam, load: gradingProject.bind(null, app) }, async ({ now, scope }) =>
+      AssistantProjectGrading.parse(await service.assistantGradingView(app.db, scope.project, await handlesOf(scope.project), now)),
     ),
   );
 
@@ -734,15 +734,15 @@ export async function projectPlugin(app: FastifyInstance, opts: { config: AppCon
   app.get(
     "/app/api/projects/:id/repos/:rid/criteria",
     namedGrading,
-    teacher(onGradedRepo, async ({ scope }) => ProjectGradingRepo.parse(await service.gradingRepo(app.db, scope.project, scope.repo))),
+    teacher(onGradedRepo, async ({ now, scope }) => ProjectGradingRepo.parse(await service.gradingRepo(app.db, scope.project, scope.repo, now))),
   );
 
   /** ADR-022 §C, addendum of 2026-11-29: one repository's entry under its members' handles, as `…/grading/handles` gives it. */
   app.get(
     "/app/api/projects/:id/grading/handles/:rid",
     session,
-    teacher(onGradedRepo, async ({ scope }) =>
-      AssistantGradingRepo.parse(await service.assistantGradingRepo(app.db, scope.project, scope.repo, await handlesOf(scope.project))),
+    teacher(onGradedRepo, async ({ now, scope }) =>
+      AssistantGradingRepo.parse(await service.assistantGradingRepo(app.db, scope.project, scope.repo, await handlesOf(scope.project), now)),
     ),
   );
 

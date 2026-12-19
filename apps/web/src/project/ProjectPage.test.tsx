@@ -2113,6 +2113,7 @@ function gradingRepo(n: number, label: string, points: [number, number, number, 
     grade: validated ? gradeFromPoints(Math.max(0, points[0] + points[1] + points[2] + points[3]), 12, { rounding: "nearest" }) : null,
     adjustment: null,
     pass: null,
+    inFlight: null,
     ...over,
   };
 }

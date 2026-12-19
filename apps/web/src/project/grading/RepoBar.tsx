@@ -1,4 +1,5 @@
-import { Check, Users } from "lucide-react";
+import { Check, Hourglass, Users } from "lucide-react";
+import type { ComponentProps } from "react";
 
 import type { ProjectGradingRepo } from "@quiz/contracts";
 
@@ -7,9 +8,14 @@ import { openContestationsWords } from "../../contestation/ContestationLine";
 import { useT, type TFunction } from "../../i18n";
 import { Badge } from "../../ui";
 
-/** Where a repository stands, in words: validated, not frozen, criteria without points, or how many to validate. */
+/**
+ * Where a repository stands, in words: its machine correction in progress
+ * (#1145, first: a validated repository being regraded gets new rows),
+ * validated, not frozen, criteria without points, or how many to validate.
+ */
 function standingWords(repo: ProjectGradingRepo, t: TFunction): string {
   const { validation } = repo;
+  if (repo.inFlight !== null) return t("project.grading.inFlight");
   if (validation.validated) return t("project.grading.validated");
   if (!repo.frozen) return t("project.grading.notFrozen");
   if (validation.missing.length > 0) {
@@ -23,10 +29,22 @@ function standingWords(repo: ProjectGradingRepo, t: TFunction): string {
 }
 
 /**
+ * The standing's badge: the machine at work, coming back on its own (#1145),
+ * in the scheduled state's blue (DESIGN.md, Badge); validated green; to
+ * validate amber; not frozen zinc.
+ */
+function standingBadge(repo: ProjectGradingRepo): Pick<ComponentProps<typeof Badge>, "tone" | "icon"> {
+  if (repo.inFlight !== null) return { tone: "blue", icon: Hourglass };
+  if (repo.validation.validated) return { tone: "green", icon: Check };
+  return { tone: repo.frozen ? "amber" : "zinc" };
+}
+
+/**
  * Which repository is being graded, and where every one stands (ADR-106
  * §8), on the evaluation grading screen's `StepBar`: a validated
- * repository is "done"; its name after the counter, the count validated
- * and its standing before the last chevron.
+ * repository is "done" unless its machine correction is in progress
+ * (#1145); its name after the counter, the count validated and its
+ * standing before the last chevron.
  */
 export function RepoBar({
   repos,
@@ -44,6 +62,8 @@ export function RepoBar({
   const flagOf = (r: ProjectGradingRepo): string | undefined => {
     const open = openByRepo[r.id] ?? 0;
     const words = [
+      // Its machine correction is in progress (#1145): Validate waits for it.
+      r.inFlight !== null ? t("project.matrix.repo.inFlight") : null,
       // Its latest pass left earlier rows standing for lack of a result (ADR-132 §5).
       r.pass && r.pass.kept.length > 0 ? t("project.grading.pass.keptFlag") : null,
       open > 0 ? openContestationsWords(open, t) : null,
@@ -64,7 +84,7 @@ export function RepoBar({
         id: r.id,
         label: r.label,
         description: standingWords(r, t),
-        done: r.validation.validated,
+        done: r.validation.validated && r.inFlight === null,
         flag: flagOf(r),
       }))}
       lead={
@@ -82,9 +102,7 @@ export function RepoBar({
           <span className="text-[13px] text-fg-muted tabular-nums">
             {t("project.grading.progress", { n: repos.filter((r) => r.validation.validated).length, total: repos.length })}
           </span>
-          <Badge tone={repo.validation.validated ? "green" : repo.frozen ? "amber" : "zinc"} icon={repo.validation.validated ? Check : undefined}>
-            {standingWords(repo, t)}
-          </Badge>
+          <Badge {...standingBadge(repo)}>{standingWords(repo, t)}</Badge>
         </>
       }
     />

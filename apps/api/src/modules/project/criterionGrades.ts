@@ -14,7 +14,18 @@ import { randomUUID } from "node:crypto";
 
 import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 
-import { criteriaScore, currentCriterionRows, holdsCriterion, regradePower, repoValidation, storableText, type ParsedCriteria, type RepoValidation } from "@quiz/domain";
+import {
+  criteriaScore,
+  currentCriterionRows,
+  gradingInFlight,
+  holdsCriterion,
+  regradePower,
+  repoValidation,
+  storableText,
+  type GradingInFlight,
+  type ParsedCriteria,
+  type RepoValidation,
+} from "@quiz/domain";
 
 import type { Db, Tx } from "../../db/client.js";
 import { gradeDispatches, projectCriteria, projectCriterionGrades, projectRepos, projects } from "../../db/schema.js";
@@ -111,6 +122,33 @@ async function standingRows(db: Db | Tx, repoId: string) {
     .where(and(eq(projectCriterionGrades.repoId, repoId), ne(projectCriterionGrades.state, "superseded")));
 }
 
+type PassRow = typeof gradeDispatches.$inferSelect;
+
+/**
+ * The latest pass that is not a milestone's of each of `repoIds`, with its
+ * project's last release, by repository (absent without one): what the
+ * Regrade power (`regradePower`) and the grading in progress
+ * (`gradingInFlight`) weigh. `lock`: the projects' rows share-locked (a
+ * writer's transaction), so no `DISTINCT ON` — the newest row of each
+ * repository is kept here.
+ */
+async function latestPasses(db: Db | Tx, repoIds: readonly string[], lock = false): Promise<Map<string, { pass: PassRow; releasedAt: Date | null }>> {
+  const latest = new Map<string, { pass: PassRow; releasedAt: Date | null }>();
+  if (repoIds.length === 0) return latest;
+  const query = db
+    .select({ pass: gradeDispatches, releasedAt: projects.releasedAt })
+    .from(gradeDispatches)
+    .innerJoin(projectRepos, eq(projectRepos.id, gradeDispatches.repoId))
+    .innerJoin(projects, eq(projects.id, projectRepos.projectId))
+    .where(and(inArray(gradeDispatches.repoId, [...repoIds]), isNull(gradeDispatches.checkpointId)))
+    .orderBy(desc(gradeDispatches.createdAt), desc(gradeDispatches.id))
+    .$dynamic();
+  for (const row of await (lock ? query.for("share", { of: projects }) : query)) {
+    if (!latest.has(row.pass.repoId)) latest.set(row.pass.repoId, row);
+  }
+  return latest;
+}
+
 /**
  * The repository's pass holding the Regrade power (`regradePower`, ADR-132
  * §5), read from the database, never from a job: its latest pass that is
@@ -120,16 +158,30 @@ async function standingRows(db: Db | Tx, repoId: string) {
  * or the write sees the release.
  */
 async function regradePass(db: Db | Tx, repoId: string): Promise<string | null> {
-  const [latest] = await db
-    .select({ id: gradeDispatches.id, trigger: gradeDispatches.trigger, createdAt: gradeDispatches.createdAt, releasedAt: projects.releasedAt })
-    .from(gradeDispatches)
-    .innerJoin(projectRepos, eq(projectRepos.id, gradeDispatches.repoId))
-    .innerJoin(projects, eq(projects.id, projectRepos.projectId))
-    .where(and(eq(gradeDispatches.repoId, repoId), isNull(gradeDispatches.checkpointId)))
-    .orderBy(desc(gradeDispatches.createdAt), desc(gradeDispatches.id))
-    .limit(1)
-    .for("share", { of: projects });
-  return latest && regradePower(latest, latest.releasedAt) ? latest.id : null;
+  const latest = (await latestPasses(db, [repoId], true)).get(repoId);
+  return latest && regradePower(latest.pass, latest.releasedAt) ? latest.pass.id : null;
+}
+
+/**
+ * The machine correction in progress of each of `repoIds` (#1145,
+ * `gradingInFlight`), by repository — absent when none: its latest pass
+ * that is not a milestone's, on the server's clock. Only a schema-3
+ * snapshot has CI passes; a schema-2 Regrade never replaces a validated
+ * row (ADR-106 §4), so nothing waits.
+ */
+export async function gradingInFlightOf(
+  db: Db | Tx,
+  snapshot: Pick<ParsedCriteria, "schemaVersion">,
+  repoIds: readonly string[],
+  now: Date,
+): Promise<Map<string, GradingInFlight>> {
+  const inFlight = new Map<string, GradingInFlight>();
+  if (snapshot.schemaVersion !== 3) return inFlight;
+  for (const [repoId, { pass }] of await latestPasses(db, repoIds)) {
+    const stage = gradingInFlight(pass, now);
+    if (stage) inFlight.set(repoId, stage);
+  }
+  return inFlight;
 }
 
 /** What a hold weighs of an input (`holdsCriterion`): whether its pass holds the Regrade power, and its failure reason. */
@@ -346,21 +398,27 @@ async function writeLocked(tx: Tx, repoId: string, all: readonly CriterionGradeI
 /**
  * Validate (ADR-106 §8), the writer's own transition: in ONE transaction
  * holding every repository's row, each re-read — frozen for good (`409
- * not_frozen`), and every criterion of `snapshot` with a current row (`409
+ * not_frozen`) and every criterion of `snapshot` with a current row (`409
  * criteria_incomplete` naming every repository and criterion without one:
  * nothing is validated) — then each current proposal superseded by a
  * validated copy (its points, source, rationale, reason and pass) through
  * the same supersede-and-insert; on a released project, the owner's alone
- * (`staff`, {@link assertReleasedOwner}). Answers, by repository, how many
- * rows it validated (0: nothing was left to validate).
+ * (`staff`, {@link assertReleasedOwner}).
+ *
+ * A repository with something to validate whose machine correction is in
+ * progress (#1145, {@link gradingInFlightOf}, read under the lock: a pass
+ * claimed or settled before it is seen) is left out — its results would
+ * replace the rows validated — and returned: the caller refuses or counts
+ * it. Answers, by repository validated, how many rows it validated (0:
+ * nothing was left to validate), and the repositories left out.
  */
 export async function validateProposals(
   db: Db,
   repoIds: readonly string[],
-  snapshot: Pick<ParsedCriteria, "leaves">,
+  snapshot: Pick<ParsedCriteria, "leaves" | "schemaVersion">,
   now: Date,
   staff: Pick<GradeWriter, "owner">,
-): Promise<Map<string, number>> {
+): Promise<{ validated: Map<string, number>; inProgress: string[] }> {
   return db.transaction(async (tx) => {
     await assertReleasedOwner(tx, repoIds, staff);
     const locked = await lockRepos(tx, repoIds);
@@ -371,10 +429,15 @@ export async function validateProposals(
       .select()
       .from(projectCriterionGrades)
       .where(and(inArray(projectCriterionGrades.repoId, [...repoIds]), ne(projectCriterionGrades.state, "superseded")));
-    const standing = repoIds.map((repoId) => {
+    const inFlight = await gradingInFlightOf(tx, snapshot, repoIds, now);
+    const all = repoIds.map((repoId) => {
       const own = rows.filter((r) => r.repoId === repoId);
       return { repoId, own, validation: repoValidation(snapshot, own) };
     });
+    // In progress counts only with something to validate: a validated repository being regraded stays idempotent.
+    const busy = (s: (typeof all)[number]) => inFlight.has(s.repoId) && !s.validation.validated;
+    const inProgress = all.filter(busy).map((s) => s.repoId);
+    const standing = all.filter((s) => !busy(s));
     const incomplete = standing.filter((s) => s.validation.missing.length > 0).map((s) => ({ repoId: s.repoId, missing: s.validation.missing }));
     if (incomplete.length > 0) {
       throw new ProjectError("criteria_incomplete", "A criterion without points is written by a teacher before the validation", { repos: incomplete });
@@ -388,6 +451,6 @@ export async function validateProposals(
       });
       validated.set(repoId, inputs.length === 0 ? 0 : (await writeLocked(tx, repoId, inputs, now, null)).length);
     }
-    return validated;
+    return { validated, inProgress };
   });
 }

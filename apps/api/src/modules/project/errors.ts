@@ -103,6 +103,8 @@ const STATUS: Record<Code, number> = {
   points_out_of_range: 422,
   criteria_incomplete: 409,
   not_validated: 409,
+  // #1145: a validation while the repository's machine correction is in progress.
+  grading_in_progress: 409,
   owner_required: 403,
   // A criterion's contestation (ADR-139 §13): Lot 1's codes and statuses.
   contestation_closed: 409,
