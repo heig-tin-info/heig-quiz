@@ -338,6 +338,7 @@ OUT=$(cexec 'git config --system --list' 2>&1)
   || fail "/etc/gitconfig is not init.defaultBranch=main, pull.rebase=false, and nothing else" "$OUT"
 ok "/etc/gitconfig: init.defaultBranch main, pull.rebase false, no editor, no identity"
 
+# shellcheck disable=SC2016 # expanded inside the container, not here
 OUT=$(cexec 'rm -rf /tmp/edtest && git init -q /tmp/edtest && cd /tmp/edtest && printf "%s|%s|%s|%s" "$(git var GIT_EDITOR)" "$(git branch --show-current)" "$EDITOR" "$VISUAL"' 2>&1)
 [ "$OUT" = "nano|main|nano|nano" ] || fail "git's editor, the first branch of git init, EDITOR or VISUAL is not the expected one" "$OUT"
 ok "in a fresh repository: git var GIT_EDITOR nano, git init on main, EDITOR and VISUAL nano"
