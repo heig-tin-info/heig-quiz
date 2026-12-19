@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCheck, ChevronRight, Lock, RefreshCw, Send, Snowflake } from "lucide-react";
+import { AlertTriangle, CheckCheck, ChevronRight, Hourglass, Lock, RefreshCw, Send, Snowflake } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
 import {
@@ -44,7 +44,7 @@ import { CommitGraphPanel } from "./CommitGraphPanel";
 import { useClassroomOwner } from "../../course/parts";
 import { useProjectContestations, RepoContestations } from "./Contestations";
 import { CriteriaTable, type GradeWrite } from "./CriteriaTable";
-import { gradingPrimary, toValidate, type GradingPrimary } from "./gradingModel";
+import { gradingPrimary, toValidate, validatable, type GradingPrimary } from "./gradingModel";
 import { RationaleFold } from "./RationaleFold";
 import { RepoBar } from "./RepoBar";
 
@@ -101,8 +101,8 @@ export function ProjectGradingPage({ id, navigate }: { id: string; navigate: Nav
   const owner = useClassroomOwner(view.data?.project.classroomId);
   const repos = view.data?.repos ?? [];
   const found = repos.findIndex((r) => r.id === repoParam);
-  // Unnamed (or gone): the first repository still to validate, else the first.
-  const index = found >= 0 ? found : Math.max(0, repos.findIndex(toValidate));
+  // Unnamed (or gone): the first repository Validate may take, else the first still to validate, else the first.
+  const index = found >= 0 ? found : [repos.findIndex(validatable), repos.findIndex(toValidate), 0].find((i) => i >= 0)!;
   const repo: ProjectGradingRepo | undefined = repos[index];
   // The default, once drawn, is pinned in the address: validating it must not move the screen to another one.
   useEffect(() => {
@@ -119,6 +119,7 @@ export function ProjectGradingPage({ id, navigate }: { id: string; navigate: Nav
   const refresh = () =>
     Promise.all([qc.invalidateQueries({ queryKey: projectKey(id) }), qc.invalidateQueries({ queryKey: activitiesKey })]);
   const failed = (error: unknown) => toast(refusalMessage(error, t), "error");
+  const inFlightLeftOut = (n: number) => t(n === 1 ? "project.grading.validateRest.inFlight.one" : "project.grading.validateRest.inFlight", { n });
 
   const grade = useMutation({
     mutationFn: (v: { repoId: string; criterionId: string; body: CriterionGradeWrite }) =>
@@ -140,9 +141,9 @@ export function ProjectGradingPage({ id, navigate }: { id: string; navigate: Nav
       await settle(entry);
       toast(t("project.grading.validated.toast", { name: entry.label }), "success");
     },
-    // Refused, the screen was stale: it re-reads, and names what is missing above the table.
+    // Refused, the screen was stale: it re-reads, and names what is missing above the table or the correction in progress.
     onError: async (error) => {
-      if (refusedWith(error, "criteria_incomplete")) await refresh();
+      if (refusedWith(error, "criteria_incomplete") || refusedWith(error, "grading_in_progress")) await refresh();
       failed(error);
     },
   });
@@ -151,12 +152,20 @@ export function ProjectGradingPage({ id, navigate }: { id: string; navigate: Nav
     onSuccess: async (result) => {
       setIncomplete(null);
       await refresh();
-      toast(t("project.grading.validateRest.done", { n: result.validated }), "success");
+      toast(
+        result.inProgress > 0
+          ? t("project.grading.validateRest.doneInFlight", { n: result.validated, m: result.inProgress })
+          : t("project.grading.validateRest.done", { n: result.validated }),
+        "success",
+      );
     },
-    onError: (error) => {
+    onError: async (error) => {
       const body = error instanceof ApiError ? CriteriaIncomplete.safeParse(error.body) : null;
       if (body?.success) setIncomplete(body.data.repos);
-      else failed(error);
+      else {
+        if (refusedWith(error, "grading_in_progress")) await refresh();
+        failed(error);
+      }
     },
   });
   const regrade = useMutation({
@@ -201,16 +210,19 @@ export function ProjectGradingPage({ id, navigate }: { id: string; navigate: Nav
   if (view.isError) return <PageError title={t("project.grading.loadFailed")} query={view} />;
   const data = view.data!;
 
-  const left = repos.filter(toValidate).length;
+  // *Validate the rest* leaves out a repository whose correction is in progress (#1145): its confirmation counts both.
+  const left = repos.filter(validatable).length;
+  const busy = repos.filter((r) => toValidate(r) && r.inFlight !== null).length;
   // ADR-139 §13: a released project's criterion writes are the owner's; anyone else reads why.
   const ownerOnly = releasedWriteHeld(data.project.released, owner);
   const heldWhy = t("project.refusal.gradeOwnerRequired");
   const held = ownerOnly ? { disabled: true, description: heldWhy } : {};
   const onValidateRest = async () => {
+    const body = t("project.grading.validateRest.body", { n: left });
     if (
       await confirm({
         title: t("project.grading.validateRest.title"),
-        message: t("project.grading.validateRest.body", { n: left }),
+        message: busy > 0 ? `${body} ${inFlightLeftOut(busy)}` : body,
         confirmLabel: t("project.grading.validateRest.confirm"),
       })
     ) {
@@ -323,6 +335,7 @@ export function ProjectGradingPage({ id, navigate }: { id: string; navigate: Nav
           onRelease={() => navigate({ view: "project", id })}
         />
       </div>
+      <InFlightLine repo={repo} />
       <PassLine pass={repo.pass} describe={describe} />
       {repo.frozen && repo.validation.missing.length > 0 ? (
         <Alert tone="warning" icon={AlertTriangle} title={t("project.grading.missing.title")}>
@@ -448,11 +461,36 @@ function PassLine({ pass, describe }: { pass: ProjectGradingPass | null; describ
   );
 }
 
+/** Why Validate is held, by `gradingPrimary`'s reason. */
+const BLOCKED = {
+  missing: "project.grading.blocked.missing",
+  notFrozen: "project.grading.blocked.notFrozen",
+  inFlight: "project.grading.blocked.inFlight",
+} as const satisfies Record<Extract<GradingPrimary, { kind: "blocked" }>["reason"], string>;
+
+/**
+ * The repository's machine correction in progress (#1145): what it waits
+ * for — the CI's run or the AI's review — and that Validate waits too, a
+ * validated repository's rows being replaced when it comes back. Nothing
+ * otherwise.
+ */
+function InFlightLine({ repo }: { repo: ProjectGradingRepo }) {
+  const t = useT();
+  if (repo.inFlight === null) return null;
+  return (
+    <p className="inline-flex items-center gap-1.5 text-[13px] text-fg-muted" data-testid="grading-in-flight">
+      <Hourglass aria-hidden className="size-3.5 shrink-0 text-info" />
+      {t(repo.inFlight === "ci" ? "project.grading.inFlight.ci" : "project.grading.inFlight.review")}
+    </p>
+  );
+}
+
 /**
  * The screen's one accent button, in the state `gradingPrimary` decided:
  * Validate, then Next, then Release (on the project page); held
  * (`HeldButton`, the evaluation grading screen's too), saying why, while a
- * criterion has no points or a repository is not frozen.
+ * criterion has no points, a repository is not frozen or its correction is
+ * in progress (#1145).
  */
 function PrimaryButton({
   action,
@@ -484,7 +522,7 @@ function PrimaryButton({
       );
     case "blocked":
       return (
-        <HeldButton disabledReason={t(action.reason === "missing" ? "project.grading.blocked.missing" : "project.grading.blocked.notFrozen")}>
+        <HeldButton disabledReason={t(BLOCKED[action.reason])}>
           <CheckCheck /> {t("project.grading.validate")}
         </HeldButton>
       );

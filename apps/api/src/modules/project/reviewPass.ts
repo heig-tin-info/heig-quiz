@@ -29,7 +29,7 @@
  * (`ci.ts`).
  */
 import type { FastifyInstance } from "fastify";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 
 import { snapshotSettings } from "@quiz/contracts";
 import {
@@ -205,42 +205,63 @@ export async function ciMaterial(
 }
 
 /**
+ * A CI pass's review done (#1145), once: `reviewed_at`, which the grading
+ * screen waits for before Validate (`gradingInFlight`). Written by the
+ * review job on every exit, and by whoever closes a pass no review follows.
+ * Nothing for a schema-2 pass, which has no CI pass row.
+ */
+export async function markReviewed(db: Db, passId: string, now: Date): Promise<void> {
+  await db
+    .update(gradeDispatches)
+    .set({ reviewedAt: now })
+    .where(and(eq(gradeDispatches.id, passId), isNotNull(gradeDispatches.nonce), isNull(gradeDispatches.reviewedAt)));
+}
+
+/**
  * The `project.review` job: the llm proposals of one repository for one
  * pass. Nothing when the repository, its snapshot or the milestone's
  * checkpoint is gone, or its project left `criteria` mode. The number of
- * rows written.
+ * rows written. Whatever its outcome — nothing to ask, a failure, an
+ * error thrown — the pass is marked reviewed and the staff hinted
+ * (`finally`, #1145): no repository waits for a review that ended.
  */
 export async function runReview(app: FastifyInstance, config: AppConfig, job: ReviewJob): Promise<number> {
   const db = app.db;
-  const [row] = await repoWithProject(db, { snapshot: projectCriteria.criteria })
-    .innerJoin(projectCriteria, eq(projectCriteria.projectId, projects.id))
-    .where(eq(projectRepos.id, job.repoId));
-  if (!row || row.project.gradingMode !== "criteria") return 0;
-  const { repo, project, snapshot } = row;
-  const scope = await passScope(db, project.id, snapshot.leaves, job.checkpointId);
-  if (!scope) return 0;
-  const loaded: Loaded = { repo, project, snapshot, scope };
-  // Not held, nor already proposed by this pass (a job run twice): spares a needless call, the writer checks again.
-  const held = await heldCriteria(db, repo.id, job.passId);
-  const leaves = llmLeaves(scope.leaves, snapshotSettings(project, snapshot.schemaVersion)).filter((leaf) => !held.has(leaf.id));
-  if (leaves.length === 0) return 0;
-  const material =
-    snapshot.schemaVersion === 3
-      ? await ciMaterial(app, config, loaded, job.passId)
-      : await runnerMaterial(db, loaded, job.evidenceId);
-  const inputs =
-    typeof material === "string"
-      ? await ask(app, leaves, { context: snapshot.grading.context, material }, project.createdBy, job.passId)
-      : leaves.map((leaf) => zero(leaf, job.passId, material.reason));
-  const now = app.clock.now();
-  const written = await writeCriterionGrades(
-    db,
-    repo.id,
-    inputs.map((input) => ({ ...input, ...scope.lock(now) })),
-    now,
-  );
-  await hintProjectStaff(db, [project.id]);
-  return written.length;
+  let projectId: string | null = null;
+  try {
+    const [row] = await repoWithProject(db, { snapshot: projectCriteria.criteria })
+      .innerJoin(projectCriteria, eq(projectCriteria.projectId, projects.id))
+      .where(eq(projectRepos.id, job.repoId));
+    if (!row || row.project.gradingMode !== "criteria") return 0;
+    const { repo, project, snapshot } = row;
+    projectId = project.id;
+    const scope = await passScope(db, project.id, snapshot.leaves, job.checkpointId);
+    if (!scope) return 0;
+    const loaded: Loaded = { repo, project, snapshot, scope };
+    // Not held, nor already proposed by this pass (a job run twice): spares a needless call, the writer checks again.
+    const held = await heldCriteria(db, repo.id, job.passId);
+    const leaves = llmLeaves(scope.leaves, snapshotSettings(project, snapshot.schemaVersion)).filter((leaf) => !held.has(leaf.id));
+    if (leaves.length === 0) return 0;
+    const material =
+      snapshot.schemaVersion === 3
+        ? await ciMaterial(app, config, loaded, job.passId)
+        : await runnerMaterial(db, loaded, job.evidenceId);
+    const inputs =
+      typeof material === "string"
+        ? await ask(app, leaves, { context: snapshot.grading.context, material }, project.createdBy, job.passId)
+        : leaves.map((leaf) => zero(leaf, job.passId, material.reason));
+    const now = app.clock.now();
+    const written = await writeCriterionGrades(
+      db,
+      repo.id,
+      inputs.map((input) => ({ ...input, ...scope.lock(now) })),
+      now,
+    );
+    return written.length;
+  } finally {
+    await markReviewed(db, job.passId, app.clock.now());
+    if (projectId) await hintProjectStaff(db, [projectId]);
+  }
 }
 
 /**

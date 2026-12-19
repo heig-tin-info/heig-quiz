@@ -983,6 +983,13 @@ export const gradeDispatches = pgTable(
     /** The CI pass accepts no run any more: settled (its automatic rows written), or retired by a newer dispatch. */
     closedAt: timestamp("closed_at", { withTimezone: true }),
     /**
+     * The pass's LLM review is done (#1145): written by `runReview` on every
+     * exit, a failure and a review with nothing to ask included, or with the
+     * close when no review follows (none queued, a pass closed alone).
+     * Settled and null: the grading screen holds Validate (`gradingInFlight`).
+     */
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    /**
      * When `reconcile.ci` last read the runs of an open CI pass's repository
      * (ADR-011's addendum of 2026-11-22): it reads again once the pass's age
      * has crossed another checkpoint since, so a late or skipped pass of the

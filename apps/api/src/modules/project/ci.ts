@@ -79,6 +79,7 @@ import { readResults, snapshotSettings } from "@quiz/contracts";
 import { decodeUtf8 } from "@quiz/core/tar";
 import {
   checkOutcomes,
+  CI_RESULT_WAIT_MS,
   classifyCriterion,
   GRADING_WORKFLOW_PATH,
   isProtected,
@@ -110,15 +111,15 @@ import { ingestCompletedRun, type CompletedRun } from "./grading.js";
 import { CI_SNAPSHOT, ciNonce, passScope, type PassScope } from "./milestone.js";
 import { hintProjectStaff, markRepoDeleted, releasedBefore, type RepoContext, type RepoRow } from "./repos.js";
 import { passTarget, postDispatch } from "./review.js";
-import type { ReviewJob } from "./reviewPass.js";
+import { markReviewed, type ReviewJob } from "./reviewPass.js";
 import type { ProjectRow } from "./views.js";
 
 /** The `repository_dispatch` event a graded run answers. */
 const QUIZ_GRADE_EVENT = "quiz-grade";
 /** One dispatch per App installation this often, at most (choice f): the CI runners are shared. */
 export const DISPATCH_PACE_MS = 15_000;
-/** A pass with no accepted run this long after its dispatch is settled `no_result` (choice d). */
-export const RESULT_WAIT_MS = 24 * 3_600_000;
+/** A pass with no accepted run this long after its dispatch is settled `no_result` (choice d): the domain's, which also bounds its "in progress" (#1145). */
+export const RESULT_WAIT_MS = CI_RESULT_WAIT_MS;
 
 /** The `project.ci` job's data. */
 export interface CiDispatchJob {
@@ -189,7 +190,8 @@ export async function claimRegrades(
     const now = clock.now();
     await tx
       .update(gradeDispatches)
-      .set({ closedAt: now })
+      // Retired: no review follows it (#1145).
+      .set({ closedAt: now, reviewedAt: now })
       .where(and(inArray(gradeDispatches.repoId, [...repoIds]), isNull(gradeDispatches.checkpointId), OPEN));
     const rows = await tx
       .insert(gradeDispatches)
@@ -294,11 +296,20 @@ async function settle(app: FastifyInstance, loaded: LoadedPass, settlement: Sett
     return true;
   });
   if (!won) return false;
-  await hintProjectStaff(app.db, [loaded.project.id]);
   // The pass's LLM review follows (ADR-119 §7), on its results' logs or, without any, the sources alone.
-  // A queue's job: without `app.boss` the review is not run, as the dispatch is not sent (`sendCiPasses`).
+  // A queue's job: without `app.boss` the review is not run, as the dispatch is not sent (`sendCiPasses`);
+  // none queued (no queue, a send refused), the pass is reviewed now: nothing waits for it (#1145).
   const review: ReviewJob = { repoId: pass.repoId, passId: pass.id, checkpointId: pass.checkpointId ?? undefined };
-  if (app.boss) await app.boss.send(PROJECT_REVIEW_QUEUE, review);
+  let queued = false;
+  try {
+    if (app.boss) {
+      await app.boss.send(PROJECT_REVIEW_QUEUE, review);
+      queued = true;
+    }
+  } finally {
+    if (!queued) await markReviewed(app.db, pass.id, now);
+    await hintProjectStaff(app.db, [loaded.project.id]);
+  }
   return true;
 }
 
@@ -656,7 +667,8 @@ export async function expireCiPasses(app: FastifyInstance, now: Date): Promise<n
     .where(and(OPEN, lt(sql`coalesce(${gradeDispatches.dispatchedAt}, ${gradeDispatches.createdAt})`, new Date(now.getTime() - RESULT_WAIT_MS))));
   let settled = 0;
   const closeAlone = async (id: string) =>
-    (await app.db.update(gradeDispatches).set({ closedAt: now }).where(and(eq(gradeDispatches.id, id), OPEN)).returning({ id: gradeDispatches.id }))
+    // Closed without its rows: no review follows it (#1145).
+    (await app.db.update(gradeDispatches).set({ closedAt: now, reviewedAt: now }).where(and(eq(gradeDispatches.id, id), OPEN)).returning({ id: gradeDispatches.id }))
       .length > 0;
   for (const { id } of due) {
     try {

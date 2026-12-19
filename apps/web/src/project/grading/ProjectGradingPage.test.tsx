@@ -59,6 +59,7 @@ function repo(id: string, label: string, over: Partial<ProjectGradingRepo> = {})
     grade: null,
     adjustment: null,
     pass: null,
+    inFlight: null,
     ...over,
   };
 }
@@ -242,6 +243,46 @@ describe("grading", () => {
     await userEvent.click(within(refused).getByRole("button", { name: "Regrade" }));
     expect(await screen.findByText("The project is released: confirm the regrade again to replace validated rows.")).toBeInTheDocument();
     await waitFor(() => expect(stale.calls.filter((c) => c.method === "GET" && c.url.endsWith("/grading"))).toHaveLength(2));
+  });
+
+  it("holds Validate while a repository's grading is in progress, says why, and leaves it out of Validate the rest (#1145)", async () => {
+    const ready = { validation: { validated: false, missing: [], proposed: ["rendu.tests"] } };
+    const { calls } = routes(ok(view([repo(A, "Bernasconi Zoé", { ...ready, inFlight: "review" }), repo(B, "Rossi Luca", ready)])), {
+      [`POST ${BASE}/validate`]: ok({ validated: 1, inProgress: 1 }),
+    });
+    renderPage();
+    // The first one Validate may take is on screen: Rossi; the rail says Bernasconi's grading is in progress.
+    await screen.findByRole("table", { name: "Criteria of Rossi Luca" });
+    const rail = screen.getByRole("navigation", { name: "Repositories" });
+    expect(within(rail).getByRole("button", { name: /^Question 1,.*grading in progress/ })).toBeInTheDocument();
+    await userEvent.keyboard("{ArrowLeft}");
+    await screen.findByRole("table", { name: "Criteria of Bernasconi Zoé" });
+    expect(screen.getByTestId("grading-in-flight")).toHaveTextContent("Waiting for the AI's grading");
+    expect(screen.getAllByText("Grading in progress").length).toBeGreaterThan(0);
+    const held = screen.getByRole("button", { name: /^Validate/ });
+    expect(held).toBeDisabled();
+    // Why, on the held button's hover (`HeldButton`'s tip).
+    await userEvent.hover(held.parentElement!);
+    expect(await screen.findByText("Grading in progress: validate once the CI and the AI are back.")).toBeInTheDocument();
+    // Validate the rest counts the one it takes, and the one it leaves out.
+    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /^Validate the rest/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("1 repositories still to validate");
+    expect(dialog).toHaveTextContent("1 repository whose grading is in progress is left out.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Validate all" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    expect(await screen.findByText("1 repositories validated, 1 in progress left out")).toBeInTheDocument();
+  });
+
+  it("re-reads the screen when the server refuses a validation for a grading in progress", async () => {
+    const { calls } = routes(ok(view([repo(A, "Bernasconi Zoé", { validation: { validated: false, missing: [], proposed: ["rendu.tests"] } })])), {
+      [`POST ${BASE}/repos/${A}/validate`]: fail(409, { error: "grading_in_progress", message: "in progress" }),
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: /^Validate$/ }));
+    expect(await screen.findByText("This repository's grading is still in progress: validate it once the CI and the AI are back.")).toBeInTheDocument();
+    await waitFor(() => expect(calls.filter((c) => c.method === "GET" && c.url.endsWith("/grading"))).toHaveLength(2));
   });
 
   it("speaks French", async () => {

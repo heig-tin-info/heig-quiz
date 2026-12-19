@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { criteriaScore, criteriaTable, currentCriterionRows, holdsCriterion, regradePower, repoValidation, type CriterionGradeLike } from "./criteriaTable.js";
+import {
+  CI_RESULT_WAIT_MS,
+  criteriaScore,
+  criteriaTable,
+  currentCriterionRows,
+  gradingInFlight,
+  holdsCriterion,
+  regradePower,
+  repoValidation,
+  type CriterionGradeLike,
+  type InFlightPass,
+} from "./criteriaTable.js";
 
 const snapshot = {
   leaves: [
@@ -214,5 +225,36 @@ describe("regradePower (ADR-132 §5)", () => {
     expect(regradePower({ trigger: "regrade", createdAt: at(5) }, at(6))).toBe(false);
     expect(regradePower({ trigger: "regrade", createdAt: at(5) }, at(5))).toBe(false);
     expect(regradePower({ trigger: "deadline", createdAt: at(5) }, null)).toBe(false);
+  });
+});
+
+describe("gradingInFlight (#1145)", () => {
+  const t0 = new Date(Date.UTC(2026, 11, 19, 8, 0));
+  const plus = (ms: number) => new Date(t0.getTime() + ms);
+  const pass = (over: Partial<InFlightPass> = {}): InFlightPass => ({
+    nonce: "n",
+    createdAt: t0,
+    dispatchedAt: plus(60_000),
+    closedAt: null,
+    reviewedAt: null,
+    ...over,
+  });
+
+  it("waits for the CI while the pass is open, until the 24 h after its dispatch (or its claim) run out", () => {
+    expect(gradingInFlight(pass(), plus(60_000 + CI_RESULT_WAIT_MS - 1))).toBe("ci");
+    expect(gradingInFlight(pass(), plus(60_000 + CI_RESULT_WAIT_MS))).toBeNull();
+    expect(gradingInFlight(pass({ dispatchedAt: null }), plus(CI_RESULT_WAIT_MS))).toBeNull();
+  });
+
+  it("waits for the review once settled, until it is done or as long again has run out", () => {
+    const settled = pass({ closedAt: plus(10 * 60_000) });
+    expect(gradingInFlight(settled, plus(11 * 60_000))).toBe("review");
+    expect(gradingInFlight({ ...settled, reviewedAt: plus(12 * 60_000) }, plus(13 * 60_000))).toBeNull();
+    expect(gradingInFlight(settled, plus(10 * 60_000 + CI_RESULT_WAIT_MS))).toBeNull();
+  });
+
+  it("is never in flight without a pass, nor for a schema-2 ledger row", () => {
+    expect(gradingInFlight(null, t0)).toBeNull();
+    expect(gradingInFlight(pass({ nonce: null }), t0)).toBeNull();
   });
 });

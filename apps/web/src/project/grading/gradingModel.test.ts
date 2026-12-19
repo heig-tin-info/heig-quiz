@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ProjectGradingRepo } from "@quiz/contracts";
 
-import { gradingPrimary, nextToValidate } from "./gradingModel";
+import { gradingPrimary, nextToValidate, validatable } from "./gradingModel";
 
 const repo = (id: string, over: Partial<ProjectGradingRepo> = {}, validation: Partial<ProjectGradingRepo["validation"]> = {}): ProjectGradingRepo => ({
   id,
@@ -16,6 +16,7 @@ const repo = (id: string, over: Partial<ProjectGradingRepo> = {}, validation: Pa
   grade: null,
   adjustment: null,
   pass: null,
+  inFlight: null,
   ...over,
 });
 const done = (id: string) => repo(id, {}, { validated: true, proposed: [] });
@@ -37,5 +38,16 @@ describe("the grading screen's primary action (ADR-106 §8)", () => {
     expect(nextToValidate([done("a"), repo("b", { frozen: false })], 0)).toBeNull();
     expect(gradingPrimary([done("a"), repo("b", { frozen: false })], 0)).toEqual({ kind: "blocked", reason: "notFrozen" });
     expect(nextToValidate([], 0)).toBeNull();
+  });
+
+  it("holds Validate while the repository's machine correction is in progress, and skips it on the way to the next (#1145)", () => {
+    const busy = repo("b", { inFlight: "review" });
+    expect(validatable(busy)).toBe(false);
+    expect(gradingPrimary([repo("a", { inFlight: "ci" }, { missing: ["git.commits"] })], 0)).toEqual({ kind: "blocked", reason: "inFlight" });
+    expect(gradingPrimary([done("a"), busy, repo("c")], 0)).toEqual({ kind: "next", index: 2 });
+    // Only a correction in progress is left: held, saying so, never the release.
+    expect(gradingPrimary([done("a"), busy], 0)).toEqual({ kind: "blocked", reason: "inFlight" });
+    // A validated repository being regraded holds nothing back.
+    expect(gradingPrimary([done("a"), { ...done("b"), inFlight: "ci" }], 0)).toEqual({ kind: "release" });
   });
 });

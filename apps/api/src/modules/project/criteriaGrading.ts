@@ -44,7 +44,7 @@ import {
   type ProjectRepoCriteria,
   type ProjectValidated,
 } from "@quiz/contracts";
-import { awardedRange, criteriaTable, currentCriterionRows, type CriteriaTableRow, type ParsedCriteria } from "@quiz/domain";
+import { awardedRange, criteriaTable, currentCriterionRows, type CriteriaTableRow, type GradingInFlight, type ParsedCriteria } from "@quiz/domain";
 
 import { audit, type AuditActor } from "../../audit.js";
 import { iso } from "../../clock.js";
@@ -62,6 +62,7 @@ import {
 import { notFoundError } from "../http.js";
 import {
   criteriaStandings,
+  gradingInFlightOf,
   type CriteriaStanding,
   type CriterionGradeRow,
   validateProposals,
@@ -193,6 +194,12 @@ async function loggedCriteria(db: Db, standings: ReadonlyMap<string, CriteriaSta
   return logged;
 }
 
+/** The machine correction in progress of each repository standing (#1145), by repository. */
+const inFlightOf = (db: Db, standings: ReadonlyMap<string, CriteriaStanding>, now: Date) => {
+  const [first] = standings.values();
+  return first ? gradingInFlightOf(db, first.snapshot, [...standings.keys()], now) : Promise.resolve(new Map<string, GradingInFlight>());
+};
+
 /** Who each of `repos` is, by repository id: the staff's names ({@link staffLabels}) or, over MCP, the handles ({@link handleLabels}). */
 type Labeller = (db: Db, project: ProjectRow, repos: readonly RepoRow[]) => Promise<Map<string, string>>;
 
@@ -271,7 +278,7 @@ const handleLabels =
  * labelled by `label`, in label order (ties by the repository's id, so that
  * equal labels keep no other order).
  */
-async function gradingRepos(db: Db, project: ProjectRow, repos: readonly RepoRow[], label: Labeller): Promise<ProjectGradingRepo[]> {
+async function gradingRepos(db: Db, project: ProjectRow, repos: readonly RepoRow[], label: Labeller, now: Date): Promise<ProjectGradingRepo[]> {
   if (repos.length === 0) return [];
   const [facts, names, evidence, passes, labels] = await Promise.all([
     scoreFacts(db, repos),
@@ -282,7 +289,7 @@ async function gradingRepos(db: Db, project: ProjectRow, repos: readonly RepoRow
     label(db, project, repos),
   ]);
   const standings = facts.criteria;
-  const logged = await loggedCriteria(db, standings);
+  const [logged, inFlight] = await Promise.all([loggedCriteria(db, standings), inFlightOf(db, standings, now)]);
   const released = project.releasedAt !== null;
   return repos
     .flatMap((repo) => {
@@ -305,6 +312,7 @@ async function gradingRepos(db: Db, project: ProjectRow, repos: readonly RepoRow
           grade: scores.final?.grade?.grade ?? null,
           adjustment: scores.adjustment,
           pass: passes.get(repo.id) ?? null,
+          inFlight: inFlight.get(repo.id) ?? null,
         },
       ];
     })
@@ -316,9 +324,9 @@ async function gradingRepos(db: Db, project: ProjectRow, repos: readonly RepoRow
  * …/repos/:rid/criteria` (§6) — the staff's table, never the evidence's
  * files. `409 not_criteria` off the mode.
  */
-export async function gradingRepo(db: Db, project: ProjectRow, repo: RepoRow): Promise<ProjectGradingRepo> {
+export async function gradingRepo(db: Db, project: ProjectRow, repo: RepoRow, now: Date): Promise<ProjectGradingRepo> {
   await snapshotOf(db, project);
-  const [entry] = await gradingRepos(db, project, [repo], staffLabels);
+  const [entry] = await gradingRepos(db, project, [repo], staffLabels, now);
   return entry!;
 }
 
@@ -336,9 +344,9 @@ async function screenProject(db: Db, project: ProjectRow): Promise<ProjectGradin
 }
 
 /** `GET /app/api/projects/:id/grading`: every repository the screen grades. */
-export async function gradingView(db: Db, project: ProjectRow): Promise<ProjectGradingView> {
+export async function gradingView(db: Db, project: ProjectRow, now: Date): Promise<ProjectGradingView> {
   const head = await screenProject(db, project);
-  return { project: head, repos: await gradingRepos(db, project, await gradedRepos(db, project), staffLabels) };
+  return { project: head, repos: await gradingRepos(db, project, await gradedRepos(db, project), staffLabels, now) };
 }
 
 /**
@@ -355,8 +363,9 @@ async function underHandles(
   project: ProjectRow,
   repos: readonly RepoRow[],
   handles: ReadonlyMap<string, string>,
+  now: Date,
 ): Promise<ProjectGradingRepo[]> {
-  const [entries, maskOf] = await Promise.all([gradingRepos(db, project, repos, handleLabels(handles)), assistantMasks(db, project, repos)]);
+  const [entries, maskOf] = await Promise.all([gradingRepos(db, project, repos, handleLabels(handles), now), assistantMasks(db, project, repos)]);
   const repoOf = new Map(repos.map((r) => [r.id, r]));
   return entries.map((entry) => {
     const mask = maskOf(repoOf.get(entry.id)!);
@@ -370,9 +379,9 @@ async function underHandles(
 }
 
 /** `GET /app/api/projects/:id/grading/handles`: {@link gradingView} under the handles. */
-export async function assistantGradingView(db: Db, project: ProjectRow, handles: ReadonlyMap<string, string>): Promise<ProjectGradingView> {
+export async function assistantGradingView(db: Db, project: ProjectRow, handles: ReadonlyMap<string, string>, now: Date): Promise<ProjectGradingView> {
   const head = await screenProject(db, project);
-  return { project: head, repos: await underHandles(db, project, await gradedRepos(db, project), handles) };
+  return { project: head, repos: await underHandles(db, project, await gradedRepos(db, project), handles, now) };
 }
 
 /** `GET /app/api/projects/:id/grading/handles/:rid`: {@link gradingRepo} under the handles. */
@@ -381,9 +390,10 @@ export async function assistantGradingRepo(
   project: ProjectRow,
   repo: RepoRow,
   handles: ReadonlyMap<string, string>,
+  now: Date,
 ): Promise<ProjectGradingRepo> {
   await snapshotOf(db, project);
-  const [entry] = await underHandles(db, project, [repo], handles);
+  const [entry] = await underHandles(db, project, [repo], handles, now);
   return entry!;
 }
 
@@ -463,13 +473,17 @@ export async function gradeCriterion(
     payload: { projectId: project.id, criterionId, points: body.points, before: before?.points ?? null },
     at: now,
   });
-  return gradingRepo(db, project, repo);
+  return gradingRepo(db, project, repo, now);
 }
 
-/** Validates `repoIds` as one (`validateProposals`) and audits each repository that had something to validate. */
-async function validate(db: Db, project: ProjectRow, repoIds: readonly string[], bulk: boolean, writer: GradeWriter): Promise<number> {
+/**
+ * Validates `repoIds` as one (`validateProposals`) and audits each
+ * repository that had something to validate: how many did, and how many
+ * were left out while their correction is in progress (#1145).
+ */
+async function validate(db: Db, project: ProjectRow, repoIds: readonly string[], bulk: boolean, writer: GradeWriter): Promise<{ validated: number; inProgress: string[] }> {
   const { actor, now } = writer;
-  const counts = await validateProposals(db, repoIds, await snapshotOf(db, project), now, writer);
+  const { validated: counts, inProgress } = await validateProposals(db, repoIds, await snapshotOf(db, project), now, writer);
   let validated = 0;
   for (const [repoId, criteria] of counts) {
     if (criteria === 0) continue;
@@ -483,18 +497,23 @@ async function validate(db: Db, project: ProjectRow, repoIds: readonly string[],
       at: now,
     });
   }
-  return validated;
+  return { validated, inProgress };
 }
 
 /**
  * `POST …/repos/:rid/validate`: every current proposal of the repository
  * validated; `409 criteria_incomplete` while a criterion has no row, `409
- * not_frozen` before its definitive freeze. Idempotent: a validated
- * repository writes and audits nothing.
+ * not_frozen` before its definitive freeze, `409 grading_in_progress` while
+ * it has something to validate and its machine correction is in progress
+ * (#1145: nothing was written). Idempotent: a validated repository writes
+ * and audits nothing, a Regrade under way or not.
  */
 export async function validateRepo(db: Db, project: ProjectRow, repo: RepoRow, writer: GradeWriter): Promise<ProjectGradingRepo> {
-  await validate(db, project, [repo.id], false, writer);
-  return gradingRepo(db, project, repo);
+  const { inProgress } = await validate(db, project, [repo.id], false, writer);
+  if (inProgress.length > 0) {
+    throw new ProjectError("grading_in_progress", "The machine's correction of this repository is in progress: validate it once it is back");
+  }
+  return gradingRepo(db, project, repo, writer.now);
 }
 
 /**
@@ -502,13 +521,16 @@ export async function validateRepo(db: Db, project: ProjectRow, repo: RepoRow, w
  * or group repository frozen for good, in ONE transaction — refused as a
  * whole (`409 criteria_incomplete`, every repository and criterion named)
  * while a criterion of one has no row; `409 not_frozen` when none is
- * frozen. Answers how many it validated.
+ * frozen. A repository with something to validate whose correction is in
+ * progress is left out (#1145). Answers how many it validated, and how many
+ * it left out.
  */
 export async function validateProject(db: Db, project: ProjectRow, writer: GradeWriter): Promise<ProjectValidated> {
   await snapshotOf(db, project);
   const repos = (await gradedRepos(db, project)).filter((repo) => repo.frozenAt !== null);
   if (repos.length === 0) throw new ProjectError("not_frozen", "No repository is frozen for good");
-  return { validated: await validate(db, project, repos.map((r) => r.id), true, writer) };
+  const { validated, inProgress } = await validate(db, project, repos.map((r) => r.id), true, writer);
+  return { validated, inProgress: inProgress.length };
 }
 
 /** The domain's table line and the contract's are one shape: either drifting breaks the build. */

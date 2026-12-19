@@ -77,6 +77,41 @@ export function regradePower(latest: { trigger: string; createdAt: Date }, relea
   return latest.trigger === "regrade" && (releasedAt === null || releasedAt.getTime() < latest.createdAt.getTime());
 }
 
+/** A CI pass with no accepted run this long after its dispatch (its claim, never dispatched) is settled `no_result` (ADR-119 §6, choice d). */
+export const CI_RESULT_WAIT_MS = 24 * 3_600_000;
+
+/** What a repository's grading in progress waits for: its CI pass's run, or that pass's LLM review. */
+export const GRADING_IN_FLIGHT = ["ci", "review"] as const;
+export type GradingInFlight = (typeof GRADING_IN_FLIGHT)[number];
+
+/** A CI pass as {@link gradingInFlight} reads it: a `grade_dispatches` row. */
+export interface InFlightPass {
+  /** Null: not a CI pass (a schema-2 ledger row), never in flight. */
+  nonce: string | null;
+  createdAt: Date;
+  dispatchedAt: Date | null;
+  closedAt: Date | null;
+  /** Its LLM review done, on every exit of the review job, or with a close no review follows. */
+  reviewedAt: Date | null;
+}
+
+/**
+ * Whether a repository's machine correction is still in progress (#1145),
+ * from its latest pass that is not a milestone's (`latest`), on the
+ * server's clock: `ci` while that CI pass is open, until the
+ * {@link CI_RESULT_WAIT_MS} after its dispatch the ticker settles it at;
+ * `review` once settled while its review is not done, for as long again
+ * (a process killed under the job, which is never retried). Null
+ * otherwise — no pass, a schema-2 row, or the bound run out: a pass that
+ * never comes back never holds the validation for longer.
+ */
+export function gradingInFlight(latest: InFlightPass | null, now: Date): GradingInFlight | null {
+  if (!latest || latest.nonce === null) return null;
+  const within = (from: Date) => now.getTime() < from.getTime() + CI_RESULT_WAIT_MS;
+  if (latest.closedAt === null) return within(latest.dispatchedAt ?? latest.createdAt) ? "ci" : null;
+  return latest.reviewedAt === null && within(latest.closedAt) ? "review" : null;
+}
+
 /** One line of the table. `source`, `reason` are the staff's only; `rationale` the student's only after the freeze. */
 export interface CriteriaTableRow {
   criterionId: string;
