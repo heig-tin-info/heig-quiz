@@ -3,13 +3,13 @@
  * SQL on the `pgboss` schema cannot run on PGlite, so this is where a
  * pg-boss upgrade that reshapes `pgboss.job` shows up before production.
  *
- * Skipped unless `TEST_PG_URL` names a disposable database, e.g. the one
- * of `docker-compose.dev.yml`:
+ * Skipped unless `TEST_PG_URL` names a disposable server, e.g. the one of
+ * `docker-compose.dev.yml`:
  *
  *   TEST_PG_URL=postgres://quiz:quiz@localhost:5432/quiz \
  *     pnpm --filter @quiz/api test src/modules/system/health.pg.test.ts
  *
- * It creates its own queues, named after a random suffix, and deletes them.
+ * pg-boss makes its schema in a database of the file's own (test/pg.ts).
  */
 import { randomUUID } from "node:crypto";
 
@@ -22,24 +22,25 @@ import { SystemCheck } from "@quiz/contracts";
 import { loadConfig } from "../../config.js";
 import { createDb } from "../../db/client.js";
 import { TestClock } from "../../clock.js";
+import { hasPg, pgTestDatabase, type PgTestDatabase } from "../../test/pg.js";
 import { HEALTH_CHECKS, runChecks } from "./health.js";
 
-const url = process.env.TEST_PG_URL ?? "";
-
-describe.skipIf(!url.startsWith("postgres"))("the jobs check on a real pg-boss", () => {
+describe.skipIf(!hasPg)("the jobs check on a real pg-boss", () => {
   const suffix = randomUUID().slice(0, 8);
   const ok = `health-ok-${suffix}`;
   const broken = `health-broken-${suffix}`;
+  let pg: PgTestDatabase;
   let boss: PgBoss;
   let handle: ReturnType<typeof createDb>;
   let app: FastifyInstance;
 
   beforeAll(async () => {
-    boss = new PgBoss({ connectionString: url });
+    pg = await pgTestDatabase();
+    boss = new PgBoss({ connectionString: pg.url });
     await boss.start();
     await boss.createQueue(ok);
     await boss.createQueue(broken, { retryLimit: 0 } as never);
-    handle = createDb(url);
+    handle = createDb(pg.url);
     app = {
       db: handle.db,
       clock: new TestClock(),
@@ -54,6 +55,7 @@ describe.skipIf(!url.startsWith("postgres"))("the jobs check on a real pg-boss",
     await boss?.deleteQueue(broken).catch(() => {});
     await boss?.stop({ close: true });
     await handle?.close();
+    await pg?.drop();
   });
 
   it("counts the waiting and the failed jobs of each queue, and the oldest wait", async () => {
@@ -63,7 +65,7 @@ describe.skipIf(!url.startsWith("postgres"))("the jobs check on a real pg-boss",
     const [job] = await boss.fetch(broken);
     await boss.fail(broken, job!.id);
 
-    const config = loadConfig({ NODE_ENV: "test", DATABASE_URL: url });
+    const config = loadConfig({ NODE_ENV: "test", DATABASE_URL: pg.url });
     const [jobs] = await runChecks(app, config, HEALTH_CHECKS.filter((c) => c.key === "jobs"));
     const check = SystemCheck.parse(jobs);
     // The query ran: a drifted schema would read `unknown`, `check.failed`.

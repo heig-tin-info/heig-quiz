@@ -84,8 +84,9 @@ export async function testServer(
   });
   const config = opts.production ? { ...loaded, NODE_ENV: "production" as const } : loaded;
   // The real migration chain, as `server.ts` applies it at boot, run once
-  // per test run and copied into this server's directory (test/template.ts).
-  await (await migratedPglite(join(dir, "db"))).close();
+  // per test run and copied into this server's directory (test/template.ts);
+  // a database `env` names is migrated already (test/pg.ts).
+  if (env["DATABASE_URL"] === undefined) await (await migratedPglite(join(dir, "db"))).close();
 
   // Octokit's spacing of writes (a second each) is only waiting against the fake GitHub.
   unpacedGithubForTests();
