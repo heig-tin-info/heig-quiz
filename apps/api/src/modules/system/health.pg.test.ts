@@ -7,7 +7,7 @@
  * of `docker-compose.dev.yml`:
  *
  *   TEST_PG_URL=postgres://quiz:quiz@localhost:5432/quiz \
- *     pnpm --filter @quiz/api test -- src/modules/system/health.pg.test.ts
+ *     pnpm --filter @quiz/api test src/modules/system/health.pg.test.ts
  *
  * It creates its own queues, named after a random suffix, and deletes them.
  */

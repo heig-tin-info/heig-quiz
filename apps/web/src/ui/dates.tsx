@@ -59,12 +59,16 @@ export function timeOfDay(ms: number): string {
   return datePartsAs(new Date(ms).toISOString(), dateFormat).time;
 }
 
-/** A local date-time ("2026-12-14T10:00", what the calendar's grid and selects read) from an ISO instant, in the reader's own zone; "" for none. */
+/**
+ * A local date-time ("2026-12-14T10:00", what the calendar's grid and selects
+ * read) from an ISO instant, in the reader's own zone; "" for none. Written
+ * from the local getters, never by shifting the clock by the zone's offset:
+ * a shift that crosses a DST transition lands an hour off.
+ */
 export function toLocalInput(iso: string | null): string {
   if (!iso) return "";
   const d = new Date(iso);
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-  return d.toISOString().slice(0, 16);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
 /** The ISO instant of a local date-time (`toLocalInput`'s form), or null when it is empty or invalid. */
