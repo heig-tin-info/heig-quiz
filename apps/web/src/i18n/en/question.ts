@@ -197,6 +197,7 @@ export const question = {
   "issue.cloze.labels_duplicate_option": "Shown as labels, a dropdown cannot offer the same option twice.",
   "issue.cloze.labels_too_many_groups": "Shown as labels, a text holds at most six groups of choices: give more blanks the same options.",
   "issue.cloze.computed_label": "Shown as labels, a dropdown option cannot hold a [[…]] reference: two options could read alike on some draws.",
+  "issue.cloze.computed_blank": "A text value would add, break or change a blank on some draws: it holds {{ or }}, ends with \\, or starts a blank with =, # or /. Write the blank in the text.",
   "issue.short.integer_expected": "This question only takes whole numbers.",
   "issue.short.length_range": "The maximum length is below the minimum length.",
   "issue.short.number_range": "The maximum is below the minimum.",

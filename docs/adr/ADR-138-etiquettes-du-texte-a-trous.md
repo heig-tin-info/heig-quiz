@@ -97,6 +97,9 @@ the statistics, the acceptance at grading time and the paper export of
   (dropdowns and regex keys have it too). `distinctTexts` is not the fix: one
   flat list would refuse two blanks sharing their labels, which is what a
   group is.
+  Closed 2026-12-19 (issue #1174): a text value that could change the
+  blanks is refused at publication, and a drawn instance whose blanks are
+  not its template's falls back (`cloze.computed_blank`, ADR-056 §10).
 
 ## Alternatives considered
 

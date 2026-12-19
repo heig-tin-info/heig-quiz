@@ -35,6 +35,8 @@ const KNOWN: Record<string, keyof Dict> = {
   "cloze.labels_duplicate_option": "issue.cloze.labels_duplicate_option",
   "cloze.labels_too_many_groups": "issue.cloze.labels_too_many_groups",
   "cloze.computed_label": "issue.cloze.computed_label",
+  // A text a [[…]] writes, holding blank syntax (#1174).
+  "cloze.computed_blank": "issue.cloze.computed_blank",
   "short.integer_expected": "issue.short.integer_expected",
   "short.length_range": "issue.short.length_range",
   "short.number_range": "issue.short.number_range",

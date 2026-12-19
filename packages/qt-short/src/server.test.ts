@@ -139,12 +139,12 @@ describe("the contract", () => {
         { kind: "exact", value: "plain" },
         null,
       ],
-    });
+    }, []);
     expect(issues).toEqual([
       { path: ["matchers", 1], message: "short.computed_text_key" },
       { path: ["matchers", 2], message: "short.computed_text_key" },
     ]);
-    expect(shortServer.parameterIssues!(null)).toEqual([]);
+    expect(shortServer.parameterIssues!(null, [])).toEqual([]);
   });
 
   describe("a tolerance below half the step of the key's format (ADR-056 §6)", () => {

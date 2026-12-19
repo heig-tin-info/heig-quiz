@@ -6,6 +6,7 @@
 import {
   versionedMigrate,
   tallyKeys,
+  type ParameterText,
   type PublicationIssue,
   type QuestionTypeServer,
   type StudentView,
@@ -26,6 +27,7 @@ import {
   type ClozeBlank,
 } from "@quiz/domain/cloze";
 import { clozeTableRowTooWide } from "@quiz/domain/clozeBlocks";
+import { breaksClozeTemplate, clozeShape, clozeTemplateShape } from "@quiz/domain/clozeParameters";
 import { CONFIG_TOO_COMPLEX_KEY, configPatternProblems, PATTERN_PROBLEM_KEY } from "@quiz/domain/regex";
 import { toCanonical } from "./canonical.js";
 import { clozeAnswerDoc, clozeAnswerZone, clozeSolutionDoc, clozeStatementDoc, clozeStudentAnswerDoc } from "./document.js";
@@ -98,6 +100,9 @@ function mapDropdowns(
     return mapped === undefined || mapped < 0 ? undefined : String(mapped);
   });
 }
+
+/** The config path of the cloze text, the only string whose `[[…]]` the grammar reads. */
+const isTextPath = (path: readonly (string | number)[]) => path.length === 1 && path[0] === "text";
 
 export const clozeServer: QuestionTypeServer<
   ClozeConfig,
@@ -248,8 +253,12 @@ export const clozeServer: QuestionTypeServer<
    * Shown as labels (ADR-138), a dropdown option holds no `[[…]]` either: a
    * label is looked up by its text, and two options could render alike on
    * some draws.
+   *
+   * Nor may a text a `[[…]]` writes change the blanks on some draw (#1174,
+   * `breaksClozeTemplate`), past every check of the template's own blanks.
+   * One issue per row or field that holds such a text.
    */
-  parameterIssues(template) {
+  parameterIssues(template, texts) {
     const text = (template as { text?: unknown } | null)?.text;
     if (typeof text !== "string") return [];
     const blanks = parseCloze(text).blanks;
@@ -260,7 +269,24 @@ export const clozeServer: QuestionTypeServer<
     if (isLabels(template) && blanks.some((blank) => blank.kind === "select" && blank.options.some((option) => option.includes("[[")))) {
       issues.push({ path: ["text"], message: "cloze.computed_label" });
     }
+    const breaks = breaksClozeTemplate(text);
+    const inText = (sites: ParameterText["sites"]) => sites.flatMap((site) => (isTextPath(site.path) ? [site.offset] : []));
+    const broken = new Map(texts.filter((t) => breaks(t.text, inText(t.sites))).map((t) => [JSON.stringify(t.path), t.path]));
+    for (const path of broken.values()) issues.push({ path, message: "cloze.computed_blank" });
     return issues;
+  },
+
+  /**
+   * The draw-time guard of #1174: an instance keeps its template's blanks,
+   * by kind and in order (each `[[…]]` of the template read as a neutral
+   * value). Whatever the static check above cannot see — a lone brace
+   * completing one of the text — fails here, and the draw falls back.
+   */
+  instanceIssues(template, instance) {
+    const text = (template as { text?: unknown } | null)?.text;
+    const drawn = (instance as { text?: unknown } | null)?.text;
+    if (typeof text !== "string" || typeof drawn !== "string") return [];
+    return clozeTemplateShape(text) === clozeShape(drawn) ? [] : [{ path: ["text"], message: "cloze.computed_blank" }];
   },
 
   /**

@@ -3050,6 +3050,7 @@
   "issue.circuit.llm_not_available": "dbfef34a",
   "issue.circuit.reference_dangling_wire": "dd41c23e",
   "issue.circuit.reference_floating_pin": "4d4ec77d",
+  "issue.cloze.computed_blank": "96be9e98",
   "issue.cloze.computed_label": "5fd4eeab",
   "issue.cloze.computed_regex_key": "36ddf125",
   "issue.cloze.labels_duplicate_option": "56e83eaa",

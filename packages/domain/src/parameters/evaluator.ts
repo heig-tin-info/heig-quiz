@@ -205,6 +205,12 @@ export interface Compiled {
   names: ReadonlySet<string>;
   /** Whether it calls `randint`, `uniform` or `choice`. */
   random: boolean;
+  /**
+   * Its string literals. No operator nor function builds a string (mathjs
+   * reads a string operand as a number), so a text value is always one of
+   * the literals of the table.
+   */
+  literals: ReadonlySet<string>;
   evaluate(scope: Map<string, unknown>): unknown;
 }
 
@@ -221,10 +227,10 @@ export function compile(expr: string): Compiled {
   try {
     const root = math.parse(expr);
     const names = new Set<string>();
-    const state = { nodes: 0, random: false };
+    const state = { nodes: 0, random: false, literals: new Set<string>() };
     walk(root as unknown as Node, names, state);
     const code = root.compile();
-    return { names, random: state.random, evaluate: (scope) => code.evaluate(scope) as unknown };
+    return { names, random: state.random, literals: state.literals, evaluate: (scope) => code.evaluate(scope) as unknown };
   } catch (e) {
     if (e instanceof ParameterError) throw e;
     // mathjs's SyntaxError carries `char`, 1-based.
@@ -233,7 +239,7 @@ export function compile(expr: string): Compiled {
   }
 }
 
-function walk(node: Node, names: Set<string>, state: { nodes: number; random: boolean }): void {
+function walk(node: Node, names: Set<string>, state: { nodes: number; random: boolean; literals: Set<string> }): void {
   state.nodes += 1;
   if (state.nodes > MAX_EXPRESSION_NODES) {
     fail("too_complex", `expression larger than ${MAX_EXPRESSION_NODES} nodes`);
@@ -241,7 +247,10 @@ function walk(node: Node, names: Set<string>, state: { nodes: number; random: bo
   const children: Node[] = [];
   switch (node.type) {
     case "ConstantNode":
-      if (typeof node.value === "string") break;
+      if (typeof node.value === "string") {
+        state.literals.add(node.value);
+        break;
+      }
       if (typeof node.value !== "number") fail("forbidden_node", `constant ${String(node.value)} is not allowed`);
       if (!Number.isFinite(node.value)) fail("not_a_number", "constant is not a finite number");
       break;

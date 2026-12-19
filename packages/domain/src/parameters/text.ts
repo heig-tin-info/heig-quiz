@@ -76,6 +76,24 @@ export function namesReadBy(text: string): Set<string> {
   return names;
 }
 
+/**
+ * Every closed `[[…]]` of every string of a JSON value that compiles, with
+ * the JSON-pointer path of its string and the offset of its `[[`. A
+ * reference that does not parse is left out: publication refuses it already.
+ */
+export function referencesIn(json: unknown): { path: string; offset: number; compiled: Compiled }[] {
+  const found: { path: string; offset: number; compiled: Compiled }[] = [];
+  mapStrings(json, (text, path) => {
+    for (const token of tokenize(text)) {
+      if (!("ref" in token) || !token.ref.closed) continue;
+      const compiled = collect([], {}, () => compile(token.ref.expr));
+      if (compiled) found.push({ path, offset: token.ref.offset, compiled });
+    }
+    return text;
+  });
+  return found;
+}
+
 /** A text piece: literal, or a checked expression and the format it is written with. */
 type Piece = string | { compiled: Compiled; format: string; offset: number };
 

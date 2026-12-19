@@ -16,6 +16,7 @@ import {
   identifiersIn,
   namesMentioned,
   referencedNames,
+  textLiterals,
   validateParameters,
   type Parameters,
   type Values,
@@ -578,6 +579,37 @@ describe("drawnApart", () => {
   it("reads nothing from a reference or a row that does not parse", () => {
     expect(drawnApart("[[d +]] s", SHARED, NOISE)).toBe(false);
     expect(drawnApart("[[d]]", [], { rows: [{ name: "d", expr: "uniform(", format: "" }] })).toBe(false);
+  });
+});
+
+describe("textLiterals (#1174)", () => {
+  const table: Parameters = {
+    rows: [
+      { name: "w", expr: 'choice(["{{=a|b}}", "ohm"])', format: "" },
+      { name: "n", expr: "randint(1, 9)", format: "int" },
+      { name: "v", expr: 'n > 5 ? w : "none"', format: "" },
+      { name: "bad", expr: 'choice(["x"', format: "" },
+    ],
+    condition: "n > 1",
+  };
+
+  it("lists every string literal of the rows and of the references, with the references that may write it", () => {
+    const text = '[[w]] [[n]] [[v]] [[n > 5 ? "big" : "small"]]';
+    const at = (offset: number) => ({ path: "/text", offset });
+    expect(textLiterals(table, { text, more: ['\\[["escaped"]]', '[["broken" +]]'] })).toEqual([
+      // w's texts reach [[w]] and, through v, [[v]]; never [[n]].
+      { text: "{{=a|b}}", row: "w", sites: [at(0), at(12)] },
+      { text: "ohm", row: "w", sites: [at(0), at(12)] },
+      { text: "none", row: "v", sites: [at(12)] },
+      { text: "big", path: "/text", sites: [at(18)] },
+      { text: "small", path: "/text", sites: [at(18)] },
+    ]);
+  });
+
+  it("covers every text a row can hold: no expression builds a string", () => {
+    expect(issueOf(() => draw(one('"{" + "{"'), 1)).code).toBe("eval_error");
+    expect(issueOf(() => draw(one('max("{{", "a")'), 1)).code).toBe("eval_error");
+    expect(draw(one('"1" + "2"'), 1).values.x).toBe(3);
   });
 });
 

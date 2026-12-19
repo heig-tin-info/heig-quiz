@@ -199,6 +199,7 @@ export const question: Record<keyof typeof en, string> = {
   "issue.cloze.labels_duplicate_option": "Als Etiketten angezeigt, kann ein Dropdown dieselbe Option nicht zweimal anbieten.",
   "issue.cloze.labels_too_many_groups": "Als Etiketten angezeigt, enthält ein Text höchstens sechs Gruppen von Optionen: Geben Sie mehr Lücken dieselben Optionen.",
   "issue.cloze.computed_label": "Als Etiketten angezeigt, kann eine Dropdown-Option keinen [[…]]-Verweis enthalten: Zwei Optionen könnten bei manchen Ziehungen gleich lauten.",
+  "issue.cloze.computed_blank": "Ein Textwert würde bei manchen Ziehungen eine Lücke hinzufügen, zerstören oder verändern: Er enthält {{ oder }}, endet mit \\ oder beginnt eine Lücke mit =, # oder /. Schreiben Sie die Lücke in den Text.",
   "issue.short.integer_expected": "Diese Frage nimmt nur ganze Zahlen an.",
   "issue.short.length_range": "Die maximale Länge liegt unter der minimalen Länge.",
   "issue.short.number_range": "Das Maximum liegt unter dem Minimum.",

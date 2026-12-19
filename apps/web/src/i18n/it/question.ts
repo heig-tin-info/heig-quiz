@@ -195,6 +195,7 @@ export const question: Record<keyof typeof en, string> = {
   "issue.cloze.labels_duplicate_option": "Mostrato come etichette, un menu a tendina non può offrire due volte la stessa opzione.",
   "issue.cloze.labels_too_many_groups": "Mostrato come etichette, un testo contiene al massimo sei gruppi di opzioni: dare le stesse opzioni a più lacune.",
   "issue.cloze.computed_label": "Mostrata come etichetta, un'opzione del menu a tendina non può contenere un riferimento [[…]]: due opzioni potrebbero risultare uguali in alcune estrazioni.",
+  "issue.cloze.computed_blank": "Un valore di testo aggiungerebbe, romperebbe o cambierebbe una lacuna in alcune estrazioni: contiene {{ o }}, termina con \\ o apre una lacuna con =, # o /. Scrivere la lacuna nel testo.",
   "issue.short.integer_expected": "Questa domanda accetta solo numeri interi.",
   "issue.short.length_range": "La lunghezza massima è inferiore alla lunghezza minima.",
   "issue.short.number_range": "Il massimo è inferiore al minimo.",
