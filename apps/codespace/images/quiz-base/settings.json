@@ -25,5 +25,6 @@
   "task.allowAutomaticTasks": "off",
   "clangd.path": "/usr/bin/clangd",
   "clangd.checkUpdates": false,
-  "clangd.onConfigChanged": "restart"
+  "clangd.onConfigChanged": "restart",
+  "git.terminalGitEditor": true
 }

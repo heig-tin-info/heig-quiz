@@ -1,5 +1,5 @@
 # quiz-base, the platform's workspace image (ADR-146): code-server and the
-# platform's contract, C and C++, gdb, Baygon. Published public as
+# platform's contract, C and C++, gdb, Baygon, nano and vim. Published public as
 # ghcr.io/heig-tin-info/quiz-base by .github/workflows/quiz-base.yml, the only
 # place it is built for release; a course image derives from it (`FROM`).
 # Built by hand for development: apps/codespace/images/build.sh, which passes
@@ -82,6 +82,8 @@ RUN printf 'path-include /usr/share/man/*\n' > /etc/dpkg/dpkg.cfg.d/heig-man-pag
 #    its byte-code compiled by the package's postinst. From the Debian mirror
 #    like every package of this list: the hashed venv of stage 2 exists only
 #    because Baygon is not packaged by Debian. Still no pip in the image.
+#    nano and vim are the terminal's editors (#1316); vim, not vim-tiny
+#    (README, § Editors and git's configuration).
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         gcc \
@@ -99,8 +101,16 @@ RUN apt-get update && \
         procps \
         less \
         python3 \
-        python3-pytest && \
+        python3-pytest \
+        nano \
+        vim && \
     rm -rf /var/lib/apt/lists/*
+
+# 1b. git's system configuration and nano's (#1316; the editor is EDITOR and
+#     VISUAL, beside PAGER): README, § Editors and git's configuration.
+RUN git config --system init.defaultBranch main && \
+    git config --system pull.rebase false && \
+    printf '\n# quiz-base: no history file, the home directory is read-only.\nunset historylog\n' >> /etc/nanorc
 
 # 2. code-server from the GitHub release, pinned version.
 RUN curl -fsSL -o /tmp/code-server.deb \
@@ -238,7 +248,9 @@ RUN d=/usr/local/lib/quiz-base && \
 USER 1000:1000
 WORKDIR /work
 EXPOSE 8080
-ENV PAGER=less
+ENV PAGER=less \
+    EDITOR=nano \
+    VISUAL=nano
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
 # 8. What the release is. Labels change the configuration, never a layer: a
