@@ -16,22 +16,36 @@ import {
   MarkDoneResponse,
   SkipBody,
   SkipResponse,
+  SubmitBody,
+  SubmitResponse,
   type AttemptClosed,
-  type SubmitResponse,
 } from "@quiz/contracts";
 
 import { ApiError, api, refusedWith } from "../api";
-import type { Autosave } from "./autosave";
+import type { Autosave, SaveOutcome } from "./autosave";
 import type { PlayerAction } from "./playerReducer";
 
 /**
  * A write that depends on the answer (a validation, a skip) was not sent:
- * the latest answer is not on the server yet. The player says so and keeps
- * the question open (issue #89).
+ * the latest answer is not on the server yet — `unsaved` (the network, the
+ * server), or `paused`, kept until the resume (D17). The player says so and
+ * keeps the question open (issue #89).
  */
 export class UnsavedAnswer extends Error {
-  constructor() {
-    super("the latest answer is not saved yet");
+  constructor(readonly reason: "unsaved" | "paused" = "unsaved") {
+    super(`the latest answer is not saved yet: ${reason}`);
+  }
+}
+
+/**
+ * The hand-in was not sent (F-LIVE-10, 2026-12-19): an answer is not on the
+ * server yet — `unsaved` (the network, the server), `paused` (kept until the
+ * resume, D17) — or the attempt is over already (`closed`). The attempt
+ * stays open in the first two cases, and the player says why.
+ */
+export class HandInRefused extends Error {
+  constructor(readonly reason: Exclude<SaveOutcome, "saved">) {
+    super(`not handed in: ${reason}`);
   }
 }
 
@@ -61,6 +75,7 @@ export function useStateWrites({
   end,
   pause,
   refresh,
+  freeze,
 }: {
   attemptId: string;
   /** The teacher's walk of their own quiz: nothing is written. */
@@ -76,8 +91,27 @@ export function useStateWrites({
   pause: () => void;
   /** Reads the attempt again: the server knows something this client does not. */
   refresh: () => void;
+  /** Turns the questions read-only (`true`) or back. */
+  freeze: (on: boolean) => void;
 }): StateWrites {
   const base = `/app/api/attempts/${attemptId}`;
+
+  /**
+   * A write that needs EVERY answer on the server first: the questions take
+   * no input from the start of the wait until the write is answered, so a
+   * keystroke between the two cannot be left behind.
+   */
+  const frozenWhile = useCallback(
+    async <T,>(write: () => Promise<T>): Promise<T> => {
+      freeze(true);
+      try {
+        return await write();
+      } finally {
+        freeze(false);
+      }
+    },
+    [freeze],
+  );
 
   /**
    * A `410` on one of the state writes below means what it means on the
@@ -107,18 +141,25 @@ export function useStateWrites({
         dispatch({ type: "done", itemId, done });
         return;
       }
-      // Validation locks the question: what the student typed last must be
-      // on the server before it closes. If it is not — a failed write whose
-      // retry is still pending — the question stays open and the caller says
-      // so, rather than locking an older answer for good.
-      if (!(await saver.settle(itemId))) throw new UnsavedAnswer();
-      const response = MarkDoneResponse.parse(
-        await post(`answers/${itemId}/done`, MarkDoneBody.parse({ done })),
-      );
+      // Validation locks the question, and a checkpoint every question
+      // before it: what the student typed last must be on the server before
+      // they close — every pending answer, not this one only. If it is not (a
+      // failed write still failing, a hung one) the questions stay open and
+      // the caller says so, rather than locking an older answer for good.
+      // Closed meanwhile, there is nothing to say: the end screen shows.
+      const response = await frozenWhile(async () => {
+        const saved = await saver.saveNow();
+        if (saved === "closed") return null;
+        if (saved !== "saved") throw new UnsavedAnswer(saved);
+        return MarkDoneResponse.parse(
+          await post(`answers/${itemId}/done`, MarkDoneBody.parse({ done })),
+        );
+      });
+      if (response === null) return;
       sample(response.serverNow);
       dispatch({ type: "done", itemId, done: response.done });
     },
-    [closed, preview, saver, post, sample, dispatch],
+    [closed, preview, saver, frozenWhile, post, sample, dispatch],
   );
 
   const skip = useCallback(
@@ -187,7 +228,12 @@ export function useStateWrites({
       }
       sample(response.serverNow);
       saver.seed(itemId, response.revision);
-      // A stale revision is not an error: the server checked what it holds.
+      // A stale revision is not an error: the server checked what it holds,
+      // and the screen shows it. The autosave's rule that a newer local edit
+      // wins cannot apply here: the check LOCKED the question on the
+      // server's payload and its correction is of that payload, so no later
+      // write can win. An edit typed during the check is refused
+      // `item_checked` and dropped by the autosave.
       if (!response.accepted && response.payload !== undefined) {
         dispatch({ type: "adopt", itemId, payload: response.payload });
       }
@@ -196,16 +242,21 @@ export function useStateWrites({
     [closed, preview, saver, post, sample, dispatch, refresh],
   );
 
+  // F-LIVE-10: the hand-in waits for every pending answer, and is not sent
+  // while one is unconfirmed — a payload waiting for its retry would be
+  // refused `attempt_closed` once the attempt is handed in. A payload the
+  // server refused for good (`autosave.ts`) holds nothing up.
   const submit = useCallback(async () => {
     if (!preview) {
-      const response = await api<SubmitResponse>(`${base}/submit`, {
-        method: "POST",
-        body: JSON.stringify({ confirm: true }),
+      const response = await frozenWhile(async () => {
+        const saved = await saver.saveNow();
+        if (saved !== "saved") throw new HandInRefused(saved);
+        return SubmitResponse.parse(await post("submit", SubmitBody.parse({ confirm: true })));
       });
       sample(response.serverNow);
     }
     end("submitted");
-  }, [base, preview, sample, end]);
+  }, [preview, frozenWhile, saver, post, sample, end]);
 
   return { markDone, skip, flag, check, submit };
 }

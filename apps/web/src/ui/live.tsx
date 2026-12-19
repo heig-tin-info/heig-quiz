@@ -1006,8 +1006,9 @@ export function VerdictCell({
 
 /**
  * `unsaved`: the question on screen holds an edit it will not send, because
- * the server would refuse it (`PlayerProps.onUnsent`, issue #267). What was
- * sent before it is saved; what is on screen is not.
+ * the server would refuse it (`PlayerProps.onUnsent`, issue #267), or an
+ * edit the server refused (`answer_invalid`, `attempt/autosave.ts`). What
+ * was sent before it is saved; what is on screen is not.
  */
 export type SyncState = "saved" | "saving" | "unsaved" | "offline" | "closed";
 
