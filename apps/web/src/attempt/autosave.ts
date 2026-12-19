@@ -122,7 +122,6 @@ export interface AutosaveOptions extends AutosaveHooks {
   offlineAfterMs?: number;
   backoffBaseMs?: number;
   backoffMaxMs?: number;
-  requestTimeoutMs?: number;
   /** Injectable for the tests; production reads the wall clock. */
   now?: () => number;
 }
@@ -170,7 +169,6 @@ export class Autosave {
   private readonly offlineAfterMs: number;
   private readonly backoffBaseMs: number;
   private readonly backoffMaxMs: number;
-  private readonly requestTimeoutMs: number;
   private readonly now: () => number;
   private state: SyncState = "saved";
   private offline = false;
@@ -190,7 +188,6 @@ export class Autosave {
     this.offlineAfterMs = options.offlineAfterMs ?? OFFLINE_AFTER_MS;
     this.backoffBaseMs = options.backoffBaseMs ?? BACKOFF_BASE_MS;
     this.backoffMaxMs = options.backoffMaxMs ?? BACKOFF_MAX_MS;
-    this.requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
     this.now = options.now ?? (() => Date.now());
   }
 
@@ -436,7 +433,7 @@ export class Autosave {
     this.armOfflineTimer();
     this.publish();
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), this.requestTimeoutMs);
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     this.options
       .send(itemId, body, controller.signal)
       .finally(() => clearTimeout(timeout))
