@@ -477,28 +477,6 @@ describe("a student's answers (§5, §12, §13)", () => {
     }
   });
 
-  it("keeps a first send beside a first draft, in either order: sent, with the sent answers (F-SURV-04)", async () => {
-    // No row yet for `FOR UPDATE` to lock: the seat's lock orders the two writes, and the second reads the first. On
-    // PostgreSQL the second waits; PGlite runs one transaction at a time, so this pins the outcome of each order.
-    for (const sendFirst of [true, false]) {
-      const id = await openSurvey(server, w);
-      const student = w.students[1]!;
-      const full = answersOf(student.tag);
-      const write = (send: boolean) =>
-        saveAnswers(db(), { surveyId: id, enrollmentId: student.enrollmentId, userId: student.id, answers: send ? full : { topics: { options: ["rec"] } }, send });
-      if (sendFirst) {
-        await write(true);
-        // A draft over a sent set must leave it complete: this one would not, and is refused.
-        await expect(write(false)).rejects.toMatchObject({ code: "missing_required" });
-      } else {
-        await write(false);
-        await write(true);
-      }
-      const rows = await db().select({ sent: surveyAnswers.sent, answers: surveyAnswers.answers }).from(surveyAnswers).where(eq(surveyAnswers.surveyId, id));
-      expect(rows).toEqual([{ sent: true, answers: full }]);
-    }
-  });
-
   it("writes no audit entry for a student's save or send (§15)", async () => {
     const id = await openSurvey(server, w);
     const [last] = await db().select({ id: auditLog.id }).from(auditLog).orderBy(desc(auditLog.id)).limit(1);

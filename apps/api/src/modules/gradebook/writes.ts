@@ -65,11 +65,8 @@ async function lockClassroom(tx: Tx, classroomId: string): Promise<void> {
 
 /**
  * The stored column of an activity, made with its kind's defaults when it is
- * the first write to name it; no classroom for a template's. `forUpdate`: the
- * row is read under the lock its settings' update takes (`FOR NO KEY
- * UPDATE`), so a read-modify-write of them waits for a concurrent one and
- * reads what it committed, never reverting it; a mark's FK check (`KEY
- * SHARE`) does not wait on it.
+ * the first write to name it; no classroom for a template's. `forUpdate`:
+ * read `FOR NO KEY UPDATE`, so a concurrent change of its settings is read, never reverted.
  */
 async function ensureColumn(
   tx: Tx,
@@ -279,7 +276,6 @@ export async function patchColumn(
   const changed = await db.transaction(async (tx) => {
     await lock(tx);
     if (body.componentId) await componentOfCourse(tx, scope.course.id, body.componentId, "key share");
-    // Locked: two staff changing different settings of one column both land, and `before` is what stands.
     const column = await ensureColumn(tx, room?.id ?? null, entry, ctx, { forUpdate: true });
     const before: ColumnSettings = settingsOf(column, entry.mode);
     const after: ColumnSettings = {

@@ -53,10 +53,8 @@ function scrubbed(err: unknown): Error {
  * student seat: a roster write that takes the line away holds it for update
  * (`org`'s `releaseLine`), so a write loaded before it finds the line gone
  * — the 404 of a missing survey — and none lands after its rows were
- * released (§12). The same lock orders the seat's own writes: the stored
- * set is read under it, so a draft saved beside a send reads the send it
- * waited for and stays sent, even when no row existed yet for `FOR UPDATE`
- * to lock (F-SURV-04). It leaves a foreign key's `KEY SHARE` free.
+ * released (§12). It also orders the seat's own writes, so a draft beside
+ * a first send reads that send and stays sent (F-SURV-04).
  */
 export async function saveAnswers(
   db: Db,
@@ -85,8 +83,7 @@ export async function saveAnswers(
       const [saved] = await tx
         .select({ sent: surveyAnswers.sent })
         .from(surveyAnswers)
-        .where(and(eq(surveyAnswers.surveyId, surveyId), eq(surveyAnswers.enrollmentId, enrollmentId), eq(surveyAnswers.userId, userId)))
-        .for("update");
+        .where(and(eq(surveyAnswers.surveyId, surveyId), eq(surveyAnswers.enrollmentId, enrollmentId), eq(surveyAnswers.userId, userId)));
       const sent = input.send || saved?.sent === true;
       const missing = sent ? missingRequiredItems(survey.items, answers) : [];
       if (missing.length > 0) throw new SurveyError("missing_required", undefined, { items: missing });

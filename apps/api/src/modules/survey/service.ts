@@ -586,7 +586,7 @@ export async function deleteSurvey(db: Db, row: SurveyRow, actor: AuditActor): P
  * write locks them, so the deletion waits for a close holding one, or the
  * close for it. A student's write is serialized with a roster change by
  * the line itself: the roster write holds it `FOR UPDATE`, the student's
- * write re-reads it `FOR SHARE` (`answers.ts`).
+ * write re-reads it `FOR NO KEY UPDATE` (`answers.ts`).
  */
 export async function releaseSurveyAnswers(tx: Tx, of: { enrollmentId: string } | { userId: string }): Promise<void> {
   const whose = "enrollmentId" in of ? eq(surveyAnswers.enrollmentId, of.enrollmentId) : eq(surveyAnswers.userId, of.userId);
