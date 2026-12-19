@@ -49,11 +49,14 @@ function scrubbed(err: unknown): Error {
  * Two locks, each checked under itself. The survey's row `FOR SHARE`: the
  * close, which locks it for update, waits for this write or this write
  * for the close, and then finds it closed — no row is written after its
- * detachment. The seat `FOR SHARE`, still the caller's claimed student
- * seat: a roster write that takes the line away holds it for update
+ * detachment. The seat `FOR NO KEY UPDATE`, still the caller's claimed
+ * student seat: a roster write that takes the line away holds it for update
  * (`org`'s `releaseLine`), so a write loaded before it finds the line gone
  * — the 404 of a missing survey — and none lands after its rows were
- * released (§12).
+ * released (§12). The same lock orders the seat's own writes: the stored
+ * set is read under it, so a draft saved beside a send reads the send it
+ * waited for and stays sent, even when no row existed yet for `FOR UPDATE`
+ * to lock (F-SURV-04). It leaves a foreign key's `KEY SHARE` free.
  */
 export async function saveAnswers(
   db: Db,
@@ -75,7 +78,7 @@ export async function saveAnswers(
         .select({ id: enrollments.id })
         .from(enrollments)
         .where(and(eq(enrollments.id, enrollmentId), eq(enrollments.userId, userId), eq(enrollments.staff, false)))
-        .for("share");
+        .for("no key update");
       if (!seat) throw notFoundError("survey");
       const problems = surveyAnswerSetProblems(survey.items, answers);
       if (problems.length > 0) throw new SurveyError("answers_invalid", undefined, { problems });

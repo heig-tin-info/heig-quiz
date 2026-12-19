@@ -63,13 +63,27 @@ async function lockClassroom(tx: Tx, classroomId: string): Promise<void> {
   if (room.archivedAt !== null) throw new GradebookError("classroom_archived", "The classroom is archived: its gradebook is read-only");
 }
 
-/** The stored column of an activity, made with its kind's defaults when it is the first write to name it; no classroom for a template's. */
-async function ensureColumn(tx: Tx, classroomId: string | null, entry: GradebookEntryFacts, ctx: CourseWriteContext): Promise<ColumnRow> {
+/**
+ * The stored column of an activity, made with its kind's defaults when it is
+ * the first write to name it; no classroom for a template's. `forUpdate`: the
+ * row is read under the lock its settings' update takes (`FOR NO KEY
+ * UPDATE`), so a read-modify-write of them waits for a concurrent one and
+ * reads what it committed, never reverting it; a mark's FK check (`KEY
+ * SHARE`) does not wait on it.
+ */
+async function ensureColumn(
+  tx: Tx,
+  classroomId: string | null,
+  entry: GradebookEntryFacts,
+  ctx: CourseWriteContext,
+  { forUpdate = false }: { forUpdate?: boolean } = {},
+): Promise<ColumnRow> {
   await tx
     .insert(gradebookColumns)
     .values({ id: randomUUID(), classroomId, ...activityRef(entry), ...defaultSettings(entry.mode), updatedBy: ctx.userId, updatedAt: ctx.now })
     .onConflictDoNothing();
-  const [row] = await tx.select().from(gradebookColumns).where(columnOf(entry));
+  const read = tx.select().from(gradebookColumns).where(columnOf(entry));
+  const [row] = forUpdate ? await read.for("no key update") : await read;
   return row!;
 }
 
@@ -265,7 +279,8 @@ export async function patchColumn(
   const changed = await db.transaction(async (tx) => {
     await lock(tx);
     if (body.componentId) await componentOfCourse(tx, scope.course.id, body.componentId, "key share");
-    const column = await ensureColumn(tx, room?.id ?? null, entry, ctx);
+    // Locked: two staff changing different settings of one column both land, and `before` is what stands.
+    const column = await ensureColumn(tx, room?.id ?? null, entry, ctx, { forUpdate: true });
     const before: ColumnSettings = settingsOf(column, entry.mode);
     const after: ColumnSettings = {
       weight: body.weight ?? before.weight,

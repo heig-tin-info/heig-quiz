@@ -28,7 +28,7 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, gt } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -469,6 +469,24 @@ describe("the mean (F-GBOOK-02)", () => {
       after: { weight: 30, counts: true, position: null },
     });
     await call("PATCH", colUrl("evaluation", "E4"), teacher.headers, { weight: 100 });
+  });
+
+  it("keeps a colleague's change of another setting: an exclusion then a new weight leave the column excluded, audited with what stood", async () => {
+    // The row is read under its update's lock (`patchColumn`): on PostgreSQL the second write waits for the
+    // first and reads it. PGlite runs one transaction at a time, so this pins the outcome, not the race.
+    const [last] = await db().select({ id: auditLog.id }).from(auditLog).orderBy(desc(auditLog.id)).limit(1);
+    expect((await call("PATCH", colUrl("evaluation", "E4"), teacher.headers, { counts: false })).statusCode).toBe(200);
+    const table = GradebookStaff.parse((await call("PATCH", colUrl("evaluation", "E4"), teacher.headers, { weight: 30 })).json());
+    expect(table.columns.find((c) => c.title === "E4")).toMatchObject({ weight: 30, counts: false });
+    const trail = (
+      await db()
+        .select()
+        .from(auditLog)
+        .where(and(eq(auditLog.action, "gradebook.column_updated"), gt(auditLog.id, last!.id)))
+        .orderBy(auditLog.id)
+    ).map((r) => r.payload);
+    expect(trail[1]).toMatchObject({ before: { weight: 100, counts: false }, after: { weight: 30, counts: false } });
+    await call("PATCH", colUrl("evaluation", "E4"), teacher.headers, { weight: 100, counts: true });
   });
 });
 
