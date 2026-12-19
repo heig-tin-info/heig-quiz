@@ -2,8 +2,9 @@
 # What a C or C++ lab uses in the image (README § Testing): gdb under the
 # session's hardening, the binaries, clangd's configuration and the manual
 # pages, Baygon 0.7 (#1102), the debugger's own terminal (#1103), C++20 and
-# its pretty-printers, pytest (2026-11-16). Not the contract: an image
-# derived from quiz-base may change any of it.
+# its pretty-printers, pytest (2026-11-16), the terminal's editors and git's
+# configuration (#1316). Not the contract: an image derived from quiz-base
+# may change any of it.
 # Exits non-zero on the first failure, with a clear message.
 #
 #   ./images/quiz-base/test-toolchain.sh [<image>]    # or IMAGE=
@@ -161,9 +162,9 @@ ok "gdb breaks in main, steps over a line and into square (x=3), bt shows main b
 # --------------------------------------------------------------------------
 head2 "2. the binaries, clangd's configuration, the manual pages"
 # --------------------------------------------------------------------------
-cexec 'test -x /usr/bin/clangd && test -x /usr/bin/gdb && test -x /usr/bin/gcc && test -x /usr/bin/g++ && test -x /usr/bin/make && test -x /usr/bin/git && test -x /usr/bin/python3 && test -x /usr/local/bin/baygon && test -x /usr/bin/pytest' >/dev/null 2>&1 \
-  || fail "one of the expected binaries is missing (clangd, gdb, gcc, g++, make, git, python3, baygon, pytest)"
-ok "gcc, g++, gdb, make, git, clangd, python3, baygon, pytest present"
+cexec 'test -x /usr/bin/clangd && test -x /usr/bin/gdb && test -x /usr/bin/gcc && test -x /usr/bin/g++ && test -x /usr/bin/make && test -x /usr/bin/git && test -x /usr/bin/python3 && test -x /usr/local/bin/baygon && test -x /usr/bin/pytest && test -x /usr/bin/nano && test -x /usr/bin/vim' >/dev/null 2>&1 \
+  || fail "one of the expected binaries is missing (clangd, gdb, gcc, g++, make, git, python3, baygon, pytest, nano, vim)"
+ok "gcc, g++, gdb, make, git, clangd, python3, baygon, pytest, nano, vim present"
 
 cexec 'cmp /etc/clangd/config.yaml /home/student/.config/clangd/config.yaml && cmp /etc/clangd/config.yaml /run/code-server/xdg-config/clangd/config.yaml' >/dev/null 2>&1 \
   || fail "the clangd configuration is not at both expected paths"
@@ -325,5 +326,29 @@ ok "python3 -m pytest -q --junitxml=report.xml: report.xml in /work, 2 tests, 0 
 cexec 'cd /work/pylab && test -d .pytest_cache && ls tests/__pycache__/test_x.cpython-313-pytest-*.pyc' >/dev/null 2>&1 \
   || fail ".pytest_cache or the rewritten test's byte-code is missing in /work"
 ok ".pytest_cache and the assertion-rewritten byte-code land in /work"
+
+# --------------------------------------------------------------------------
+head2 "7. git's configuration and the terminal's editor (#1316)"
+# --------------------------------------------------------------------------
+# README § Editors and git's configuration. The editor is EDITOR and VISUAL,
+# never core.editor, so a student's `export EDITOR=vim` wins; the integrated
+# terminal's GIT_EDITOR (VS Code's, git.terminalGitEditor) needs a browser.
+OUT=$(cexec 'git config --system --list' 2>&1)
+[ "$OUT" = "$(printf 'init.defaultbranch=main\npull.rebase=false')" ] \
+  || fail "/etc/gitconfig is not init.defaultBranch=main, pull.rebase=false, and nothing else" "$OUT"
+ok "/etc/gitconfig: init.defaultBranch main, pull.rebase false, no editor, no identity"
+
+# shellcheck disable=SC2016 # expanded inside the container, not here
+OUT=$(cexec 'rm -rf /tmp/edtest && git init -q /tmp/edtest && cd /tmp/edtest && printf "%s|%s|%s|%s" "$(git var GIT_EDITOR)" "$(git branch --show-current)" "$EDITOR" "$VISUAL"' 2>&1)
+[ "$OUT" = "nano|main|nano|nano" ] || fail "git's editor, the first branch of git init, EDITOR or VISUAL is not the expected one" "$OUT"
+ok "in a fresh repository: git var GIT_EDITOR nano, git init on main, EDITOR and VISUAL nano"
+
+cexec 'grep -qx "unset historylog" /etc/nanorc' >/dev/null 2>&1 \
+  || fail "nano keeps a history file under the read-only home (/etc/nanorc lacks unset historylog)"
+ok "nano writes no history file under the read-only home"
+
+cexec 'grep -qF "\"git.terminalGitEditor\": true" /run/code-server/Machine/settings.json && test -f /usr/lib/code-server/lib/vscode/extensions/git/dist/git-editor.sh' >/dev/null 2>&1 \
+  || fail "git.terminalGitEditor is not on in the machine settings in force, or the git extension has no git-editor.sh"
+ok "integrated terminal: git.terminalGitEditor on in the machine settings in force, git-editor.sh present"
 
 passed

@@ -6,7 +6,8 @@ status-bar extension, the Safe Exam Browser workarounds, the entrypoint,
 user 1000, a read-only root that nothing outside the work volume can write,
 no notebook support), and the C and C++ toolchain of today's labs: `gcc`,
 `g++`, a `gdb` that is really usable (ASLR can be disabled), `make`, `git`,
-`clangd`, `python3`, `pytest`, the man pages and Baygon 0.7.
+`clangd`, `python3`, `pytest`, the man pages and Baygon 0.7, and the
+terminal's editors, `nano` and `vim` (§ Editors and git's configuration).
 
 The repository's CI publishes it, public, as
 `ghcr.io/heig-tin-info/quiz-base:<VERSION>` (§ Releasing); the portal runs a
@@ -55,6 +56,8 @@ invariants 1 and 3 of [CLAUDE.md](../../CLAUDE.md).
 | gdb | 16.3 (Debian 16.3-1) | Debian stable repository |
 | clangd | 19.1.7 | package `clangd` |
 | git | 2.47.3 | Debian stable repository |
+| nano | 8.4 (Debian 8.4-1+deb13u1) | Debian stable repository |
+| vim | 9.1.1230 (Debian 2:9.1.1230-2+deb13u2), with `vim-runtime` | Debian stable repository (package `vim`, not `vim-tiny`: § Editors and git's configuration) |
 | `llvm-vs-code-extensions.vscode-clangd` | 0.6.0 | Open VSX, resolved at build time |
 | `webfreak.debug` | 0.27.0 | Open VSX, resolved at build time |
 | `heig.codespace-statusbar` | 0.4.2 | local source `extension/`, packaged at build time |
@@ -175,11 +178,12 @@ builds derived images, so it runs in CI and on a workstation only.
 - **`test-derived.sh`, the check on derived images**: one that allows one more extension (and a language setting) passes; one that turns automatic tasks on, allows `"*"` or disallows the status-bar extension fails, naming the key.
 - **`test-toolchain.sh`, what a C or C++ lab uses** (a course image may change all of it):
   - § 1 `gdb` runs a program and produces a backtrace, with no "Operation not permitted", and breaks in `main`, steps over a line and into a call;
-  - § 2 the toolchain's binaries (`pytest` included), clangd's configuration at both paths, the man pages;
+  - § 2 the toolchain's binaries (`pytest`, `nano` and `vim` included), clangd's configuration at both paths, the man pages;
   - § 3 Baygon 0.7.0 is on `PATH`, passes a trivial test file and reports a failing one without network, holds no `pip` (nor has `/usr/bin/python3` one) and its byte-code was compiled at build time;
   - § 4 a program debugged through webfreak.debug's real adapter, launched with the configuration the status-bar extension makes, prints its prompt in its own terminal, reads the `7` typed there, stops on a breakpoint, and none of its I/O reaches the debug console;
   - § 5 C++: `g++` has the major version of `gcc`; a C++20 program on `<vector>`, `<ranges>` and `<format>` compiles with `-std=c++20 -Wall -Wextra -pedantic` and runs; gdb breaks in it and prints a `std::vector` through libstdc++'s auto-loaded pretty-printers; § 4's debug session, on a C++ program, keeps its I/O in the Program terminal; `clangd --check` parses the `.cpp` with `-std=c++20` and no error, and a `.c` still with `-std=c17`;
-  - § 6 pytest: `/usr/bin/python3 -m pytest --version` succeeds and pytest's byte-code was compiled at build time; a miniature lab's `make test` (`pytest -vv --junitxml=report.xml`) runs a compiled C program through `subprocess` and checks that `tmp_path` is under `/tmp`, 2 passed; `python3 -m pytest -q --junitxml=report.xml` writes a two-test report in `/work`, and its `conftest.py`, which imports `_pytest.junitxml.xml_key`, finds the key the junitxml plugin stored and leaves a marker; both under `-W error`, and `.pytest_cache` and the rewritten test's byte-code land in `/work`.
+  - § 6 pytest: `/usr/bin/python3 -m pytest --version` succeeds and pytest's byte-code was compiled at build time; a miniature lab's `make test` (`pytest -vv --junitxml=report.xml`) runs a compiled C program through `subprocess` and checks that `tmp_path` is under `/tmp`, 2 passed; `python3 -m pytest -q --junitxml=report.xml` writes a two-test report in `/work`, and its `conftest.py`, which imports `_pytest.junitxml.xml_key`, finds the key the junitxml plugin stored and leaves a marker; both under `-W error`, and `.pytest_cache` and the rewritten test's byte-code land in `/work`;
+  - § 7 git's configuration and the terminal's editor: `/etc/gitconfig` is exactly `init.defaultBranch main` and `pull.rebase false`; in a fresh repository `git var GIT_EDITOR` is nano, the first branch `main`, `EDITOR` and `VISUAL` nano; nano keeps no history file; `git.terminalGitEditor` is on in the machine settings in force and the git extension's `git-editor.sh` is there.
 
 ## Releasing
 
@@ -277,6 +281,8 @@ Added on top, not required but consistent: `extensions.autoCheckUpdates`,
 `security.workspace.trust.enabled`, and `clangd.path: /usr/bin/clangd` +
 `clangd.checkUpdates: false` — without which the clangd extension tries to
 download its binary and fails, the network being cut off (docs/history/analyse.md § 3.5).
+`git.terminalGitEditor: true`: git's editor in the integrated terminal is a
+VS Code tab (§ Editors and git's configuration).
 
 `task.allowAutomaticTasks: off` ([ADR-129](../../../../docs/adr/ADR-129-depot-ouvert-par-l-equipe-dans-l-espace-de-travail.md) §10):
 a repository's `runOn: folderOpen` task never starts by itself. It is set
@@ -643,6 +649,30 @@ The hardening is intact: `test.sh` § 3 keeps checking that no
   (tmpfs) on activation, with the three variables as they were
   read. It is only there for diagnosis; it contains no secret and disappears
   with the container.
+
+## Editors and git's configuration (2026-12-19, #1316)
+
+Until 1.1.0 the image had no terminal editor, and Debian's git falls back on
+the `editor` command: `git commit` without `-m`, a merge message and
+`git rebase -i` failed. In the integrated terminal git now opens the message
+in a VS Code tab and waits until it is saved and closed (`git.terminalGitEditor`
+in the machine settings sets `GIT_EDITOR`; checked in a browser 2026-12-19,
+code-server 4.137.0). Everywhere else the editor is nano, through `EDITOR`
+and `VISUAL` (beside `PAGER`), not `core.editor`: a student's
+`export EDITOR=vim` or `git config core.editor vim` wins outside the
+integrated terminal, `export GIT_EDITOR=vim` inside it. `git config --global`
+fails, the home directory being read-only. nano's `historylog` is unset in
+`/etc/nanorc` for the same reason; vim leaves without a message.
+
+`/etc/gitconfig` holds `init.defaultBranch main` and `pull.rebase false`:
+since git 2.33.1 a pull on divergent branches with neither `pull.rebase` nor
+`pull.ff` set is fatal, and ADR-132 pushes the platform's commits into the
+students' repositories, so their branches diverge. No identity: the portal
+passes it in the environment (§ Git identity of the student).
+
+vim, not vim-tiny: vim-tiny only answers to `vi`, in `compatible` mode, where
+the arrow keys type letters in insert mode. vim costs about 45 MB installed
+(38 MB of `vim-runtime`), nano 3 MB, about 3 % of the image.
 
 ## Baygon (2026-11-15, #1102)
 
