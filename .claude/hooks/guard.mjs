@@ -108,7 +108,7 @@ function commitsAll(args) {
 }
 
 // A test run: `vitest …`, or a package manager running a `test*` script
-// (`pnpm test`, `pnpm -r test`, `pnpm --filter @quiz/api test -- …`,
+// (`pnpm test`, `pnpm -r test`, `pnpm --filter @quiz/api test …`,
 // `npm test`). Leading `VAR=value` assignments are skipped.
 function startsTestRun(words) {
   const w = words.slice(words.findIndex((x) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(x)));

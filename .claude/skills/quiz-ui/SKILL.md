@@ -59,7 +59,7 @@ is the flow, not the styling. Stop and ask.
    the glossary of `docs/spec/01-glossaire-et-domaine.md` §1.5: a label is
    a noun phrase, a button a verb, a sub-text only when it adds a fact, no
    filler, no reassurance, no em-dash aside, no generic masculine. Run
-   `pnpm --filter @quiz/web test -- src/i18n` before the PR: the copy lint
+   `pnpm --filter @quiz/web test src/i18n` before the PR: the copy lint
    refuses the rest. For a new key, or a key whose English changed, then
    draft its German from the English in `src/i18n/de/<domain>.ts` and
    re-stamp (`I18N_STATUS=stamp`, see `src/i18n/status.test.ts`); a

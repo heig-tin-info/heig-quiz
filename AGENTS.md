@@ -101,7 +101,9 @@ session on it.
   `apps/api` and `apps/web` read it (their config caps it at
   `min(6, cores − 1)` otherwise).
 - While iterating, run only the files you touched
-  (`pnpm --filter @quiz/api test -- src/modules/<name>`); the full suite once,
+  (`pnpm --filter @quiz/api test src/modules/<name>`, without `--`: a
+  filtered pnpm hands the `--` to vitest, which then ignores the path and
+  runs every file); the full suite once,
   at the end, with `pnpm -r --workspace-concurrency=1 test`.
 - `guard.mjs` refuses to start a test run while less than 8 GB is available
   or more than 20 vitest workers already run on the machine
