@@ -63,13 +63,24 @@ async function lockClassroom(tx: Tx, classroomId: string): Promise<void> {
   if (room.archivedAt !== null) throw new GradebookError("classroom_archived", "The classroom is archived: its gradebook is read-only");
 }
 
-/** The stored column of an activity, made with its kind's defaults when it is the first write to name it; no classroom for a template's. */
-async function ensureColumn(tx: Tx, classroomId: string | null, entry: GradebookEntryFacts, ctx: CourseWriteContext): Promise<ColumnRow> {
+/**
+ * The stored column of an activity, made with its kind's defaults when it is
+ * the first write to name it; no classroom for a template's. `forUpdate`:
+ * read `FOR NO KEY UPDATE`, so a concurrent change of its settings is read, never reverted.
+ */
+async function ensureColumn(
+  tx: Tx,
+  classroomId: string | null,
+  entry: GradebookEntryFacts,
+  ctx: CourseWriteContext,
+  { forUpdate = false }: { forUpdate?: boolean } = {},
+): Promise<ColumnRow> {
   await tx
     .insert(gradebookColumns)
     .values({ id: randomUUID(), classroomId, ...activityRef(entry), ...defaultSettings(entry.mode), updatedBy: ctx.userId, updatedAt: ctx.now })
     .onConflictDoNothing();
-  const [row] = await tx.select().from(gradebookColumns).where(columnOf(entry));
+  const read = tx.select().from(gradebookColumns).where(columnOf(entry));
+  const [row] = forUpdate ? await read.for("no key update") : await read;
   return row!;
 }
 
@@ -265,7 +276,7 @@ export async function patchColumn(
   const changed = await db.transaction(async (tx) => {
     await lock(tx);
     if (body.componentId) await componentOfCourse(tx, scope.course.id, body.componentId, "key share");
-    const column = await ensureColumn(tx, room?.id ?? null, entry, ctx);
+    const column = await ensureColumn(tx, room?.id ?? null, entry, ctx, { forUpdate: true });
     const before: ColumnSettings = settingsOf(column, entry.mode);
     const after: ColumnSettings = {
       weight: body.weight ?? before.weight,
