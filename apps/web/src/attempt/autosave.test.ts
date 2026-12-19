@@ -22,16 +22,21 @@ const accepted = (revision: number): AutosaveResponse => ({
 interface Sent {
   itemId: string;
   body: AutosaveRequest;
+  signal: AbortSignal;
   resolve: (r: AutosaveResponse) => void;
   reject: (e: unknown) => void;
 }
 
-/** A transport whose every request is held open until the test answers it. */
+/**
+ * A transport whose every request is held open until the test answers it,
+ * or until its signal aborts it, as `fetch` does.
+ */
 function transport() {
   const sent: Sent[] = [];
-  const send = (itemId: string, body: AutosaveRequest) =>
+  const send = (itemId: string, body: AutosaveRequest, signal: AbortSignal) =>
     new Promise<AutosaveResponse>((resolve, reject) => {
-      sent.push({ itemId, body, resolve, reject });
+      signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+      sent.push({ itemId, body, signal, resolve, reject });
     });
   return { sent, send };
 }
@@ -538,6 +543,38 @@ describe("definitive refusals", () => {
  * payloads go again at once, then every answer, bounded.
  */
 describe("saveNow", () => {
+  it("aborts a request that hangs 10 s, which a later saveNow sends again at once", async () => {
+    const { save, sent } = make();
+    save.change("i1", "x");
+    // The hand-in waits its 6 s for the hung request, then says unsaved.
+    const first = save.saveNow();
+    await vi.advanceTimersByTimeAsync(6_000);
+    await expect(first).resolves.toBe("unsaved");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(10_000 - 6_000 - 1);
+    expect(sent[0]!.signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    // Aborted: an ordinary failure, waiting for its backoff.
+    expect(sent[0]!.signal.aborted).toBe(true);
+    expect(sent).toHaveLength(1);
+    // The student tries again: the write leaves at once, and lands.
+    const again = save.saveNow();
+    expect(sent).toHaveLength(2);
+    sent[1]!.resolve(accepted(1));
+    await expect(again).resolves.toBe("saved");
+  });
+
+  it("does not abort a request that answers in time", async () => {
+    const { save, sent } = make();
+    save.change("i1", "x");
+    await vi.advanceTimersByTimeAsync(300);
+    sent[0]!.resolve(accepted(1));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(sent[0]!.signal.aborted).toBe(false);
+    expect(sent).toHaveLength(1);
+  });
+
   it("sends a failed payload again at once rather than after its backoff", async () => {
     const { save, sent } = make();
     save.change("i1", "x");

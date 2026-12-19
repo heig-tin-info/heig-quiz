@@ -348,7 +348,9 @@ export function PlayerView({
   // The reducer's one rule of what may still be written, then the attempt's state.
   const readOnly = item === undefined || !isWritable(state, item.id) || closed !== null || paused;
   // While a validation or the hand-in waits for the answers, the answer
-  // takes no input; the buttons stay as they are, so nothing flickers.
+  // field takes no input. The buttons and the answer's tools stay as they
+  // are, so nothing flickers at each validation: Clear writes through
+  // `setAnswer`, which drops it while frozen.
   const inputReadOnly = readOnly || session.frozen === true;
   // On a phone the three actions live in a sticky footer under the thumb;
   // on a desktop they sit right under the question, where the mouse already
@@ -607,7 +609,7 @@ export function PlayerView({
             <QuestionTools
               item={item}
               answered={answered}
-              readOnly={inputReadOnly}
+              readOnly={readOnly}
               canValidate={canValidate}
               onClear={controls.clear}
               onSkip={() => void controls.toggleSkip()}

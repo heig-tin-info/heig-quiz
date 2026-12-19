@@ -27,12 +27,13 @@ import type { PlayerAction } from "./playerReducer";
 
 /**
  * A write that depends on the answer (a validation, a skip) was not sent:
- * the latest answer is not on the server yet. The player says so and keeps
- * the question open (issue #89).
+ * the latest answer is not on the server yet — `unsaved` (the network, the
+ * server), or `paused`, kept until the resume (D17). The player says so and
+ * keeps the question open (issue #89).
  */
 export class UnsavedAnswer extends Error {
-  constructor() {
-    super("the latest answer is not saved yet");
+  constructor(readonly reason: "unsaved" | "paused" = "unsaved") {
+    super(`the latest answer is not saved yet: ${reason}`);
   }
 }
 
@@ -145,12 +146,16 @@ export function useStateWrites({
       // they close — every pending answer, not this one only. If it is not (a
       // failed write still failing, a hung one) the questions stay open and
       // the caller says so, rather than locking an older answer for good.
+      // Closed meanwhile, there is nothing to say: the end screen shows.
       const response = await frozenWhile(async () => {
-        if ((await saver.saveNow()) !== "saved") throw new UnsavedAnswer();
+        const saved = await saver.saveNow();
+        if (saved === "closed") return null;
+        if (saved !== "saved") throw new UnsavedAnswer(saved);
         return MarkDoneResponse.parse(
           await post(`answers/${itemId}/done`, MarkDoneBody.parse({ done })),
         );
       });
+      if (response === null) return;
       sample(response.serverNow);
       dispatch({ type: "done", itemId, done: response.done });
     },

@@ -979,15 +979,10 @@ describe("the zen player", () => {
       });
       render();
       await userEvent.type(await screen.findByLabelText("Votre réponse"), "2");
-      const puts = () => calls.filter((c) => c.method === "PUT").length;
-      // The save failed once, and waits for its backoff.
-      await waitFor(() => expect(puts()).toBe(1));
       const dialog = await handIn();
       expect(await within(dialog).findByText("Réponses non rendues")).toBeInTheDocument();
       expect(within(dialog).getByText(/Vérifiez votre connexion/)).toBeInTheDocument();
       expect(calls.some((c) => c.url.endsWith("/submit"))).toBe(false);
-      // The save was tried again at once, before the refusal.
-      expect(puts()).toBe(2);
       // Still the player: nothing reads as handed in, and the field takes input again.
       expect(screen.queryByText("Réponses rendues")).toBeNull();
       await userEvent.click(within(dialog).getByRole("button", { name: "Annuler" }));
@@ -1010,6 +1005,51 @@ describe("the zen player", () => {
       expect(calls.some((c) => c.url.endsWith("/submit"))).toBe(false);
     });
 
+    it("says it is paused when the hand-in itself meets a 410 paused", async () => {
+      stubs(attemptView(), {
+        [`POST /app/api/attempts/${ATTEMPT}/submit`]: fail(410, {
+          error: "attempt_closed",
+          reason: "paused",
+          deadlineAt: null,
+          serverNow: "2026-09-20T10:00:01.000Z",
+        }),
+      });
+      render();
+      await screen.findByText("Question 2");
+      const dialog = await handIn();
+      expect(
+        await within(dialog).findByText("Évaluation en pause. Rendez après la reprise."),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Réponses rendues")).toBeNull();
+      expect(screen.queryByText("Le rendu a échoué. Réessayez.")).toBeNull();
+    });
+
+    it("takes no keystroke while it waits for the answers", async () => {
+      const user = flowingClock();
+      const sentTexts: string[] = [];
+      const { fetchMock } = stubs(attemptView());
+      // Every autosave hangs: the hand-in waits its full bound.
+      const base = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((input: RequestInfo | URL, init: RequestInit = {}) => {
+        if (init.method !== "PUT") return base(input, init);
+        sentTexts.push((JSON.parse(String(init.body)) as { payload: { text: string } }).payload.text);
+        return new Promise<Response>(() => {});
+      });
+      render();
+      const field = await screen.findByLabelText("Votre réponse");
+      await user.type(field, "2");
+      await user.click(screen.getByRole("button", { name: "Rendre" }));
+      await screen.findByText("Rendre vos réponses ?");
+      const dialog = screen.getByRole("dialog");
+      await user.click(within(dialog).getByRole("button", { name: "Rendre" }));
+      // A keystroke that reaches the field during the wait is dropped.
+      fireEvent.change(field, { target: { value: "429" } });
+      await elapse(6_000);
+      expect(await within(dialog).findByText("Réponses non rendues")).toBeInTheDocument();
+      expect(field).toHaveValue(42);
+      expect(sentTexts).not.toContain("429");
+    });
+
     it("ends on the 410's reason, with no failure toast", async () => {
       stubs(attemptView(), {
         [`POST /app/api/attempts/${ATTEMPT}/submit`]: fail(410, {
@@ -1025,6 +1065,22 @@ describe("the zen player", () => {
       expect(await screen.findByText("Temps écoulé")).toBeInTheDocument();
       expect(screen.queryByText("Le rendu a échoué. Réessayez.")).toBeNull();
     });
+  });
+
+  it("reads the attempt again when a save is refused for good, and shows what the server holds", async () => {
+    const { calls } = stubs(attemptView(), {
+      [`PUT /app/api/attempts/${ATTEMPT}/answers/i2`]: fail(409, { error: "item_locked" }),
+    });
+    render();
+    const field = await screen.findByLabelText("Votre réponse");
+    const reads = () =>
+      calls.filter((c) => c.method === "GET" && c.url === `/app/api/attempts/${ATTEMPT}`).length;
+    const before = reads();
+    await userEvent.type(field, "2");
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+    await waitFor(() => expect(screen.getByLabelText("Votre réponse")).toHaveValue(4));
+    // Never sent again.
+    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);
   });
 
   it("has no axe violation", async () => {

@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AutosaveRequest, AutosaveResponse } from "@quiz/contracts";
 
 import { ApiError } from "../api";
-import { fail, mockFetch, ok } from "../test/render";
+import { mockFetch, ok } from "../test/render";
 import { Autosave } from "./autosave";
-import { HandInRefused, UnsavedAnswer, useStateWrites } from "./writes";
+import { UnsavedAnswer, useStateWrites } from "./writes";
 
 /*
  * The writes that need every answer on the server first (2026-12-19): the
@@ -19,8 +19,6 @@ const ATTEMPT = "a1";
 const BASE = `/app/api/attempts/${ATTEMPT}`;
 const serverNow = "2026-09-20T10:00:01.000Z";
 const accepted = (revision: number): AutosaveResponse => ({ revision, accepted: true, serverNow });
-const closed410 = (reason: string) =>
-  fail(410, { error: "attempt_closed", reason, deadlineAt: null, serverNow });
 const pausedError = () =>
   new ApiError(410, { error: "attempt_closed", reason: "paused", deadlineAt: null, serverNow });
 
@@ -98,56 +96,6 @@ describe("the hand-in (F-LIVE-10)", () => {
     expect(frozen).toEqual([true, false]);
   });
 
-  it("sends a failed save again at once, and refuses when it fails again", async () => {
-    const { saver, sent, writes, end, frozen, posted } = setup();
-    saver.change("i1", { text: "last" });
-    await vi.advanceTimersByTimeAsync(300);
-    sent[0]!.reject(new TypeError("network"));
-    await vi.advanceTimersByTimeAsync(0);
-    const done = outcome(writes().submit());
-    // Retried now, not after its backoff.
-    expect(sent).toHaveLength(2);
-    sent[1]!.reject(new TypeError("network"));
-    const error = await done;
-    expect(error).toBeInstanceOf(HandInRefused);
-    expect((error as HandInRefused).reason).toBe("unsaved");
-    expect(posted("submit")).toBe(false);
-    expect(end).not.toHaveBeenCalled();
-    // The questions take input again: the attempt stays open.
-    expect(frozen).toEqual([true, false]);
-    expect(saver.condition).toBe("open");
-  });
-
-  it("refuses after six seconds when a save hangs", async () => {
-    const { saver, writes, posted } = setup();
-    saver.change("i1", { text: "last" });
-    const done = outcome(writes().submit());
-    await vi.advanceTimersByTimeAsync(6_000);
-    expect(((await done) as HandInRefused).reason).toBe("unsaved");
-    expect(posted("submit")).toBe(false);
-  });
-
-  it("refuses with the pause as its reason while an answer waits for the resume (D17)", async () => {
-    const { saver, sent, writes, posted, end } = setup();
-    saver.change("i1", { text: "kept" });
-    await vi.advanceTimersByTimeAsync(300);
-    sent[0]!.reject(pausedError());
-    await vi.advanceTimersByTimeAsync(0);
-    const error = await outcome(writes().submit());
-    expect((error as HandInRefused).reason).toBe("paused");
-    // The pause is not lifted: nothing more left.
-    expect(sent).toHaveLength(1);
-    expect(posted("submit")).toBe(false);
-    expect(end).not.toHaveBeenCalled();
-
-    // After the resume, the answer goes and the hand-in passes.
-    saver.resume();
-    sent[1]!.resolve(accepted(1));
-    await vi.advanceTimersByTimeAsync(0);
-    await expect(outcome(writes().submit())).resolves.toBe("resolved");
-    expect(posted("submit")).toBe(true);
-  });
-
   it("is not held up by an answer the server refused for good", async () => {
     const { saver, sent, writes, posted } = setup();
     saver.change("i1", { text: "locked" });
@@ -160,21 +108,6 @@ describe("the hand-in (F-LIVE-10)", () => {
     expect(posted("submit")).toBe(true);
   });
 
-  it("ends the attempt with the 410's reason, not as handed in", async () => {
-    const { writes, end, pause } = setup({ [`POST ${BASE}/submit`]: closed410("deadline") });
-    const error = await outcome(writes().submit());
-    expect(error).toBeInstanceOf(ApiError);
-    expect(end).toHaveBeenCalledWith("deadline");
-    expect(end).not.toHaveBeenCalledWith("submitted");
-    expect(pause).not.toHaveBeenCalled();
-  });
-
-  it("pauses on a 410 paused, and hands nothing in", async () => {
-    const { writes, end, pause } = setup({ [`POST ${BASE}/submit`]: closed410("paused") });
-    await outcome(writes().submit());
-    expect(pause).toHaveBeenCalled();
-    expect(end).not.toHaveBeenCalled();
-  });
 });
 
 describe("a checkpoint's validation", () => {
@@ -202,5 +135,26 @@ describe("a checkpoint's validation", () => {
     expect(await done).toBeInstanceOf(UnsavedAnswer);
     expect(posted("answers/i3/done")).toBe(false);
     expect(frozen).toEqual([true, false]);
+  });
+  it("says the pause, not a failed save, when the answer waits for the resume", async () => {
+    const { saver, sent, writes, posted } = setup();
+    saver.change("i1", { text: "first" });
+    await vi.advanceTimersByTimeAsync(300);
+    sent[0]!.reject(pausedError());
+    await vi.advanceTimersByTimeAsync(0);
+    const error = await outcome(writes().markDone("i3", true));
+    expect(error).toBeInstanceOf(UnsavedAnswer);
+    expect((error as UnsavedAnswer).reason).toBe("paused");
+    expect(posted("answers/i3/done")).toBe(false);
+  });
+
+  it("says nothing once the attempt is over: the end screen does", async () => {
+    const { saver, writes, posted, dispatch } = setup();
+    // An answer was pending when the attempt closed: it never will be saved.
+    saver.change("i1", { text: "first" });
+    saver.stop();
+    await expect(outcome(writes().markDone("i3", true))).resolves.toBe("resolved");
+    expect(posted("answers/i3/done")).toBe(false);
+    expect(dispatch).not.toHaveBeenCalled();
   });
 });

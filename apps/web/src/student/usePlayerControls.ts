@@ -4,6 +4,7 @@ import type { AttemptClosed } from "@quiz/contracts";
 
 import type { PlayerItem, PlayerState } from "../attempt/playerReducer";
 import { refusalCodeOf, type ApiError } from "../api";
+import type { SaveOutcome } from "../attempt/autosave";
 import { HandInRefused, UnsavedAnswer } from "../attempt/useAttempt";
 import { useConfirm } from "../confirm";
 import { useT } from "../i18n";
@@ -73,10 +74,8 @@ export function usePlayerControls({
     try {
       await markDone(item.id, true);
     } catch (error) {
-      toast(
-        t(error instanceof UnsavedAnswer ? "player.validateUnsaved" : "player.validateFailed"),
-        "error",
-      );
+      const key = validateFailure(error);
+      if (key !== null) toast(t(key), "error");
     }
   }, [item, canValidate, blank, notepad, validateLabel, state.navigation, confirm, t, markDone, toast]);
 
@@ -186,7 +185,7 @@ export function usePlayerControls({
 }
 
 /** Why a hand-in was not sent while the attempt stays open: its dialog says it. */
-export type HandInRefusal = "unsaved" | "paused";
+export type HandInRefusal = Exclude<SaveOutcome, "saved" | "closed">;
 
 /**
  * Why a hand-in did not go: an answer not saved or a pause (its dialog says
@@ -195,8 +194,31 @@ export type HandInRefusal = "unsaved" | "paused";
  */
 function notHandedIn(error: unknown): HandInRefusal | "closed" | null {
   if (error instanceof HandInRefused) return error.reason;
+  return closedBy(error);
+}
+
+/** A 410's reason, as the player tells it: a pause, or an end. Null for any other error. */
+function closedBy(error: unknown): "paused" | "closed" | null {
   if (refusalCodeOf(error) !== "attempt_closed") return null;
   return closedReason(error) === "paused" ? "paused" : "closed";
+}
+
+/**
+ * What the toast says of a validation that did not land; null when the
+ * attempt ended meanwhile, which the end screen says.
+ */
+function validateFailure(error: unknown) {
+  const why = error instanceof UnsavedAnswer ? error.reason : closedBy(error);
+  switch (why) {
+    case "unsaved":
+      return "player.validateUnsaved" as const;
+    case "paused":
+      return "player.validatePaused" as const;
+    case "closed":
+      return null;
+    default:
+      return "player.validateFailed" as const;
+  }
 }
 
 const closedReason = (error: unknown) => ((error as ApiError).body as AttemptClosed | null)?.reason;

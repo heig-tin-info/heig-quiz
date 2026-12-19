@@ -126,8 +126,8 @@ export function useAttempt(attemptId: string, initial?: AttemptView): UseAttempt
     frozenRef.current = on;
     setFrozen(on);
   }, []);
-  // The autosave outlives every render; its hooks read the latest refetch.
-  const refreshRef = useRef<() => void>(() => {});
+  // The autosave outlives every render; its hook reads the latest callback.
+  const discardedRef = useRef<(itemId: string) => void>(() => {});
   const [deadlineAt, setDeadlineAt] = useState<number | null>(null);
   const { sample, now: clock } = useServerClock();
   const autosave = useRef<Autosave | null>(null);
@@ -156,15 +156,16 @@ export function useAttempt(attemptId: string, initial?: AttemptView): UseAttempt
   // --- The autosave, one per attempt ---------------------------------------
   if (autosave.current === null) {
     autosave.current = new Autosave({
-      send: (itemId, body) =>
+      send: (itemId, body, signal) =>
         api<AutosaveResponse>(`/app/api/attempts/${attemptId}/answers/${itemId}`, {
           method: "PUT",
           body: JSON.stringify(body),
+          signal,
         }),
       onState: setSync,
       onAdopt: (itemId, payload) => dispatch({ type: "adopt", itemId, payload }),
       // Locked, checked or acquired since: the screen shows what the server holds.
-      onDiscarded: () => refreshRef.current(),
+      onDiscarded: (itemId) => discardedRef.current(itemId),
       onServerNow: (iso, rttMs) => sample(iso, rttMs),
       onClosed: (info) => {
         if (info?.reason === "paused") {
@@ -303,9 +304,21 @@ export function useAttempt(attemptId: string, initial?: AttemptView): UseAttempt
   // Never cancels a read under way: on a slow network the polls below would
   // otherwise restart one another and none would land.
   const refresh = useCallback(() => void refetch({ cancelRefetch: false }), [refetch]);
+  // A dropped answer gives way to the server's: the view held now at once,
+  // then the attempt read again. The refetch alone may change nothing: an
+  // unchanged view is the same object, and the screen would keep the
+  // dropped text.
+  const discarded = useCallback(
+    (itemId: string) => {
+      const held = view?.items.find((item) => item.id === itemId);
+      if (held) dispatch({ type: "adopt", itemId, payload: held.answer });
+      refresh();
+    },
+    [view, refresh],
+  );
   useEffect(() => {
-    refreshRef.current = refresh;
-  }, [refresh]);
+    discardedRef.current = discarded;
+  }, [discarded]);
   const {
     markDone,
     skip,
