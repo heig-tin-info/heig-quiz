@@ -260,6 +260,7 @@ workspace build and typecheck after narrowing its exports.
 | --- | --- | --- |
 | `*.test.ts` | every package, `apps/runner`, `apps/codespace`, `apps/api` | plain Vitest, no I/O (the portal's git tests run real `git` on temporary repositories) |
 | `*.db.test.ts` | `apps/api` | an in-memory PGlite created by `apps/api/src/test/db.ts`, migrated with the real files under `drizzle/`; `testApp()` returns a Fastify stub carrying that database and a `TestClock`, so a deadline is driven by moving the clock rather than by sleeping |
+| `*.pg.test.ts` | `apps/api` | a real PostgreSQL named by `TEST_PG_URL`, a database of their own per file (`apps/api/src/test/pg.ts`); skipped without it, run by CI's `test-api-pg` job on PostgreSQL 17 |
 | `*.test.tsx` | `apps/web`, the `qt-*` clients | Vitest with jsdom; `apps/web` runs its `.test.ts` files in a plain `node` project and its `.test.tsx` files in a `dom` project |
 | `*.leak.test.ts`, `toStudent.test.ts` | `apps/api/src/modules/live`, every `qt-*` | the content-safety tests of invariant 4 |
 | `*.int.test.ts` | `apps/runner` | real containers, `pnpm --filter @quiz/runner test:integration`, skipped without Podman |
@@ -268,6 +269,17 @@ workspace build and typecheck after narrowing its exports.
 On the shared workstation run `VITEST_MAX_WORKERS=4 pnpm -r
 --workspace-concurrency=1 test` (one command), following `AGENTS.md`'s memory
 guard. The runner integration suite is separate.
+
+PGlite runs one transaction at a time, so a race between two writers (a
+lost update, a lock taken too late) cannot happen in a `*.db.test.ts`; it
+is a `*.pg.test.ts`, on a throwaway database with two writers ordered by
+locks, as `apps/api/src/test/pg.ts` describes. Check that it fails with the
+fix reverted. Locally, against the PostgreSQL of `docker-compose.dev.yml`:
+
+```bash
+docker compose -f docker-compose.dev.yml up -d postgres
+TEST_PG_URL=postgres://quiz:quiz@localhost:5432/quiz pnpm --filter @quiz/api test .pg.test.ts
+```
 
 The cross-type contract of the question types is one test,
 `packages/registry/src/server.test.ts`: for every registered type it runs

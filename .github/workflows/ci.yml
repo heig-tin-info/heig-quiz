@@ -131,6 +131,44 @@ jobs:
       - if: env.RUN == 'true'
         run: pnpm --filter "@quiz/${{ matrix.pkg }}" test --shard=${{ matrix.shard }}/${{ matrix.shards }}
 
+  # The API's `*.pg.test.ts` on a real PostgreSQL 17, production's: what
+  # PGlite cannot run, two transactions at once (src/test/pg.ts), and the
+  # pg-boss check. Each file migrates a database of its own on the service.
+  # The shards above skip these files: they have no `TEST_PG_URL`. A pull
+  # request that leaves the API alone skips the steps, as in `test-app`.
+  test-api-pg:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: quiz
+          POSTGRES_PASSWORD: quiz
+          POSTGRES_DB: quiz
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U quiz"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      RUN: ${{ needs.changes.outputs.api }}
+      TEST_PG_URL: postgres://quiz:quiz@localhost:5432/quiz
+    steps:
+      - if: env.RUN != 'true'
+        run: echo "This pull request changes no code that api depends on; its PostgreSQL tests are skipped."
+      - if: env.RUN == 'true'
+        uses: actions/checkout@v7
+      - if: env.RUN == 'true'
+        uses: ./.github/actions/setup
+      - if: env.RUN == 'true'
+        run: pnpm --filter "@quiz/api^..." build
+      - if: env.RUN == 'true'
+        run: pnpm --filter @quiz/api test .pg.test.ts
+
   # Every other package's `test`: the question types, domain, contracts, ui,
   # diagram, docrender, registry, the runner's and the codespace portal's
   # unit suites, and the kiosk extension's plain-Node tests
@@ -165,7 +203,7 @@ jobs:
   # merge commit and its first parent (the base) are all the diff needs.
   checks:
     if: always()
-    needs: [changes, build-typecheck, test-app, test-rest]
+    needs: [changes, build-typecheck, test-app, test-api-pg, test-rest]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -202,9 +240,9 @@ jobs:
       - env:
           CHANGES: ${{ needs.changes.result }}
           CODE: ${{ needs.changes.outputs.code }}
-          RESULTS: ${{ needs.build-typecheck.result }} ${{ needs.test-app.result }} ${{ needs.test-rest.result }}
+          RESULTS: ${{ needs.build-typecheck.result }} ${{ needs.test-app.result }} ${{ needs.test-api-pg.result }} ${{ needs.test-rest.result }}
         run: |
-          echo "changes: $CHANGES (code: $CODE); build-typecheck, test-app, test-rest: $RESULTS"
+          echo "changes: $CHANGES (code: $CODE); build-typecheck, test-app, test-api-pg, test-rest: $RESULTS"
           [ "$CHANGES" = success ] || exit 1
           for result in $RESULTS; do
             case "$result" in
