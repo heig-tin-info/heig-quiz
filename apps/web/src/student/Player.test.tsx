@@ -955,6 +955,78 @@ describe("the zen player", () => {
     });
   });
 
+  /*
+   * 2026-12-19: the hand-in waits for the pending answers, and is refused
+   * while one is not on the server. The student must not believe it went.
+   */
+  describe("the hand-in (F-LIVE-10)", () => {
+    const handIn = async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Rendre" }));
+      await screen.findByText("Rendre vos réponses ?");
+      const dialog = screen.getByRole("dialog");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Rendre" }));
+      return dialog;
+    };
+
+    it("refuses while an answer cannot be saved, says so, and keeps the attempt open", async () => {
+      const { calls } = stubs(attemptView(), {
+        [`PUT /app/api/attempts/${ATTEMPT}/answers/i2`]: fail(500, { error: "boom" }),
+        [`POST /app/api/attempts/${ATTEMPT}/submit`]: ok({
+          state: "submitted",
+          submittedAt: "2026-09-20T10:05:00.000Z",
+          serverNow: "2026-09-20T10:05:00.000Z",
+        }),
+      });
+      render();
+      await userEvent.type(await screen.findByLabelText("Votre réponse"), "2");
+      const puts = () => calls.filter((c) => c.method === "PUT").length;
+      // The save failed once, and waits for its backoff.
+      await waitFor(() => expect(puts()).toBe(1));
+      const dialog = await handIn();
+      expect(await within(dialog).findByText("Réponses non rendues")).toBeInTheDocument();
+      expect(within(dialog).getByText(/Vérifiez votre connexion/)).toBeInTheDocument();
+      expect(calls.some((c) => c.url.endsWith("/submit"))).toBe(false);
+      // The save was tried again at once, before the refusal.
+      expect(puts()).toBe(2);
+      // Still the player: nothing reads as handed in, and the field takes input again.
+      expect(screen.queryByText("Réponses rendues")).toBeNull();
+      await userEvent.click(within(dialog).getByRole("button", { name: "Annuler" }));
+      await waitFor(() => expect(screen.getByLabelText("Votre réponse")).not.toBeDisabled());
+    });
+
+    it("says it is paused when the answer waits for the resume", async () => {
+      const { calls } = stubs(attemptView(), {
+        [`PUT /app/api/attempts/${ATTEMPT}/answers/i2`]: fail(410, {
+          error: "attempt_closed",
+          reason: "paused",
+          deadlineAt: null,
+          serverNow: "2026-09-20T10:00:01.000Z",
+        }),
+      });
+      render();
+      await userEvent.type(await screen.findByLabelText("Votre réponse"), "2");
+      const dialog = await handIn();
+      expect(await within(dialog).findByText(/Rendez après la reprise/)).toBeInTheDocument();
+      expect(calls.some((c) => c.url.endsWith("/submit"))).toBe(false);
+    });
+
+    it("ends on the 410's reason, with no failure toast", async () => {
+      stubs(attemptView(), {
+        [`POST /app/api/attempts/${ATTEMPT}/submit`]: fail(410, {
+          error: "attempt_closed",
+          reason: "deadline",
+          deadlineAt: null,
+          serverNow: "2026-09-20T10:00:01.000Z",
+        }),
+      });
+      render();
+      await screen.findByText("Question 2");
+      await handIn();
+      expect(await screen.findByText("Temps écoulé")).toBeInTheDocument();
+      expect(screen.queryByText("Le rendu a échoué. Réessayez.")).toBeNull();
+    });
+  });
+
   it("has no axe violation", async () => {
     const view = attemptView();
     stubs(view);

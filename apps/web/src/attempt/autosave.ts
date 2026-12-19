@@ -16,7 +16,11 @@
  *     turns `offline` after 3 s without an acknowledgement; the unacked
  *     payloads stay in memory and are replayed on reconnect (N-RES-02);
  *   - `accepted: false` means the server holds something newer: the client
- *     ADOPTS the payload and the revision it was handed;
+ *     ADOPTS the payload and the revision it was handed, unless the student
+ *     typed again since that write left — the newer local edit then wins
+ *     (2026-12-19): it leaves at a revision above the server's;
+ *   - a refusal the server will repeat whatever the timing (a closed list,
+ *     {@link DISCARDED} and {@link REJECTED}) is never retried;
  *   - a `410` stops every write for the attempt. Its `paused` reason is the
  *     one recoverable case (decision D17): the payloads are kept and sent
  *     again when the evaluation resumes.
@@ -33,8 +37,10 @@
 import type { AttemptClosed, AutosaveRequest, AutosaveResponse } from "@quiz/contracts";
 import { ANSWER_COORDINATES } from "@quiz/contracts";
 
-import { ApiError } from "../api";
-import type { SyncState as BadgeState } from "../ui";
+import { ApiError, refusalCodeOf } from "../api";
+import type { SyncState } from "../ui";
+
+export type { SyncState };
 
 const DEBOUNCE_MS = 300;
 const OFFLINE_AFTER_MS = 3_000;
@@ -42,10 +48,29 @@ const BACKOFF_BASE_MS = 500;
 const BACKOFF_MAX_MS = 5_000;
 
 /**
- * The states of `SyncBadge` (`ui/live.tsx`), which is this object's face, but
- * `unsaved`: an edit the server would refuse is the player's to report.
+ * How long {@link Autosave.saveNow} waits for the pending answers: two
+ * autosave backoffs, and short enough that a hung request never reads as a
+ * dead button (issue #125). Home and the hand-in share it.
  */
-export type SyncState = Exclude<BadgeState, "unsaved">;
+export const SAVE_NOW_BOUND_MS = 6_000;
+
+/**
+ * Refusals that say the item takes no write any more (a crossed checkpoint,
+ * a checked question, one carried over by a partial retake): the payload is
+ * dropped, never retried, and the player reads the attempt again to show
+ * what the server holds. A closed list on purpose: any other refusal (401,
+ * 403, 5xx, the network) may pass on the next try.
+ */
+const DISCARDED: ReadonlySet<string> = new Set(["item_locked", "item_checked", "item_acquired"]);
+/**
+ * The payload itself is refused (`422 answer_invalid`): sending it again
+ * would be refused again. It stays on screen, `unsaved`, until the next edit
+ * of the question; nothing is read again.
+ */
+const REJECTED: ReadonlySet<string> = new Set(["answer_invalid"]);
+
+/** Why the pending answers are not all on the server, or that they are. */
+export type SaveOutcome = "saved" | "unsaved" | "paused" | "closed";
 
 /** Posts one autosave. Rejecting with a `410` ApiError closes the attempt. */
 type AutosaveTransport = (itemId: string, body: AutosaveRequest) => Promise<AutosaveResponse>;
@@ -53,8 +78,16 @@ type AutosaveTransport = (itemId: string, body: AutosaveRequest) => Promise<Auto
 interface AutosaveHooks {
   /** The sync badge. Called only when the state actually changes. */
   onState?: (state: SyncState) => void;
-  /** `accepted: false`: the server's payload wins and the UI must show it. */
+  /**
+   * `accepted: false` with nothing newer typed since: the server's payload
+   * wins and the UI must show it.
+   */
   onAdopt?: (itemId: string, payload: unknown, revision: number) => void;
+  /**
+   * The server will never take this item's answer ({@link DISCARDED}): the
+   * pending payload is dropped, and the UI reads the attempt again.
+   */
+  onDiscarded?: (itemId: string) => void;
   /** Every response's `serverNow`, with the round trip that carried it. */
   onServerNow?: (serverNow: string, rttMs: number) => void;
   /** A `410`. `paused` is recoverable, the three others are final. */
@@ -84,6 +117,10 @@ interface ItemState {
   retry: ReturnType<typeof setTimeout> | null;
   /** Consecutive failures, for the backoff. */
   failures: number;
+  /** The server refused the latest payload itself ({@link REJECTED}), until the next edit. */
+  rejected: boolean;
+  /** The server dropped the latest payload ({@link DISCARDED}), until the next edit. */
+  discarded: boolean;
 }
 
 const newItem = (revision: number): ItemState => ({
@@ -95,6 +132,8 @@ const newItem = (revision: number): ItemState => ({
   debounce: null,
   retry: null,
   failures: 0,
+  rejected: false,
+  discarded: false,
 });
 
 /** `410` is the one status that means "stop", whatever else went wrong. */
@@ -165,6 +204,16 @@ export class Autosave {
     return this.items.get(itemId)?.revision ?? 0;
   }
 
+  /**
+   * Whether the answer on screen is newer than the one the server holds at
+   * `revision`: typed since, not acknowledged, and not dropped by a refusal
+   * ({@link DISCARDED}). A refetch keeps such an answer on screen.
+   */
+  isAhead(itemId: string, revision: number): boolean {
+    const item = this.items.get(itemId);
+    return item !== undefined && !item.discarded && item.revision > revision;
+  }
+
   /** One change of one item's answer: bumps the revision and debounces. */
   change(itemId: string, payload: unknown): void {
     if (this.final) return;
@@ -174,6 +223,8 @@ export class Autosave {
     item.pending = payload;
     item.pendingRevision = item.revision;
     item.hasPending = true;
+    item.rejected = false;
+    item.discarded = false;
     if (item.debounce !== null) clearTimeout(item.debounce);
     item.debounce = setTimeout(() => {
       item.debounce = null;
@@ -192,7 +243,8 @@ export class Autosave {
    * validation must lock the answer the student last typed, never an older
    * one, and "I won't answer" right after emptying a field must reach the
    * server after the empty payload. On `false` the caller does NOT proceed.
-   * It never rejects.
+   * A payload the server refused for good (`refused`) leaves nothing to
+   * send: `true`. It never rejects.
    */
   settle(itemId: string): Promise<boolean> {
     const item = this.items.get(itemId);
@@ -248,6 +300,44 @@ export class Autosave {
         });
       }
     });
+  }
+
+  /**
+   * Sends now every payload whose last send FAILED and waits for its backoff,
+   * without lifting a pause (D17) or resetting the backoff: what an action
+   * that needs every answer on the server does before it waits for them.
+   */
+  retryFailed(): void {
+    if (this.final || this.stopped || this.paused) return;
+    for (const [itemId, item] of this.items) {
+      if (item.retry === null) continue;
+      clearTimeout(item.retry);
+      item.retry = null;
+      this.flush(itemId);
+    }
+  }
+
+  /**
+   * Every pending answer to the server, now: the failed ones are sent again
+   * at once ({@link retryFailed}), then {@link settleAll}, bounded by
+   * {@link SAVE_NOW_BOUND_MS} since a request may never answer. `saved` once
+   * the server holds them all; otherwise why not: `unsaved` (a failed or
+   * hung write), `paused` (kept until the resume), `closed` (never). What
+   * Home (issue #125), a validation and the hand-in wait for. Never rejects.
+   */
+  async saveNow(boundMs = SAVE_NOW_BOUND_MS): Promise<SaveOutcome> {
+    this.retryFailed();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const saved = await Promise.race([
+      this.settleAll(),
+      new Promise<false>((resolve) => {
+        timer = setTimeout(() => resolve(false), boundMs);
+      }),
+    ]);
+    clearTimeout(timer);
+    if (saved) return "saved";
+    const condition = this.condition;
+    return condition === "open" ? "unsaved" : condition;
   }
 
   /**
@@ -326,7 +416,7 @@ export class Autosave {
     this.publish();
     this.options.send(itemId, body).then(
       (response) => this.acknowledged(itemId, sentRevision, response, startedAt),
-      (error: unknown) => this.failed(itemId, error),
+      (error: unknown) => this.failed(itemId, sentRevision, error),
     );
   }
 
@@ -343,11 +433,21 @@ export class Autosave {
     item.inFlight = false;
     item.failures = 0;
     this.options.onServerNow?.(response.serverNow, Math.max(0, this.now() - startedAt));
-    // The server holds something newer: its payload wins, revision included
-    // (last-writer-wins BY REVISION, not by arrival order).
+    // The server holds something newer (another tab). Last-writer-wins BY
+    // REVISION: its payload wins, revision included — unless the student
+    // typed again since this write left. That edit is on screen and leaves
+    // next: it wins, at a revision above the server's (2026-12-19), so the
+    // screen and the server never part ways.
     if (!response.accepted && response.payload !== undefined) {
-      item.revision = Math.max(item.revision, response.revision);
-      this.options.onAdopt?.(itemId, response.payload, response.revision);
+      if (item.hasPending && item.pendingRevision > sentRevision) {
+        if (item.pendingRevision <= response.revision) {
+          item.revision = response.revision + 1;
+          item.pendingRevision = item.revision;
+        }
+      } else {
+        item.revision = Math.max(item.revision, response.revision);
+        this.options.onAdopt?.(itemId, response.payload, response.revision);
+      }
     }
     // Anything typed while this request was in flight is still pending, and
     // leaves next with the LATEST payload rather than the queued one.
@@ -365,10 +465,15 @@ export class Autosave {
     for (const resolve of list) resolve(saved);
   }
 
-  private failed(itemId: string, error: unknown): void {
+  private failed(itemId: string, sentRevision: number, error: unknown): void {
     const item = this.items.get(itemId);
     if (!item || this.final) return;
     item.inFlight = false;
+    const code = refusalCodeOf(error);
+    if (code !== null && (DISCARDED.has(code) || REJECTED.has(code))) {
+      this.refused(itemId, item, sentRevision, DISCARDED.has(code));
+      return;
+    }
     this.release(itemId, false);
     const { closed, info } = closedBody(error);
     if (closed) {
@@ -399,6 +504,31 @@ export class Autosave {
     this.publish();
   }
 
+  /**
+   * A refusal the server would repeat: never retried, and it holds nothing
+   * up — a waiter is released as saved, since there is nothing left to send.
+   * `discard`: the item takes no write any more, the payload goes. Otherwise
+   * the payload was refused: it stays on screen, `unsaved`, unless the
+   * student typed again since it left, which leaves next and may be valid.
+   */
+  private refused(itemId: string, item: ItemState, sentRevision: number, discard: boolean): void {
+    if (item.retry !== null) clearTimeout(item.retry);
+    item.retry = null;
+    item.failures = 0;
+    if (!discard && item.pendingRevision > sentRevision) {
+      this.flush(itemId);
+      return;
+    }
+    item.hasPending = false;
+    item.pending = null;
+    item.rejected = !discard;
+    item.discarded = discard;
+    this.clearOfflineIfSettled();
+    this.publish();
+    this.release(itemId, true);
+    if (discard) this.options.onDiscarded?.(itemId);
+  }
+
   /** "offline" is 3 s without an acknowledgement, not "a request failed". */
   private armOfflineTimer(): void {
     if (this.offlineTimer !== null || this.offline) return;
@@ -427,7 +557,9 @@ export class Autosave {
         ? "offline"
         : this.dirty
           ? "saving"
-          : "saved";
+          : [...this.items.values()].some((item) => item.rejected)
+            ? "unsaved"
+            : "saved";
     if (next === this.state) return;
     this.state = next;
     this.options.onState?.(next);

@@ -44,7 +44,7 @@ import { api } from "../api";
 import { endAttemptLocalState } from "./localState";
 import { useEventStream } from "../realtime/useEventStream";
 import { useServerClock } from "../realtime/useServerClock";
-import { Autosave, type SyncState } from "./autosave";
+import { Autosave, type SaveOutcome, type SyncState } from "./autosave";
 import {
   emptyPlayerState,
   playerReducer,
@@ -56,7 +56,7 @@ import { useDocumentVisible, useJournal, useOnlineResume, usePosition, type Repo
 import { useStateWrites, type StateWrites } from "./writes";
 import { attemptKey } from "../queryKeys";
 
-export { UnsavedAnswer } from "./writes";
+export { HandInRefused, UnsavedAnswer } from "./writes";
 
 /** Why the attempt stopped accepting writes. `null` while it is running. */
 interface ClosedInfo {
@@ -78,6 +78,12 @@ export interface UseAttempt extends StateWrites {
   closed: ClosedInfo | null;
   /** The teacher pressed pause (decision D17): everything is buffered. */
   paused: boolean;
+  /**
+   * A validation or the hand-in waits for the answers to reach the server:
+   * the questions take no input until it is answered, so no keystroke slips
+   * in between the wait and the write.
+   */
+  frozen: boolean;
   dispatch: (action: PlayerAction) => void;
   /**
    * `answered`: the payload holds something (the type's `isAnswered`). The
@@ -88,16 +94,14 @@ export interface UseAttempt extends StateWrites {
   /** F-EVAL-13: the journal. Never blocks, never surfaces an error. */
   report: Report;
   /**
-   * Issue #125: sends every pending answer now. `saved` once the server
-   * holds them all; otherwise why not — `unsaved` (a failed write: the
-   * network, the server), `paused` (the teacher paused: kept until the
-   * resume), `closed` (the attempt ended: they never will be). What leaving
-   * the player waits for; it never rejects, and it does not bound the wait.
+   * Issue #125: sends every pending answer now (`Autosave.saveNow`, bounded).
+   * `saved` once the server holds them all; otherwise why not — `unsaved` (a
+   * failed or hung write: the network, the server), `paused` (the teacher
+   * paused: kept until the resume), `closed` (the attempt ended: they never
+   * will be). What leaving the player waits for; it never rejects.
    */
-  flush: () => Promise<FlushResult>;
+  flush: () => Promise<SaveOutcome>;
 }
-
-type FlushResult = "saved" | "unsaved" | "paused" | "closed";
 
 /** The re-reading of the attempt while a checked question awaits its verdict. */
 const CHECK_POLL_MS = 3_000;
@@ -114,6 +118,16 @@ export function useAttempt(attemptId: string, initial?: AttemptView): UseAttempt
   const [sync, setSync] = useState<SyncState>("saved");
   const [closed, setClosed] = useState<ClosedInfo | null>(null);
   const [paused, setPaused] = useState(false);
+  // A ref beside the state: a keystroke in the render before the freeze
+  // shows must not slip through either.
+  const [frozen, setFrozen] = useState(false);
+  const frozenRef = useRef(false);
+  const freeze = useCallback((on: boolean) => {
+    frozenRef.current = on;
+    setFrozen(on);
+  }, []);
+  // The autosave outlives every render; its hooks read the latest refetch.
+  const refreshRef = useRef<() => void>(() => {});
   const [deadlineAt, setDeadlineAt] = useState<number | null>(null);
   const { sample, now: clock } = useServerClock();
   const autosave = useRef<Autosave | null>(null);
@@ -149,6 +163,8 @@ export function useAttempt(attemptId: string, initial?: AttemptView): UseAttempt
         }),
       onState: setSync,
       onAdopt: (itemId, payload) => dispatch({ type: "adopt", itemId, payload }),
+      // Locked, checked or acquired since: the screen shows what the server holds.
+      onDiscarded: () => refreshRef.current(),
       onServerNow: (iso, rttMs) => sample(iso, rttMs),
       onClosed: (info) => {
         if (info?.reason === "paused") {
@@ -192,9 +208,10 @@ export function useAttempt(attemptId: string, initial?: AttemptView): UseAttempt
   useEffect(() => {
     if (!view) return;
     // Read before `seed` raises the local revisions to the view's: an item
-    // still above it holds keystrokes the server has not acknowledged.
+    // still above it holds keystrokes the server has not acknowledged (and
+    // has not dropped for good: the view's answer then wins).
     const unsaved = new Set(
-      view.items.filter((item) => saver.revisionOf(item.id) > item.revision).map((item) => item.id),
+      view.items.filter((item) => saver.isAhead(item.id, item.revision)).map((item) => item.id),
     );
     dispatch({ type: "load", view, unsaved });
     for (const item of view.items) saver.seed(item.id, item.revision);
@@ -275,7 +292,7 @@ export function useAttempt(attemptId: string, initial?: AttemptView): UseAttempt
 
   const setAnswer = useCallback(
     (itemId: string, payload: unknown, answered?: boolean) => {
-      if (closed !== null) return;
+      if (closed !== null || frozenRef.current) return;
       dispatch({ type: "answer", itemId, payload, ...(answered === undefined ? {} : { answered }) });
       if (!preview) saver.change(itemId, payload);
     },
@@ -286,6 +303,9 @@ export function useAttempt(attemptId: string, initial?: AttemptView): UseAttempt
   // Never cancels a read under way: on a slow network the polls below would
   // otherwise restart one another and none would land.
   const refresh = useCallback(() => void refetch({ cancelRefetch: false }), [refetch]);
+  useEffect(() => {
+    refreshRef.current = refresh;
+  }, [refresh]);
   const {
     markDone,
     skip,
@@ -302,6 +322,7 @@ export function useAttempt(attemptId: string, initial?: AttemptView): UseAttempt
     end,
     pause,
     refresh,
+    freeze,
   });
 
   // ADR-124 §3: a verdict to come is read again, a bounded number of times
@@ -325,11 +346,7 @@ export function useAttempt(attemptId: string, initial?: AttemptView): UseAttempt
   }, [awaiting, closed, preview, polls, refresh]);
   const run = useAttemptRun(attemptId);
 
-  const flush = useCallback(async (): Promise<FlushResult> => {
-    if (await saver.settleAll()) return "saved";
-    const condition = saver.condition;
-    return condition === "open" ? "unsaved" : condition;
-  }, [saver]);
+  const flush = useCallback(() => saver.saveNow(), [saver]);
 
   return useMemo(
     () => ({
@@ -341,6 +358,7 @@ export function useAttempt(attemptId: string, initial?: AttemptView): UseAttempt
       deadlineAt,
       closed,
       paused,
+      frozen,
       dispatch,
       setAnswer,
       markDone,
@@ -361,6 +379,7 @@ export function useAttempt(attemptId: string, initial?: AttemptView): UseAttempt
       deadlineAt,
       closed,
       paused,
+      frozen,
       setAnswer,
       markDone,
       skip,

@@ -4,7 +4,7 @@ import type { AttemptClosed } from "@quiz/contracts";
 
 import type { PlayerItem, PlayerState } from "../attempt/playerReducer";
 import { refusalCodeOf, type ApiError } from "../api";
-import { UnsavedAnswer } from "../attempt/useAttempt";
+import { HandInRefused, UnsavedAnswer } from "../attempt/useAttempt";
 import { useConfirm } from "../confirm";
 import { useT } from "../i18n";
 import { useToast } from "../notify";
@@ -48,6 +48,8 @@ export function usePlayerControls({
   const confirm = useConfirm();
   const { state, dispatch, markDone, skip, flag, submit, setAnswer, check: checkItem } = session;
   const [submitting, setSubmitting] = useState(false);
+  // Why the last hand-in was not sent, said in its dialog, which stays open.
+  const [refusal, setRefusal] = useState<HandInRefusal | null>(null);
   const [checking, setChecking] = useState(false);
   // The validation step is named for what it closes: an empty question is
   // left blank, not validated (F-LIVE-08).
@@ -108,14 +110,22 @@ export function usePlayerControls({
     if (item) setAnswer(item.id, emptyAnswerOf(item.type, item.student), false);
   }, [item, setAnswer]);
 
+  // F-LIVE-10: an answer not on the server yet keeps the attempt open, and
+  // the dialog says so in place of the confirmation's promise; a 410 that
+  // ended the attempt is the end screen's to say.
   const handIn = useCallback(async () => {
+    setRefusal(null);
     try {
       await submit();
-    } catch {
-      toast(t("player.submitFailed"), "error");
-    } finally {
-      setSubmitting(false);
+    } catch (error) {
+      const why = notHandedIn(error);
+      if (why === "unsaved" || why === "paused") {
+        setRefusal(why);
+        return;
+      }
+      if (why === null) toast(t("player.submitFailed"), "error");
     }
+    setSubmitting(false);
   }, [submit, toast, t]);
 
   // `Alt` and `Ctrl` are held on purpose: the bare keys belong to whatever
@@ -161,7 +171,11 @@ export function usePlayerControls({
     checking,
     validateLabel,
     submitting,
-    openSubmit: () => setSubmitting(true),
+    refusal,
+    openSubmit: () => {
+      setRefusal(null);
+      setSubmitting(true);
+    },
     cancelSubmit: () => setSubmitting(false),
     handIn,
     validate,
@@ -170,6 +184,22 @@ export function usePlayerControls({
     clear,
   };
 }
+
+/** Why a hand-in was not sent while the attempt stays open: its dialog says it. */
+export type HandInRefusal = "unsaved" | "paused";
+
+/**
+ * Why a hand-in did not go: an answer not saved or a pause (its dialog says
+ * so), the attempt over (`closed`: the end screen says it), or a plain
+ * failure (null: a toast).
+ */
+function notHandedIn(error: unknown): HandInRefusal | "closed" | null {
+  if (error instanceof HandInRefused) return error.reason;
+  if (refusalCodeOf(error) !== "attempt_closed") return null;
+  return closedReason(error) === "paused" ? "paused" : "closed";
+}
+
+const closedReason = (error: unknown) => ((error as ApiError).body as AttemptClosed | null)?.reason;
 
 /** What the toast says of a check that did not land (ADR-124 §3). */
 function checkFailure(error: unknown) {
@@ -181,8 +211,7 @@ function checkFailure(error: unknown) {
       return "player.check.empty" as const;
     case "attempt_closed": {
       // A pause is not an end: its overlay says so, and the check can wait.
-      const reason = ((error as ApiError).body as AttemptClosed | null)?.reason;
-      return reason === "paused" ? ("player.check.failed" as const) : ("player.check.closed" as const);
+      return closedReason(error) === "paused" ? ("player.check.failed" as const) : ("player.check.closed" as const);
     }
     default:
       return "player.check.failed" as const;

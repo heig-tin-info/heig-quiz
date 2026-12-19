@@ -9,20 +9,30 @@
  *
  * The confirming button is `primary` and not `danger`: handing in is the
  * normal end of an attempt, not a destruction.
+ *
+ * A hand-in that was NOT sent because an answer is not on the server yet
+ * (2026-12-19) keeps the dialog open with a danger alert that says so, and
+ * why: the confirming button is then the way to try again, and nothing on
+ * screen may read as handed in.
  */
 import { useState } from "react";
+import { CircleAlert } from "lucide-react";
 
 import { useT } from "../i18n";
-import { Button, Modal } from "../ui";
+import { Alert, Button, Modal } from "../ui";
+import type { HandInRefusal } from "./usePlayerControls";
 
 export function SubmitDialog({
   open,
   unanswered,
   finish,
+  refusal = null,
   onCancel,
   onConfirm,
 }: {
   open: boolean;
+  /** Why the last confirmation handed nothing in; null before the first, or after it went through. */
+  refusal?: HandInRefusal | null;
   /** The title and the confirmation where the hand-in is not a student's (a paper copy, ADR-125). */
   finish?: string;
   /** Questions with no answer at all, as the player counts them. */
@@ -57,6 +67,13 @@ export function SubmitDialog({
         </>
       }
     >
+      {refusal !== null ? (
+        <div className="mb-3">
+          <Alert tone="danger" icon={CircleAlert} title={t("player.submit.refused")}>
+            {t(refusal === "paused" ? "player.submit.refusedPaused" : "player.submit.refusedUnsaved")}
+          </Alert>
+        </div>
+      ) : null}
       <p className="text-sm leading-relaxed text-fg-muted">
         {unanswered === 0
           ? t("player.submit.bodyAll")

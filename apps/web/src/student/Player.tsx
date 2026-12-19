@@ -132,19 +132,14 @@ export type PlayerSession = Pick<
   sync?: UseAttempt["sync"];
   /** ADR-124 §3: checks a question of an exercise. Absent where nothing is checked (the preview). */
   check?: UseAttempt["check"];
+  /** A validation or the hand-in waits for the answers: the questions take no input. */
+  frozen?: UseAttempt["frozen"];
   /**
    * `POST …/simulate`: the `circuit` player's "Simulate", and the backend
    * half of a `codeimage` "Run" (ADR-019, ADR-021).
    */
   simulate: (itemId: string, answer: unknown) => ReturnType<typeof postSimulate>;
 };
-
-/**
- * How long Home waits for the pending answers (issue #125) before asking the
- * student whether to leave anyway: two autosave backoffs, and short enough
- * that a hung request never reads as a dead button.
- */
-const LEAVE_FLUSH_TIMEOUT_MS = 6_000;
 
 /**
  * Opens the student's feedback on an attempt. `replace` when the player sends
@@ -199,7 +194,8 @@ export function Player({
   useIntegrityJournal(attemptId, attempt.report, { journaled, notify: journaled && confinement === undefined });
   // Issue #125: leaving unmounts the player, and its autosave with it. An
   // answer still waiting for its debounce — or on its way — must reach the
-  // server first. The wait is bounded (a request may never answer), and
+  // server first. The wait is bounded (`SAVE_NOW_BOUND_MS`, the hand-in's
+  // too: a request may never answer), and
   // when the answers are not all saved the student is ASKED, told why, with
   // Stay focused: leaving may lose them. The attempt stays in progress.
   const [leaving, setLeaving] = useState(false);
@@ -220,14 +216,7 @@ export function Player({
     leavingRef.current = true;
     setLeaving(true);
     try {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const result = await Promise.race([
-        flush(),
-        new Promise<"timeout">((resolve) => {
-          timer = setTimeout(() => resolve("timeout"), LEAVE_FLUSH_TIMEOUT_MS);
-        }),
-      ]);
-      clearTimeout(timer);
+      const result = await flush();
       if (!mounted.current) return;
       if (result === "saved") return onHome();
       const ok = await confirm({
@@ -358,6 +347,9 @@ export function PlayerView({
   const checked = item?.checked === true;
   // The reducer's one rule of what may still be written, then the attempt's state.
   const readOnly = item === undefined || !isWritable(state, item.id) || closed !== null || paused;
+  // While a validation or the hand-in waits for the answers, the answer
+  // takes no input; the buttons stay as they are, so nothing flickers.
+  const inputReadOnly = readOnly || session.frozen === true;
   // On a phone the three actions live in a sticky footer under the thumb;
   // on a desktop they sit right under the question, where the mouse already
   // is — a footer at the bottom of a 900 px window is a trip per question.
@@ -603,7 +595,7 @@ export function PlayerView({
                   type={item.type}
                   student={item.student}
                   answer={state.answers[item.id] ?? null}
-                  readOnly={readOnly}
+                  readOnly={inputReadOnly}
                   setAnswer={session.setAnswer}
                   run={session.run}
                   simulate={session.simulate}
@@ -615,7 +607,7 @@ export function PlayerView({
             <QuestionTools
               item={item}
               answered={answered}
-              readOnly={readOnly}
+              readOnly={inputReadOnly}
               canValidate={canValidate}
               onClear={controls.clear}
               onSkip={() => void controls.toggleSkip()}
@@ -661,6 +653,7 @@ export function PlayerView({
       <SubmitDialog
         open={controls.submitting}
         unanswered={unanswered}
+        refusal={controls.refusal}
         {...(finish ? { finish } : {})}
         onCancel={controls.cancelSubmit}
         onConfirm={controls.handIn}
