@@ -271,19 +271,10 @@ On the shared workstation run `VITEST_MAX_WORKERS=4 pnpm -r
 guard. The runner integration suite is separate.
 
 PGlite runs one transaction at a time, so a race between two writers (a
-lost update, a lock taken too late) cannot happen in a `*.db.test.ts`. Such
-a test is a `*.pg.test.ts`: `pgTestDatabase()` creates and migrates a
-throwaway database on the server `TEST_PG_URL` names, hands out handles on
-pools of their own (`connect("a")`, `connect("b")`), and orders the two
-writers with locks rather than sleeps: a third connection holds a row lock
-the first writer will wait on (`hold`), `blocked("a")` waits until
-PostgreSQL reports that writer waiting, the second one starts and is seen
-waiting in turn, then the lock is released. `testServer({ DATABASE_URL })`
-runs the whole application on that database, for the world helpers that go
-through the routes. Write one when a fix is about concurrency, and check
-that it fails with the fix reverted. Locally, against the PostgreSQL of
-`docker-compose.dev.yml` (its role may create databases; each file drops its
-own at the end):
+lost update, a lock taken too late) cannot happen in a `*.db.test.ts`; it
+is a `*.pg.test.ts`, on a throwaway database with two writers ordered by
+locks, as `apps/api/src/test/pg.ts` describes. Check that it fails with the
+fix reverted. Locally, against the PostgreSQL of `docker-compose.dev.yml`:
 
 ```bash
 docker compose -f docker-compose.dev.yml up -d postgres

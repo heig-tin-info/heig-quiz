@@ -3,14 +3,12 @@
  * (test/pg.ts): PGlite runs one transaction at a time, so the lost send of
  * #1350 (F-SURV-04) never happened in `survey.db.test.ts`. Before any row
  * exists, an autosave of an older state (a required item still unanswered)
- * races the send; in either order of their commits, the set stays sent and
- * complete. Nothing here relates an answer to a person beyond the row the
+ * races the send. The draft committing last is the lost send; the send
+ * committing last guards the seat's lock against deadlocking or refusing
+ * it. Nothing here relates an answer to a person beyond the row the
  * application already writes (invariant 16).
  *
- * Skipped unless `TEST_PG_URL` names a disposable server:
- *
- *   TEST_PG_URL=postgres://quiz:quiz@localhost:5432/quiz \
- *     pnpm --filter @quiz/api test src/modules/survey/survey.pg.test.ts
+ * Skipped without `TEST_PG_URL` (test/pg.ts).
  */
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -58,9 +56,9 @@ describe.skipIf(!hasPg)("a first draft beside a first send", () => {
   };
 
   it.each([
-    { first: "send", last: "draft", student: 0 },
-    { first: "draft", last: "send", student: 1 },
-  ] as const)("keeps the set sent and complete when the $last commits last", async ({ first, last, student: n }) => {
+    { first: "send", last: "draft", student: 0, title: "keeps the set sent and complete when the draft commits last (#1350)" },
+    { first: "draft", last: "send", student: 1, title: "neither deadlocks nor refuses the send committing last (no regression)" },
+  ] as const)("$title", async ({ first, last, student: n }) => {
     const student = w.students[n]!;
     // The account's row locked FOR UPDATE: the first writer's insert waits on it in its foreign-key
     // check, having read that no set is stored; the second writer waits behind the first.

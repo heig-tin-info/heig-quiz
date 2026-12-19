@@ -3,13 +3,8 @@
  * SQL on the `pgboss` schema cannot run on PGlite, so this is where a
  * pg-boss upgrade that reshapes `pgboss.job` shows up before production.
  *
- * Skipped unless `TEST_PG_URL` names a disposable server, e.g. the one of
- * `docker-compose.dev.yml`:
- *
- *   TEST_PG_URL=postgres://quiz:quiz@localhost:5432/quiz \
- *     pnpm --filter @quiz/api test src/modules/system/health.pg.test.ts
- *
- * pg-boss makes its schema in a database of the file's own (test/pg.ts).
+ * pg-boss makes its schema in a database of the file's own. Skipped
+ * without `TEST_PG_URL` (test/pg.ts).
  */
 import { randomUUID } from "node:crypto";
 

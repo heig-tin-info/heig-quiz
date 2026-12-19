@@ -5,10 +5,7 @@
  * the weight while another takes the column out of the mean; both settings
  * stay, and each audit entry's `before` is what its writer replaced.
  *
- * Skipped unless `TEST_PG_URL` names a disposable server:
- *
- *   TEST_PG_URL=postgres://quiz:quiz@localhost:5432/quiz \
- *     pnpm --filter @quiz/api test src/modules/gradebook/gradebook.pg.test.ts
+ * Skipped without `TEST_PG_URL` (test/pg.ts).
  */
 import { randomUUID } from "node:crypto";
 
@@ -79,18 +76,11 @@ describe.skipIf(!hasPg)("a column's settings changed by two staff at once", () =
       const { before, after } = payload as { before: object; after: object };
       return { actor, before, after };
     });
-    // Each entry changes its own writer's field only, from the state the other left.
-    expect([first, second]).toEqual(
-      first!.actor === seed.teacherId
-        ? [
-            { actor: seed.teacherId, before: settings(WEIGHT_DEFAULT, true), after: settings(40, true) },
-            { actor: assistantId, before: settings(40, true), after: settings(40, false) },
-          ]
-        : [
-            { actor: assistantId, before: settings(WEIGHT_DEFAULT, true), after: settings(WEIGHT_DEFAULT, false) },
-            { actor: seed.teacherId, before: settings(WEIGHT_DEFAULT, false), after: settings(40, false) },
-          ],
-    );
+    // The teacher commits first (the lock order), the assistant's entry starts from the weight it left.
+    expect([first, second]).toEqual([
+      { actor: seed.teacherId, before: settings(WEIGHT_DEFAULT, true), after: settings(40, true) },
+      { actor: assistantId, before: settings(40, true), after: settings(40, false) },
+    ]);
   });
 });
 

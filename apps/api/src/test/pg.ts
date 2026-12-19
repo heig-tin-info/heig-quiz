@@ -72,9 +72,17 @@ export async function pgTestDatabase(): Promise<PgTestDatabase> {
   const migrator = createDb(url);
   try {
     await migrator.migrate(MIGRATIONS_DIR);
-  } finally {
+  } catch (err) {
     await migrator.close();
+    await dropDatabase(name);
+    throw err;
   }
+  await migrator.close();
+  // The production wiring, as testDatabase() gives it (test/db.ts); imported
+  // here, at the call, for the same reason: a file that mocks a module the
+  // drill service pulls in must have finished loading first.
+  const { registerDrillHooks } = await import("../modules/drill/service.js");
+  registerDrillHooks();
 
   const closers: (() => Promise<void>)[] = [];
   // The lock holder and the observer: two connections, since a transaction
@@ -114,13 +122,17 @@ export async function pgTestDatabase(): Promise<PgTestDatabase> {
     },
     async drop() {
       for (const close of closers.reverse()) await close();
-      const admin = new pg.Client({ connectionString: TEST_PG_URL });
-      await admin.connect();
-      try {
-        await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
-      } finally {
-        await admin.end();
-      }
+      await dropDatabase(name);
     },
   };
+}
+
+async function dropDatabase(name: string): Promise<void> {
+  const admin = new pg.Client({ connectionString: TEST_PG_URL });
+  await admin.connect();
+  try {
+    await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+  } finally {
+    await admin.end();
+  }
 }
