@@ -6,6 +6,7 @@ Accepted (2026-10-01, decided by the product owner after a challenge of the prop
 of 2026-10-01 — Try, and the text declares its variables (product owner, after testing the editor;
 amends §3 and §8) — are folded into §3, §6 and §8 (2026-10-09). Amended 2026-10-09: the Rollback
 section is removed (the runbook owns operational procedures). The extensions of §10 remain deferred.
+Amended 2026-12-19: §10 refuses a cloze text value that could change its blanks, and checks every drawn instance's blanks (issue #1174).
 
 Relations: replaces the design of the "Random values" section (§4.3 of docs/spec/04) and rewrites
 F-QST-10 (docs/spec/02). Amends decision D19 of `docs/PLAN-MVP.md`: drawn values are stored, while
@@ -363,6 +364,22 @@ values, because they read the stored instance.
 - **v1 types:** `mcq`, `short` (with a `number` matcher) and `cloze`. A
   `short` with a computed text key is refused at publication: string
   equality cannot hold for a number computed and then formatted.
+- **A cloze's text values may not change its blanks** (amended
+  2026-12-19, issue #1174). A text value is a string literal of a row or of
+  a `[[…]]` (no expression builds a string), and each is checked against
+  the references that may write it, whatever the five gated draws give.
+  Publication refuses (`cloze.computed_blank`) a value written in the text
+  that holds an opening `{{` the parser reads or ends in an odd run of
+  backslashes (it would escape a `{{` after it); and, written inside a
+  blank, one that holds a `}}` or gives the blank another kind or weight
+  (`{{[[w]]}}` with `w = "#3"`, `"=a|b"`, `"/a+/"` or `"2*x"`). Outside a
+  blank a `}}` is plain text, so `\frac{1}{x^{2}}` passes. As a safety net
+  for what this misses (a lone brace completing one of the text), every
+  instance keeps its template's blanks, by kind and in order (each `[[…]]`
+  of the template read as a neutral value): a gated draw that does not is
+  refused, a served draw that does not fails and falls back like any
+  failed draw (§7), and values replayed from another version (§5) that do
+  not are not kept, so the item is drawn again.
 - **Later, each without closing a door:** "freeze", the `code` type (§4.3),
   a per-instance key column, and the conversion of Moodle "calculated"
   questions.

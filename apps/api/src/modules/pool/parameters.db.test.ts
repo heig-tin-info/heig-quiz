@@ -20,7 +20,20 @@ import { EXPLANATION, PARAMETERIZED, VARIABLES } from "../../test/parameterized.
 import { checkConfig } from "../mcp/questionTypes.js";
 import { draw } from "@quiz/domain/parameters";
 
-import { exampleInstance, instanceOf, templateHash } from "./instance.js";
+import { streamSeed } from "@quiz/core/rng";
+
+import { studentView } from "../live/studentView.js";
+import {
+  completeInstances,
+  exampleInstance,
+  InstanceMismatch,
+  instanceOf,
+  itemInstance,
+  parametersOf,
+  replays,
+  templateHash,
+  type VersionContent,
+} from "./instance.js";
 import * as service from "./service.js";
 
 let db: Db;
@@ -164,6 +177,24 @@ describe("publication of a parameterized question", () => {
     expect(messages(text.refused)).toEqual(["short.computed_text_key"]);
   });
 
+  it("refuses a cloze text variable that can write a blank, whatever the five gated draws (#1174)", async () => {
+    // One value in thirty is a blank: the gate's five draws alone would likely miss it.
+    const values = [...Array.from({ length: 29 }, (_, i) => `"w${i}"`), '"{{=a|a|b}}"'].join(", ");
+    const variables = { rows: [...VARIABLES.rows, { name: "w", expr: `choice([${values}])`, format: "" }] };
+    const config = { configVersion: 2, text: "[[w]]: the ball falls for {{#[[t]]:1%}} s." };
+    const { refused } = await attempt("cloze", { config, variables });
+    expect(refused).toEqual([expect.objectContaining({ path: ["variables", "w"], message: "cloze.computed_blank" })]);
+    expect(checkConfig("cloze", config, { variables })).toContainEqual({ path: "variables.w", message: "cloze.computed_blank" });
+  });
+
+  it("refuses, on a gated draw, a value the static check cannot see changing the blanks (#1174)", async () => {
+    // A lone brace completes the template's `{…}}` into a dropdown.
+    const variables = { rows: [{ name: "p", expr: '"{"', format: "" }, { name: "k", expr: "42", format: "int" }] };
+    const config = { configVersion: 2, text: "{[[p]]=x|y}} and {{#[[k]]}}" };
+    const { refused } = await attempt("cloze", { config, variables });
+    expect(refused).toEqual([expect.objectContaining({ path: ["text"], message: "cloze.computed_blank" })]);
+  });
+
   it("refuses a `[[…]]` key on a question without variables, where nothing will replace it", async () => {
     const { refused } = await attempt("short", {
       config: { configVersion: 3, prompt: "Time?", kind: "number", matchers: [{ kind: "number", value: "[[t]]" }] },
@@ -180,6 +211,61 @@ describe("publication of a parameterized question", () => {
     });
     // A static cloze with the same `{{#[[t]]}}` blank is no number blank at all.
     expect(checkConfig("cloze", PARAMETERIZED.cloze)).not.toBeNull();
+  });
+});
+
+describe("a served draw that changes the blanks (#1174)", () => {
+  // Never published (the static check refuses `C:\`, a gated draw the brace):
+  // the guard of every served draw is what stands between the key and the student.
+  const version = (bad: string): VersionContent => ({
+    id: randomUUID(),
+    configVersion: 2,
+    explanation: "",
+    config: { configVersion: 2, text: "Path [[p]]{{#[[k]]}}" },
+    variables: {
+      rows: [
+        { name: "p", expr: `choice(["", ${JSON.stringify(bad)}])`, format: "" },
+        { name: "k", expr: "42", format: "int" },
+      ],
+    },
+  });
+
+  it.each(["C:\\", "{"])("falls back on seed 0 rather than serve the key as text (%s)", (bad) => {
+    const v = version(bad);
+    const params = parametersOf(v)!;
+    expect(draw(params, 0).values["p"]).toBe("");
+    const seed = Array.from({ length: 100 }, (_, s) => s).find(
+      (s) => draw(params, streamSeed(s, "item", "vars")).values["p"] === bad,
+    )!;
+    const instance = instanceOf("cloze", v, { seed, itemId: "item" });
+    expect(instance.stored?.fallback).toBe("failed");
+    const payload = JSON.stringify(studentView({ type: "cloze", version: instance.version, seed, itemId: "item", shuffle: false }));
+    expect(payload).not.toContain("42");
+  });
+
+  it("draws again rather than replay, under a new version, a value that escapes its blank", () => {
+    // Drawn under an earlier version whose text never wrote `p`; v2 writes it right before the key's blank.
+    const v2: VersionContent = {
+      ...version("C:\\"),
+      variables: {
+        rows: [
+          { name: "p", expr: 'choice(["E:", "F:"])', format: "" },
+          { name: "k", expr: "42", format: "int" },
+        ],
+      },
+    };
+    const stored = { versionId: randomUUID(), values: { p: "C:\\", k: 42 } };
+    const entry = { item: { id: "item" }, question: { type: "cloze" }, version: v2 };
+    expect(() => instanceOf("cloze", v2, { seed: 1, itemId: "item", stored })).toThrow(InstanceMismatch);
+    // The live and paper paths keep no such entry: the item is drawn again, under v2.
+    expect(replays(entry, stored, 1)).toBe(false);
+    const { instances, drew } = completeInstances([entry], { seed: 1, instances: { item: stored } }, replays);
+    expect(drew).toBe(true);
+    expect(instances["item"]!.versionId).toBe(v2.id);
+    const instance = itemInstance(entry, { seed: 1, instances });
+    const payload = studentView({ type: "cloze", version: instance.version, seed: 1, itemId: "item", shuffle: false });
+    expect(payload).toMatchObject({ blanks: [expect.anything()] });
+    expect(JSON.stringify(payload)).not.toContain("42");
   });
 });
 

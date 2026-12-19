@@ -371,6 +371,19 @@ export interface PublicationIssue {
 }
 
 /**
+ * A text a `[[…]]` of a parameterized question may write (ADR-056 §10): a
+ * string literal of a variable row or of a reference, read statically; the
+ * path that names it to the editor (`["variables", row]`, or the config
+ * path of the reference's string); and every reference that may write it,
+ * by the config path of its string and the offset of its `[[`.
+ */
+export interface ParameterText {
+  text: string;
+  path: (string | number)[];
+  sites: { path: (string | number)[]; offset: number }[];
+}
+
+/**
  * What {@link QuestionTypeServer.sampleIssues} reads of a parameterized
  * question (ADR-056 §6): each variable's format, and the values of the draws
  * publication puts through the type's gate.
@@ -448,10 +461,11 @@ export interface QuestionTypeServer<
    * is computed (`[[…]]` in an `exact` value), which string equality could
    * never match once formatted (§10). Called at publication on the
    * template of a question that declares variables, as RAW json (a template
-   * need not satisfy the schema: its instances do). Omitting it means
-   * "nothing more".
+   * need not satisfy the schema: its instances do), with every text its
+   * `[[…]]` may write, whatever the draw (a `cloze` refuses one that holds
+   * blank syntax). Omitting it means "nothing more".
    */
-  parameterIssues?(template: unknown): PublicationIssue[];
+  parameterIssues?(template: unknown, texts: readonly ParameterText[]): PublicationIssue[];
 
   /**
    * Parameterized questions (ADR-056 §6): what a TEMPLATE may not do given
@@ -467,6 +481,17 @@ export interface QuestionTypeServer<
    * the table has drawn and its instances have passed.
    */
   sampleIssues?(template: unknown, sample: ParameterSample): PublicationIssue[];
+
+  /**
+   * Parameterized questions (issue #1174): what an INSTANCE may not do that
+   * its template does not, whatever the values — a cloze whose draw adds,
+   * removes or retypes a blank. Called with the raw template and the
+   * instance's config: on each draw publication gates, where an issue
+   * refuses the question, and on every fresh draw served, where one makes
+   * the draw fail and fall back like a failed draw (ADR-056 §7). Omitting it
+   * means "nothing more".
+   */
+  instanceIssues?(template: unknown, instance: unknown): PublicationIssue[];
 
   /**
    * The texts that must stay distinct in every instance of a parameterized

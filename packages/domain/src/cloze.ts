@@ -81,35 +81,28 @@ export function parseCloze(text: string): ClozeParse {
   const errors: ClozeError[] = [];
   let template = "";
   let i = 0;
+  // Between two holes, the only syntax left is the escaped opening `\{{`.
+  const literal = (to?: number) => source.slice(i, to).split("\\{{").join("{{");
 
-  while (i < source.length) {
-    if (source.startsWith("\\{{", i)) {
-      template += "{{";
-      i += 3;
-      continue;
-    }
-    if (!source.startsWith("{{", i)) {
-      template += source[i];
-      i += 1;
-      continue;
-    }
-    const end = findClozeClosingBraces(source, i + 2);
+  for (const { at, end } of clozeHoles(source)) {
+    template += literal(at);
     if (end === -1) {
-      errors.push({ at: i, message: "cloze.unterminated" });
+      errors.push({ at, message: "cloze.unterminated" });
       template += "{{";
-      i += 2;
+      i = at + 2;
       continue;
     }
-    const parsed = parseBlankBody(source.slice(i + 2, end), blanks.length);
+    const parsed = parseBlankBody(source.slice(at + 2, end), blanks.length);
     if (typeof parsed === "string") {
-      errors.push({ at: i, message: parsed });
-      template += source.slice(i, end + 2);
+      errors.push({ at, message: parsed });
+      template += source.slice(at, end + 2);
     } else {
       blanks.push(parsed);
       template += clozeSentinel(parsed.index);
     }
     i = end + 2;
   }
+  template += literal();
 
   return { template, blanks, errors };
 }
@@ -130,6 +123,32 @@ export function findClozeClosingBraces(s: string, from: number): number {
     if (s.startsWith("}}", j)) return j;
   }
   return -1;
+}
+
+/**
+ * The holes of `source`, in order, as the grammar delimits them: `at` is the
+ * offset of the `{{`, `end` that of its `}}`, -1 when unterminated (the
+ * parse then reads on after the `{{`). The escaped `\{{` opens none. The
+ * one walk of the grammar: `parseCloze` and the checks of a parameterized
+ * template (`./clozeParameters.ts`) both read it.
+ */
+export function clozeHoles(source: string): { at: number; end: number }[] {
+  const holes: { at: number; end: number }[] = [];
+  let i = 0;
+  while (i < source.length) {
+    if (source.startsWith("\\{{", i)) {
+      i += 3;
+      continue;
+    }
+    if (!source.startsWith("{{", i)) {
+      i += 1;
+      continue;
+    }
+    const end = findClozeClosingBraces(source, i + 2);
+    holes.push({ at: i, end });
+    i = end === -1 ? i + 2 : end + 2;
+  }
+  return holes;
 }
 
 /**

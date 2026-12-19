@@ -187,6 +187,7 @@ export const question: Record<keyof typeof en, string> = {
   "issue.cloze.labels_duplicate_option": "En étiquettes, une liste ne peut pas proposer deux fois la même option.",
   "issue.cloze.labels_too_many_groups": "En étiquettes, un texte compte au plus six groupes de choix : proposez les mêmes options à plus de trous.",
   "issue.cloze.computed_label": "En étiquettes, une option de liste ne peut pas contenir de référence [[…]] : deux options pourraient se lire pareil pour certains tirages.",
+  "issue.cloze.computed_blank": "Une valeur texte ajouterait, casserait ou changerait un trou pour certains tirages : elle contient {{ ou }}, finit par \\ ou commence un trou par =, # ou /. Écrivez le trou dans le texte.",
   "issue.short.integer_expected": "Cette question accepte uniquement des nombres entiers.",
   "issue.short.length_range": "La longueur maximale est inférieure à la longueur minimale.",
   "issue.short.number_range": "Le maximum est inférieur au minimum.",

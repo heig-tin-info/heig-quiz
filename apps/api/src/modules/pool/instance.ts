@@ -44,6 +44,7 @@ import {
   ParameterError,
   replay,
   sameNames,
+  textLiterals,
   validateParameters,
   type Issue,
   type Parameters,
@@ -89,10 +90,15 @@ export interface Instance {
   stored: StoredInstance | null;
 }
 
-/** Thrown when stored values cannot be read under a version that declares other names (§5). */
+/**
+ * Thrown when values cannot be read under a version: stored values under one
+ * that declares other names (§5), or values whose instance does not keep the
+ * version's structure (the type's `instanceIssues`, #1174). A caller draws
+ * again.
+ */
 export class InstanceMismatch extends Error {
   constructor() {
-    super("the stored values do not fit this version's variables");
+    super("the values do not fit this version");
     this.name = "InstanceMismatch";
   }
 }
@@ -128,11 +134,18 @@ function render(type: string, version: VersionContent, params: Parameters, store
   };
 }
 
-/** Parses an instance with the type's schema: throws when it is unusable. */
-function checked(type: string, instance: Instance): Instance {
+/** Throws {@link InstanceMismatch} when an instance does not keep its template's structure (the type's `instanceIssues`, #1174). */
+function keepsStructure(type: string, version: VersionContent, instance: Instance): Instance {
+  const issues = typeOf(type).instanceIssues?.(templateOf(type, version), instance.version.config) ?? [];
+  if (issues.length > 0) throw new InstanceMismatch();
+  return instance;
+}
+
+/** Parses an instance with the type's schema and checks its structure: throws when it is unusable. */
+function checked(type: string, version: VersionContent, instance: Instance): Instance {
   const t = typeOf(type);
   (t.keylessConfigSchema ?? t.configSchema).parse(instance.version.config);
-  return instance;
+  return keepsStructure(type, version, instance);
 }
 
 const isZodError = (error: unknown): boolean => (error as { name?: unknown } | null)?.name === "ZodError";
@@ -150,12 +163,12 @@ function drawn(type: string, version: VersionContent, params: Parameters, seed: 
     const result = draw(params, s, options);
     const fallback = failed ? "failed" : result.exhausted ? "exhausted" : undefined;
     const stored: StoredInstance = { versionId: version.id, values: result.values, ...(fallback ? { fallback } : {}) };
-    return checked(type, render(type, version, params, stored, result.values));
+    return checked(type, version, render(type, version, params, stored, result.values));
   };
   try {
     return from(streamSeed(seed, itemId, "vars"), false);
   } catch (error) {
-    if (!(error instanceof ParameterError) && !isZodError(error)) throw error;
+    if (!(error instanceof ParameterError) && !(error instanceof InstanceMismatch) && !isZodError(error)) throw error;
     return from(0, true);
   }
 }
@@ -172,7 +185,8 @@ function storedFor(params: Parameters, versionId: string, stored: StoredInstance
  * drill review) uses. Static → the version itself. Parameterized → the
  * template rendered with the `stored` values (replayed when they were drawn
  * for another version with the same names, §5: `InstanceMismatch` when the
- * names differ, a `ParameterError` when the replay fails), or with values
+ * names differ or the replayed instance does not keep this version's
+ * structure, a `ParameterError` when the replay fails), or with values
  * drawn from the seed when nothing is stored — then `stored` is what to
  * store.
  */
@@ -192,7 +206,9 @@ export function instanceOf(
   }
   if (!at.stored) return drawn(type, version, params, at.seed, at.itemId);
   const stored = storedFor(params, version.id, at.stored);
-  return render(type, version, params, stored, stored.values);
+  const instance = render(type, version, params, stored, stored.values);
+  // Values replayed from another version never met this one's guard (#1174); its own were drawn under it.
+  return stored === at.stored ? instance : keepsStructure(type, version, instance);
 }
 
 /**
@@ -363,13 +379,15 @@ export function templateHash(type: string, version: VersionContent): string {
 /** Seeds whose instances publication puts through the type's own gate. */
 const GATE_SEEDS = [0, 1, 2, 3, 4];
 
+/** Where a domain issue or text sits, as the editor's path: a row of the table, or a field of the config. */
+const editorPath = (at: { row?: string; path?: string }): string[] =>
+  at.row !== undefined
+    ? ["variables", at.row]
+    : (at.path ?? "").split("/").filter(Boolean).filter((part, i) => !(i === 0 && part === "config"));
+
 /** A domain issue in the editor's shape: a translatable key, a path into the draft. */
 function issueOf(issue: Issue): ZodIssueLite {
-  const path =
-    issue.row !== undefined
-      ? ["variables", issue.row]
-      : (issue.path ?? "").split("/").filter(Boolean).filter((part, i) => !(i === 0 && part === "config"));
-  return { path, code: "custom", message: `parameters.${issue.code}` };
+  return { path: editorPath(issue), code: "custom", message: `parameters.${issue.code}` };
 }
 
 const parameterIssue = (path: string[], message: string): ZodIssueLite => ({ path, code: "custom", message });
@@ -393,7 +411,13 @@ function gate(type: string, draft: DraftContent, params: Parameters): { issues: 
   if (!PARAMETERIZED_TYPES.has(type)) return refused([parameterIssue(["variables"], "parameters.unsupported_type")]);
   const t = typeOf(type);
   const template = raise(t, draft.config, draft.configVersion ?? declaredVersion(draft.config) ?? t.configVersion);
-  const own = (t.parameterIssues?.(template) ?? []).map((i) => parameterIssue(i.path.map(String), i.message));
+  // Every text a `[[…]]` of the config may write, on any draw (a cloze refuses blank syntax in one, #1174).
+  const texts = textLiterals(params, template).map(({ text, sites, ...at }) => ({
+    text,
+    path: editorPath(at),
+    sites: sites.map((site) => ({ path: editorPath({ path: site.path }), offset: site.offset })),
+  }));
+  const own = (t.parameterIssues?.(template, texts) ?? []).map((i) => parameterIssue(i.path.map(String), i.message));
   if (own.length > 0) return refused(own);
   const options = acceptOf(t, template, params);
   const issues = validateParameters(params, { config: template, explanation: draft.explanation }, options);
@@ -402,7 +426,10 @@ function gate(type: string, draft: DraftContent, params: Parameters): { issues: 
   for (const seed of GATE_SEEDS) {
     try {
       const { values } = draw(params, seed, options);
-      publishConfig(type, instantiate(template, params, values));
+      const instance = instantiate(template, params, values);
+      publishConfig(type, instance);
+      const changed = t.instanceIssues?.(template, instance) ?? [];
+      if (changed.length > 0) return refused(changed.map((i) => parameterIssue(i.path.map(String), i.message)));
       draws.push(values);
     } catch (error) {
       if (error instanceof NotPublishable) return refused(error.issues);

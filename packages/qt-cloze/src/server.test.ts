@@ -1,5 +1,6 @@
 /** The contract surface of `clozeServer`. */
 import { readFileSync } from "node:fs";
+import type { ParameterText } from "@quiz/core/server";
 import { testGradeContext } from "@quiz/core/testing";
 import { CLOZE_MAX_LABEL_GROUPS } from "@quiz/domain/cloze";
 import { buildClock } from "@quiz/domain/regex";
@@ -126,11 +127,11 @@ describe("regex blanks RE2 refuses (ADR-099)", () => {
   });
 
   it("hold no [[…]] reference in a parameterized question (ADR-056 §10)", () => {
-    expect(clozeServer.parameterIssues!({ text: "{{/a[[h]]/i}} {{#[[h]]}}" })).toEqual([
+    expect(clozeServer.parameterIssues!({ text: "{{/a[[h]]/i}} {{#[[h]]}}" }, [])).toEqual([
       { path: ["text"], message: "cloze.computed_regex_key" },
     ]);
-    expect(clozeServer.parameterIssues!({ text: "{{/a+/i}} {{#[[h]]}}" })).toEqual([]);
-    expect(clozeServer.parameterIssues!(null)).toEqual([]);
+    expect(clozeServer.parameterIssues!({ text: "{{/a+/i}} {{#[[h]]}}" }, [])).toEqual([]);
+    expect(clozeServer.parameterIssues!(null, [])).toEqual([]);
   });
 });
 
@@ -179,7 +180,7 @@ describe("the labels presentation (ADR-138)", () => {
 
   it("refuses a [[…]] reference in a dropdown option of a parameterized question", () => {
     const issues = (text: string, presentation?: string) =>
-      clozeServer.parameterIssues!({ text, ...(presentation === undefined ? {} : { presentation }) });
+      clozeServer.parameterIssues!({ text, ...(presentation === undefined ? {} : { presentation }) }, []);
     expect(issues("{{=[[a]]|[[b]]}} {{#[[a]]}}", "labels")).toEqual([{ path: ["text"], message: "cloze.computed_label" }]);
     // A number blank stays parameterizable, and so does a dropdown shown as a dropdown.
     expect(issues("{{=a|b}} {{#[[a]]}}", "labels")).toEqual([]);
@@ -188,6 +189,34 @@ describe("the labels presentation (ADR-138)", () => {
       { path: ["text"], message: "cloze.computed_regex_key" },
       { path: ["text"], message: "cloze.computed_label" },
     ]);
+  });
+});
+
+describe("a text a [[…]] writes, in a parameterized question (#1174)", () => {
+  const template = "Pick: [[w]] and {{#[[n]]}}";
+  const site = { path: ["text"], offset: template.indexOf("[[w]]") };
+  const row = (text: string, name = "w") => ({ text, path: ["variables", name], sites: [site] });
+  const issues = (texts: ParameterText[], presentation?: "labels") =>
+    clozeServer.parameterIssues!({ text: template, ...(presentation ? { presentation } : {}) }, texts);
+
+  it("refuses a value that can change the blanks, on the row that holds it, in labels mode too", () => {
+    expect(issues([row("ohm"), row("{{=a|a|b}}")])).toEqual([{ path: ["variables", "w"], message: "cloze.computed_blank" }]);
+    expect(issues([row("{{=a|b}}")], "labels")).toEqual([{ path: ["variables", "w"], message: "cloze.computed_blank" }]);
+  });
+
+  it("names each row or field once", () => {
+    const field = { text: "{{=x|y}}", path: ["text"], sites: [site] };
+    expect(issues([field, { ...field, text: "{{z}}" }, row("{{a}}", "v")])).toEqual([
+      { path: ["text"], message: "cloze.computed_blank" },
+      { path: ["variables", "v"], message: "cloze.computed_blank" },
+    ]);
+  });
+
+  it("refuses at every draw an instance whose blanks are not its template's", () => {
+    const issue = [{ path: ["text"], message: "cloze.computed_blank" }];
+    expect(clozeServer.instanceIssues!({ text: template }, { text: "Pick: ohm and {{#4}}" })).toEqual([]);
+    expect(clozeServer.instanceIssues!({ text: "[[p]]{{#[[k]]}}" }, { text: "C:\\{{#42}}" })).toEqual(issue);
+    expect(clozeServer.instanceIssues!({ text: template }, { text: "Pick: {{=a|b}} and {{#4}}" })).toEqual(issue);
   });
 });
 

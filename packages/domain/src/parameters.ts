@@ -36,7 +36,7 @@ import {
   type Issue,
 } from "./parameters/evaluator.js";
 import { formatValue, roundToFormat } from "./parameters/format.js";
-import { compileTemplate, namesReadBy, type Values } from "./parameters/text.js";
+import { compileTemplate, namesReadBy, referencesIn, type Values } from "./parameters/text.js";
 
 export { FORMAT_PATTERN, isVariableName, MAX_EXPRESSION_LENGTH, sameTable } from "./parameterNames.js";
 export { ParameterError, type Issue, type IssueCode } from "./parameters/evaluator.js";
@@ -283,15 +283,70 @@ export function validateParameters(params: Parameters, content: unknown, opts: V
  * reads nothing.
  */
 export function drawnApart(text: string, shared: readonly string[], params: Parameters): boolean {
-  const reach = new Map<string, Set<string>>();
-  for (const { row, compiled } of checkTable(params).plan.rows) {
-    const own = new Set<string>(compiled.random ? [row.name] : []);
-    for (const name of compiled.names) for (const drawn of reach.get(name) ?? []) own.add(drawn);
-    reach.set(row.name, own);
-  }
+  const reach = upstream(checkTable(params).plan, (compiled) => compiled.random);
   const drawnBy = (t: string) => [...namesReadBy(t)].flatMap((name) => [...(reach.get(name) ?? [])]);
   const common = new Set(shared.flatMap(drawnBy));
   return drawnBy(text).some((name) => !common.has(name));
+}
+
+/**
+ * For each row that compiles, the rows its value can come from that `keep`
+ * selects: itself, and through what it reads the rows above it.
+ */
+function upstream(plan: Plan, keep: (compiled: Compiled) => boolean): Map<string, Set<string>> {
+  const reach = new Map<string, Set<string>>();
+  for (const { row, compiled } of plan.rows) {
+    const own = new Set<string>(keep(compiled) ? [row.name] : []);
+    for (const name of compiled.names) for (const from of reach.get(name) ?? []) own.add(from);
+    reach.set(row.name, own);
+  }
+  return reach;
+}
+
+/** Where a `[[…]]` stands: the JSON pointer of its string, the offset of its `[[`. */
+export interface ReferenceSite {
+  path: string;
+  offset: number;
+}
+
+/**
+ * A text a `[[…]]` may write: a string literal of a row (`row`) or of a
+ * reference (`path`, the JSON pointer of its string), and every reference
+ * that may write it (`sites`).
+ */
+export interface TextLiteral {
+  text: string;
+  row?: string;
+  path?: string;
+  sites: ReferenceSite[];
+}
+
+/**
+ * Every text a `[[…]]` of `content` may write (ADR-056 §10). A value is a
+ * number, written in digits, or a string, which no expression builds: it is
+ * one of the string literals of a row or of a reference. A row's literal may
+ * be written by every reference that reads that row, directly or through
+ * the rows below it; a reference's own literal, by that reference. Read
+ * statically, so it covers every draw, not only the ones publication gates.
+ * The condition writes nothing; a row or a reference that does not compile
+ * holds nothing here (publication refuses it already).
+ */
+export function textLiterals(params: Parameters, content: unknown): TextLiteral[] {
+  const { plan } = checkTable(params);
+  const reach = upstream(plan, () => true);
+  const references = referencesIn(content);
+  const sitesOf = (row: string) =>
+    references
+      .filter(({ compiled }) => [...compiled.names].some((name) => reach.get(name)?.has(row)))
+      .map(({ path, offset }) => ({ path, offset }));
+  const rows = plan.rows.flatMap(({ row, compiled }) => {
+    const sites = sitesOf(row.name);
+    return [...compiled.literals].map((text) => ({ text, row: row.name, sites }));
+  });
+  const own = references.flatMap(({ path, offset, compiled }) =>
+    [...compiled.literals].map((text) => ({ text, path, sites: [{ path, offset }] })),
+  );
+  return [...rows, ...own];
 }
 
 /** One variable's value as a student reads it: its name, and the value written with its row's format. */
